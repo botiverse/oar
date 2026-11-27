@@ -199,7 +199,7 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 | qoder | yes: stdin user message with `priority: next`, joining at a tool boundary or following a text-only turn | yes, while held | no |
 | qwen | no: native busy writes queue | yes, while held | no |
 | claude | yes: a user message written to stdin mid-turn | yes | no |
-| codex | yes: `turn/steer` with `expectedTurnId` | no: the queue is codex's own (`thread/queue/add`; [why](record-stream.md#withdrawing-held-input)) | yes |
+| codex | yes: `turn/steer` with `expectedTurnId` | no on persistent threads (the queue is codex's own, `thread/queue/add`; [why](record-stream.md#withdrawing-held-input)); yes on `ephemeral: true` sessions (`thread/queue/add` rejects ephemeral threads, so OAR holds the queue in the adapter) | yes on persistent threads; no on `ephemeral: true` sessions |
 | pi-durable | yes: native `submit`, `whenBusy: steer` | yes: `submission.abort()` | yes |
 | pi | yes: the SDK session's `steer` | yes | no |
 | bottega | yes: `steer`, the person's line on the running turn's next step; one sent as a turn is aborted starts the next turn ([mapping](../runtimes/bottega.md#where-bottega-differs-from-the-contract)) | yes, while held | no |
@@ -1030,8 +1030,8 @@ the 0.118.0 schema), but forks were run on 0.169.0 and 0.169.1 only.
 A missing source is `SessionNotFoundError` on both, read with the resume's
 words. Claude keeps rejecting `--fork-session` in `launchArgs` (use this
 option), and with a fork also `--resume-session-at`. Codex forks carry no
-`experimentalRawEvents` and are ordinary threads (not `ephemeral`, not
-`attachToSource`). They do not send `deferGoalContinuation`: with
+`experimentalRawEvents` and are ordinary threads (not `attachToSource`;
+`ephemeral: true` is forwarded when requested on `>= 0.169.0`). They do not send `deferGoalContinuation`: with
 `goals: true` and an active goal on the source, codex may start the goal's
 automatic continuation turn as the fork opens (untested). A codex fork
 reports no token totals for its whole Session, not only before its first
@@ -1088,7 +1088,15 @@ the first turn can run. A runtime that cannot meet this rule or whose
 isolation is unverified declares `mcpServerCredentials`. Every
 `serveMcpTools` entry carries a bearer token, so the same rule applies to it.
 
-`ephemeral: true` is refused everywhere except Codex (which forwards `ephemeral: true` on `thread/start` and `thread/fork`, confirms `thread.ephemeral === true` on readback, and refuses `ephemeral: true` combined with `name` or with `resume` without `fork`),
+Every non-Codex adapter, including Bottega, Muse, Pi Durable and the community adapters Bub, Cybion, Dim and Morph, refuses `ephemeral: true` before launch.
+Codex requires version `0.169.0` or later. Older or unknown versions declare
+`refusedSessionOptions.ephemeral` in `sessionCapabilities` and reject the open
+before sending `thread/start` or `thread/fork`. Supported versions send
+`ephemeral: true` on either call and require `thread.ephemeral === true` on readback.
+The adapter holds queued inputs, exposes `Session.withdraw`, reports
+`capabilities.queue.durable: false` and omits `Session.nativeSessionFile`.
+It refuses `name`, `goals: true` and `resume` without `fork` on ephemeral sessions.
+
 `goals: true` is refused everywhere except Codex and DSH ([native goals](#native-goals)),
 `endTurnProcessesOnAbort: true` everywhere except Codex in an isolated
 app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processes-on-abort)),
