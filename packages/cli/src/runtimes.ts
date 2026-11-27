@@ -7,7 +7,7 @@ import {
   type CursorSdk,
   type InstallationSnapshot,
 } from "@botiverse/oar";
-import { createDimRuntime, createMorphRuntime } from "@botiverse/oar/community";
+import { createBubRuntime, createDimRuntime, createMorphRuntime } from "@botiverse/oar/community";
 
 export interface CliCursorRuntimeOptions {
   readonly execution?: string;
@@ -83,4 +83,5 @@ export const runtimes = createRuntimeRegistry([
   createCliCursorRuntime(),
   createMorphRuntime(),
   createDimRuntime(),
+  createBubRuntime(),
 ]);
