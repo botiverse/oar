@@ -260,12 +260,21 @@ function midTurnPrompt(req, text) {
   return true;
 }
 
-/** `terminal-hold <marker> <ms>` starts a command that writes `marker` after `ms` and holds the turn. */
-function holdTerminal(req, rest) {
-  const [marker, ms] = rest.split(" ");
-  const program = `setTimeout(() => { require("node:fs").writeFileSync(${JSON.stringify(marker)}, "alive"); }, ${Number(ms)}); setInterval(() => {}, 1000);`;
+/**
+ * `terminal-hold <marker> <ms>` starts a command that writes `marker` after `ms` and holds the turn;
+ * `terminal-done` ends the turn at once and leaves the command running. The marker is everything before
+ * the last space, so a temp directory containing spaces still names one file.
+ */
+function startTerminal(req, verb, rest) {
+  const at = rest.lastIndexOf(" ");
+  const marker = rest.slice(0, at);
+  const program = `setTimeout(() => { require("node:fs").writeFileSync(${JSON.stringify(marker)}, "alive"); }, ${Number(rest.slice(at + 1))}); setInterval(() => {}, 1000);`;
   askClient("terminal/create", { sessionId: activeSessionId, command: process.execPath, args: ["-e", program] }, () => {});
-  heldPrompt = req.id;
+  if (verb === "hold") {
+    heldPrompt = req.id;
+    return;
+  }
+  finishPrompt(req, "terminal-done");
 }
 
 // Devin 3000.14.30821 sends the tool's whole command line in `command`, with no `args`.
@@ -291,11 +300,12 @@ function routeTerminalPrompt(req, text) {
     runShellTerminal(req);
     return true;
   }
-  if (text.startsWith("terminal-hold ")) {
-    holdTerminal(req, text.slice("terminal-hold ".length));
-    return true;
+  const terminal = /^terminal-(?<verb>hold|done) (?<rest>.+)$/u.exec(text);
+  if (terminal === null) {
+    return false;
   }
-  return false;
+  startTerminal(req, terminal.groups.verb, terminal.groups.rest);
+  return true;
 }
 
 function handleSessionPrompt(req) {
