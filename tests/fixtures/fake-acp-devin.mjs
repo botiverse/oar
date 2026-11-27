@@ -225,7 +225,7 @@ function chunk(text) {
   });
 }
 
-/** The prompt a second `session/prompt` steers: `hold` leaves it open. */
+/** A prompt held open by `hold` or `terminal-hold` until steering or cancellation answers it. */
 let heldPrompt = null;
 
 function finishPrompt(req, text) {
@@ -260,6 +260,14 @@ function midTurnPrompt(req, text) {
   return true;
 }
 
+/** `terminal-hold <marker> <ms>` starts a command that writes `marker` after `ms` and holds the turn. */
+function holdTerminal(req, rest) {
+  const [marker, ms] = rest.split(" ");
+  const program = `setTimeout(() => { require("node:fs").writeFileSync(${JSON.stringify(marker)}, "alive"); }, ${Number(ms)}); setInterval(() => {}, 1000);`;
+  askClient("terminal/create", { sessionId: activeSessionId, command: process.execPath, args: ["-e", program] }, () => {});
+  heldPrompt = req.id;
+}
+
 // Devin 3000.14.30821 sends the tool's whole command line in `command`, with no `args`.
 // The quoted program path and single-quoted JS run under both a POSIX shell and cmd.exe's /s /c wrapping.
 function runShellTerminal(req) {
@@ -278,20 +286,28 @@ function runShellTerminal(req) {
   });
 }
 
+function routeTerminalPrompt(req, text) {
+  if (text === "terminal-shell") {
+    runShellTerminal(req);
+    return true;
+  }
+  if (text.startsWith("terminal-hold ")) {
+    holdTerminal(req, text.slice("terminal-hold ".length));
+    return true;
+  }
+  return false;
+}
+
 function handleSessionPrompt(req) {
   if (process.env.FAKE_DEVIN_PROMPT_ERROR !== undefined) {
     refusePrompt(req);
     return;
   }
   const text = String(req.params?.prompt?.find((block) => block?.type === "text")?.text ?? "");
-  if (midTurnPrompt(req, text)) {
+  if (midTurnPrompt(req, text) || routeTerminalPrompt(req, text)) {
     return;
   }
-  if (text === "terminal-shell") {
-    runShellTerminal(req);
-  } else {
-    finishPrompt(req, `mode:${currentMode}`);
-  }
+  finishPrompt(req, `mode:${currentMode}`);
 }
 
 const methodHandlers = {
@@ -351,6 +367,38 @@ function finishAuthStatus() {
   process.exit(Number(process.env.FAKE_DEVIN_AUTH_EXIT_CODE ?? "0"));
 }
 
+function answerReverseRequest(req) {
+  const answer = pendingRequests.get(req.id);
+  if (answer === undefined) {
+    return;
+  }
+  pendingRequests.delete(req.id);
+  answer(req);
+}
+
+/** A notification: devin answers an aborted prompt with stopReason "cancelled". */
+function cancelHeldPrompt(req) {
+  if (req.method !== "session/cancel" || heldPrompt === null) {
+    return;
+  }
+  send({ jsonrpc: "2.0", id: heldPrompt, result: { stopReason: "cancelled" } });
+  heldPrompt = null;
+}
+
+function handleLine(line) {
+  const req = JSON.parse(line);
+  if (req.id === undefined) {
+    cancelHeldPrompt(req);
+    return;
+  }
+  // The client's answer to a reverse request has no method.
+  if (req.method === undefined) {
+    answerReverseRequest(req);
+    return;
+  }
+  handleRequest(req);
+}
+
 if (args[0] === "auth" && args[1] === "status") {
   logCall("auth status");
   const authDelayMs = Number(process.env.FAKE_DEVIN_AUTH_DELAY_MS ?? "0");
@@ -362,19 +410,5 @@ if (args[0] === "auth" && args[1] === "status") {
 } else if (args.includes("acp") === false) {
   process.exit(2);
 } else {
-  createInterface({ input: process.stdin }).on("line", (line) => {
-    const req = JSON.parse(line);
-    if (req.id !== undefined) {
-      // The client's answer to a reverse request: no method.
-      if (req.method === undefined) {
-        const answer = pendingRequests.get(req.id);
-        if (answer !== undefined) {
-          pendingRequests.delete(req.id);
-          answer(req);
-        }
-        return;
-      }
-      handleRequest(req);
-    }
-  });
+  createInterface({ input: process.stdin }).on("line", handleLine);
 }
