@@ -115,7 +115,7 @@ function initializeResult() {
         "cognition.ai/multiRootWorkspace": true,
         "cognition.ai/sessionRename": true,
         "cognition.ai/persistOnCreate": true,
-        "cognition.ai/midTurnPrompts": true,
+        "cognition.ai/midTurnPrompts": process.env.FAKE_DEVIN_MID_TURN_PROMPTS !== "0",
       },
     },
     authMethods: [{ id: "devin-browser", name: "Log in with browser", description: "Sign in via your browser" }],
@@ -215,35 +215,73 @@ function chunk(text) {
   });
 }
 
-function handleSessionPrompt(req) {
-  if (process.env.FAKE_DEVIN_PROMPT_ERROR !== undefined) {
-    send({ jsonrpc: "2.0", id: req.id, error: JSON.parse(process.env.FAKE_DEVIN_PROMPT_ERROR) });
-    return;
+/** The prompt a second `session/prompt` steers: `hold` leaves it open. */
+let heldPrompt = null;
+
+function finishPrompt(req, text) {
+  chunk(text);
+  send({ jsonrpc: "2.0", id: req.id, result: { stopReason: "end_turn" } });
+}
+
+function refusePrompt(req) {
+  send({ jsonrpc: "2.0", id: req.id, error: JSON.parse(process.env.FAKE_DEVIN_PROMPT_ERROR) });
+}
+
+/** devin folds a mid-turn prompt into the running turn and answers both requests with that turn's result. */
+function steerHeldPrompt(req, text) {
+  logCall(`steer:${text}`);
+  const held = heldPrompt;
+  heldPrompt = null;
+  chunk(`took:${text}`);
+  send({ jsonrpc: "2.0", id: held, result: { stopReason: "end_turn" } });
+  send({ jsonrpc: "2.0", id: req.id, result: { stopReason: "end_turn" } });
+}
+
+/** `hold` leaves the turn open; a second prompt is the steer. Returns whether the request was one of those. */
+function midTurnPrompt(req, text) {
+  if (text === "hold") {
+    heldPrompt = req.id;
+    return true;
   }
-  const finish = (text) => {
-    chunk(text);
-    send({ jsonrpc: "2.0", id: req.id, result: { stopReason: "end_turn" } });
-  };
-  const text = String(req.params?.prompt?.find((block) => block?.type === "text")?.text ?? "");
-  // `terminal-shell`: devin 3000.14.30821 sends the tool's whole command line in `command`, with no `args`.
-  // The quoted program path and single-quoted JS run under both a POSIX shell and cmd.exe's /s /c wrapping.
-  if (text === "terminal-shell") {
-    const program = "require('node:fs').writeFileSync('marker.txt','shell-line-ok');process.stdout.write('shell-line-ok')";
-    askClient("terminal/create", { sessionId: activeSessionId, command: `"${process.execPath}" -e "${program}"` }, (created) => {
-      if (created.error !== undefined) {
-        finish(`terminal-error:${String(created.error.message)}`);
-        return;
-      }
-      const terminalId = created.result?.terminalId;
-      askClient("terminal/wait_for_exit", { sessionId: activeSessionId, terminalId }, () => {
-        askClient("terminal/output", { sessionId: activeSessionId, terminalId }, (read) => {
-          finish(`terminal:${String(read.result?.output ?? "")}`);
-        });
+  if (heldPrompt === null) {
+    return false;
+  }
+  steerHeldPrompt(req, text);
+  return true;
+}
+
+// Devin 3000.14.30821 sends the tool's whole command line in `command`, with no `args`.
+// The quoted program path and single-quoted JS run under both a POSIX shell and cmd.exe's /s /c wrapping.
+function runShellTerminal(req) {
+  const program = "require('node:fs').writeFileSync('marker.txt','shell-line-ok');process.stdout.write('shell-line-ok')";
+  askClient("terminal/create", { sessionId: activeSessionId, command: `"${process.execPath}" -e "${program}"` }, (created) => {
+    if (created.error !== undefined) {
+      finishPrompt(req, `terminal-error:${String(created.error.message)}`);
+      return;
+    }
+    const terminalId = created.result?.terminalId;
+    askClient("terminal/wait_for_exit", { sessionId: activeSessionId, terminalId }, () => {
+      askClient("terminal/output", { sessionId: activeSessionId, terminalId }, (read) => {
+        finishPrompt(req, `terminal:${String(read.result?.output ?? "")}`);
       });
     });
+  });
+}
+
+function handleSessionPrompt(req) {
+  if (process.env.FAKE_DEVIN_PROMPT_ERROR !== undefined) {
+    refusePrompt(req);
     return;
   }
-  finish(`mode:${currentMode}`);
+  const text = String(req.params?.prompt?.find((block) => block?.type === "text")?.text ?? "");
+  if (midTurnPrompt(req, text)) {
+    return;
+  }
+  if (text === "terminal-shell") {
+    runShellTerminal(req);
+  } else {
+    finishPrompt(req, `mode:${currentMode}`);
+  }
 }
 
 const methodHandlers = {
