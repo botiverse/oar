@@ -1069,7 +1069,7 @@ reading the message.
 
 `Runtime.refusedSessionOptions` declares, before any session opens, the
 `SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer), each with that reason. The adapter checks the same map, so
+non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer), each with that reason. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even
@@ -1088,6 +1088,7 @@ the first turn can run. A runtime that cannot meet this rule or whose
 isolation is unverified declares `mcpServerCredentials`. Every
 `serveMcpTools` entry carries a bearer token, so the same rule applies to it.
 
+`ephemeral: true` is refused everywhere except Codex (which forwards `ephemeral: true` on `thread/start` and `thread/fork`, confirms `thread.ephemeral === true` on readback, and refuses `ephemeral: true` combined with `name` or with `resume` without `fork`),
 `goals: true` is refused everywhere except Codex and DSH ([native goals](#native-goals)),
 `endTurnProcessesOnAbort: true` everywhere except Codex in an isolated
 app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processes-on-abort)),
@@ -1114,7 +1115,7 @@ on Claude's ordered scale `low < medium < high < xhigh < max` when
 `SessionOptions.effort` is given, and reporting the applied level through
 `Session.effort()`) and refused by all
 other core runtimes and `pi-durable` via `refusedSessionOptions.effortFallback`.
-The table omits all ten, apart
+The table omits these options, apart
 from Codex's shared-placement refusal and Claude's row below (and Cursor's `serviceTierFallback` refusal is noted in its row).
 These refusals have one reason wherever the table lists them: `serviceTier`,
 no verified per-session tier setting and readback; `outputSchema`, no

@@ -20,6 +20,7 @@ export const bubRefusedSessionOptions: RefusedSessionOptions = {
   userConfiguration: "Bub reads BUB_HOME's config and the workspace .env; OAR has not verified excluding user configuration from them",
   nativeMemoryDefault: "Bub exposes no verified below-user default layer for background memory",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
+  ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "Bub's tools run without permission prompts; it has no native permission mode to inherit",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",

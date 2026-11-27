@@ -1,7 +1,5 @@
 /*
- * How a session opens: the options every runtime's `session()` takes, and
- * the MCP servers one can attach. What a runtime cannot honor is refused
- * (`UnsupportedOptionError`, `Runtime.refusedSessionOptions`).
+ * Session open options and attachable MCP servers. See `UnsupportedOptionError` and `Runtime.refusedSessionOptions` for refusals.
  */
 
 export type UserConfigurationCategory = "settings" | "mcp" | "instructions";
@@ -59,6 +57,8 @@ export interface SessionOptions {
    * so a host wanting the full history persists it. Omitted: retain everything.
    */
   readonly retainedBytes?: number;
+  /** Open an ephemeral session not materialized to the runtime's persisted store or UI session list (Codex `thread/start` and `thread/fork`, confirmed on readback; refused with `resume` without `fork`, with `name` on Codex, and by unsupported runtimes). Not recorded. */
+  readonly ephemeral?: boolean;
   /**
    * Enable structured native goals, including any model-visible goal tools.
    * Codex and DSH support true. Other runtimes refuse it before open.
