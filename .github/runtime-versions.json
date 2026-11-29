@@ -33,8 +33,8 @@
     },
     "qwen-aimock": {
       "package": "@qwen-code/qwen-code",
-      "version": "0.28.7",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/45952571971",
+      "version": "0.29.0",
+      "evidence": "https://github.com/botiverse/oar/actions/runs/46233769522",
       "command": "qwen",
       "env": "OAR_QWEN_BIN",
       "platforms": [
