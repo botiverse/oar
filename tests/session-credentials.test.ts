@@ -1,3 +1,4 @@
+import { defaultRuntimes, createCursorRuntime } from "../packages/oar/src/index.js";
 import { manualCompaction } from "../packages/oar/src/shared/manual-compaction.js";
 import { inspect } from "node:util";
 import { expect, test } from "vitest";
@@ -10,7 +11,7 @@ import type { RawEvent } from "../packages/oar/src/contracts/session.js";
 
 const secret = "sentinel-provider-secret";
 
-test.each(["KEY", "APIKEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "PASSPHRASE", "CREDENTIAL", "CREDENTIALS", "COOKIE", "PWD", "ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "GITHUB_TOKEN", "MYSQL_PWD", "PGPASSWORD", "custom_apikey"])("redacts explicit credential %s", (name) => {
+test.each(["KEY", "APIKEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "PASSPHRASE", "CREDENTIAL", "CREDENTIALS", "COOKIE", "PWD", "ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY", "AWS_BEARER_TOKEN_BEDROCK", "BOTTEGA_KEY_AIMOCK", "bottega_key_custom", "CLAUDE_CODE_OAUTH_TOKEN", "GITHUB_TOKEN", "MYSQL_PWD", "PGPASSWORD", "custom_apikey"])("redacts explicit credential %s", (name) => {
   const { redact } = sessionCredentialRedactor({ cwd: "/work", env: { [name]: secret } });
   expect(redact(`rejected ${secret}`)).toBe("rejected [redacted]");
 });
@@ -19,7 +20,7 @@ test.each([
   ["SSH_AUTH_SOCK", "/run/user/1000/ssh-agent"], ["XAUTHORITY", "/home/user/.Xauthority"],
   ["GIT_AUTHOR_EMAIL", "author@example.test"], ["GIT_AUTHOR_NAME", "Example Author"],
   ["PASSWORD_STORE_DIR", "/home/user/.password-store"], ["GNUPG_PASSPHRASE_FILE", "/home/user/passphrase"],
-  ["KEYTIMEOUT", "12345678"], ["AWS_ACCESS_KEY_ID", "public-access-id"],
+  ["KEYTIMEOUT", "12345678"], ["AWS_ACCESS_KEY_ID", "public-access-id"], ["BOTTEGA_KEY_", "empty-suffix-secret"],
   ["PATH", "/usr/local/bin:/usr/bin"], ["HOME", "/home/user"], ["PWD", "/workspace/project"], ["OLDPWD", "/workspace/previous"],
   ["API_KEY", "/etc/credentials/key"], ["AUTH_TOKEN", "~/credentials/token"], ["SECRET", String.raw`C:\credentials\key`],
   ["API_KEY", "short"], ["TOKEN", ""], ["TOKEN", null],
@@ -174,6 +175,34 @@ test("readEnvironmentCredential registers inherited runtime credentials with cas
   expect(readEnvironmentCredential({ qoder_personal_access_token: secret }, "QODER_PERSONAL_ACCESS_TOKEN", redactor, "win32")).toBe(secret);
   rememberEnvironmentCredentials(redactor, { CURSOR_API_KEY: "short", SERVICE_URL: `https://user:${secret}-db@example.test/api` }, ["CURSOR_API_KEY", "SERVICE_URL"]);
   expect(redactor.redact(`seen ${secret} and ${secret}-db and short`)).toBe("seen [redacted] and [redacted] and short");
+});
+
+test("ANTHROPIC_CUSTOM_HEADERS parses multi-line headers and auth tokens in both sessionCredentialRedactor and rememberEnvironmentCredentials", () => {
+  const bearer = "sk-custom-bearer-12345678";
+  const custom = "sk-custom-xheader-87654321";
+  const raw = `Authorization: Bearer ${bearer}\r\nX-Custom-Header: ${custom}\nX-Short: ok`;
+  const fromSession = sessionCredentialRedactor({ env: { ANTHROPIC_CUSTOM_HEADERS: raw } });
+  const fromInherited = sessionCredentialRedactor({});
+  rememberEnvironmentCredentials(fromInherited, { ANTHROPIC_CUSTOM_HEADERS: raw }, ["ANTHROPIC_CUSTOM_HEADERS"]);
+  for (const redactor of [fromSession, fromInherited]) {
+    expect(redactor.redact(`raw=${raw} line=X-Custom-Header: ${custom} bearer=${bearer} custom=${custom} ok`)).toBe(
+      "raw=[redacted] line=[redacted] bearer=[redacted] custom=[redacted] ok",
+    );
+  }
+});
+
+test("every secret: true runtime credentials.env entry except public access IDs is redacted by sessionCredentialRedactor", () => {
+  const publicIds = new Set(["AWS_ACCESS_KEY_ID"]);
+  const runtimes = [...defaultRuntimes.list(), createCursorRuntime({ execution: "subprocess", sdkModule: "@cursor/sdk" })];
+  const missed: string[] = [];
+  for (const runtime of runtimes) {
+    for (const entry of (runtime.credentials?.env ?? []).filter((item) => item.secret && !publicIds.has(item.name))) {
+      const envValue = entry.name === "ANTHROPIC_CUSTOM_HEADERS" ? `Authorization: Bearer ${secret}\nX-Custom: ${secret}-2` : secret;
+      const { redact } = sessionCredentialRedactor({ env: { [entry.name]: envValue } });
+      if (redact(`echo ${secret}`) !== "echo [redacted]") { missed.push(`${runtime.id}:${entry.name}`); }
+    }
+  }
+  expect(missed).toEqual([]);
 });
 
 
