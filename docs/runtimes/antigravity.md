@@ -361,8 +361,15 @@ caller keeps the whole input
 
 Text and tool updates project through the shared ACP mapping; unrecognized
 frames remain available verbatim. Detail strings are bounded at 10,000
-characters, while `native` retains the full value. Resume does not replay
-history. A local-provider CLI child control reached the child model but kept
+characters, while `native` retains the full value.
+
+On Linux with CLI 1.5.19 and 1.5.20, OAR's live `tool_call_ended.content`
+contained the MCP echo response and the text returned by `read_file`. An
+explicit native `session/load` replayed both outputs. With the same fixture,
+1.5.18 reported successful completion but omitted both outputs live and on
+load. Ordinary OAR resume opens the session without replaying its history. [1.5.18 and 1.5.19 comparison](../../experiments/runtime-version-checks/2026-11-28.md#antigravity-tool-results).
+
+A local-provider CLI child control reached the child model but kept
 the observed tool/text events under the parent's session id; no native child
 identity link was established. Attribution remains `opaque`, and no
 real-account child run was performed.
@@ -772,7 +779,7 @@ never rewrites the host process environment.
 The [migration report](../../experiments/antigravity-cli-acp-2026-11-05.md)
 links repeatable native controls and the runtime-specific vendor tests.
 The local behavior suite covers prompt, steer, queue, cancellation, resume,
-models, images and disposal as applicable. Required CI (`ci.yml`) installs the pinned CLI 1.5.18 archive on Linux,
+models, images and disposal as applicable. Required CI (`ci.yml`) installs the pinned CLI 1.5.20 archive on Linux,
 verifies its SHA-512, and runs the behavior and vendor suites with an isolated
 home and local provider; daily `platform-matrix.yml` runs the same install and
 suites on macOS and Windows.
