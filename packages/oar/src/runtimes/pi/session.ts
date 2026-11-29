@@ -19,6 +19,7 @@ import {
 } from "./projection.js";
 import { disposePiAgentSession } from "./lifecycle.js";
 import { openPiAgentSession, piEffectiveModel } from "./open.js";
+import { snapshotPiNative } from "./snapshot.js";
 
 /** pi's ImageContent: base64 data and its type. */
 const piImages = (images: readonly LoadedImage[]): { type: "image"; data: string; mimeType: string }[] =>
@@ -170,8 +171,8 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     if (projection.runStarted) { nativeActive = true; queueBarrier.observeRun(); }
     for (const command of commands) {
       const unstarted = event.type === "agent_settled" && !nativeActive ? nextOwner : null;
-      kernel.frame(unstarted === null ? command.body : { ...command.body,
-        events: [refusedInput(unstarted.request, "Pi settled before agent_start"), ...command.body.events] });
+      const body = { ...command.body, native: snapshotPiNative(command.body.native) };
+      kernel.frame(unstarted === null ? body : { ...body, events: [refusedInput(unstarted.request, "Pi settled before agent_start"), ...body.events] });
     }
     if (abortStarted) { void abortNative(); }
     if (event.type === "agent_settled") {
@@ -188,7 +189,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
   // returns. Subscribe first so its real activity keeps prompt admission busy.
   // Model validation and credential registration have already completed.
   const requests = await bindPiExtensions(piAgentSession, {
-    onError: native => { kernel.frame({ type: "extension_error", native, events: [] }); },
+    onError: native => { kernel.frame({ type: "extension_error", native: snapshotPiNative(native), events: [] }); },
   }, options.modelRequests === "latest");
   queueBarrier.observeRun();
   const openedModel = piEffectiveModel(piAgentSession);
