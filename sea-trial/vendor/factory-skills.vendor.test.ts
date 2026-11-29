@@ -14,16 +14,22 @@ test.skipIf(process.env.OAR_TEST !== "factory-aimock")("Factory native skill met
   const provider = await startFactoryAimock();
   const home = provider.env.HOME;
   assert.ok(home !== undefined);
-  const allowed = { ...provider.env, PATH: process.env.PATH ?? "", SystemRoot: process.env.SystemRoot ?? "" };
+  // Use a refused loopback port for remote feature flags in both catalog processes.
+  const proxy = "http://127.0.0.1:0";
+  const allowed = {
+    ...provider.env, PATH: process.env.PATH ?? "", SystemRoot: process.env.SystemRoot ?? "",
+    HTTP_PROXY: proxy, HTTPS_PROXY: proxy, ALL_PROXY: proxy, NO_PROXY: "127.0.0.1,localhost",
+  };
   const env = { ...Object.fromEntries(Object.keys(process.env).map(key => [key, null])), ...allowed };
-  const installation = await factoryRuntime.installation();
-  expectAvailable(installation, "Factory");
-  assert.equal(installation.via, "executable");
   const config = join(home, ".factory/settings.json");
   const settings = asRecord(JSON.parse(await readFile(config, "utf8")));
   assert.ok(settings);
-  const configText = JSON.stringify({ ...settings, disabledSkills: ["oar-user"] });
+  // Droid can upload telemetry directly even when its API requests use the proxy.
+  const configText = JSON.stringify({ ...settings, disabledSkills: ["oar-user"], telemetry: { enabled: false } });
   await writeFile(config, configText);
+  const installation = await factoryRuntime.installation({ env: { ...env, OAR_FACTORY_BIN: process.env.OAR_FACTORY_BIN ?? null } });
+  expectAvailable(installation, "Factory");
+  assert.equal(installation.via, "executable");
   for (const [base, name, flags] of [[home, "oar-user", ""], [provider.cwd, "oar-project", ""], [provider.cwd, "oar-hidden", "user-invocable: false\n"], [provider.cwd, "oar-manual", "disable-model-invocation: true\n"]] as const) {
     const dir = join(base, ".factory/skills", name);
     await mkdir(dir, { recursive: true });
