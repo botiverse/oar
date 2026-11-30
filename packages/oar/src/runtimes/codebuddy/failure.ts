@@ -49,8 +49,18 @@ function classifyCodebuddyData(data: JsonRecord | null): { readonly failure: Fai
 }
 
 function structuredReason(data: JsonRecord | null, base: string): string {
-  if (base !== "" && base !== "Internal error") { return base; }
-  return nonEmpty(data?.details) ?? nonEmpty(data?.message) ?? (base === "" ? "CodeBuddy ACP prompt failed" : base);
+  const trimmed = base.trim();
+  if (trimmed !== "" && trimmed !== "Internal error") { return base; }
+  return nonEmpty(data?.details) ?? nonEmpty(data?.message) ?? (trimmed === "" ? "CodeBuddy ACP prompt failed" : trimmed);
+}
+
+function isKnownCategory(category: unknown): boolean {
+  return category === "cancelled" || category === "quota" || category === "internal"
+    || (typeof category === "string" && Object.hasOwn(CATEGORIES, category));
+}
+
+function hasCodebuddyFailureSignal(data: JsonRecord): boolean {
+  return isKnownCategory(data.category) || asNumber(data.statusCode) !== null || errorCodeFailure(data) !== null;
 }
 
 function outcomeFromCodebuddyData(data: JsonRecord | null, reason: string): TurnOutcome {
@@ -85,6 +95,6 @@ export function codebuddyPromptOutcome(response: JsonRecord): TurnOutcome | null
 /** A rejected prompt RPC carrying CodeBuddy's structured `error.data` (2.188.0+). */
 export const codebuddyFailureOutcome: AcpFailureReader = (error) => {
   const data = asRecord(error instanceof Error && "data" in error ? error.data : undefined);
-  if (data === null || Object.keys(data).length === 0) { return null; }
+  if (data === null || !hasCodebuddyFailureSignal(data)) { return null; }
   return outcomeFromCodebuddyData(data, acpErrorReason(error));
 };

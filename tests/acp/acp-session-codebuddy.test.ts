@@ -148,13 +148,22 @@ test.each([
   });
 });
 
-test("CodeBuddy gates aborted on data.category === cancelled, never bare -32002, and falls through without structured data", () => {
+test("CodeBuddy gates aborted on data.category === cancelled, never bare -32002, and falls through without recognized signals", () => {
   expect(codebuddyFailureOutcome(new RequestError(-32_002, "Request cancelled", { category: "cancelled" }), [])).toEqual({ kind: "aborted" });
   expect(codebuddyFailureOutcome(new RequestError(-32_002, "Resource not found"), [])).toBeNull();
+  expect(codebuddyFailureOutcome(new RequestError(-32_002, "Resource not found", { resource: "session" }), [])).toBeNull();
   expect(acpFailureOutcome(new RequestError(-32_002, "Resource not found"), [], codebuddyAcpProfile.failureOutcome)).toEqual({ kind: "failed", failure: "unknown", reason: "Resource not found" });
-  expect(acpFailureOutcome(new RequestError(-32_002, "Resource not found", { resource: "session" }), [], codebuddyAcpProfile.failureOutcome)).toEqual({ kind: "failed", failure: "unknown", reason: "Resource not found" });
   expect(codebuddyFailureOutcome(new RequestError(-32_603, "Internal error", "plain text"), [])).toBeNull();
   expect(codebuddyFailureOutcome(new RequestError(-32_603, "Internal error", {}), [])).toBeNull();
+});
+
+test("CodeBuddy falls through to acpFailureOutcome on unrelated data or unknown categories and trims whitespace reasons", () => {
+  expect(acpFailureOutcome(new RequestError(-32_603, "401 Unauthorized", { requestId: "req-1" }), [], codebuddyAcpProfile.failureOutcome))
+    .toEqual({ kind: "failed", failure: "auth", reason: "401 Unauthorized" });
+  expect(acpFailureOutcome(new RequestError(-32_603, "Overloaded", { category: "future_category" }), [], codebuddyAcpProfile.failureOutcome))
+    .toEqual({ kind: "failed", failure: "overloaded", reason: "Overloaded" });
+  expect(acpFailureOutcome(new RequestError(-32_603, "   ", { category: "custom_model_auth", statusCode: 401, details: "401 Bad token" }), [], codebuddyAcpProfile.failureOutcome))
+    .toEqual({ kind: "failed", failure: "auth", status: 401, reason: "401 Bad token" });
 });
 
 test("CodeBuddy wire JSON-RPC 401 custom_model_auth classifies as auth and redacts env credentials", async () => {
