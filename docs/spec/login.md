@@ -392,6 +392,7 @@ declares no network, refresh or key-command execution. The
 | opencode | none: OpenCode 2's per-provider sign-in is on `createOpencodeProviderAuth` | none | | |
 | pi | not yet | not yet | | |
 | dsh | none | none | | |
+| bottega | none: keys come from env, `BOTTEGA_HOME/.env`, `settings.json` (`BOTTEGA_KEY_<ID>`), or Codex `CODEX_HOME/auth.json` | none | | |
 
 The verification notes describe observed versions. The minimum version
 for Claude's pasted login flow is 2.1.126, for Codex device-code login it
@@ -496,7 +497,7 @@ runtime oar does not sign in.
 | grok | `grok logout`, stdin closed; reads `grok models` afterward | clears its cached sign-in; server-side revocation not observed | 1.0.77 verified | 60 s |
 | factory | ACP `initialize` then `logout`; reads `auth/status` afterward; a set `FACTORY_API_KEY` is `still_logged_in` | clears droid's stored sign-in; server-side revocation not observed | 1.12.1 verified (signed out) | 30 s |
 | codebuddy | stream-json control request `{subtype: "logout"}`; reads `initialize.account` afterward | clears the local sign-in; no server-side revocation | 2.183.0 verified | 60 s |
-| devin, dsh, opencode, pi, qoder, qwen | no `logout` (pi's provider logouts are on `createPiProviderAuth`, OpenCode 2's on `createOpencodeProviderAuth`; qoder signs out only in its interactive UI) | | | |
+| bottega, devin, dsh, opencode, pi, qoder, qwen | no `logout` (pi's provider logouts are on `createPiProviderAuth`, OpenCode 2's on `createOpencodeProviderAuth`; qoder signs out only in its interactive UI) | | | |
 
 ## CLI
 

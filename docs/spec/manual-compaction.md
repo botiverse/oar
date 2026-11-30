@@ -121,7 +121,7 @@ Kimi KAP, which calls `POST /sessions/{id}:compact` and settles on WS
 `compaction_ended`) use the
 terminal records above. With no adapter-held input, a synchronous observer
 of the release record can submit another prompt when status is idle. ACP, Pi
-SDK/RPC, Claude, Kimi (KAP), Qoder, Qwen, Cursor and Factory held inputs instead keep status at
+SDK/RPC, Bottega, Claude, Kimi (KAP), Qoder, Qwen, Cursor and Factory held inputs instead keep status at
 `running / waiting_model` until their dispatch or withdrawal. The accepted
 `queued: "adapter"` response and carrying prompt request expose this
 reservation in the stream, including the interval before native start or
@@ -194,6 +194,7 @@ its unit regressions use a controlled SDK stand-in.
 | Qoder | Supported, idle only. `/compact` is intercepted before custom commands. Same-command UUID start, manual `compact_boundary`, and command completion/cancellation are required. A completed boundary wins later cancellation; a successful command without a boundary yields `not_compacted`. |
 | Cursor | Unknown before open. Sessions whose SDK agent supplies `summarize()` offer idle-only compaction. The method returns a run id; its root summary status and terminal run result identify completion. An aborted run without a terminal summary returns aborted without inventing a compaction end. |
 | DSH | Supported, idle only. Native `compactNow` receives a command id; its result and a matching start/end pair prove completion. An empty selection returns `not_compacted`. |
+| Bottega | Unsupported: bottega repaints its screen automatically when a step's cost calls for it; `bottega serve` exposes no command to request compaction. |
 | Pi Durable | Undeclared; no session member. |
 
 Claude's command-source read and dispatch are separate native messages, not

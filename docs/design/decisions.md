@@ -659,7 +659,7 @@ S3 compatible endpoint, though an S3 service already exists.
 
 **What counts as native:** the interface the runtime's own vendor ships
 and maintains. A first party ACP server is native (`opencode acp`,
-`kimi acp`, `grok agent stdio`, a future `dim acp`), and so is an SDK or a
+`kimi acp`, `grok agent stdio`, community `dima acp`), and so is an SDK or a
 CLI protocol from the vendor (`codex app-server`, claude's stream-json,
 `@cursor/sdk`). A runtime without one waits for one, or OAR writes its
 adapter against whatever the vendor does publish.
