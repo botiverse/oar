@@ -30,6 +30,8 @@ import { startDimAimock } from "./dim-aimock.js";
 import { createBubRuntime } from "../../packages/oar/src/community/bub/index.js";
 import { startBubAimock } from "./bub-aimock.js";
 import { opencodeSharedBackend } from "./opencode-shared.js";
+import { bottegaRuntime } from "../../packages/oar/src/runtimes/bottega/index.js";
+import { startBottegaAimock } from "./bottega-aimock.js";
 
 const claudeSession = claudeRuntime.session;
 const codexInstallation = codexRuntime.installation;
@@ -188,6 +190,19 @@ export async function selectBackend(target: string): Promise<Backend> {
         return session;
       };
       return { aimock, runtime: { ...dim, id: target, session: open } };
+    }
+    case "bottega-aimock": {
+      // Runs the bundled @botiverse/bottega (or OAR_BOTTEGA_BIN); Linux CI runs it.
+      const aimock = await startBottegaAimock();
+      const open: Runtime["session"] = async (installation, options) => {
+        const session = await bottegaRuntime.session(installation, { ...options, cwd: aimock.cwd, env: { ...options.env, ...aimock.env } });
+        return session;
+      };
+      const listModels: Runtime["listModels"] = async (installation, options) => {
+        const listed = await bottegaRuntime.listModels(installation, { ...options, cwd: aimock.cwd, env: { ...options?.env, ...aimock.env } });
+        return listed;
+      };
+      return { aimock, runtime: { ...bottegaRuntime, id: target, session: open, listModels } };
     }
     case "bub-aimock": {
       // Community runtime: run locally against an installed `bub` with its ACP plugin; no CI job installs it.

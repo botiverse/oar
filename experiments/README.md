@@ -23,6 +23,7 @@
 
 - [Claude compaction start](claude-compaction-start/README.md) records manual and automatic stream-json lifecycles on 2.1.326.
 
+- [Antigravity input size on agy 1.5.20](antigravity-input-size-2026-11-29/README.md) measures where the wrapped request loses metadata and user text.
 - [Antigravity quota notices and prompt usage](antigravity-prompt-usage/README.md) records Gemini account observations and two isolated agy 1.5.12 token controls.
 
 - [Process-tree kill across a user boundary](cross-user-kill/README.md): under a `sudo -u` wrapper the worker's processes answer OAR's signals with EPERM and an orphan holds the runtime's pipes; EPERM is now not a failure and the pipe wait is bounded, with the holders reported.
@@ -48,6 +49,9 @@
 
 - [Kimi first Web startup](kimi-web-startup/README.md): native first-token race, readiness gate, warm bypass and reader deadlines; [upstream #5035](https://github.com/MoonshotAI/kimi-code/issues/5035).
 
+- [Runtime version check: 2026-11-29](runtime-version-checks/2026-11-29.md) records the Antigravity and Qwen pin updates, Bottega 0.3.4, and the original Factory and Windows CI failures.
+- [Runtime version check: 2026-11-28](runtime-version-checks/2026-11-28.md) compares Antigravity tool output on 1.5.18 and 1.5.19 and records the Windows startup failures and four changed release lines.
+- [Runtime version check: 2026-11-27](runtime-version-checks/2026-11-27.md) records the Pi and Qwen pin updates, the later Pi 1.7.0 release, and three Windows failures.
 - [Runtime version check: 2026-11-26](runtime-version-checks/2026-11-26.md) records the Antigravity 1.5.18 baseline, Pi and Qwen candidate failures, and Windows retry evidence.
 - [Runtime version check: 2026-11-25](runtime-version-checks/2026-11-25.md) covers Antigravity 1.5.17 on Linux, three-platform Cursor and OpenCode candidate results, and seven original CI failures.
 - [Runtime version check: 2026-11-24](runtime-version-checks/2026-11-24.md) covers the Antigravity 1.5.16 baseline, Cursor 1.5.0 skill parity and five OpenCode CI failures.

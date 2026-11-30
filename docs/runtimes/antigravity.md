@@ -342,27 +342,42 @@ groups in all five
 These are CLI/local-provider observations, not a reproduction of the
 reported macOS desktop UI hang.
 
-**OAR bounds one input at 185,000 bytes.** Observed on agy 1.5.6 (a
-signed-in machine, 2026-11-12): with the instruction at the top and a code
-word at each end, a 185,000-byte prompt got both words back and a
-200,000-byte one only the first; in an earlier round, `transcript_full` held
-a 250,110-byte input cut at 192,159 bytes with `<truncated 58527 bytes>`,
-while the conversation database kept it whole; a third-party bridge had
-reported a cut near 192,000 bytes on 1.5.4. Inferred: agy can drop the end
-of a long input without saying so. These observations do not show what the
-model saw at either size, and agy's cut point was not measured. So a prompt,
-steer or queued input whose text is longer than 185,000 UTF-8 bytes (the
-largest measured input whose two code words both came back) is refused
-before it is sent (`unsupported`, `failure: input_too_large`), and the
-caller keeps the whole input
-([probes and results](../../experiments/antigravity-input-size-2026-11-12/README.md)).
+**OAR bounds one input at 185,000 UTF-8 bytes.** A prompt, steer or queued
+input above this size is refused before sending (`unsupported`,
+`failure: input_too_large`), so the caller keeps the whole input.
+
+On agy 1.5.20, a loopback HTTP provider captured the main inference request
+for a single text block in a fresh ACP session. agy kept up to 192,000
+bytes of the wrapped text at a complete UTF-8 character boundary. With
+15 bytes before the user text and 400 after it, 191,585 user bytes fit with
+all metadata intact. At 191,985 user bytes the full text still fit, but all
+trailing metadata was gone. At 191,986 the final user byte was lost too.
+Prose, random Base64, multibyte text and repeated ASCII all showed these
+boundaries. ACP returned `end_turn` without a truncation warning. The
+185,000-byte guard leaves 6,585 bytes of headroom below the intact boundary
+in this request shape. [1.5.20 measurements](../../experiments/antigravity-input-size-2026-11-29/README.md)
+
+On a signed-in agy 1.5.6, the model returned both endpoint code words from
+a 185,000-byte prompt and only the first from a 200,000-byte prompt. An
+earlier 250,110-byte input appeared clipped at 192,159 bytes in
+`transcript_full` with `<truncated 58527 bytes>`, while the conversation
+database retained the full input. A third-party bridge also reported a cut
+near 192,000 bytes on 1.5.4. The 1.5.6 experiment did not capture the model
+request body. [1.5.6 probes and results](../../experiments/antigravity-input-size-2026-11-12/README.md)
 
 ### Observation, children, and history
 
 Text and tool updates project through the shared ACP mapping; unrecognized
 frames remain available verbatim. Detail strings are bounded at 10,000
-characters, while `native` retains the full value. Resume does not replay
-history. A local-provider CLI child control reached the child model but kept
+characters, while `native` retains the full value.
+
+On Linux with CLI 1.5.19 and 1.5.20, OAR's live `tool_call_ended.content`
+contained the MCP echo response and the text returned by `read_file`. An
+explicit native `session/load` replayed both outputs. With the same fixture,
+1.5.18 reported successful completion but omitted both outputs live and on
+load. Ordinary OAR resume opens the session without replaying its history. [1.5.18 and 1.5.19 comparison](../../experiments/runtime-version-checks/2026-11-28.md#antigravity-tool-results).
+
+A local-provider CLI child control reached the child model but kept
 the observed tool/text events under the parent's session id; no native child
 identity link was established. Attribution remains `opaque`, and no
 real-account child run was performed.
@@ -772,7 +787,7 @@ never rewrites the host process environment.
 The [migration report](../../experiments/antigravity-cli-acp-2026-11-05.md)
 links repeatable native controls and the runtime-specific vendor tests.
 The local behavior suite covers prompt, steer, queue, cancellation, resume,
-models, images and disposal as applicable. Required CI (`ci.yml`) installs the pinned CLI 1.5.18 archive on Linux,
+models, images and disposal as applicable. Required CI (`ci.yml`) installs the pinned CLI 1.5.20 archive on Linux,
 verifies its SHA-512, and runs the behavior and vendor suites with an isolated
 home and local provider; daily `platform-matrix.yml` runs the same install and
 suites on macOS and Windows.

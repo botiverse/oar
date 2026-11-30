@@ -66,6 +66,8 @@
  * executable's own line; an unselected line is not an outdated installation.
  * A changed OpenCode binary also needs opencode-release-lines.ts; v1 additionally
  * needs opencode-prompt-options.ts to recheck native configuration and agents.
+ * For current v2, use the catalog check in the historical release-lines probe.
+ * Verify accepted prompt options with opencode-v2-prompts/oar.ts (loopback).
  * For v2 startup failures, opencode-startup.ts compares native cold concurrent
  * bootstrap with sequential/warm controls without OAR or model requests.
  */
@@ -73,6 +75,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import path from "node:path";
+import { BOTTEGA_PACKAGE } from "../packages/oar/src/runtimes/bottega/installation.js";
 import { versionAtLeast } from "../packages/oar/src/shared/update.js";
 import { allRuntimes } from "../sea-trial/harness/runtimes.js";
 
@@ -82,6 +85,7 @@ const CURSOR_PACKAGE = "@cursor/sdk";
 const sources: readonly { id: string; url: string; major?: number }[] = [
   // The Linux manifest used by the official https://antigravity.google/cli/install.sh.
   { id: "antigravity", url: "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json" },
+  { id: "bottega", url: `https://registry.npmjs.org/${BOTTEGA_PACKAGE}/latest` },
   { id: "claude", url: "https://registry.npmjs.org/@anthropic-ai/claude-code/latest" },
   { id: "codex", url: "https://registry.npmjs.org/@openai/codex/latest" },
   { id: "cursor", url: `https://registry.npmjs.org/${CURSOR_PACKAGE}/latest` },
@@ -125,9 +129,9 @@ const SDKS: Readonly<Record<string, { packageName: string; from: URL }>> = {
   },
 };
 
-async function sdkVersion(sdk: { packageName: string; from: URL }): Promise<string> {
-  const manifest = findPackageJSON(sdk.packageName, sdk.from);
-  assert.ok(manifest !== undefined, `cannot locate the installed ${sdk.packageName} manifest`);
+async function packageVersion({ packageName, from }: { packageName: string; from: URL }): Promise<string> {
+  const manifest = findPackageJSON(packageName, from);
+  assert.ok(manifest !== undefined, `cannot locate the installed ${packageName} manifest`);
   const data: unknown = JSON.parse(await readFile(manifest, "utf8"));
   assert.ok(typeof data === "object" && data !== null && "version" in data && typeof data.version === "string");
   return versionOf(data.version);
@@ -150,7 +154,12 @@ const results = await Promise.all(sources.map(async ({ id, url, major }) => {
     let installed: string | null = null;
     const sdk = SDKS[id];
     if (sdk !== undefined) {
-      installed = await sdkVersion(sdk);
+      installed = await packageVersion(sdk);
+    } else if (id === "bottega" && installation?.kind === "available" && installation.via === "bundled") {
+      installed = await packageVersion({
+        packageName: BOTTEGA_PACKAGE,
+        from: new URL("../packages/oar/src/runtimes/bottega/installation.ts", import.meta.url),
+      });
     } else if (installation?.kind === "available" && installation.via === "executable" && installation.version !== undefined) {
       installed = versionOf(installation.version);
     }

@@ -143,12 +143,13 @@ runtimes may legitimately differ.
 - `OAR_TEST=<runtime>-aimock pnpm sea-trial` (`claude-aimock`, `codex-aimock`,
   `pi-aimock`, `pi-rpc-aimock`, `pi-durable-aimock`, `qwen-aimock`,
   `grok-aimock`, `kimi-aimock`, `opencode-aimock`, `codebuddy-aimock`,
-  `dsh-aimock`, `factory-aimock`, `antigravity-aimock`; Qoder uses `qoder-native`): the real
+  `dsh-aimock`, `factory-aimock`, `antigravity-aimock`, `bottega-aimock`; Qoder uses `qoder-native`): the real
   vendor binary and adapter with only the model provider scripted, no login. Use it when you touched a runtime's adapter: it
-  catches real-process integration mistakes the mock cannot. The community
-  `dim-aimock` and `bub-aimock` backends work the same way but have no CI job
-  and are not in `sea-trial/all.ts`'s default list; run them with `dima`, or
-  `bub` and its ACP plugin, installed.
+  catches real-process integration mistakes the mock cannot. `bottega-aimock`
+  runs the bundled `@botiverse/bottega` and, like pi, needs no install; it runs on
+  Linux CI only. The community `dim-aimock` and `bub-aimock` backends work the
+  same way but have no CI job and are not in `sea-trial/all.ts`'s default list;
+  run them with `dima`, or `bub` and its ACP plugin, installed.
 - `OAR_TEST=scripted pnpm sea-trial`: the public `scriptedRuntime`
   (`@botiverse/oar/testing`) held to the same contract.
 - `pnpm tsx sea-trial/all.ts [backend...]`: several backends, by default
@@ -163,7 +164,7 @@ runtimes may legitimately differ.
   Pin local native binaries to the CI versions before comparing results (for
   example, `OAR_CODEBUDDY_BIN=/absolute/path/to/2.179.3/codebuddy`): an old
   installation found on PATH is not evidence about the pinned version.
-- `OAR_TEST=<real id>` (`antigravity`, `claude`, `codebuddy`, `codex`, `cursor`, `devin`, `dsh`,
+- `OAR_TEST=<real id>` (`antigravity`, `bottega`, `claude`, `codebuddy`, `codex`, `cursor`, `devin`, `dsh`,
   `factory`, `grok`, `kimi`, `opencode`, `pi`, `qoder`, `qwen`): your local installation and login. The final word when
   vendor reality is in doubt; it costs quota, so never run it by default.
 
@@ -318,7 +319,7 @@ newer push or dispatch on the same ref cancels any in-progress or queued
   offline Cursor SDK skill-loader parity against local fixtures, OpenCode 2.2.7
   isolated native tool cleanup and skills, Kimi native login and workspace skill
   discovery cleanup (both `kimi-login` and `kimi-skills` pins), and the pinned
-  agy CLI 1.5.18 (`antigravity-aimock` behavior and vendor suites against a
+  agy CLI 1.5.20 (`antigravity-aimock` behavior and vendor suites against a
   local Gemini provider in an isolated home, concurrency 2), followed by the
   separate 1.5.11 file-skills comparison. OpenCode,
   Kimi and Antigravity upload diagnostic artifacts, failures included.
