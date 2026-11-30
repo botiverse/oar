@@ -1,18 +1,21 @@
 import { client, methods, PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
 import type { LoginAccount } from "../../contracts/login.js";
 import { environmentHome } from "../../shared/environment-home.js";
-import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
-import { antigravityEnvironment } from "./environment.js";
+import { antigravitySilentAuthEnv, hasAntigravitySshEnv } from "./environment.js";
+import { antigravityNoBrowserEnv } from "./login-browser.js";
 import { withQueryDeadline } from "../../shared/executable/query.js";
 import { asRecord, asRecordList } from "../../shared/json.js";
 import { startAcpProcess, type AcpProcess } from "../../shared/acp/process.js";
 import { antigravityStateArgs } from "./state-directory.js";
 import { readAntigravityTokenEmail, readPersistedAcpOAuthMethod } from "./token-email.js";
 
+export { antigravitySilentAuthEnv } from "./environment.js";
+
 const PLAN_QUERY = "Antigravity plan query";
 const PLAN_TIMEOUT_MS = 5000;
 const PLAN_CACHE_TTL_MS = 5 * 60_000;
 const META_KEY = "_meta";
+const SILENT_PERSONAL_METHOD = "terminal-login";
 
 const planCache = new Map<string, { readonly plan: string; readonly expiresAt: number }>();
 
@@ -32,31 +35,26 @@ export function projectAntigravityTier(payload: unknown): string | undefined {
   return typeof tier?.name === "string" && tier.name.trim() !== "" ? tier.name.trim() : undefined;
 }
 
-function silentAuthEnv(env: Readonly<NodeJS.ProcessEnv>, preserveAutoUpdateEnv: boolean): NodeJS.ProcessEnv {
-  const existingSsh = environmentValue(env, "SSH_CONNECTION");
-  const overlay = {
-    SSH_CONNECTION: existingSsh !== undefined && existingSsh !== "" ? existingSsh : "1",
-    DISPLAY: null,
-    WAYLAND_DISPLAY: null,
-  };
-  return preserveAutoUpdateEnv ? sessionEnvironment(overlay, env) : antigravityEnvironment(overlay, env);
-}
-
 /**
- * Defense-in-depth child environment for agy's silent ACP tier read:
- * `[sym]` + `[env]` agy 1.5.13 `google3/third_party/jetski/cli/acp/auth/auth.browserUnavailableReason`
- * checks `SSH_CONNECTION`, `SSH_CLIENT`, and `SSH_TTY` (then `DISPLAY` and
- * `WAYLAND_DISPLAY` on Linux) before opening a browser, returning JSON-RPC
- * `-32603` immediately if silent auth cannot satisfy the requested method.
- * This is a backstop only; callers must confirm sign-in with `agy models`,
- * match the persisted method from `cache/acp-auth-state.json`, and enforce a
- * short deadline that kills the child process.
+ * Choose a non-interactive ACP `authenticate` `methodId` for the persisted OAuth mode:
+ * `oauth-personal` uses agy's internal `"terminal-login"` consumer alias (returns
+ * `-32000` without launching a browser on Linux, macOS, and Windows while keeping
+ * the same keyring/file store as `agy models`); `oauth-business` has no silent
+ * alias and relies on cleared display vars plus a temporary POSIX no-op launcher on
+ * `PATH`, so it is omitted on Windows unless caller env already sets an SSH var.
  */
-export function antigravitySilentAuthEnv(env: Readonly<NodeJS.ProcessEnv>): NodeJS.ProcessEnv {
-  return silentAuthEnv(env, false);
+export function antigravityTierAuthMethod(
+  persistedMethod: string,
+  env: Readonly<NodeJS.ProcessEnv>,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  if (persistedMethod === "oauth-personal") { return SILENT_PERSONAL_METHOD; }
+  if (persistedMethod !== "oauth-business") { return undefined; }
+  if (platform === "linux" || platform === "darwin" || hasAntigravitySshEnv(env, platform)) { return persistedMethod; }
+  return undefined;
 }
 
-async function requestTier(process: AcpProcess, methodId: string, signal: AbortSignal): Promise<string | undefined> {
+async function requestTier(process: AcpProcess, advertisedMethod: string, authMethod: string, signal: AbortSignal): Promise<string | undefined> {
   await process.spawned;
   signal.throwIfAborted();
   const initialized = await process.connection.agent.request(methods.agent.initialize, {
@@ -70,56 +68,94 @@ async function requestTier(process: AcpProcess, methodId: string, signal: AbortS
   if (antigravityCaps?.tier !== true) {
     return undefined;
   }
-  if (!asRecordList(root?.authMethods).some((entry) => entry.id === methodId)) {
+  if (!asRecordList(root?.authMethods).some((entry) => entry.id === advertisedMethod)) {
     return undefined;
   }
-  // `[sym]` + `[env]` agy 1.5.13: `authenticate` calls `trySilentConsumer` -> `fetchTier`
-  // (`GetUserTier` + `GetLoadCodeAssistResponse`, no `SaveUserTier`, no model session, no quota);
-  // live strace/stat confirmed `antigravity-oauth-token` is opened read-only after `agy models`.
-  const reply = await process.connection.agent.request("authenticate", { methodId });
+  // `[sym]` + `[env]` agy 1.5.13/1.5.20: `authenticate` calls `trySilentConsumer` /
+  // `trySilentBusiness` -> `fetchTier` (`GetUserTier` + `GetLoadCodeAssistResponse`,
+  // no `SaveUserTier`, no model session, no quota); live probe confirmed `"terminal-login"`
+  // returns `-32000` without opening a browser when signed out while keeping OS keyring access.
+  const reply = await process.connection.agent.request("authenticate", { methodId: authMethod });
   return projectAntigravityTier(reply);
+}
+
+async function disposeBrowserQuietly(
+  browser: Awaited<ReturnType<typeof antigravityNoBrowserEnv>> | undefined,
+  cleanup: { readonly exited?: Promise<unknown>; readonly signal?: AbortSignal },
+): Promise<void> {
+  if (browser === undefined) { return; }
+  const remove = async (): Promise<void> => {
+    try { await browser.dispose(); } catch { /* Best-effort temporary launcher cleanup. */ }
+  };
+  if (cleanup.exited === undefined) { await remove(); return; }
+  const finish = async (): Promise<void> => {
+    try { await cleanup.exited; } catch { /* Child shutdown settled. */ }
+    await remove();
+  };
+  // Keep the temporary no-op launcher on PATH until agy acp exits so shutdown never races lookpath.
+  if (cleanup.signal?.aborted === true) { void finish(); return; }
+  await finish();
 }
 
 /**
  * Best-effort read of Antigravity's subscription tier name via ACP `authenticate`
  * on a fresh `agy acp` process (no `--process-per-session`, no `session/new`).
- * Caches positive readings briefly per `(command, home, methodId, email)` so
- * repeated status polls do not spawn `agy acp` every time.
+ * Caches positive readings briefly per `(command, home, storeMode, methodId, email)`
+ * so repeated status polls do not spawn `agy acp` every time.
  */
 export async function readAntigravityPlan(
   command: string,
   env: Readonly<NodeJS.ProcessEnv>,
-  options: { readonly timeoutMs: number; readonly signal?: AbortSignal; readonly email?: string; readonly preserveAutoUpdateEnv?: boolean },
+  options: { readonly timeoutMs: number; readonly signal?: AbortSignal; readonly email?: string; readonly preserveAutoUpdateEnv?: boolean; readonly platform?: NodeJS.Platform },
 ): Promise<string | undefined> {
   const budgetMs = Math.min(options.timeoutMs, PLAN_TIMEOUT_MS);
   if (budgetMs <= 0 || options.signal?.aborted === true) { return undefined; }
-  const methodId = await readPersistedAcpOAuthMethod(env);
-  if (methodId === undefined) { return undefined; }
-  const cacheKey = `${command}\0${environmentHome(env)}\0${methodId}\0${options.email ?? ""}`;
+  const persistedMethod = await readPersistedAcpOAuthMethod(env);
+  if (persistedMethod === undefined) { return undefined; }
+  const platform = options.platform ?? process.platform;
+  const authMethod = antigravityTierAuthMethod(persistedMethod, env, platform);
+  if (authMethod === undefined) { return undefined; }
+  const storeMode = hasAntigravitySshEnv(env, platform) ? "ssh" : "local";
+  const cacheKey = `${command}\0${environmentHome(env)}\0${storeMode}\0${persistedMethod}\0${options.email ?? ""}`;
   const cached = planCache.get(cacheKey);
   if (cached !== undefined && cached.expiresAt > Date.now()) { return cached.plan; }
-  const resolved = await withQueryDeadline<string | null>(
-    PLAN_QUERY,
-    budgetMs,
-    async (signal, own) => {
-      try {
-        const runtime = own(startAcpProcess(command, ["acp", ...antigravityStateArgs(env)], client({ name: "oar" }), {
-          env: silentAuthEnv(env, options.preserveAutoUpdateEnv === true),
-          inheritStderr: false,
-          redact: () => "Antigravity tier query failed",
-        }));
-        return (await requestTier(runtime, methodId, signal)) ?? null;
-      } catch {
-        return null;
-      }
-    },
-    null,
-    options.signal,
-  );
-  if (resolved !== null) {
-    planCache.set(cacheKey, { plan: resolved, expiresAt: Date.now() + PLAN_CACHE_TTL_MS });
+  const baseEnv = antigravitySilentAuthEnv(env, options.preserveAutoUpdateEnv === true, platform);
+  const needsNoBrowserPath = authMethod === "oauth-business" && !hasAntigravitySshEnv(baseEnv, platform);
+  if (needsNoBrowserPath && process.platform !== "linux" && process.platform !== "darwin") { return undefined; }
+  let browser: Awaited<ReturnType<typeof antigravityNoBrowserEnv>> | undefined = undefined;
+  const cleanup: { exited?: Promise<unknown>; signal?: AbortSignal } = {};
+  try {
+    browser = needsNoBrowserPath ? await antigravityNoBrowserEnv(baseEnv) : undefined;
+    const childEnv = browser?.env ?? baseEnv;
+    const resolved = await withQueryDeadline<string | null>(
+      PLAN_QUERY,
+      budgetMs,
+      async (signal, own) => {
+        cleanup.signal = signal;
+        try {
+          const runtime = own(startAcpProcess(command, ["acp", ...antigravityStateArgs(env)], client({ name: "oar" }), {
+            env: childEnv,
+            inheritStderr: false,
+            redact: () => "Antigravity tier query failed",
+          }));
+          cleanup.exited = runtime.exited;
+          return (await requestTier(runtime, persistedMethod, authMethod, signal)) ?? null;
+        } catch {
+          return null;
+        }
+      },
+      null,
+      options.signal,
+    );
+    if (resolved !== null) {
+      planCache.set(cacheKey, { plan: resolved, expiresAt: Date.now() + PLAN_CACHE_TTL_MS });
+    }
+    return resolved ?? undefined;
+  } catch {
+    return undefined;
+  } finally {
+    await disposeBrowserQuietly(browser, cleanup);
   }
-  return resolved ?? undefined;
 }
 
 /** Combine read-only plain-file email (when authoritative) and silent ACP tier into `LoginAccount`. */

@@ -661,13 +661,25 @@ confirmed.
   When `agy models` confirms a sign-in, OAR reads two optional account fields
   without opening a model session or spending quota ([account.ts](../../packages/oar/src/runtimes/antigravity/account.ts)):
   `account.plan` from ACP `authenticate` (`_meta.antigravity.tier.name`, `[env]`
-  agy 1.5.13) using only the single OAuth `methodId` persisted in
-  `cache/acp-auth-state.json` when `initialize` advertises
-  `_meta.antigravity.tier: true`, bounded to 5 s with `SSH_CONNECTION` set and
-  display variables cleared as a browser-launch backstop (`[sym]` agy 1.5.13
-  `auth.browserUnavailableReason`), cached for 5 minutes per home and email
-  (cleared on `login` and `logout`); and `account.email` read-only from the
-  plain token file's `id_token_email` (or unverified `id_token` JWT payload).
+  agy 1.5.13/1.5.20) when `cache/acp-auth-state.json` persists an OAuth mode
+  and `initialize` advertises `_meta.antigravity.tier: true`, bounded to 5 s and
+  cached for 5 minutes per command, home, SSH/local store mode, persisted method,
+  and email (cleared on `login` and `logout`). OAR never injects
+  `SSH_CONNECTION`, `SSH_CLIENT`, or `SSH_TTY` because
+  `codeassistclient.sshDetector` (invoked by `compositeTokenStorage.detectEnvironment`,
+  `[sym]` + `[env]` agy 1.5.20) switches away from the OS keyring to the plain
+  file store whenever any SSH variable is non-empty, which would disagree with
+  `agy models` and sessions; it keeps the caller's SSH environment unchanged
+  and clears `DISPLAY` and `WAYLAND_DISPLAY` (blocking browser launch in
+  `auth.browserUnavailableReason` on Linux without affecting `dbusDetector`). For
+  `oauth-personal`, OAR sends `methodId: "terminal-login"`, which reads the
+  active store and returns `-32000` without opening a browser on Linux, macOS,
+  and Windows. For `oauth-business`, OAR sends `"oauth-business"` on Linux and
+  macOS with display variables cleared and (when no SSH variable is already set)
+  a temporary no-op browser launcher on `PATH` removed after `agy acp` exits,
+  and omits `plan` on Windows unless the caller's environment already names an
+  SSH session. The `account.email` field is read only from the plain token file's
+  `id_token_email` (or unverified `id_token` JWT payload).
   Because agy 1.5.13 `compositeTokenStorage.LoadToken` reads the OS keyring
   first (`[sym]`) and only purges the plain file best-effort on keyring saves,
   a leftover plain file on a keyring-capable host could name an earlier account.
