@@ -1,5 +1,5 @@
 import { runtimeBrands } from "../../brands.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { devinAuthStatus } from "./auth.js";
 import { devinInstall, devinInstallPlan } from "./install.js";
@@ -7,7 +7,7 @@ import { devinInstallation } from "./installation.js";
 import { devinRefusedSessionOptions } from "./options.js";
 import { devinCheckUpdate } from "./update.js";
 
-export const devinRuntime = defineRuntime({
+export const devinRuntime = defineRedactedRuntime({
   id: "devin",
   sessionCapabilities: () => ({ taskEventTypes: [], steer: false, stopTask: false }),
   manualCompaction: { kind: "unsupported", reason: "Devin CLI ACP exposes no verified manual compaction protocol or structured completion signal." },

@@ -1,7 +1,7 @@
-import type { AvailableInstallation } from "../../contracts/installation.js";
+import type { AvailableInstallation, SessionCapabilityDeclaration } from "../../contracts/index.js";
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
-import { defineRuntime, type SessionCapabilityDeclaration } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { semverAtLeast, semverBelow } from "../../shared/semver.js";
 import { qwenInstallation } from "./installation.js";
@@ -29,7 +29,7 @@ function qwenSessionCapabilities(installation: AvailableInstallation): SessionCa
   return { steer: false, images: false, stopTask: false, refusedSessionOptions };
 }
 
-export const qwenRuntime = defineRuntime({
+export const qwenRuntime = defineRedactedRuntime({
   id: "qwen",
   sessionCapabilities: qwenSessionCapabilities,
   manualCompaction: { kind: "unsupported", reason: "stream-json has no structural compaction completion signal and a user compress command can override the native operation." }, brand: runtimeBrands.qwen, verifiedPlatforms: verifiedPlatforms.qwen,

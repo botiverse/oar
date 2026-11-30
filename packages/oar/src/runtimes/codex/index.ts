@@ -2,7 +2,7 @@
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
 import { codexSkills, codexMcpServers, codexTools } from "./inventory.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { semverAtLeast } from "../../shared/semver.js";
 import { codexAuthStatus, codexLogin } from "./login.js";
 import { codexLogout } from "./logout.js";
@@ -16,7 +16,7 @@ import { codexRefusedSessionOptions } from "./options.js";
 import { codexUserQuestionRefusal } from "./user-questions.js";
 import { codexSession } from "./session.js";
 
-export const codexRuntime = defineRuntime({
+export const codexRuntime = defineRedactedRuntime({
   id: "codex",
   sessionCapabilities: (installation) => ({
     ...(installation.via === "executable" && semverAtLeast(installation.version, "0.158.0") ? { taskEventTypes: ["agent"] } : {}),

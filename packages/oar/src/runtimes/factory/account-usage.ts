@@ -131,7 +131,7 @@ export const factoryAccountUsage: AccountUsageReader = async (installation, opti
     if (response.status === 401 || response.status === 403) { return { kind: "reauth_required", reason: "credentials_rejected" }; }
     if (response.status === 404) { return { kind: "unsupported", reason: "endpoint_unavailable" }; }
     if (!response.ok) { throw new Error(`Factory limits endpoint returned HTTP ${String(response.status)}`); }
-    return projectFactoryUsage(await body(response));
+    return redactor.redactValue(projectFactoryUsage(await body(response)));
   } catch (error) {
     throw redactor.redactValue(new Error("Failed to read Factory account usage", { cause: error }));
   }

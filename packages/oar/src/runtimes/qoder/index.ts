@@ -1,13 +1,13 @@
 import { semverAtLeast } from "../../shared/semver.js";
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { qoderInstallation, QODER_MINIMUM_VERSION } from "./installation.js";
 import { qoderInstall, qoderInstallPlan } from "./install.js";
 import { qoderRefusedSessionOptions } from "./options.js";
 
-export const qoderRuntime = defineRuntime({
+export const qoderRuntime = defineRedactedRuntime({
   id: "qoder",
   minVersion: QODER_MINIMUM_VERSION,
   sessionCapabilities: (installation) => ({

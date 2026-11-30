@@ -5,7 +5,8 @@ import type { Harness, HarnessOptions } from "@earendil-works/pi-durable";
 import type { SessionOpenContext } from "../../contracts/placement.js";
 import type { AvailableInstallation } from "../../contracts/installation.js";
 import type { SessionOptions } from "../../contracts/session.js";
-import { defineRuntime, type Runtime } from "../../contracts/runtime.js";
+import type { Runtime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
 import { projectPiModels } from "../pi/model-projection.js";
@@ -22,7 +23,7 @@ export interface PiDurableRuntimeOptions {
 /** Pi Durable conversations over host-owned storage, providers, extensions and execution environment. */
 export function createPiDurableRuntime({ harness, models }: PiDurableRuntimeOptions): Runtime {
   const currentModels = typeof models === "function" ? models : (): DurableModels => models;
-  const runtime = defineRuntime({
+  const runtime = defineRedactedRuntime({
     id: "pi-durable",
     sessionCapabilities: () => ({ taskEventTypes: [], steer: true, images: false, contextUsage: { tokens: false, contextWindow: false }, mcpTransports: [], stopTask: false }),
     brand: runtimeBrands["pi-durable"], verifiedPlatforms: verifiedPlatforms["pi-durable"],
