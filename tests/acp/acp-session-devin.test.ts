@@ -92,16 +92,18 @@ test("devin switches model and effort via session/set_config_option rather than 
 test("devin maps -32603 sign-in errors at open to RuntimeFailureError('auth') with preserved native cause", async () => {
   const dir = scratchDir("oar-devin-open-auth-");
   const message = "Failed to load team settings: Failed to fetch team settings: Authentication required: invalid api key";
-  const native = { code: -32_603, message };
+  const secret = "devin-open-auth-sentinel";
+  const native = { code: -32_603, message, data: `provider rejected ${secret}` };
   const failure: unknown = await startFakeDevin(fakeExecutable, {
     cwd: dir,
-    env: { FAKE_DEVIN_NEW_ERROR: JSON.stringify(native) },
+    env: { FAKE_DEVIN_NEW_ERROR: JSON.stringify(native), TEST_API_KEY: secret },
   }).catch((error: unknown) => error);
+  const data = "provider rejected [redacted]";
+  const reason = `${message}: ${data}`;
   expect(failure).toBeInstanceOf(RuntimeFailureError);
   expect(failure).toMatchObject({
-    failure: "auth",
-    message,
-    cause: { method: "session/new", native },
+    failure: "auth", reason, message: reason,
+    cause: { method: "session/new", native: { code: native.code, message, data } },
   });
 });
 

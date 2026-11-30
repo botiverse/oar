@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { defaultRuntimes, dshRuntime, orient, RuntimeRegistry, type RuntimePlatform } from "../packages/oar/src/index.js";
-import { asRecord } from "../packages/oar/src/shared/json.js";
+import { asRecord, asRecordList } from "../packages/oar/src/shared/json.js";
 import { verifiedPlatforms } from "../packages/oar/src/platforms.js";
 
 const runnerPlatform: Readonly<Record<string, RuntimePlatform>> = { "ubuntu-latest": "linux", "macos-latest": "darwin", "windows-latest": "win32" };
@@ -15,13 +15,13 @@ function platformsOf(runners: readonly unknown[]): RuntimePlatform[] {
   });
 }
 
-function acpJobs(event: "push" | "pull_request"): Readonly<Record<string, unknown>>[] {
+function ciJobs(event: "push" | "pull_request", suite: "behavior" | "acp"): Readonly<Record<string, unknown>>[] {
   const output = execFileSync(process.execPath, [".github/scripts/ci-select.mjs"], {
     encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: undefined, BASE_SHA: "" },
   });
-  const matrix = output.split("\n").find(line => line.startsWith("acp="));
-  if (matrix === undefined) { throw new Error("CI selector omitted the ACP matrix"); }
-  const jobs: unknown = JSON.parse(matrix.slice("acp=".length));
+  const matrix = output.split("\n").find(line => line.startsWith(`${suite}=`));
+  if (matrix === undefined) { throw new Error(`CI selector omitted the ${suite} matrix`); }
+  const jobs: unknown = JSON.parse(matrix.slice(suite.length + 1));
   assert.ok(Array.isArray(jobs));
   return jobs.map((value: unknown) => {
     const job = asRecord(value);
@@ -41,33 +41,58 @@ function verifiedAcpJobs(): Readonly<Record<string, unknown>>[] {
   });
 }
 
-/** The manifest's native backends, intersected with CI's push + daily ACP coverage. Antigravity runs in check-native/platform-matrix. */
-function manifestPlatforms(): Map<string, RuntimePlatform[]> {
+function dailyBehaviorJobs(): Readonly<Record<string, unknown>>[] {
+  const output = execFileSync(process.execPath, [".github/scripts/ci-select.mjs", "shards"], { encoding: "utf8" });
+  const shards = asRecord(JSON.parse(output));
+  assert.ok(shards);
+  return Object.values(shards).flatMap(value => {
+    const shard = asRecord(value);
+    assert.ok(shard && Array.isArray(shard.entries));
+    return asRecordList(shard.entries)
+      .filter(job => job.kind === "behavior" || job.kind === "pi-rpc-windows-behavior")
+      .map(job => ({ backend: job.backend, os: shard.os }));
+  });
+}
+
+/** Unpinned SDK behavior jobs, like Bottega, count alongside the pinned executables. */
+function behaviorPlatforms(): Map<string, Set<RuntimePlatform>> {
+  const platforms = new Map<string, Set<RuntimePlatform>>();
+  for (const { backend, os } of [...ciJobs("push", "behavior"), ...dailyBehaviorJobs()]) {
+    assert.ok(typeof backend === "string" && typeof os === "string");
+    const platform = runnerPlatform[os];
+    assert.ok(platform, `Unknown CI runner ${os} for ${backend}`);
+    // Pi's CLI RPC and in-process SDK both implement the public pi runtime.
+    const id = backend === "pi-rpc-aimock" ? "pi" : backend.replace(/-(?:aimock|native)$/u, "");
+    const covered = platforms.get(id) ?? new Set<RuntimePlatform>();
+    platforms.set(id, covered.add(platform));
+  }
+  return platforms;
+}
+
+/** Behavior runs on push and in daily shards. ACP uses its verified jobs, except Antigravity in check-native/platform-matrix. */
+function evidencedPlatforms(): Map<string, Set<RuntimePlatform>> {
+  const platforms = behaviorPlatforms();
   const text = readFileSync(new URL("../.github/runtime-versions.json", import.meta.url), "utf8");
   const manifest = asRecord(JSON.parse(text));
   const entries = asRecord(manifest?.runtimes) ?? manifest ?? {};
   const jobs = verifiedAcpJobs();
-  const backends = Object.entries(entries).flatMap(([key, value]) => {
+  const native = Object.entries(entries).flatMap(([key, value]) => {
     const entry = asRecord(value);
-    const runners: unknown = entry?.platforms;
-    const verified = (entry?.suite === "behavior" || entry?.suite === "acp") && Array.isArray(runners);
-    if (!verified) { return []; }
+    if (!Array.isArray(entry?.platforms)) { return []; }
     const id = key.replace(/-(?:aimock|native)$/u, "");
-    const covered = entry.suite === "acp" && id !== "antigravity"
-      ? runners.filter(runner => jobs.some(job => job.os === runner && (job.suite ?? job.backend) === key))
-      : runners;
-    return [[id, platformsOf(covered)] as const];
+    if (entry.suite === "behavior") {
+      expect(platforms.get(id), key).toEqual(new Set(platformsOf(entry.platforms)));
+    }
+    if (entry.suite !== "acp") { return []; }
+    const covered = id === "antigravity" ? entry.platforms : entry.platforms.filter((runner: unknown) =>
+      jobs.some(job => job.os === runner && (job.suite ?? job.backend) === key));
+    return [[id, new Set([...(platforms.get(id) ?? []), ...platformsOf(covered)])] as const];
   });
-  return new Map(backends);
+  return new Map([...platforms, ...native]);
 }
 
-/** Runtimes whose behavior suite runs from the SDK dependency, so the manifest has no row for them (ci-select.mjs `behavior`). */
-const sdkRuntimes: Readonly<Record<string, readonly RuntimePlatform[]>> = {
-  bottega: ["linux"], pi: ["linux", "darwin", "win32"], "pi-durable": ["linux", "darwin", "win32"],
-};
-
 test.each(["push", "pull_request"] as const)("the %s ACP gate runs all ACP pins on Linux and keeps Windows OpenCode v2 PR-only", event => {
-  const jobs = acpJobs(event);
+  const jobs = ciJobs(event, "acp");
   const runners = event === "pull_request" ? ["ubuntu-latest", "windows-latest"] : ["ubuntu-latest"];
   expect(new Set(jobs.map(job => job.os))).toEqual(new Set(runners));
   const linuxOpenCode = jobs.filter(job => job.os === "ubuntu-latest" && (job.suite ?? job.backend) === "opencode-aimock");
@@ -81,14 +106,17 @@ test.each(["push", "pull_request"] as const)("the %s ACP gate runs all ACP pins 
 });
 
 test("every built-in runtime declares exactly the platforms CI (ci.yml + platform-matrix.yml) verifies, and nothing else declares any", () => {
-  const evidence = new Map([...manifestPlatforms(), ...Object.entries(sdkRuntimes).map(([id, platforms]) => [id, [...platforms]] as const)]);
+  const evidence = evidencedPlatforms();
   expect(evidence.size).toBeGreaterThan(5);
   for (const runtime of defaultRuntimes.list()) {
-    const expected = evidence.get(runtime.id);
-    expect([...(runtime.verifiedPlatforms ?? [])].toSorted(), runtime.id).toEqual(expected === undefined ? [] : expected.toSorted());
+    const expected = evidence.get(runtime.id) ?? [];
+    expect([...(runtime.verifiedPlatforms ?? [])].toSorted(), runtime.id).toEqual([...expected].toSorted());
   }
-  // The table (which createPiDurableRuntime also reads) has an entry for exactly the evidenced runtimes.
+  // Pi Durable is constructed outside defaultRuntimes and reads this table directly.
   expect(Object.keys(verifiedPlatforms).toSorted()).toEqual([...evidence.keys()].toSorted());
+  for (const [id, declared] of Object.entries(verifiedPlatforms)) {
+    expect([...declared].toSorted(), id).toEqual([...(evidence.get(id) ?? [])].toSorted());
+  }
 });
 
 test("DSH declares the key it reads and every file that can supply it, in precedence order, with no value", () => {
