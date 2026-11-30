@@ -1401,19 +1401,26 @@ mapped [below](#login).
 [updater](../../packages/oar/src/runtimes/claude/update.ts),
 [installer](../../packages/oar/src/runtimes/claude/install.ts).
 
-On macOS, a host can explicitly select a Claude Desktop cache executable with
-an absolute `OAR_CLAUDE_BIN`, or an installation whose `command` is that
-path. On Apple Silicon, Desktop
-5.1231.2 held two signed arm64 copies in
-`~/Library/Application Support/Claude/claude-code/<version>/<build>/claude.app/Contents/MacOS/claude`.
-Both returned 2.1.321 from `--version`. The standalone CLI returned 2.1.328.
-Desktop keeps its current choice in memory. The bundled manifest identifies
-its initial candidate and a verification marker records a checked copy.
-Neither identifies which cached build Desktop currently uses, so OAR omits
-these paths from automatic discovery. Desktop can replace or remove a cached
-copy independently of its own app release. OAR leaves its updates to Desktop;
-`checkUpdate` reports `unavailable/package_manager` and `upgrade` reports
-`unsupported/unsupported_installation`. [Update regression](../../tests/update-sources.test.ts).
+On macOS, when `OAR_CLAUDE_BIN` is unset, after checking `PATH` and
+`~/.local/bin/claude`, `claudeRuntime.installation()` falls back to Claude
+Desktop's downloaded CLI bundles under
+`~/Library/Application Support/Claude/claude-code/<version>/<build>/claude.app/Contents/MacOS/claude`
+(highest semver version first, newest `mtime` first within the same version,
+up to three executable copies, gated by the same `(Claude Code)` `--version`
+identity check; [installation](../../packages/oar/src/runtimes/claude/installation.ts)).
+Measured on Apple Silicon across Desktop 5.1231.2 (two signed arm64 copies in
+one version directory returning `2.1.321 (Claude Code)` while the standalone CLI
+returned `2.1.328`), Desktop 6.28899.6 (`2.1.330` at
+`.../2.1.330/4262a1273231/claude.app/Contents/MacOS/claude`) and Desktop
+7.37095.0 (`2.1.331 (Claude Code)` at
+`.../2.1.331/5cdc5c10ac5c/claude.app/Contents/MacOS/claude`). An absolute
+`OAR_CLAUDE_BIN` still selects a specific cached copy explicitly. Because Desktop
+keeps its active choice in memory and can replace or remove cached directories
+independently of its own app release, hosts should re-probe `installation()`
+rather than pinning a discovered cache path across upgrades; OAR leaves cached
+copy updates to Desktop (`checkUpdate` reports `unavailable/package_manager`
+and `upgrade` reports `unsupported/unsupported_installation`,
+[update regression](../../tests/update-sources.test.ts)).
 
 ### Credentials
 
