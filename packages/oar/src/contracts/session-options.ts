@@ -61,28 +61,27 @@ export interface SessionOptions {
   readonly retainedBytes?: number;
   /**
    * Enable structured native goals, including any model-visible goal tools.
-   * Only Codex currently supports true; other runtimes refuse it before open.
+   * Codex and DSH support true. Other runtimes refuse it before open.
    * Omission or false preserves native defaults and exposes no Session.goal.
    * Supply again on resume. This launch choice is not recorded.
    */
   readonly goals?: boolean;
   /**
-   * After an accepted abort, end the processes the aborted turn started while
-   * keeping the runtime and session usable for the next prompt. Only Codex
-   * supports true, and only in an isolated app-server; other runtimes and
-   * shared placement refuse it before open. Omission or false preserves native
-   * behavior: Codex can leave a running command and its detached children alive
-   * after turn/interrupt.
+   * After an accepted abort, clean up processes started by that turn and keep
+   * the session usable for the next prompt. Isolated Codex and Grok support
+   * true. Other runtimes and shared Codex refuse it before open. Omission or
+   * false preserves native behavior.
    *
-   * OAR compares a process-table read started before each prompt's turn/start
-   * with a snapshot taken before turn/interrupt, and sends SIGKILL to the
-   * difference once turn/completed reports `interrupted`, after a fresh
-   * start-identity check. Processes running before that prompt, such as MCP
-   * servers and earlier background commands, are kept with what they start. A
-   * failed or unfinished read, an abort that did not interrupt the turn, or
-   * Windows, where process groups cannot tell these apart, ends nothing. The
-   * outcome is a `cleanup` response on the abort request
-   * (docs/spec/record-stream.md); `signalled` counts the kills actually sent.
+   * Codex compares process snapshots before the prompt and interrupt. After
+   * native confirmation of interruption, it checks process start identities
+   * before killing new commands and their descendants. Earlier commands and
+   * MCP servers keep their children. An incomplete snapshot or Windows
+   * prevents Codex cleanup.
+   *
+   * Grok stops running terminals OAR hosted for that root turn when native
+   * confirms it was aborted. Earlier turns and child sessions keep theirs.
+   * The abort request's `cleanup` response reports the outcome and number
+   * signalled (docs/spec/record-stream.md).
    * Supply again on resume. This launch choice is not recorded.
    */
   readonly endTurnProcessesOnAbort?: boolean;
@@ -222,9 +221,10 @@ export interface SessionOptions {
    * then uses the new-session default. Supply the current Claude/Codex prompt
    * on every open to retain it after compaction. Other runtimes' measured timing and
    * omission behavior are declared in Runtime.resumedSessionOptions; absence
-   * means untested. Refused by cursor, kimi and codebuddy with
-   * UnsupportedOptionError; antigravity also refuses when its server does not
-   * advertise append support. Grok append-only resume must omit this option to
+   * means untested. Kimi KAP accepts this option on create and resume. Its ACP
+   * fallback, Cursor, CodeBuddy and Devin refuse it with UnsupportedOptionError.
+   * Antigravity refuses it when its server lacks append support.
+   * Grok append-only resume must omit this option to
    * retain the saved value; changing it requires systemPrompt as well.
    */
   readonly appendSystemPrompt?: string;

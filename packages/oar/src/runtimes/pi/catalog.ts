@@ -4,7 +4,7 @@ import type {
   CatalogRefreshOptions,
   CatalogRefreshResult,
   ModelCatalogFacade,
-} from "../../contracts/model-catalog.js";
+} from "./catalog-types.js";
 import { ModelRegistry, type ModelRuntime, resolveCliModel } from "@earendil-works/pi-coding-agent";
 import { piFacadeRuntime } from "./facade-runtime.js";
 import type { PiModelRuntimePaths } from "./options.js";

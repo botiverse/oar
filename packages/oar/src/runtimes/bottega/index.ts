@@ -1,5 +1,6 @@
 import { runtimeBrands } from "../../brands.js";
 import { defineRuntime } from "../../contracts/runtime.js";
+import { verifiedPlatforms } from "../../platforms.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { bottegaCredentials } from "./credentials.js";
 import { bottegaInstallation } from "./installation.js";
@@ -18,6 +19,7 @@ export const bottegaRuntime = defineRuntime({
   id: "bottega",
   sessionCapabilities: () => ({ taskEventTypes: [], steer: true, images: false, contextUsage: { tokens: true, contextWindow: true }, mcpTransports: [], stopTask: false }),
   brand: runtimeBrands.bottega,
+  verifiedPlatforms: verifiedPlatforms.bottega,
   minVersion: BOTTEGA_MINIMUM_VERSION,
   credentials: bottegaCredentials,
   refusedSessionOptions: bottegaRefusedSessionOptions,
@@ -32,6 +34,3 @@ export const bottegaRuntime = defineRuntime({
   listModels: onFirstCall(async () => { const { bottegaListModels } = await import("./list-models.js"); return bottegaListModels; }),
   session: onFirstCall(async () => { const { bottegaSession } = await import("./session.js"); return bottegaSession; }),
 }, { execution: "process" });
-
-export { BOTTEGA_SERVE_PROTOCOL } from "./control.js";
-export { BOTTEGA_THINKING_LEVELS } from "./options.js";

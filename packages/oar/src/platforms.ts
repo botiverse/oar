@@ -16,6 +16,6 @@ const posix = ["linux", "darwin"] as const satisfies readonly RuntimePlatform[];
  */
 export const verifiedPlatforms = {
   claude: all, codex: all, qwen: all, qoder: all, dsh: all, antigravity: all,
-  pi: all, "pi-durable": all,
+  pi: all, "pi-durable": all, bottega: ["linux"],
   kimi: posix, grok: posix, opencode: all, factory: posix, codebuddy: posix,
 } as const satisfies Readonly<Record<string, readonly RuntimePlatform[]>>;

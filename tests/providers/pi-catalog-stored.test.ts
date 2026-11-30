@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createPiModelCatalog } from "../../packages/oar/src/runtimes/pi/catalog.js";
-import type { ModelCatalogFacade } from "../../packages/oar/src/contracts/model-catalog.js";
+import type { ModelCatalogFacade } from "../../packages/oar/src/runtimes/pi/catalog-types.js";
 import clearPiProviderCredentials from "../fixtures/pi-provider-env.js";
 
 beforeEach(clearPiProviderCredentials);

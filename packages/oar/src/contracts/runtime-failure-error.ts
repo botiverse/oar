@@ -2,21 +2,24 @@
 import type { CredentialProblem, FailureClass } from "./session.js";
 
 /**
- * What `session()` rejects with when the open fails for a cause a failed turn
- * would carry as `failure` (docs/spec/runtime-matrix.md#failure-evidence):
- * the runtime refused the login or the model before any turn. The same
- * `failure`, `credential` and `status` a failed turn has, so a host handles
- * both the same way (`failureAdvice`); `reason` (and `message`) is the
- * runtime's own words, or OAR's policy explanation when `code` is present.
- * Other open failures keep their own errors.
- */
-/**
  * - `project_packages_blocked`: OAR's policy refused to install or replace Pi packages.
  * - `runtime_outdated`: the selected runtime is too old for what OAR needs; the reason names it and the first release that has it.
  * - `runtime_config_invalid`: the runtime could not read its own configuration; the reason is its words (for codex, the file, line and column).
  */
 export type RuntimeFailureCode = "project_packages_blocked" | "runtime_outdated" | "runtime_config_invalid";
 
+/**
+ * What `session()` rejects with when the open fails for a cause a failed turn
+ * would carry as `failure` (docs/spec/runtime-matrix.md#failure-evidence):
+ * the runtime refused the login or the model before any turn. The same
+ * `failure`, `credential` and `status` a failed turn has, so a host handles
+ * both the same way (`failureAdvice`); `reason` (and `message`) is the
+ * runtime's own words, or OAR's policy explanation when `code` is present.
+ * When supplied, the standard non-enumerable `Error.cause` holds the original
+ * diagnostic. ACP open and model-selection failures carry `{ method, native }`
+ * with the request method and redacted native JSON-RPC error.
+ * Other open failures keep their own errors.
+ */
 export class RuntimeFailureError extends Error {
   override readonly name = "RuntimeFailureError";
   readonly failure: FailureClass;
