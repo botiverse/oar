@@ -62,7 +62,9 @@ function manifestPlatforms(): Map<string, RuntimePlatform[]> {
 }
 
 /** Runtimes whose behavior suite runs from the SDK dependency, so the manifest has no row for them (ci-select.mjs `behavior`). */
-const sdkRuntimes: Readonly<Record<string, readonly RuntimePlatform[]>> = { pi: ["linux", "darwin", "win32"], "pi-durable": ["linux", "darwin", "win32"] };
+const sdkRuntimes: Readonly<Record<string, readonly RuntimePlatform[]>> = {
+  bottega: ["linux"], pi: ["linux", "darwin", "win32"], "pi-durable": ["linux", "darwin", "win32"],
+};
 
 test.each(["push", "pull_request"] as const)("the %s ACP gate runs all ACP pins on Linux and keeps Windows OpenCode v2 PR-only", event => {
   const jobs = acpJobs(event);

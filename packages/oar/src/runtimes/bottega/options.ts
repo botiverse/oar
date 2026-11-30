@@ -24,7 +24,7 @@ export const bottegaRefusedSessionOptions: RefusedSessionOptions = {
 };
 
 /** bottega's reasoning levels, in its own spelling (bottega/src/runtime.ts). */
-export const BOTTEGA_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+const BOTTEGA_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 export interface BottegaOpenFields {
   readonly provider?: string;

@@ -57,13 +57,6 @@ export type {
   ProviderLoginPrompt,
 } from "./provider-auth.js";
 export type {
-  CatalogModel,
-  CatalogProvider,
-  CatalogRefreshOptions,
-  CatalogRefreshResult,
-  ModelCatalogFacade,
-} from "./model-catalog.js";
-export type {
   ListModelsOptions,
   ListModelsResult,
   ModelEntry,
