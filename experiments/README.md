@@ -49,6 +49,7 @@
 
 - [Kimi first Web startup](kimi-web-startup/README.md): native first-token race, readiness gate, warm bypass and reader deadlines; [upstream #5035](https://github.com/MoonshotAI/kimi-code/issues/5035).
 
+- [Runtime version check: 2026-11-30](runtime-version-checks/2026-11-30.md) covers five changed release lines, the Qwen pin, and the CodeBuddy and Kimi failures.
 - [Runtime version check: 2026-11-29](runtime-version-checks/2026-11-29.md) records the Antigravity and Qwen pin updates, Bottega 0.3.4, and the original Factory and Windows CI failures.
 - [Runtime version check: 2026-11-28](runtime-version-checks/2026-11-28.md) compares Antigravity tool output on 1.5.18 and 1.5.19 and records the Windows startup failures and four changed release lines.
 - [Runtime version check: 2026-11-27](runtime-version-checks/2026-11-27.md) records the Pi and Qwen pin updates, the later Pi 1.7.0 release, and three Windows failures.
