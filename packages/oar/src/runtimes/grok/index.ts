@@ -1,7 +1,7 @@
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
 import { grokSkills, grokMcpServers } from "./inventory.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { grokInstallation } from "./installation.js";
 import { grokInstall, grokInstallPlan } from "./install.js";
@@ -9,7 +9,7 @@ import { grokCheckUpdate, grokUpgrade } from "./update.js";
 import { grokSharedRefusal } from "./sharing-admission.js";
 import { grokRefusedSessionOptions, grokSessionCapabilities } from "./options.js";
 
-export const grokRuntime = defineRuntime({
+export const grokRuntime = defineRedactedRuntime({
   id: "grok",
   sessionCapabilities: grokSessionCapabilities,
   brand: runtimeBrands.grok, verifiedPlatforms: verifiedPlatforms.grok,

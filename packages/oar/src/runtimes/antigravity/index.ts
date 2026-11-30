@@ -1,6 +1,6 @@
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { antigravityInstallation } from "./installation.js";
 import { antigravityInstall, antigravityInstallPlan } from "./install.js";
@@ -8,7 +8,7 @@ import { antigravityCheckUpdate, antigravityUpgrade } from "./update.js";
 import { antigravityRefusedSessionOptions } from "./options.js";
 import { ANTIGRAVITY_MINIMUM_VERSION } from "./version.js";
 
-export const antigravityRuntime = defineRuntime({
+export const antigravityRuntime = defineRedactedRuntime({
   id: "antigravity",
   // minVersion 1.5.0: also the oldest version observed advertising mcpCapabilities.http (with --process-per-session) and tested in mcp-servers-acp.vendor.test.ts.
   sessionCapabilities: () => ({ taskEventTypes: [], steer: true, contextUsage: { tokens: true, contextWindow: true }, mcpTransports: ["stdio", "http"], stopTask: false }),

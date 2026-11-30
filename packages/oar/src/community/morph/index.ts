@@ -1,5 +1,6 @@
 import type { RuntimeBrand } from "../../contracts/brand.js";
-import { defineRuntime, type Runtime } from "../../contracts/runtime.js";
+import type { Runtime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { morphInstallation } from "./installation.js";
 import { morphListModels } from "./list-models.js";
 import { morphRefusedSessionOptions, morphSession } from "./session.js";
@@ -24,7 +25,7 @@ export type MorphRuntime = Runtime & Required<Pick<Runtime, "installation" | "li
  * `createRuntimeRegistry([...defaultRuntimes.list(), createMorphRuntime()])`.
  */
 export function createMorphRuntime(): MorphRuntime {
-  return defineRuntime({
+  return defineRedactedRuntime({
     id: "morph",
     sessionCapabilities: () => ({ taskEventTypes: [], steer: true, images: false }),
     brand: morphBrand,

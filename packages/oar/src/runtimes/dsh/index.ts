@@ -1,6 +1,6 @@
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { semverAtLeast } from "../../shared/semver.js";
 import { dshInstallation } from "./installation.js";
@@ -8,7 +8,7 @@ import { dshInstall, dshInstallPlan } from "./install.js";
 import { dshDirectoryRefusal, dshRefusedSessionOptions, dshSessionLogUploadRefusal, dshSupportsNativeSessionFile } from "./options.js";
 import { DSH_MINIMUM_VERSION } from "./version.js";
 
-export const dshRuntime = defineRuntime({
+export const dshRuntime = defineRedactedRuntime({
   id: "dsh",
   manualCompaction: { kind: "supported", activeTurn: "reject" },
   sessionCapabilities: (installation) => {

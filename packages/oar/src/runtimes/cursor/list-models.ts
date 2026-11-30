@@ -59,7 +59,7 @@ export function cursorListModelsWith(source: CursorSdkSource): ModelLister {
         const lease = await access.lease(options.env, "call", own);
         try {
           signal.throwIfAborted();
-          return { kind: "ok", models: projectCursorModels(await lease.sdk.Cursor.models.list()) };
+          return clean({ kind: "ok", models: projectCursorModels(await lease.sdk.Cursor.models.list()) });
         } finally { await lease.release(); }
       });
     } catch (error) {

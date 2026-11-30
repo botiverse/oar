@@ -1,6 +1,7 @@
 import type { RuntimeBrand } from "../../contracts/brand.js";
 import type { InstallationProbe } from "../../contracts/installation.js";
-import { defineRuntime, type Runtime } from "../../contracts/runtime.js";
+import type { Runtime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { CybionClient, type CybionOptions } from "./client.js";
 import { cybionRefusedSessionOptions } from "./refused-options.js";
 import { cybionSessionWith } from "./session.js";
@@ -35,7 +36,7 @@ export type CybionRuntime = Runtime & Required<Pick<Runtime, "installation" | "r
  */
 export function createCybionRuntime(options: CybionOptions): CybionRuntime {
   const client = new CybionClient(options);
-  return defineRuntime({
+  return defineRedactedRuntime({
     id: "cybion",
     sessionCapabilities: () => ({ taskEventTypes: [], steer: true, images: true }),
     brand: cybionBrand,

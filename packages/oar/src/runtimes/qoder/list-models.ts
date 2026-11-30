@@ -62,7 +62,7 @@ async function readModels(command: string, options: SessionOptions, timeoutMs: n
     try {
       await control.request({ subtype: "initialize" });
       const answer = await control.request({ subtype: "get_models", fetchStrategy: "live" });
-      return projectQoderModels(asRecord(answer.response)?.response, child.qoderVersion);
+      return credentials.redactValue(projectQoderModels(asRecord(answer.response)?.response, child.qoderVersion));
     } finally { control.end(); await closeLineProcess(child); }
   } catch (error) { throw credentials.redactValue(error); }
 }

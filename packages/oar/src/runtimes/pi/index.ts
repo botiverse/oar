@@ -3,7 +3,8 @@ import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
 import type { ProviderAuthReader } from "../../contracts/provider-auth.js";
 import { createPiInventories } from "./inventory.js";
-import { defineRuntime, type Runtime } from "../../contracts/runtime.js";
+import type { Runtime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { unsupportedInventory } from "../../shared/inventory.js";
 import { isStandalonePiCommand, piInstallationFor, type piInstallation } from "./installation.js";
 import { createPiInstall, createPiInstallPlan } from "./install.js";
@@ -59,7 +60,7 @@ export function createPiRuntime(options: PiRuntimeOptions = {}): Runtime & { rea
   const listModels = explicitCommand
     ? onFirstCall(async () => { const rpc = await import("./rpc/readers.js"); return rpc.piRpcModelLister(options); })
     : (subprocess ? piReaderForEnvironment(piModelLister(options), onFirstCall(async () => { const rpc = await import("./rpc/readers.js"); return rpc.piRpcModelLister(options); })) : piModelLister(options));
-  const runtime = defineRuntime({
+  const runtime = defineRedactedRuntime({
     id: "pi",
     sessionCapabilities: () => ({ taskEventTypes: [], nativeSessionFile: true, steer: true, images: true, contextUsage: { tokens: true, contextWindow: true }, mcpTransports: ["stdio", "http"], stopTask: false }),
     ...(subprocess ? { minVersion: PI_RPC_MINIMUM_VERSION } : {}),

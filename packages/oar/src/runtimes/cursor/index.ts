@@ -1,7 +1,8 @@
 /* oxlint-disable import/max-dependencies -- Cursor composes independent lazy readers and session transport. */
 import { onFirstCall } from "../../shared/lazy.js";
 import { runtimeBrands } from "../../brands.js";
-import { defineRuntime, type Runtime } from "../../contracts/runtime.js";
+import type { Runtime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { inProcessAccess, subprocessAccess, type CursorSdkAccess } from "./access.js";
 import { cursorAuthStatusWith } from "./auth-status.js";
 import { cursorInstallationFor } from "./installation.js";
@@ -129,7 +130,7 @@ function cursorRuntime(access: CursorSdkAccess, sdkModule?: string, childProcess
     skills: onFirstCall(async () => { const { cursorSkillsWith } = await import("./skills.js"); return cursorSkillsWith(access); }),
     session: cursorSessionWith(access),
   } as const;
-  return defineRuntime(definition, access.execution === "subprocess" ? { execution: "process" } : { execution: "in_process" });
+  return defineRedactedRuntime(definition, access.execution === "subprocess" ? { execution: "process" } : { execution: "in_process" });
 }
 
 export { cursorNativeEnvironment } from "./native-environment.js";

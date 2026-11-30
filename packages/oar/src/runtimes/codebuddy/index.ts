@@ -1,14 +1,14 @@
 import type { AuthStatusReader } from "../../contracts/login.js";
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { semverAtLeast } from "../../shared/semver.js";
 import { codebuddyInstall, codebuddyInstallPlan } from "./install.js";
 import { codebuddyInstallation } from "./installation.js";
 import { codebuddyRefusedSessionOptions } from "./options.js";
 
-export const codebuddyRuntime = defineRuntime({
+export const codebuddyRuntime = defineRedactedRuntime({
   id: "codebuddy",
   sessionCapabilities: (installation) => ({
     taskEventTypes: [], steer: false, stopTask: false, contextUsage: { tokens: false, contextWindow: false },
