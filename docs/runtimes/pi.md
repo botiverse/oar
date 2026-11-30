@@ -48,9 +48,9 @@ An independent Linux probe also checked SDK/RPC 1.5.2, Durable 1.4.0
 coexistence and resuming completed 1.5.0 sessions; it did not change the
 workspace's locked SDK version. See the [November 10 compatibility
 report](../../experiments/pi-1.5.2-2026-11-10.md) for results and the RPC
-launch test's version-dependent expectation. The [lazy Bedrock update](../../experiments/pi-lazy-bedrock/README.md)
-now adopts 1.5.2 for the bundled SDK and Pi AI, with local-provider SDK/RPC
-checks and single-file OAuth/Bedrock controls.
+launch test's version-dependent expectation. The subsequent [lazy Bedrock update](../../experiments/pi-lazy-bedrock/README.md)
+adopted 1.5.2 with local-provider SDK/RPC
+checks and single-file OAuth/Bedrock controls; the current dependency line is stated above and in `package.json`.
 At every upgrade from 0.99.2 through 1.5.0, a separate-process probe
 ([`pi-upgrade-resume.ts`](../../experiments/pi-upgrade-resume.ts)) resumed a
 session created by the previous SDK: native id, saved model and prior

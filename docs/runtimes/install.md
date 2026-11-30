@@ -19,7 +19,8 @@ Qoder's script installers are recorded on their pages
 ([Qwen](qwen.md#oar-mapping), [Qoder](qoder.md#installation-and-login)), as
 are the native agy CLI script that OAR's antigravity installer now runs
 ([Antigravity](antigravity.md#process-ownership-installation-and-account-usage)),
-DSH's npm package ([DSH](dsh.md#installation-and-configuration)), and the
+DSH's and Bottega's npm packages ([DSH](dsh.md#installation-and-configuration),
+[Bottega](bottega.md#installation-models-and-credentials)), standalone Pi's npm install ([pi](pi.md#process-ownership-installation-login-and-account-usage)), and the
 Factory and Devin scripts ([Factory](factory.md#installation-and-updates),
 [Devin](devin.md#process-ownership-installation-and-update-checks)).
 

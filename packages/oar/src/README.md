@@ -7,6 +7,9 @@ these contracts, see [`docs/runtimes/`](../../../docs/runtimes/README.md).
 src/
   index.ts                 # public exports + built-in composition
   browser.ts               # portable core composition: contracts/kernel/observe/report
+  capabilities.ts          # @botiverse/oar/capabilities: installation capability queries (no SDK loads)
+  platforms.ts             # verified CI platforms per built-in runtime
+  suggested-versions.ts    # @botiverse/oar/suggested-versions: recommended minimum versions (+ generated manifest)
   pi-durable.ts            # host-owned durable runtime, optional native peers
   registry.ts              # runtime collection and lookup
   voyage.ts                # oar-voyage/3 evidence log: line builders + recorder

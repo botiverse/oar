@@ -22,8 +22,10 @@ installer behaved when run.
   and `upgrade()` work on it afterwards: never a copy that `checkUpdate()`
   would answer `unmanaged_installation` or `package_manager`. CodeBuddy is an
   explicit exception: its stable documented method is npm, its independent
-  installer remains Beta, and OAR does not expose its updater. DSH's
-  documented method is npm, and OAR exposes no updater for it either.
+  installer remains Beta, and OAR does not expose its updater. DSH and Bottega
+  use npm as their documented method (`bottega` exposes `checkUpdate` without `upgrade`),
+  and standalone `pi` (`createPiRuntime({ execution: "subprocess", command: "pi" })`)
+  installs via npm with `--ignore-scripts` and exposes both `checkUpdate` and `upgrade`.
 - **The probe decides, not the exit code.** `install` probes first and runs
   no installer when the probe finds an available installation. After the installer
   ran, it probes again, with the same discovery sessions use: the result is
@@ -33,8 +35,8 @@ installer behaved when run.
   installers put them (claude's `~/.local/bin`, codex's `~/.local/bin`, grok's
   `~/.grok/bin`, kimi's `~/.kimi-code/bin`, opencode's `~/.opencode/bin`,
   antigravity's `~/.local/bin/agy`, factory's `~/.local/bin/droid`, devin's
-  `~/.local/bin/devin`),
-  which a GUI or service process's PATH can miss. CodeBuddy also queries npm's
+  `~/.local/bin/devin`, standalone `pi`'s `~/.local/bin/pi` and `<agentDir>/install`),
+  which a GUI or service process's PATH can miss. Bottega, CodeBuddy and standalone `pi` also query npm's
   configured global prefix when ordinary discovery finds nothing.
 - **`installPlan` does not change installations or user configuration.** It
   looks up the installer's tools on PATH and checks that the directories it writes are writable. npm plans may run
@@ -156,7 +158,7 @@ reason carries neither.
 
 | Reason | Meaning |
 | --- | --- |
-| platform | The installer does not run here. Script installers run on macOS and Linux (x64, arm64); on Windows their detail names the vendor's command, which oar does not run. CodeBuddy's npm installer runs on Linux, macOS and Windows. |
+| platform | The installer does not run here. Script installers run on macOS and Linux (x64, arm64); on Windows their detail names the vendor's command, which oar does not run. The npm installers (Bottega, CodeBuddy, DSH, standalone Pi, and community Dim) run on Linux, macOS and Windows. |
 | requires_privileges | A directory the installer writes is not writable by this user (an install location variable naming `/usr/local`, say). oar never uses sudo. `steps` and `source` carry the vendor's command, for the person to run with the rights it needs. |
 | requires_gui | The vendor installs the runtime only from inside an app. No built-in runtime returns it. |
 | missing_tool | A program the documented command runs (`curl`, `bash`, `sh`, `npm`) is not on PATH; `detail` names it. `steps` and `source` carry the vendor's command, for the person to run once the tool is installed. |

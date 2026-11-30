@@ -87,7 +87,7 @@ refer to files elsewhere. Host options retain their existing refusals, so
 | Cursor SDK | Explicit empty `local.settingSources` and `local.sandboxOptions.enabled: false`; SDK login and native store remain. Project layers are also absent under exclusion. |
 | Codex | Refused: the temporary-home workaround leaves shared history indexes pointing at paths deleted during cleanup. |
 | Kimi | Refused: native atomic writes replace the workspace-index symlink and split the workspace catalog. |
-| Pi, Pi Durable, Grok, OpenCode v1/v2, Qwen, Qoder, Antigravity, CodeBuddy, Devin, Factory | Refused: no verified separation preserving login and history. |
+| Pi, Pi Durable, Bottega, Grok, OpenCode v1/v2, Qwen, Qoder, Antigravity, CodeBuddy, Devin, Factory | Refused: no verified separation preserving login and history. |
 | DSH | Refused: no verified exclusion that keeps its provider routes. |
 
 A refusal is `UnsupportedOptionError("userConfiguration", reason)` before
@@ -235,7 +235,7 @@ and the opened session stays authoritative.
 
 Every runtime built with `defineRuntime` has the member; one that declares
 neither field answers with its static declarations only. Community runtimes
-declare their own (morph: `taskEventTypes: []`, `steer: true`, `images: false`; cybion: `taskEventTypes: []`, `steer: true`, `images: true`).
+declare their own (morph: `taskEventTypes: []`, `steer: true`, `images: false`; cybion: `taskEventTypes: []`, `steer: true`, `images: true`; dim: `taskEventTypes: []`, `steer: false`, `stopTask: false`).
 
 The same answer carries what depends on the installed version. Its
 `refusedSessionOptions` is this installation's complete set: the static
@@ -392,7 +392,7 @@ that starts a parent and a child process ([report](../../experiments/runtime-res
 | grok 1.0.70 (ACP) | keeps running: native cancel and close leave the terminals grok created through the host | `dispose()` releases every terminal OAR hosted for the session, or [`endTurnProcessesOnAbort`](#ending-a-turns-processes-on-abort) stops the aborted turn's |
 | kimi 2.3.3, opencode 1.19.5 and 2.2.0, antigravity 1.4.3 (ACP) | stopped within 2 s of the cancel | |
 | antigravity 1.5.9 (ACP, Linux 2026-11-17) | foreground `du` stopped; already-backgrounded `du` survived the native cancelled turn; after ordinary turn end, abort returns `no_active_turn` | `dispose()` cleared all observed native and shell process groups ([report](../../experiments/antigravity-disk-scan/README.md)); natural completion is independent of abort |
-| claude, codebuddy, devin, dsh, factory, qwen, qoder, pi (RPC) | not measured | `dispose()`: OAR owns the process |
+| claude, codebuddy, devin, dsh, factory, qwen, qoder, bottega, pi (RPC) | not measured | `dispose()`: OAR owns the process |
 | pi (in process), cursor (in process) | not measured | they run in the host process: `dispose()` ends the SDK session; whether its commands stop is not measured |
 | cursor (subprocess mode) | not measured | `dispose()` stops the session's child, its process group and the descendants found by parent pid (POSIX), plus on Linux every process that kept the child's environment marker, such as a finished command's background job (tested on Linux); a process that cleared the marker, or on macOS one reparented away from the child, is not reached; Windows: `taskkill /T` on its tree, not run ([execution modes](../runtimes/cursor.md#execution-modes)) |
 | pi-durable | not measured | the host owns the harness: `dispose()` ends observation only |
@@ -501,7 +501,7 @@ pair ([controls](../../experiments/antigravity-active-turns/README.md)).
 For these and every adapter without a verified lifecycle mapping, content
 stays outside-turn activity, with idle status and no open view turn.
 This states the OAR mapping, not that a runtime cannot expose another native
-lifecycle source. The ten mapped starts above still open real turns;
+lifecycle source. The eleven mapped starts above still open real turns;
 preceding activity is never adopted retroactively.
 
 ## Tool outcomes
@@ -557,6 +557,7 @@ The message retains its runtime-specific explanation.
 | Antigravity | The last ACP `config_option_update` model value still contradicts the requested selection at the configuration deadline | Absent |
 | Factory | `initialize_session`, or on resume the `settings_updated` after `update_session_settings`, reports a `modelId` other than the request (droid runs its default in place of an unknown model) | Absent; opening reads no catalog |
 | Kimi (KAP) | `POST /sessions` (`mapCreateKapError`) or agent options verification rejects the requested model | Absent |
+| Dim (community) | `session/set_config_option` leaves `model` different from the requested catalog selector | Absent; opening reads no catalog |
 
 The error class imposes no shared confirmation policy: Codex and DSH still
 open when the readback is missing. Explicit native model-unavailable errors and
@@ -635,7 +636,7 @@ regard to case. For example, `env: { ANTHROPIC_API_KEY: null,
 ANTHROPIC_BASE_URL: "https://provider.example" }` removes an inherited key
 while selecting the session's provider endpoint.
 
-Claude, codex, devin, dsh, factory, grok, kimi, opencode, antigravity, codebuddy, qwen and qoder
+Bottega, claude, codex, devin, dsh, factory, grok, kimi, opencode, antigravity, codebuddy, qwen and qoder
 apply the overlay to their runtime process and its tool children; ACP client-hosted terminals receive it
 too. OpenCode's prompt preparation queries use the same environment. Pi
 applies it to its Bash tool's children, not its in-process provider. Cursor in
@@ -713,7 +714,7 @@ tool event), each pinned by its vendor tests. Antigravity CLI 1.5.0 ignores
 | dsh | agent-scoped native `tools.restrict({ deny })`, on new and resumed opens | unknown, scope-only and reserved transport names; creation-hook shadowing; children have separate scopes ([boundaries](../runtimes/dsh.md#session-name-and-tool-denial)) |
 | factory | Refused at open: droid's `disabledToolIds` is not yet verified against these names | `UnsupportedOptionError`, declared in `refusedSessionOptions` |
 | qwen, qoder, codebuddy | native `--exclude-tools` (qwen), `--disallowed-tools` (qoder) and `--disallowedTools` (codebuddy, on new and resumed opens) | nothing: OAR passes the names unvalidated and matching is native ([qwen](../runtimes/qwen.md), [codebuddy](../runtimes/codebuddy.md)) |
-| grok, kimi, opencode, antigravity, devin, pi-durable | none through the selected OAR transport | every non-empty list, declared in `Runtime.refusedSessionOptions` |
+| bottega, grok, kimi, opencode, antigravity, devin, pi-durable | none through the selected OAR transport | every non-empty list, declared in `Runtime.refusedSessionOptions` |
 
 Value-specific refusals identify the offending names. They are not listed
 as an always-refused option on codex or cursor. The native
@@ -782,6 +783,7 @@ again on resume.
 | dsh | refused: a later native overlay can disable OAR's bridge; effective composition has no verified guard ([evidence](../runtimes/dsh.md#launcher-arguments)) |
 | factory | after `droid exec --input-format stream-jsonrpc --output-format stream-jsonrpc`; the protocol, session and cwd flags are refused |
 | qoder | after OAR's own flags, before `--mcp-config`, `--add-dir` and `--disallowed-tools`; from 1.1.81 the same list is the daemon's `worker_args` |
+| bottega | refused: OAR owns its launch (`bottega serve`); arbitrary flags are not verified |
 | pi, pi-durable, cursor | refused: they run in the host process through their SDKs, with no command line; cursor's subprocess mode runs the SDK in a Node child of OAR's, with no Cursor command line either |
 
 For Claude, `--permission-mode` (`default`, `dontAsk`, `acceptEdits`, `plan`)
@@ -818,7 +820,7 @@ imitate a missing native channel. Unsupported runtimes refuse even `{}`.
 | claude | `--json-schema` for the process, including queued and spontaneous turns | A successful native `result.structured_output` is passed unchanged to `turn_ended.outcome.structuredOutput`. Exhausted validation retries fail the turn. |
 | codex | `turn/start.outputSchema` on every OAR prompt; steer retains the active turn's setting | Native text only, including text that violates the schema when the provider does not enforce it. No `structuredOutput` is synthesized. Provider schema refusals remain failed turns. |
 | grok | `session/prompt._meta.outputSchema` on prompt and held queue drain; a steer (`_x.ai/interject`) carries none and joins its turn under that turn's schema | Native `_meta.structuredOutput` becomes the completed outcome's value; `_meta.structuredOutputError` fails the turn even when native `stopReason` is `end_turn`. |
-| cursor, devin, dsh, factory, kimi, opencode (both lines), antigravity, codebuddy, qwen, qoder, pi, pi-durable | Refused at open; no verified final-output schema channel through these adapters | `UnsupportedOptionError`, declared in `refusedSessionOptions`. |
+| bottega, cursor, devin, dsh, factory, kimi, opencode (both lines), antigravity, codebuddy, qwen, qoder, pi, pi-durable | Refused at open; no verified final-output schema channel through these adapters | `UnsupportedOptionError`, declared in `refusedSessionOptions`. |
 
 **Codex's native queue cannot carry a schema**, so `queue()` returns
 `rejected: unsupported` when `outputSchema` is set. Send a new prompt after
@@ -863,7 +865,7 @@ runtime and is not guaranteed by this option.
 | qwen | `--include-directories` | Pass the list again for the new process. |
 | qoder | `--add-dir` | Pass the list again for the new process. |
 | dsh | Linux and macOS from 0.2.2-rc.3 register each path on the session in its existing sandbox policy. Earlier releases and Windows refuse. | Each resume registers only the paths supplied for that session. |
-| opencode v1, grok, antigravity, codebuddy, devin, factory, pi, pi-durable | Refused with `UnsupportedOptionError` | Same refusal. |
+| opencode v1, bottega, grok, antigravity, codebuddy, devin, factory, pi, pi-durable | Refused with `UnsupportedOptionError` | Same refusal. |
 
 The unconditional refusals are declared in `Runtime.refusedSessionOptions`.
 Kimi's resume restriction and OpenCode's release-line restriction are checked
@@ -889,7 +891,7 @@ nothing. A blank name, or one with a NUL character, is refused with
 | codex | `thread/name/set` once the thread is open | Set only when the `thread/resume` reply shows no name. |
 | pi | a `session_info` entry, as pi's own `--name` writes it | Set only when the session never had one, so a name the user cleared stays cleared. |
 | dsh | native `sessionTitle.rename` after opening checks | Preserve any native title; set only when none exists. |
-| cursor, devin, factory, kimi, grok, antigravity, opencode, codebuddy, qwen, qoder, pi-durable | Refused with `UnsupportedOptionError` | Same refusal. |
+| bottega, cursor, devin, factory, kimi, grok, antigravity, opencode, codebuddy, qwen, qoder, pi-durable | Refused with `UnsupportedOptionError` | Same refusal. |
 
 Evidence: [`experiments/codex-session-name.ts`](../../experiments/codex-session-name.ts)
 (codex 0.162.0) and the vendor tests
@@ -1041,7 +1043,7 @@ reading the message.
 
 `Runtime.refusedSessionOptions` declares, before any session opens, the
 `SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`), each with that reason. The adapter checks the same map, so
+non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`), each with that reason. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even
@@ -1078,8 +1080,8 @@ upload switch, a verified per-session native permissions inherit path, or a veri
 can copy a whole session. Other adapters refuse `fork`
 ([forking a session](#forking-a-session)). `modelRequests: "latest"` is accepted
 by Claude (`>= 2.1.274`) and Pi SDK, and refused elsewhere
-([model-request.md](model-request.md)). The table omits all seven, apart
-from Codex's shared-placement refusal.
+([model-request.md](model-request.md)). The table omits all eight, apart
+from Codex's shared-placement refusal and Claude's row below (and Cursor's `serviceTierFallback` refusal is noted in its row).
 These refusals have one reason wherever the table lists them: `serviceTier`,
 no verified per-session tier setting and readback; `outputSchema`, no
 verified final-output schema channel; `name`, no verified session name
@@ -1228,8 +1230,8 @@ offer is a plain error naming the level, not this one.
 
 `Runtime.resumedSessionOptions` lets a host choose how to resume before
 opening a session, without a runtime-name switch. It is a partial map keyed
-by `SessionOptions`; this release declares only `systemPrompt` and
-`appendSystemPrompt`. Each entry has two independent dimensions:
+by `SessionOptions`; this release declares `systemPrompt`, `appendSystemPrompt`
+and (on Bottega) `effort`. Each entry has two independent dimensions:
 
 - `provided`: a value **different from the saved value** takes effect
   `immediate`ly or at `next_compaction` (the next native compaction).
@@ -1253,8 +1255,11 @@ this declaration; that is separate from changing the system prompt.
 | Codex, `appendSystemPrompt` | Next native compaction | Saved until compaction, then default | Declared; 0.166.0, local automatic compaction |
 | Qwen, both prompts | Immediate | Default, including after compaction | Both declared; 0.26.5, native `/compress` |
 | Pi SDK/RPC, both prompts | Immediate | Default, including current project resources and after compaction | Both declared; 1.4.0, native automatic compaction |
+| Bottega, `appendSystemPrompt` | Immediate | Saved | Declared; 0.3.0 ([details](../runtimes/bottega.md)) |
+| Bottega, `effort` | Immediate | Saved | Declared; 0.3.0 ([details](../runtimes/bottega.md#where-bottega-differs-from-the-contract)) |
 | Pi Durable, `appendSystemPrompt` | Immediate | Saved, including after compaction | Declared; 1.5.2, native automatic compaction. Changing settings while adopting an active run is refused. Replacement is always refused. |
-| Cursor, Kimi | Both refused | Not applicable | Refusals declared, no resume entries |
+| Cursor | Both refused | Not applicable | Refusals declared, no resume entries |
+| Kimi | KAP: `systemPrompt` refused; `appendSystemPrompt` sent on `POST /sessions/{id}:resume`, omission and compaction untested. ACP fallback: both refused | Refusals declared, no resume entries | `systemPrompt` refused across both transports; ACP fallback refuses `appendSystemPrompt` in `sessionCapabilities` ([audit](../runtimes/kimi.md#models-instructions-and-context)) |
 | Grok | Replacement and append together apply immediately; append-only resume is refused | Saved; append-only retention also verified across native compaction (1.0.70) | Conditional; no resume entries; host rule below. [Details](../runtimes/grok.md#models-and-instructions) |
 | OpenCode v1 | Both reapplied through native inline configuration | Omission across compaction untested | Version-dependent; no resume entries. [Details](../runtimes/opencode.md#models-effort-instructions-and-context) |
 | OpenCode v2 | Both apply immediately, a resume included | An omitted append stays in the saved system text with a native retraction ("no longer apply"); omitted replacement untested | Version floors (2.0.30 append, 2.2.0 replacement); no resume entries. [Details](../runtimes/opencode.md#v2-prompt-options) |
@@ -1302,7 +1307,7 @@ entry containing the HTTP URL, authorization header, name and
 `origin: "serveMcpTools"`. Codex and Grok use the origin to wait for native
 startup during open. Claude, Codex, Cursor, Pi SDK, Pi RPC, Grok, Kimi, OpenCode,
 CodeBuddy, DSH, Factory, Qwen and Qoder accept the entry. Devin and Antigravity
-refuse an entry with `headers` (`mcpServerCredentials`). Pi Durable refuses `mcpServers`.
+refuse an entry with `headers` (`mcpServerCredentials`). Bottega and Pi Durable refuse `mcpServers`.
 A host tells before opening:
 served tools attach unless `refusedSessionOptions` declares `mcpServers` or
 `mcpServerCredentials`. The runtime must reach the host's loopback address,
@@ -1371,7 +1376,7 @@ notification:
 | `additions` | claude | adds new tools; removed tools' already loaded schemas remain offered, though search withdraws their names and calls fail as unknown tools ([2.1.304 evidence](../../experiments/runtime-version-checks/2026-10-20.md#claude-21304)) |
 | `none` | codex, kimi, grok, antigravity CLI | keeps the opening set; the client never lists again (grok's `use_tool` answers "Tool not found" for an added tool) |
 
-pi-durable takes no `mcpServers` and declares nothing; codebuddy, cursor,
+bottega and pi-durable take no `mcpServers` and declare nothing; codebuddy, cursor,
 devin, dsh, factory, qwen and qoder take it but are unmeasured, so they declare nothing either. The
 declaration covers any attached MCP server that announces a change, so
 antigravity's matters only for credential-free servers: a `serveMcpTools`
@@ -1465,6 +1470,7 @@ existing types and causes; OAR never starts a replacement conversation.
 | devin | `session/load` JSON-RPC error `-32016` with `data["cognition.ai/errorKind"] === "session_not_found"` | Only after `session/list` confirms the saved cwd; an unlisted id hits the prior `ResumeCwdError` with reason `not_listed`. |
 | kimi (KAP) | HTTP `404` or KAP code `40401` on `GET /sessions/{id}` or `POST /sessions/{id}:resume` | The active Kimi installation/workspace scope. |
 | cybion (community) | HTTP `404` on `GET /v1/threads/{id}` | The Cybion account scope for that thread id. |
+| dim (community) | `session/resume` JSON-RPC error `code === -32002` | Only after dim checks expected cwd (`-32001` on mismatch) ([mapping](../runtimes/dim.md#open-resume-and-dispose)). |
 
 Hosts should persist the cwd with the session id and reuse it on resume.
 Kimi (ACP fallback), OpenCode v1/v2, Antigravity and Devin require a list entry confirming the saved
@@ -1604,16 +1610,19 @@ Optional fields appear only when the runtime explicitly reports them:
 
 **Failed opens (`RuntimeFailureError`).** An open rejects with
 `RuntimeFailureError` (`failure`, `reason`, optional `credential`, `status`,
-and stable `code` such as `project_packages_blocked`, `runtime_outdated`,
-`runtime_config_invalid`) when the adapter has a structured auth, model or
-policy refusal at open (`shared/acp/failure.ts`, `cursor/failure.ts`,
-`codex/refusal.ts`, `pi/`). Other open errors keep their own error types.
+`code` such as `project_packages_blocked`, `runtime_outdated`, or
+`runtime_config_invalid`, and standard `Error.cause` when retained, such as
+redacted `{ method, native }` on ACP open/model failures or underlying SDK/transport errors) when the adapter has a structured auth, model or
+policy refusal at open (`shared/acp/failure.ts`, `devin/session.ts`,
+`kimi/kap-errors.ts`, `dsh/session.ts`, `cursor/failure.ts`, `codex/refusal.ts`,
+`pi/`, `pi-durable/options.ts`). Other open errors keep their own error types.
 `failureAdvice(failure)` turns any `FailureClass` into a retry policy.
 
 **Per-runtime classifiers and failure observations:**
 
 - Shared helpers: [`shared/failure-class.ts`](../../packages/oar/src/shared/failure-class.ts), [`shared/acp/failure.ts`](../../packages/oar/src/shared/acp/failure.ts), [`shared/acp/projection.ts`](../../packages/oar/src/shared/acp/projection.ts)
 - Antigravity: [`runtimes/antigravity/quota.ts`](../../packages/oar/src/runtimes/antigravity/quota.ts), [observations](../runtimes/antigravity.md#failures)
+- Bottega: [`runtimes/bottega/projection.ts`](../../packages/oar/src/runtimes/bottega/projection.ts), [observations](../runtimes/bottega.md)
 - Claude: [`runtimes/claude/failure.ts`](../../packages/oar/src/runtimes/claude/failure.ts), [`runtimes/claude/projection.ts`](../../packages/oar/src/runtimes/claude/projection.ts), [observations](../runtimes/claude.md#failures)
 - CodeBuddy: [`runtimes/codebuddy/failure.ts`](../../packages/oar/src/runtimes/codebuddy/failure.ts), [observations](../runtimes/codebuddy.md)
 - Codex: [`runtimes/codex/failure.ts`](../../packages/oar/src/runtimes/codex/failure.ts), [`runtimes/codex/refusal.ts`](../../packages/oar/src/runtimes/codex/refusal.ts), [observations](../runtimes/codex.md#failures)

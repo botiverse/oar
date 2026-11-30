@@ -155,14 +155,18 @@ Native echoes (`user_message.input`) remain text only.
   ([Factory mapping](../runtimes/factory.md#prompting-steering-queueing-and-abort))
   and Kimi KAP's `item.started` / `item.ended` `user_message` carrying
   `inputId` (`prompt_ids[0]`), `nativeMessageId` (`item_id`), and `turnId`.
-- `conversation`: Pi's user `message_start`, and cursor's
-  `user-message-appended` for a delivered steer. There is no proven native
-  request association, so `inputId` is absent. Template expansion and
-  duplicate text make text-based matching unsafe.
+- `conversation`: Pi's user `message_start`, cursor's
+  `user-message-appended` for a delivered steer (both omit `inputId`;
+  template expansion and duplicate text make text-based matching unsafe),
+  and Bottega's `said` frame for user lines (carrying `inputId` and
+  `nativeMessageId` when present; notification and automation inbox wakes
+  produce no `user_message`, see
+  [Bottega](../runtimes/bottega.md#where-bottega-differs-from-the-contract)).
 
 No evidence kind promises model consumption or semantic effect. Request
 acceptance and native observation are independent facts. The ACP runtimes
-(grok, kimi ACP fallback, antigravity, opencode, codebuddy, devin) carry logical input identity only; no native
+(grok, kimi ACP fallback, antigravity, opencode, codebuddy, devin, and
+community dim) carry logical input identity only; no native
 message correlation has been verified for them. Raw payloads remain
 unmodified on frames. OAR never adds markers to a user's input text to
 correlate it, and never derives a universal "consumed" event from turn
@@ -273,10 +277,11 @@ for accepted steers to that turn with no user-message echo. It does not
 apply to Codex's durable queue, another turn, or an echoed steer. Factory
 emits it for steers droid reports discarded on interrupt
 (`queued_messages_discarded`, naming their RPC ids) and for input droid hands
-back unstarted (`queued_message_handed_back`), and DSH for inbox
-entries its native `agent/inbox/spliced` reports `canceled` on abort, never
-for a withdraw ([Factory](../runtimes/factory.md#prompting-steering-queueing-and-abort),
-[DSH](../runtimes/dsh.md)).
+back unstarted (`queued_message_handed_back`), DSH for inbox
+entries its native `agent/inbox/spliced` reports `canceled` on abort (never
+for a withdraw), and Bottega when an inbox event or held input is declined with
+`input_dropped` (`reason: "runtime_refused"`) ([Factory](../runtimes/factory.md#prompting-steering-queueing-and-abort),
+[DSH](../runtimes/dsh.md), [Bottega](../runtimes/bottega.md#where-bottega-differs-from-the-contract)).
 [Runtime evidence](../../experiments/input-interruption-2026-10-08.md)
 distinguishes runtimes that retain input and the remaining Grok ambiguity.
 
