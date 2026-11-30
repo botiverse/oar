@@ -35,6 +35,23 @@ test.each(["initialize", "session/new", "session/load", "session/resume"])("ACP 
   }
 });
 
+test.each([
+  { method: "session/new", code: -32_000, failure: "auth" },
+  { method: "session/set_model", code: -32_602, failure: "model_unavailable" },
+])("ACP $method includes redacted string data in the refusal reason", async ({ method, code, failure }) => {
+  const refusal: unknown = await session(installation, {
+    cwd: process.cwd(), model: "test-model",
+    env: { FAKE_ERROR_METHOD: method, FAKE_ERROR: JSON.stringify({ code, message: "denied", data: `provider detail ${secret}` }), TEST_API_KEY: secret },
+  }).catch((error: unknown) => error);
+  const data = "provider detail [redacted]";
+  expect(refusal).toBeInstanceOf(RuntimeFailureError);
+  expect(refusal).toMatchObject({
+    failure, reason: `denied: ${data}`, message: `denied: ${data}`,
+    cause: { method, native: { code, message: "denied", data } },
+  });
+  expect(Object.prototype.propertyIsEnumerable.call(refusal, "cause")).toBe(false);
+});
+
 // oxlint-disable-next-line eslint/max-statements -- One open, its classification, cause and all diagnostic surfaces.
 test.each(["initialize", "session/new", "session/resume", "session/set_mode"])("ACP %s keeps code/data and method while redacting the entire cause chain", async (method) => {
   const failure: unknown = await session(installation, {

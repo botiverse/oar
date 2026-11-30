@@ -2,7 +2,7 @@ import type { LineProcess } from "../../shared/executable/index.js";
 import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
 
 /** The protocol `bottega serve` announces in its `ready` line (bottega/src/serve.ts). */
-export const BOTTEGA_SERVE_PROTOCOL = 1;
+const BOTTEGA_SERVE_PROTOCOL = 1;
 /** A cold start loads the apps; this bounds a process that never says `ready`, not an ordinary start. */
 const READY_TIMEOUT_MS = 60_000;
 const COMMAND_TIMEOUT_MS = 30_000;

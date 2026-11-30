@@ -16,7 +16,7 @@ function isDevinAuthRpcError(error: unknown): error is Error {
 /** Map Devin JSON-RPC sign-in failures during open or model selection to `RuntimeFailureError("auth")`. */
 export const devinOpenFailure: AcpOpenFailureReader = (error) =>
   isDevinAuthRpcError(error)
-    ? new RuntimeFailureError("auth", error.message, { cause: error.cause ?? error })
+    ? new RuntimeFailureError("auth", acpErrorReason(error), { cause: error.cause ?? error })
     : null;
 
 /** Map Devin JSON-RPC sign-in failures on `session/prompt` to `failure: "auth"`. */
