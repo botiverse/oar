@@ -4,7 +4,7 @@ import { semverAtLeast } from "../../shared/semver.js";
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
 import { claudeCommands, claudeSkills, claudeMcpServers, claudeTools } from "./inventory.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { claudeAuthStatus, claudeLogin } from "./login.js";
 import { claudeLogout } from "./logout.js";
 import { claudeCredentials } from "./credentials.js";
@@ -18,7 +18,7 @@ import { claudeSideQuestion, supportsClaudeSideQuestion } from "./side-question.
 import { claudeUserQuestionRefusal } from "./user-questions.js";
 import { claudeSession } from "./session.js";
 
-export const claudeRuntime = defineRuntime({
+export const claudeRuntime = defineRedactedRuntime({
   id: "claude",
   sideQuestion: claudeSideQuestion,
   sessionCapabilities: (installation) => ({

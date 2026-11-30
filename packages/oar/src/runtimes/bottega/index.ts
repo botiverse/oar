@@ -1,5 +1,5 @@
 import { runtimeBrands } from "../../brands.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { verifiedPlatforms } from "../../platforms.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { bottegaCredentials } from "./credentials.js";
@@ -15,7 +15,7 @@ import { BOTTEGA_MINIMUM_VERSION } from "./version.js";
  * runs from the optional dependency `@botiverse/bottega` under this Node, or
  * from `bottega` on PATH or `OAR_BOTTEGA_BIN`.
  */
-export const bottegaRuntime = defineRuntime({
+export const bottegaRuntime = defineRedactedRuntime({
   id: "bottega",
   sessionCapabilities: () => ({ taskEventTypes: [], steer: true, images: false, contextUsage: { tokens: true, contextWindow: true }, mcpTransports: [], stopTask: false }),
   brand: runtimeBrands.bottega,

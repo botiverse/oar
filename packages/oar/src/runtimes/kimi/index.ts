@@ -1,6 +1,6 @@
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { kimiAccountUsage } from "./account-usage.js";
 import { kimiInstallation } from "./installation.js";
@@ -8,7 +8,7 @@ import { kimiInstall, kimiInstallPlan } from "./install.js";
 import { kimiCheckUpdate, kimiUpgrade } from "./update.js";
 import { kimiRefusedSessionOptions, kimiSessionCapabilities } from "./options.js";
 
-export const kimiRuntime = defineRuntime({
+export const kimiRuntime = defineRedactedRuntime({
   id: "kimi",
   sessionCapabilities: kimiSessionCapabilities,
   brand: runtimeBrands.kimi, verifiedPlatforms: verifiedPlatforms.kimi,

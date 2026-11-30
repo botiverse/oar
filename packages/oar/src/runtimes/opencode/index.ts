@@ -1,6 +1,6 @@
 import { runtimeBrands } from "../../brands.js";
 import { verifiedPlatforms } from "../../platforms.js";
-import { defineRuntime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { opencodeUpgrade } from "./upgrade.js";
 import { opencodeInstallation } from "./installation.js";
@@ -9,7 +9,7 @@ import { opencodeListModels } from "./list-models.js";
 import { opencodeRefusedSessionOptions, opencodeSessionCapabilities } from "./options.js";
 import { opencodeSharedRefusal } from "./sharing-admission.js";
 
-export const opencodeRuntime = defineRuntime({
+export const opencodeRuntime = defineRedactedRuntime({
   id: "opencode",
   sessionCapabilities: opencodeSessionCapabilities,
   brand: runtimeBrands.opencode, verifiedPlatforms: verifiedPlatforms.opencode,

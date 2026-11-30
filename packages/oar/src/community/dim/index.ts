@@ -1,5 +1,6 @@
 import type { RuntimeBrand } from "../../contracts/brand.js";
-import { defineRuntime, type Runtime } from "../../contracts/runtime.js";
+import type { Runtime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { dimInstall, dimInstallPlan } from "./install.js";
 import { dimInstallation } from "./installation.js";
@@ -24,7 +25,7 @@ export type DimRuntime = Runtime & Required<Pick<Runtime, "installation" | "inst
  * with `createRuntimeRegistry([...defaultRuntimes.list(), createDimRuntime()])`.
  */
 export function createDimRuntime(): DimRuntime {
-  return defineRuntime({
+  return defineRedactedRuntime({
     id: "dim",
     sessionCapabilities: () => ({ taskEventTypes: [], steer: false, stopTask: false }),
     manualCompaction: { kind: "unsupported", reason: "Dim's ACP gateway offers a /compact command, but OAR has not verified its completion signal." },

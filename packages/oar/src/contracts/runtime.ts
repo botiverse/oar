@@ -228,8 +228,8 @@ async function unsupported(): Promise<InventoryResult<never>> {
   };
 }
 
-type RuntimeDefinition = Omit<Runtime, keyof RuntimeInventories | "brand" | "execution" | "placement" | "withPlacement"> & Partial<RuntimeInventories> & { readonly brand?: RuntimeBrand };
-type DefinedRuntime<T> = Omit<T, "session" | "execution" | "placement" | "withPlacement" | "sessionCapabilities"> & Runtime & { readonly sessionCapabilities: NonNullable<Runtime["sessionCapabilities"]> };
+export type RuntimeDefinition = Omit<Runtime, keyof RuntimeInventories | "brand" | "execution" | "placement" | "withPlacement"> & Partial<RuntimeInventories> & { readonly brand?: RuntimeBrand };
+export type DefinedRuntime<T> = Omit<T, "session" | "execution" | "placement" | "withPlacement" | "sessionCapabilities"> & Runtime & { readonly sessionCapabilities: NonNullable<Runtime["sessionCapabilities"]> };
 
 export function defineRuntime<const T extends RuntimeDefinition>(runtime: T, options: RuntimePlacementOptions = {}): DefinedRuntime<T> {
   // oxlint-disable-next-line typescript/no-unnecessary-condition -- JavaScript callers can bypass the discriminated options.
