@@ -1,7 +1,7 @@
 import type { SessionOptions, StartSession } from "../../contracts/session.js";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { codebuddyPromptFile } from "./prompt-file.js";
-import { codebuddyPromptOutcome } from "./failure.js";
+import { codebuddyFailureOutcome, codebuddyPromptOutcome } from "./failure.js";
 import { codebuddyNotifications } from "./extensions.js";
 import { redactCodebuddyNotification } from "../../shared/credential-redaction.js";
 import { acpSession, type AcpSessionProfile } from "../../shared/acp/session.js";
@@ -17,6 +17,7 @@ export const codebuddyAcpProfile: AcpSessionProfile = {
   requestTimeoutMs: 30_000,
   modelViaConfigOption: true,
   promptOutcome: codebuddyPromptOutcome,
+  failureOutcome: codebuddyFailureOutcome,
   extensionNotifications: codebuddyNotifications,
   redactExtensionNotification: redactCodebuddyNotification,
   validateOptions: (options) => {

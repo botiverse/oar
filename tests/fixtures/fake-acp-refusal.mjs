@@ -8,6 +8,14 @@ export default function refusePrompt(request) {
     request.error(request.id, -32_603, "Opaque provider refusal", { service: "Session", errorName: "provider.free-limit" });
     return true;
   }
+  if (request.text === "codebuddy-auth-failure") {
+    const key = process.env.CODEBUDDY_API_KEY ?? "missing";
+    request.error(request.id, -32_603, "Internal error", {
+      message: `Invalid key ${key}`, type: "invalid_request_error", statusCode: 401,
+      category: "custom_model_auth", details: `401 Invalid key ${key}`,
+    });
+    return true;
+  }
   return refuseSteer(request);
 }
 
