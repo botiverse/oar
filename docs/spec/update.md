@@ -89,6 +89,7 @@ Package-manager-owned or unrecognized Claude installations return
 | codebuddy, dsh, qwen, qoder | none: OAR exposes no `checkUpdate` for them | none |
 | pi-durable | none: `@earendil-works/pi-durable` is the host's to install | none |
 | antigravity | The native CLI platform manifest; only a newer version counts | `agy update` |
+| bottega | `https://registry.npmjs.org/@botiverse/bottega/latest` (`version` field) | none: `install` reinstalls the global npm package; a bundled copy moves with OAR |
 | opencode | none: the native updater has no check-only mode | v2: `opencode upgrade` selects the method and release. v1 returns `unsupported_installation`. |
 | pi | bundled / in-process: none. Standalone `createPiRuntime({ execution: "subprocess", command: "pi" })`: `pi.dev/api/latest-version`, newer semver only | standalone `command: "pi"`: `pi update --self --no-approve`; bundled: none |
 | cursor | none: `@cursor/sdk` is the host's to install and pin (OAR's optional peer dependency, 1.4.1) | none |

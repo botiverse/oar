@@ -19,7 +19,7 @@ oar run claude "What does this repo do?"
 The registered runtimes are OAR's `defaultRuntimes`, cursor, which the CLI
 adds itself on the `@cursor/sdk` 1.4.1 it depends on (in process, or in a
 Node child per session and call with `OAR_CURSOR_EXECUTION=subprocess`), and the
-community runtimes (Mister Morph) from `@botiverse/oar/community`
+community runtimes (Mister Morph and Dim) from `@botiverse/oar/community`
 (`src/runtimes.ts`).
 Commands that take an optional `[runtime]` cover every registered runtime
 when it is omitted (or `all`). A runtime whose probe or
@@ -138,8 +138,9 @@ Flags:
   was requested`).
 - `--service-tier <tier>`: native service-tier ID from `oar models`, or
   `default` to explicitly clear a tier. Applied and checked at open, including
-  resume. Codex uses `priority` (not the `fast` alias) or `flex`; Claude lists
-  `fast` only for supporting models. Other runtimes refuse the option.
+  resume. Codex uses `priority` (not the `fast` alias) or `flex`; Claude and
+  Cursor list `fast` on supporting models (`default` clears it). Other runtimes
+  refuse the option.
 - `--resume <sessionId>`: resume the runtime-native session a previous run
   printed, with a fresh stream (`SessionOptions.resume`); pair it with a
   different `--model` / `--effort` to switch between turns.

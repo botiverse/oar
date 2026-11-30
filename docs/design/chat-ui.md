@@ -34,7 +34,7 @@ framework:
 
 - `SessionView`: `messages` (inputs, turn segments and outside-turn activity, each content segment holding per
   lane sections and parts), `pendingInputs` (steered or queued inputs the
-  runtime has not taken yet; a withdrawn one leaves it), `openTurn`, `status`, `model`, `effort`,
+  runtime has not taken yet; a withdrawn one leaves it), `openTurn`, `status`, `model`, `effort`, `serviceTier`,
   `context`, `usage`, `usageByAgent`, `pendingRequests`, `exited`, and the
   underlying `conversation` fold.
 - `initialSessionView(session.id)` creates the initial view with the known root. Pass the root when replaying cross-session slices; without it the initial root is provisional.
@@ -88,10 +88,12 @@ For an application that renders with assistant-ui:
 | `status` (plus a client-side stall check) | `isRunning` and the app's own chrome |
 | `model`, `usage`, `context` | thread-level data outside the message list |
 
-Edit, regenerate and branch of sent messages stay dark: OAR cannot rerun or
-fork a runtime's history, and `ExternalStoreRuntime` enables those features
-only when their callbacks exist. Input not yet sent is different: a queued
-input still held by OAR can be withdrawn, edited or sent now (Commands).
+Edit and regenerate of sent messages stay dark: OAR cannot rewrite an
+existing stream's history. Branching from a prior turn (`branch`) can open
+a new session through `SessionOptions.fork` where the runtime supplies a
+`forkAnchor` on `ViewTurn` (and `ExternalStoreRuntime` enables each callback
+only when it exists). Input not yet sent is different: a queued input still
+held by OAR can be withdrawn, edited or sent now (Commands).
 
 ## Commands
 
@@ -103,7 +105,8 @@ input still held by OAR can be withdrawn, edited or sent now (Commands).
 | edit a queued input | `withdraw`, then `queue` with the same `inputId` | only after an accepted withdraw; the input waits again from its new request |
 | send a queued input now | `withdraw`, then `deliver` with the same `inputId` and `{ when: "interrupt", maxWaitMs }` | only after an accepted withdraw; prompts when idle or steers when available. Without steer, takes all held inputs back, interrupts at a bounded root-tool boundary and sends one merged prompt. Retain every id in `undeliveredInputIds` returned on failure; choosing to interrupt is host policy |
 | cancel | `abort` | acceptance says the stop was taken over; the outcome arrives at `turn_ended` or process exit |
-| answer a runtime request | open, see below | |
+| answer an agent question | `answerQuestion(requestId, answer)` | with `SessionOptions.userQuestions: "host"`, present only when the runtime supports it (Claude `>= 2.1.274`, Codex `>= 0.107.0`); `appRequestKind(type, body)` separates questions from approvals |
+| answer a runtime approval | open, see below | |
 | dispose | `dispose` | lifecycle, not a chat command |
 
 ## What this position refuses
@@ -124,7 +127,9 @@ input still held by OAR can be withdrawn, edited or sent now (Commands).
 
 ## Open questions
 
-1. **Answering runtime requests.** `Session` has no `answer(requestId)`.
+1. **Answering runtime approval requests.** `Session.answerQuestion` handles
+   agent questions when opened with `SessionOptions.userQuestions: "host"`,
+   while `Session` still has no general approval `answer(requestId)`.
    Answering depends on the adapter: some automatically allow permission
    requests; Claude normally starts with permission bypass, automatically
    declines unattended MCP `elicitation` requests with `{ action: "decline" }`,

@@ -204,9 +204,15 @@ Further rules:
   For `SessionOptions.env`, a name's last underscore-separated segment must
   be `KEY`, `APIKEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `PASSPHRASE`,
   `CREDENTIAL`, `CREDENTIALS`, `COOKIE` or `PWD`, ignoring case. The exact
-  name `PGPASSWORD` is also recognized. Values shorter than eight characters,
+  names `PGPASSWORD` and `AWS_BEARER_TOKEN_BEDROCK` are recognized, as is any
+  name with the prefix `BOTTEGA_KEY_` followed by a non-empty suffix. For
+  `ANTHROPIC_CUSTOM_HEADERS`, OAR protects the full value, each trimmed
+  non-empty newline-separated line (`\r?\n`), the value after the first `:`,
+  and (for `Authorization` or `Proxy-Authorization`, ignoring case) the token
+  after the auth scheme. Values shorter than eight characters,
   null removals, and values starting with `/`, `~/` or a Windows drive plus
-  `:\` are excluded. Thus `ANTHROPIC_API_KEY` and `MYSQL_PWD` are protected,
+  `:\` are excluded. Thus `ANTHROPIC_API_KEY`, `BOTTEGA_KEY_OPENROUTER`,
+  `AWS_BEARER_TOKEN_BEDROCK` and `MYSQL_PWD` are protected,
   while `SSH_AUTH_SOCK`, `GIT_AUTHOR_EMAIL`, `PASSWORD_STORE_DIR`,
   `GNUPG_PASSPHRASE_FILE`, `KEYTIMEOUT`, `AWS_ACCESS_KEY_ID`, `HOME` and `PATH`
   stay readable.
@@ -430,7 +436,7 @@ Further rules:
   observed exit code. On a signal exit its code is null and its reason names
   the signal. An isolated process can include its bounded, redacted stderr
   tail. This covers the isolated ACP and stream-json runtimes, Codex,
-  Factory, DSH, Pi RPC and the Cursor SDK subprocess. Pi and Cursor also
+  Bottega, Factory, DSH, Pi RPC and the Cursor SDK subprocess. Pi and Cursor also
   have in-process SDK placements, and Pi Durable runs in process. Those
   placements have no session child stderr. For the experimental shared ACP
   placement, only the process diagnostic receives the redacted stderr.
@@ -1309,8 +1315,8 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   reasoning parameter in the SDK's model selection at open and in each
   run's answer, which the SDK passes through unchecked (codex's case: OAR
   checks the level against the model's menu first); DSH: `reasoningEffort`
-  in its request header and model configuration; Cybion: `thread.effort` on
-  `thread/opened`. claude never: its
+  in its request header and model configuration; Bottega: `thinking` on
+  `bottega/opened`; Cybion: `thread.effort` on `thread/opened`. claude never: its
   stream names no level, and its one report (`get_settings`) is read at open
   but not recorded, since it also dumps the user's merged settings. A
   requested `SessionOptions.effort` is never an event of its own: what the

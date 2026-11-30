@@ -32,23 +32,27 @@ increments, not a promise to add every feature listed.
 - Runtimes whose SDK or engine the host installs and hands over
   (`createCursorRuntime`, plus `createPiDurableRuntime` under
   `@botiverse/oar/pi-durable`), community runtimes under
-  `@botiverse/oar/community` (`createMorphRuntime`, `createCybionRuntime`),
-  optional Pi SDK installation in `@botiverse/oar`, one package entry per
+  `@botiverse/oar/community` (`createMorphRuntime`, `createCybionRuntime`,
+  `createDimRuntime`),
+  optional Pi SDK and Bottega CLI packages in `@botiverse/oar`, one package entry per
   built-in runtime (`@botiverse/oar/runtimes/<id>`) so a host loads only what it uses,
   and a clean-install check of the published packages.
 - Placement as a declared runtime choice ([system](system.md#placement)):
   `Runtime.execution`, Pi through its own RPC process
-  (`createPiRuntime({ execution: "subprocess" })`), Cursor's SDK in a Node
-  child per session with an environment the session chooses
-  (`createCursorRuntime({ execution: "subprocess", sdkModule, envBase })`), and `withPlacement` for
+  (`createPiRuntime({ execution: "subprocess" })` or standalone `command: "pi"`),
+  Cursor's SDK in a Node child per session with an environment and optional launcher
+  the session chooses (`createCursorRuntime({ execution: "subprocess", sdkModule, envBase, childProcess })`),
+  and `withPlacement` for
   shared or isolated runtime processes. No native runtime is admitted to
   shared placement today.
 - Interrupt delivery for runtimes without steer
   (`deliver(input, { when: "interrupt", maxWaitMs, merge })`), sessions that
   skip user-level configuration (`userConfiguration: "exclude"`), background
   memory control (`nativeMemoryDefault`, `SessionCapabilities.nativeMemory`),
-  session-log upload control (`SessionOptions.sessionLogUpload`), and login,
-  logout and status in the environment a session uses (`env`,
+  session-log upload control (`SessionOptions.sessionLogUpload`), native permissions
+  inheritance (`SessionOptions.nativePermissions: "inherit"`), service tiers
+  (`SessionOptions.serviceTier`, `serviceTierFallback`, `Session.serviceTier()`),
+  and login, logout and status in the environment a session uses (`env`,
   `userShellEnvironment()`).
 - Native controls and read-backs with attributable results: manual compaction
   (`Session.compact`, `Runtime.manualCompaction`), single-task stop
@@ -58,6 +62,9 @@ increments, not a promise to add every feature listed.
   resume timing (`Runtime.resumedSessionOptions`), bounded retention by
   eliding old frame content (`retainedBytes`), attributed latest model
   request (`SessionOptions.modelRequests: "latest"`, `Session.lastModelRequest`),
+  host question answering (`SessionOptions.userQuestions: "host"`, `Session.answerQuestion`),
+  print-mode opt-in (`allowPrintMode`), suggested minimum versions
+  (`@botiverse/oar/suggested-versions`),
   native persisted file location (`Session.nativeSessionFile`), and one-shot
   forked questions (`Runtime.sideQuestion`)
   ([decisions](decisions.md), [model-request](../spec/model-request.md)).

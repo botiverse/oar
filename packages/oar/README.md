@@ -1,6 +1,6 @@
 # @botiverse/oar
 
-Provider-independent TypeScript contracts and adapters for controlling and observing Antigravity, Claude, Codex, CodeBuddy, DeepSeek Harness, Devin, Factory Droid, Grok, Kimi, OpenCode, Pi, Qwen Code, and Qoder (plus optional-peer Cursor and Pi Durable, and community Mister Morph, Cybion and Dim).
+Provider-independent TypeScript contracts and adapters for controlling and observing Antigravity, Bottega, Claude, Codex, CodeBuddy, DeepSeek Harness, Devin, Factory Droid, Grok, Kimi, OpenCode, Pi, Qwen Code, and Qoder (plus optional-peer Cursor and Pi Durable, and community Mister Morph, Cybion and Dim).
 
 ```ts
 import { defaultRuntimes, promptAndWait } from "@botiverse/oar";
@@ -81,7 +81,7 @@ root tools, withdraws the held inputs, aborts the turn and, after the
 runtime's own turn end, sends them as one merged prompt
 ([interrupting](https://github.com/botiverse/oar/blob/main/docs/spec/conversation.md#interrupting-and-merging-held-inputs)).
 `session.steer` exists only on a session whose runtime can steer (qwen,
-codebuddy, devin and kimi ACP fallback sessions have none, nor opencode v2
+codebuddy, devin, community dim, and kimi ACP fallback sessions have none, nor opencode v2
 sessions whose `initialize` does not advertise steering or dsh sessions without
 `steer` in their native method inventory; kimi KAP sessions expose `steer`; see
 [session controls](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#session-controls)),
@@ -95,23 +95,24 @@ absent field is unknown, not false
 `session.withdraw(inputId)` takes a queued input back before it is
 sent (`accepted`), or answers `not_queued` once it went; with it a UI offers
 withdraw, edit (withdraw, then `queue` again) and send now (withdraw, then
-`deliver`). It exists where OAR holds the queue itself (claude, pi, qwen, qoder, cursor,
-factory, kimi, morph, cybion and the ACP runtimes), on pi-durable through native submission cancellation and on
+`deliver`). It exists where OAR holds the queue itself (claude, pi, bottega, qwen, qoder, cursor,
+factory, kimi, morph, cybion, dim and the ACP runtimes), on pi-durable through native submission cancellation and on
 dsh through native inbox removal where its method inventory advertises it, not on codex.
 `session.stopTask(taskId)` stops one native task without aborting its parent
 (claude, codex, qoder, kimi KAP, and dsh for backgrounded shell jobs where job controls are advertised); acceptance is the native acknowledgement, never a task
 end ([single-task stop](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#native-tasks-and-single-task-stop)).
 `session.compact()` is optional on Claude, Codex, Pi SDK/RPC, Grok, Qoder,
-Cursor, Factory, Kimi KAP, DSH (when supported) and OpenCode v2 sessions. OpenCode v1 and Kimi ACP omit it.
+Cursor, Factory, Kimi KAP, DSH (when supported) and OpenCode v2 sessions. Bottega, OpenCode v1 and Kimi ACP omit it.
 `runtime.manualCompaction` describes support and active-turn policy; these
 implementations require idle sessions. The result distinguishes native
 completion, failure, cancellation, rejection and an unconfirmed wait.
 `timeoutMs` or `signal` stops waiting without stopping native work, and the
 session remains busy until native completion or session loss. See
 [manual compaction](https://github.com/botiverse/oar/blob/main/docs/spec/manual-compaction.md).
-Claude's `turn_ended.inputId?` and `inputIds?` copy its independently reported
-singular and plural input identities. Use the full `inputIds` list when
-marking a merged native turn's inputs complete; neither field is inferred.
+Claude's and Kimi KAP's `turn_ended.inputId` and `inputIds`, and Bottega's
+`turn_ended.inputIds`, copy each runtime's independently reported input
+identities. Use the full `inputIds` list when marking a merged native turn's
+inputs complete; neither field is inferred.
 
 `session.resources()` reads the memory a runtime takes on the host: resident
 bytes and a process count over the runtime process, its group and its
@@ -151,9 +152,10 @@ See [dropped input](https://github.com/botiverse/oar/blob/main/docs/spec/convers
 
 The package has these public entry points, plus `@botiverse/oar/pi-durable` ([below](#host-owned-durable-sessions)) and `@botiverse/oar/community` for community runtimes (below):
 
-- `@botiverse/oar`: the runtime registry and adapters, bounded `orient` snapshots, `defineRuntime`, `UnsupportedOptionError` (and its `ResumeCwdError` subclass), `ModelConfirmationError`, `RuntimeFailureError`, `SessionNotFoundError`, `SessionUnavailableError`, `serveMcpTools`, `userShellEnvironment` and `writeShellEnvironmentCapture`, the `oar-voyage/3` recorder (`openVoyage`), and everything the brands and observe entry points below export. Node-only (adapters import `node:child_process` and runtime SDKs).
-- `@botiverse/oar/browser`: portable contracts, registry, session kernel, observe helpers, agent report formatting, and branding. No Node adapters, process helpers or local image-file loaders.
+- `@botiverse/oar`: the runtime registry and adapters, bounded `orient` snapshots, `defineRuntime`, `UnsupportedOptionError` (and its `ResumeCwdError` subclass), `ModelConfirmationError`, `RuntimeFailureError`, `SessionNotFoundError`, `SessionUnavailableError`, `serveMcpTools`, `userShellEnvironment` and `writeShellEnvironmentCapture`, `suggestedVersions` / `SUGGESTED_VERSIONS_URL` / `parseSuggestedVersions` / `checkSuggestedVersion`, the `oar-voyage/3` recorder (`openVoyage`), and everything the brands and observe entry points below export. Node-only (adapters import `node:child_process` and runtime SDKs).
+- `@botiverse/oar/browser`: portable contracts, registry, session kernel, observe helpers, agent report formatting, suggested-versions manifest and helpers, and branding. No Node adapters, process helpers or local image-file loaders.
 - `@botiverse/oar/brands`: browser-safe runtime names and SVG icons.
+- `@botiverse/oar/suggested-versions`: browser-safe per-runtime suggested minimum versions manifest and helpers (`SUGGESTED_VERSIONS_URL`, `suggestedVersions`, `parseSuggestedVersions`, `checkSuggestedVersion`; see [suggested minimum versions](https://github.com/botiverse/oar/blob/main/docs/spec/update.md#suggested-minimum-versions)). The underlying JSON manifest is also exported as `@botiverse/oar/assets/suggested-versions.json`.
 - `@botiverse/oar/runtimes/<id>` (`claude`, `codex`, `codebuddy`, `devin`, `dsh`, `factory`, `pi`, `cursor`, `opencode`, `kimi`, `grok`, `antigravity`, `qwen`, `qoder`, `bottega`): one built-in runtime (`claudeRuntime`, …; cursor's is `createCursorRuntime`) without the others, for a host that needs only some of them (plus `@botiverse/oar/runtimes/codex/installation-candidates` for Codex executable candidate probing; `./runtimes/pi-durable` is blocked in favor of `@botiverse/oar/pi-durable`). Each entry stays at about 1 to 2.5 MB of heap where the root entry takes about 50 MB (Node 26, [#405](https://github.com/botiverse/oar/pull/405)): the ACP SDK (about 20 MB) loads only on the first call that speaks ACP (a session, a model list, a usage, sign-in or status read on an ACP entry, the Qwen provider facade), and the pi and cursor SDKs when theirs first run. Node-only.
 - `@botiverse/oar/observe`: the browser-safe pure derivations over `RawEvent`s and `Event`s (`eventsOf`, `graphOf`, `usageOf`, `observeAgent`, `reduceStatus`, `tasksOf`, `observeStalls`, `classifyTool`, `reduceConversation`, `reduceSessionView`, …) with no Node or adapter imports, so a browser or Electron-renderer bundle can import it directly. The root export re-exports all of them.
   It also supplies `failureAdvice` (recovery timing per `FailureClass`) and `noticeText`, `noticeTone`, `phaseLabel`, `failureText` and `taskStatusLabel`, alongside `toolActionLabel` and `toolGroupSummary`: English display wording for OAR types, usable in JavaScriptCore too. Wording may change in a minor release; hosts must use the typed values for decisions, not parse the text ([display wording](https://github.com/botiverse/oar/blob/main/docs/spec/conversation.md#display-wording)).
@@ -166,7 +168,7 @@ The package has these public entry points, plus `@botiverse/oar/pi-durable` ([be
 
 Brand SVGs (`<runtime-id>.svg`, plus themed `*-on-light.svg`/`*-on-dark.svg` variants and `NOTICE.md`) are exported under `@botiverse/oar/assets/brands/*`. Any other deep import (`@botiverse/oar/dist/...`, source paths) is internal and may break without notice.
 
-Antigravity, CodeBuddy, Devin, Grok, Kimi (ACP fallback), and OpenCode share an internal ACP v1 transport and session kernel, but only their concrete runtime identities are public. The registry deliberately does not expose a generic `acp` runtime. The pi SDK (`@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai`) is declared under `optionalDependencies` of `@botiverse/oar` (and direct `dependencies` of `@botiverse/oar-cli`), and so is bottega's command line (`@botiverse/bottega`): both install by default, and hosts that want a slim install without them can opt out with `npm install --omit=optional` (`pnpm install --no-optional`; note that this omits every optional dependency in the dependency tree, not only these). Without those packages, Pi remains in `defaultRuntimes` and its `installation()` reports `unsupported` with `code: "dependency_missing"`; bottega remains too, and runs a `bottega` on PATH or `OAR_BOTTEGA_BIN` instead, or reports `not_found`. `@cursor/sdk` is an optional peer dependency, and cursor is not in `defaultRuntimes`: install the SDK (`npm install @cursor/sdk@1.4.1`) and hand it over, `createRuntimeRegistry([...defaultRuntimes.list(), createCursorRuntime({ sdk: () => import("@cursor/sdk") })])`. Written in your code, that import fails your compile if the package is missing. It is Cursor's own package under Cursor's terms, and it signs in with `CURSOR_API_KEY` or its own `Cursor.auth.login()`. `createCursorRuntime({ execution: "subprocess", sdkModule: import.meta.resolve("@cursor/sdk") })` instead runs the SDK in a Node child per session, which takes `SessionOptions.env` and whose crash is recorded as `exited` ([execution modes](https://github.com/botiverse/oar/blob/main/docs/runtimes/cursor.md#execution-modes)).
+Antigravity, CodeBuddy, Devin, Grok, Kimi (ACP fallback), and OpenCode share an internal ACP v1 transport and session kernel, but only their concrete runtime identities are public. The registry deliberately does not expose a generic `acp` runtime. The pi SDK (`@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai`, also direct `dependencies` of `@botiverse/oar-cli`) and bottega's command line (`@botiverse/bottega`) are declared under `optionalDependencies` of `@botiverse/oar`: all three install by default, and hosts that want a slim install without them can opt out with `npm install --omit=optional` (`pnpm install --no-optional`; note that this omits every optional dependency in the dependency tree, not only these). Without those packages, Pi remains in `defaultRuntimes` and its `installation()` reports `unsupported` with `code: "dependency_missing"`; bottega remains too, and runs a `bottega` on PATH or `OAR_BOTTEGA_BIN` instead, or reports `not_found`. `@cursor/sdk` is an optional peer dependency, and cursor is not in `defaultRuntimes`: install the SDK (`npm install @cursor/sdk@1.4.1`) and hand it over, `createRuntimeRegistry([...defaultRuntimes.list(), createCursorRuntime({ sdk: () => import("@cursor/sdk") })])`. Written in your code, that import fails your compile if the package is missing. It is Cursor's own package under Cursor's terms, and it signs in with `CURSOR_API_KEY` or its own `Cursor.auth.login()`. `createCursorRuntime({ execution: "subprocess", sdkModule: import.meta.resolve("@cursor/sdk") })` instead runs the SDK in a Node child per session, which takes `SessionOptions.env` and whose crash is recorded as `exited` ([execution modes](https://github.com/botiverse/oar/blob/main/docs/runtimes/cursor.md#execution-modes)).
 
 Community runtimes are contributed and maintained outside the core team (each maintainer is named on its runtime page). They ship in this package from a separate entry point, `@botiverse/oar/community`, and are not in `defaultRuntimes`: `createRuntimeRegistry([...defaultRuntimes.list(), createMorphRuntime()])` adds [Mister Morph](https://github.com/botiverse/oar/blob/main/docs/runtimes/morph.md), driven through its Console Runtime API, and `createCybionRuntime({ baseUrl, apiKey })` adds [Cybion](https://github.com/botiverse/oar/blob/main/docs/runtimes/cybion.md), which drives a server-side Thread through its Agent API, and `createDimRuntime()` adds [Dim](https://github.com/botiverse/oar/blob/main/docs/runtimes/dim.md), driven through its ACP gateway. The `oar` CLI adds Mister Morph and Dim; it leaves Cybion out, because a Cybion runtime needs a deployment URL and an API key that only the embedding host has.
 
@@ -369,9 +371,9 @@ again on `resume`. Claude reads them from a 0600 FIFO or, on Windows, a
 0600 temporary file deleted immediately after `initialize`. DSH receives
 stdio entries with `env` and HTTP entries with `headers` through bridge stdin.
 
-The `pi-durable`, `morph` and `cybion` runtimes refuse `mcpServers`.
+The `bottega`, `pi-durable`, `morph` and `cybion` runtimes refuse `mcpServers`.
 OAR keeps entry `env` and `headers` values out of records and errors.
-Antigravity, Devin and Cybion declare `mcpServerCredentials` when
+Antigravity, Devin, Cybion and Dim declare `mcpServerCredentials` when
 refusing entries that carry these values. Every runtime refuses the
 names `__proto__`, `__defineGetter__`, `__defineSetter__`, `__lookupGetter__`
 and `__lookupSetter__` (`option: "mcpServers"`), which some runtimes drop
@@ -443,19 +445,21 @@ a runtime that has no effort menu; it does not mean the model is disabled.
 `default: true` marks the model a session uses when no `model` is set, where
 the runtime says so (codex's configured model, else its catalog default; a new
 session's current model on grok, kimi, antigravity, codebuddy and devin; the native
-default on qoder and dsh; the default saved in pi's settings). claude, cursor,
+default on bottega, qoder and dsh; the default saved in pi's settings). claude, cursor,
 opencode, qwen and factory mark none: OAR never picks one.
-Where several providers serve models (pi, opencode v1, dsh), `provider: { id,
+Where several providers serve models (bottega, pi, opencode v1, dsh), `provider: { id,
 displayName? }` says which (OpenCode v2 omits `provider`), so a host never parses `id`. A project's own
 configuration can change the list and its default, so pass `options.cwd`, the
 directory a session would run in (the host's cwd by default). Like the
 inventory readers, listing starts the runtime there the way a session would
 and can run that workspace's code (pi loads the project's extensions), so do
 not list in a directory you do not trust.
-`SessionOptions.serviceTier` applies at open (also on resume) and is checked
-against the runtime's own report. Use `default` to explicitly clear a tier;
-it is not a model catalog entry. `Session.serviceTier()` reports the effective
-tier. Unsupported runtimes reject the option before opening.
+`SessionOptions.serviceTier` applies at open (also on resume); Codex and Claude
+check it against the runtime's own report (`Session.serviceTier()` reports the
+effective tier), while Cursor validates against `Cursor.models.list()` and
+keeps `Session.serviceTier()` at `null` (`serviceTierFallback` is refused). Use
+`default` to explicitly clear a tier; it is not a model catalog entry.
+Unsupported runtimes reject the option before opening.
 `runtime.accountUsage(installation, options?)` reads account quota on antigravity (requires `{ allowPrintMode: true }`, defaulting to `print_mode_disabled`),
 claude, codex, factory, grok and kimi; its failure semantics are in the
 [account usage reference](https://github.com/botiverse/oar/blob/main/docs/spec/account-usage.md).
@@ -471,10 +475,10 @@ on its own
 updater would install and where that answer came from;
 `runtime.upgrade(installation)` runs that updater without a terminal and
 judges the result by the version the same executable reports afterwards,
-never by its exit code. oar never upgrades on its own. Claude, Codex, Factory, Grok, Kimi
-and Antigravity have both; Devin has only the check; OpenCode has only `upgrade`
-(v2); CodeBuddy, DSH, Qwen and Qoder have neither yet; Pi, Cursor, Pi Durable,
-Mister Morph and Cybion have neither (Pi's SDK is an optional dependency and
+never by its exit code. oar never upgrades on its own. Claude, Codex, Factory, Grok, Kimi,
+Antigravity, and standalone Pi (`createPiRuntime({ execution: "subprocess", command: "pi" })`) have both; Bottega and Devin have only `checkUpdate`; OpenCode has only `upgrade`
+(v2); CodeBuddy, DSH, Qwen, Qoder, bundled/SDK Pi, Cursor, Pi Durable,
+Mister Morph, Cybion and Dim have neither (Pi's SDK is an optional dependency and
 Cursor's an exact peer dependency).
 See [runtime updates](https://github.com/botiverse/oar/blob/main/docs/spec/update.md).
 
@@ -489,8 +493,8 @@ it, without a terminal and never with sudo, when `installation()` finds no
 copy, and judges the result by `installation()` afterwards, never by the
 installer's exit code. oar never installs on its own. Claude, Codex, Factory, Grok,
 Kimi, OpenCode, Qwen, Qoder, Antigravity and Devin install through their vendors' macOS and Linux scripts;
-CodeBuddy and DSH use their official npm packages on Linux, macOS and Windows
-and check the configured global prefix; CodeBuddy's launcher is discovered even
+Bottega, CodeBuddy, DSH, standalone Pi (`command: "pi"`, passing `--ignore-scripts`) and community Dim use their official npm packages on Linux, macOS and Windows
+and check the configured global prefix; Bottega's, CodeBuddy's and standalone Pi's launchers are discovered even
 off PATH.
 Planning may run bounded local read-only queries with private temporary files
 removed afterwards; it never installs, downloads packages or changes user files.
@@ -504,7 +508,7 @@ its Windows plan provides the manual PowerShell command. An old selected CLI
 or missing pinned path must be corrected first (`configuration`), because the
 vendor installer does not replace it. Devin installs via its standalone shell
 script (rejecting an existing regular non-symlink file at `~/.local/bin/devin`)
-and returns the documented PowerShell command on Windows. Pi and Cursor have
+and returns the documented PowerShell command on Windows. Bundled/SDK Pi, Pi Durable, Cursor, Mister Morph and Cybion have
 neither member.
 See [runtime install](https://github.com/botiverse/oar/blob/main/docs/spec/install.md).
 
@@ -522,7 +526,7 @@ Antigravity (its own `agy acp --login`, with the person pasting the code
 back), Factory (droid's device pairing on its ACP entry), CodeBuddy and Qoder have both. Qwen and Devin have only `authStatus`:
 Qwen checks local provider configuration (its provider settings are on
 `createQwenProviderAuth`), while Devin reads `devin auth status` and flags
-`WINDSURF_API_KEY`. OpenCode, DSH and Pi have neither (Pi's
+`WINDSURF_API_KEY`. Bottega, OpenCode, DSH and Pi have neither (Pi's
 provider logins are on `createPiProviderAuth`, OpenCode 2's on
 `createOpencodeProviderAuth`). Antigravity's vendor warns that third-party
 access with a consumer login may break its terms; see
@@ -619,8 +623,8 @@ Kimi and OpenCode expose native skill catalogs. Cursor discovers the measured
 SDK user/project skill directories with `view: "discovered"`, without loading
 hooks or MCP servers; malformed/unreadable metadata makes the result partial.
 Antigravity, Devin, DSH, Factory and Qwen expose `skills` (`commands`,
-`mcpServers` and `tools` unsupported); CodeBuddy, Qoder, Cybion, Pi Durable
-and Mister Morph inventory queries are all unsupported.
+`mcpServers` and `tools` unsupported); Bottega, CodeBuddy, Qoder, Cybion, Pi Durable,
+Mister Morph and Dim inventory queries are all unsupported.
 
 ```ts
 const catalog = await runtime.commands(installation, { cwd: "/my/project" });
