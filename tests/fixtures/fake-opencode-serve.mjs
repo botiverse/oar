@@ -157,5 +157,5 @@ const server = createServer(async (req, res) => {
 });
 server.listen(0, "127.0.0.1", () => {
   if (state.startup === "silent") { return; }
-  setTimeout(() => { console.log(`server listening on http://127.0.0.1:${server.address().port}`); }, state.listenDelayMs ?? 0);
+  console.log(`server listening on http://127.0.0.1:${server.address().port}`);
 });
