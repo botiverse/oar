@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@copilotkit/aimock": "^1.39.0",
-    "@cursor/sdk": "1.4.1",
+    "@cursor/sdk": "1.5.3",
     "@earendil-works/chord": "1.7.0",
     "@earendil-works/pi-ai": "1.7.0",
     "@earendil-works/pi-ai-durable": "npm:@earendil-works/pi-ai@1.7.0",

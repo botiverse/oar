@@ -3,10 +3,10 @@ import { refuseReaderEnvironment } from "../../shared/refuse-environment.js";
 import type { InstallationProbe } from "../../contracts/installation.js";
 import type { CursorChildProcess } from "./subprocess/child-script.js";
 
-/** The platforms `@cursor/sdk` 1.4.1 ships a native companion package for (`optionalDependencies`). */
+/** The platforms `@cursor/sdk` 1.5.3 ships a native companion package for (`optionalDependencies`). */
 const PLATFORMS: ReadonlySet<string> = new Set(["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "win32-x64"]);
 
-/** Minimum Node version declared by `@cursor/sdk` 1.4.1 (`package.json` `engines.node`: `">=22.13"`). */
+/** Minimum Node version declared by `@cursor/sdk` 1.5.3 (`package.json` `engines.node`: `">=22.13"`). */
 export const CURSOR_MIN_NODE_VERSION = "22.13.0";
 
 export interface CursorInstallationForOptions {
