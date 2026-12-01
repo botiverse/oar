@@ -12,8 +12,8 @@ importers:
         specifier: ^1.39.0
         version: 1.39.0(vitest@4.1.11(@opentelemetry/api@1.9.0)(@types/node@26.2.0)(vite@8.2.2(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.0)))
       '@cursor/sdk':
-        specifier: 1.4.1
-        version: 1.4.1(zod@4.4.3)
+        specifier: 1.5.3
+        version: 1.5.3(zod@4.4.3)
       '@earendil-works/chord':
         specifier: 1.7.0
         version: 1.7.0(esbuild@0.28.2)(ws@8.21.3)
@@ -66,8 +66,8 @@ importers:
         specifier: workspace:*
         version: link:../oar
       '@cursor/sdk':
-        specifier: 1.4.1
-        version: 1.4.1(zod@4.4.3)
+        specifier: 1.5.3
+        version: 1.5.3(zod@4.4.3)
       '@earendil-works/pi-ai':
         specifier: ~1.7.0
         version: 1.7.0(@modelcontextprotocol/sdk@1.32.2(zod@4.4.3))(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.21.3)(zod@4.4.3)
@@ -109,8 +109,8 @@ importers:
         version: 2.0.2
     devDependencies:
       '@cursor/sdk':
-        specifier: 1.4.1
-        version: 1.4.1(zod@4.4.3)
+        specifier: 1.5.3
+        version: 1.5.3(zod@4.4.3)
       '@earendil-works/chord':
         specifier: 1.7.0
         version: 1.7.0(esbuild@0.28.2)(ws@8.21.3)
@@ -246,20 +246,6 @@ packages:
     engines: {node: '>=24'}
     hasBin: true
 
-  '@bufbuild/protobuf@1.10.0':
-    resolution: {integrity: sha512-QDdVFLoN93Zjg36NoQPZfsVH9tZew7wKDKyV5qRdj8ntT4wQCOradQjRaTdwMhWUYsgKsvCINKKm87FdEk96Ag==}
-
-  '@connectrpc/connect-web@1.7.0':
-    resolution: {integrity: sha512-qyP0YOnUPRWwCc/VfsoydMJvkb7EyUPr2q9sHgBuJzbADjiqck1gKH5V5ZPzPhTLBvmz5UvG+wiZ5sMRQHU1MQ==}
-    peerDependencies:
-      '@bufbuild/protobuf': ^1.10.0
-      '@connectrpc/connect': 1.7.0
-
-  '@connectrpc/connect@1.7.0':
-    resolution: {integrity: sha512-iNKdJRi69YP3mq6AePRT8F/HrxWCewrhxnLMNm0vpqXAR8biwzRtO6Hjx80C6UvtKJ5sFmffQT7I4Baecz389w==}
-    peerDependencies:
-      '@bufbuild/protobuf': ^1.10.0
-
   '@copilotkit/aimock@1.39.0':
     resolution: {integrity: sha512-AWw4vmW2hBchHoggh0G4McWGmGZD6wtXAehL6K5ncWF5lVIjlv++bPmxmRwrpQCi/K4/xK10N9Zp9srJYipEJw==}
     engines: {node: '>=20.15.0'}
@@ -273,38 +259,38 @@ packages:
       vitest:
         optional: true
 
-  '@cursor/sdk-darwin-arm64@1.4.1':
-    resolution: {integrity: sha512-iR5v8dQSF574WC4S/hgqXvDjMdLQlXbu9hJnhmUUferHVjI2v1RPoX/HvXFvke3SbPD2sLaTAB69rn3jpyuSFg==}
+  '@cursor/sdk-darwin-arm64@1.5.3':
+    resolution: {integrity: sha512-FkqKoEUsBnsJuR7Z6kzG3l4aTCGEfoILtVbCmWB1fnFKD/Q/vuwaL0uSs2dgCB3xFeYcqKO/nry7+fTpzOLXjQ==}
     cpu: [arm64]
     os: [darwin]
     hasBin: true
 
-  '@cursor/sdk-darwin-x64@1.4.1':
-    resolution: {integrity: sha512-nvmA1+rRI/enhbA9P5xKW1sicbSdjN3WkOM0JTIzkjee/A/UQ7YaLBcZjrTqSIna+/tqyNdSupVa41/BL+NM7A==}
+  '@cursor/sdk-darwin-x64@1.5.3':
+    resolution: {integrity: sha512-yXMs9ZPAnKH08EFginMg1XQbNddDT5vb0TyYG23So7w0kTDno8oZPPxMDJSWm/wo7rlnqnLy4GnrMsZWmVaWAQ==}
     cpu: [x64]
     os: [darwin]
     hasBin: true
 
-  '@cursor/sdk-linux-arm64@1.4.1':
-    resolution: {integrity: sha512-92HIbKzlILBMLUso6a8IlnbUysNi6jJvbkuZX45/T3+C/rkYe5RheIaytdz53crKMleH00Lz2fy9l0MK5aOrOQ==}
+  '@cursor/sdk-linux-arm64@1.5.3':
+    resolution: {integrity: sha512-OF7Tye5P3slfvJmrItFlGBaaJiHPLaE8/k3Oy0oCeXWcwLUywQETbUoIHW8iU/cJ2Ul8jjJ1p/jmq2hEqHnf0g==}
     cpu: [arm64]
     os: [linux]
     hasBin: true
 
-  '@cursor/sdk-linux-x64@1.4.1':
-    resolution: {integrity: sha512-lUpG6G7qkOh9cC5IMOWr8sGrlOpnEH7s0nw/Mdg0o6DpJFkouyXk6Cy+RMaQKQeilTPIy5RW87zWgBwRKnj8KQ==}
+  '@cursor/sdk-linux-x64@1.5.3':
+    resolution: {integrity: sha512-sr+VYqHyXXWwysOKQLJsTajkD0zNB5l/svdM7oqr3ityLVhs0NzrVFTuWjaTPquW+B5v6U6K2pT28tJk8wmOrw==}
     cpu: [x64]
     os: [linux]
     hasBin: true
 
-  '@cursor/sdk-win32-x64@1.4.1':
-    resolution: {integrity: sha512-8x8hIPyVu6ChyzGPryOSFVJVbLe7nTvXBUKKia9/SEtzSonQLYPoj5pjpkWOpLxhyHkWnwxQfkSC0mO9+9pW1w==}
+  '@cursor/sdk-win32-x64@1.5.3':
+    resolution: {integrity: sha512-9WqDzV6Z9HJrsfXnNOts6otgj4Sap9jIIkkafFOpUMW/YasTjSVnfPXXCawivvaqNxk1hiT22DMDk0hjxXAiYg==}
     cpu: [x64]
     os: [win32]
     hasBin: true
 
-  '@cursor/sdk@1.4.1':
-    resolution: {integrity: sha512-+/be5Dh+MSk3KHwVWv2l7rCKemxd6ducLO+X7u43GE+jL9Md00bxwMciP+WMzVu4qcn5Yh0y/Ij+UT+W5FbtQg==}
+  '@cursor/sdk@1.5.3':
+    resolution: {integrity: sha512-tZXwtxEzxMrt08v3nYeMKQ+siLz2pbqKFCdoIYjevQIkF8orkX/IvNsRhFzCY/z0YcSF3+4VXy0BIdzsT4d9yg==}
     engines: {node: '>=22.13'}
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
@@ -2199,49 +2185,35 @@ snapshots:
       - zod
     optional: true
 
-  '@bufbuild/protobuf@1.10.0': {}
-
-  '@connectrpc/connect-web@1.7.0(@bufbuild/protobuf@1.10.0)(@connectrpc/connect@1.7.0(@bufbuild/protobuf@1.10.0))':
-    dependencies:
-      '@bufbuild/protobuf': 1.10.0
-      '@connectrpc/connect': 1.7.0(@bufbuild/protobuf@1.10.0)
-
-  '@connectrpc/connect@1.7.0(@bufbuild/protobuf@1.10.0)':
-    dependencies:
-      '@bufbuild/protobuf': 1.10.0
-
   '@copilotkit/aimock@1.39.0(vitest@4.1.11(@opentelemetry/api@1.9.0)(@types/node@26.2.0)(vite@8.2.2(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.0)))':
     optionalDependencies:
       vitest: 4.1.11(@opentelemetry/api@1.9.0)(@types/node@26.2.0)(vite@8.2.2(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.12)(yaml@2.9.0))
 
-  '@cursor/sdk-darwin-arm64@1.4.1':
+  '@cursor/sdk-darwin-arm64@1.5.3':
     optional: true
 
-  '@cursor/sdk-darwin-x64@1.4.1':
+  '@cursor/sdk-darwin-x64@1.5.3':
     optional: true
 
-  '@cursor/sdk-linux-arm64@1.4.1':
+  '@cursor/sdk-linux-arm64@1.5.3':
     optional: true
 
-  '@cursor/sdk-linux-x64@1.4.1':
+  '@cursor/sdk-linux-x64@1.5.3':
     optional: true
 
-  '@cursor/sdk-win32-x64@1.4.1':
+  '@cursor/sdk-win32-x64@1.5.3':
     optional: true
 
-  '@cursor/sdk@1.4.1(zod@4.4.3)':
+  '@cursor/sdk@1.5.3(zod@4.4.3)':
     dependencies:
-      '@bufbuild/protobuf': 1.10.0
-      '@connectrpc/connect': 1.7.0(@bufbuild/protobuf@1.10.0)
-      '@connectrpc/connect-web': 1.7.0(@bufbuild/protobuf@1.10.0)(@connectrpc/connect@1.7.0(@bufbuild/protobuf@1.10.0))
       '@statsig/js-client': 3.31.0
       zod: 4.4.3
     optionalDependencies:
-      '@cursor/sdk-darwin-arm64': 1.4.1
-      '@cursor/sdk-darwin-x64': 1.4.1
-      '@cursor/sdk-linux-arm64': 1.4.1
-      '@cursor/sdk-linux-x64': 1.4.1
-      '@cursor/sdk-win32-x64': 1.4.1
+      '@cursor/sdk-darwin-arm64': 1.5.3
+      '@cursor/sdk-darwin-x64': 1.5.3
+      '@cursor/sdk-linux-arm64': 1.5.3
+      '@cursor/sdk-linux-x64': 1.5.3
+      '@cursor/sdk-win32-x64': 1.5.3
 
   '@earendil-works/chord@1.7.0(esbuild@0.28.2)(ws@8.21.3)':
     dependencies:
