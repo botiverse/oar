@@ -63,8 +63,7 @@ increments, not a promise to add every feature listed.
   eliding old frame content (`retainedBytes`), attributed latest model
   request (`SessionOptions.modelRequests: "latest"`, `Session.lastModelRequest`),
   host question answering (`SessionOptions.userQuestions: "host"`, `Session.answerQuestion`),
-  print-mode opt-in (`allowPrintMode`), suggested minimum versions
-  (`@botiverse/oar/suggested-versions`),
+  suggested minimum versions (`@botiverse/oar/suggested-versions`),
   native persisted file location (`Session.nativeSessionFile`), and one-shot
   forked questions (`Runtime.sideQuestion`)
   ([decisions](decisions.md), [model-request](../spec/model-request.md)).

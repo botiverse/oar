@@ -62,11 +62,7 @@ describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("Antigravity nati
       expect(rows.some(row => row.builtin === true)).toBe(true);
       expect(rows.some(row => row.name === "oar-hidden")).toBe(false);
       const local = hasAntigravityFileSkills(installation.version);
-      if (!local) {
-        const blocked = await antigravityRuntime.skills(installation, { cwd: f.cwd, env: overlay(f.nativeEnv) });
-        expect(blocked).toMatchObject({ kind: "unsupported", code: "print_mode_disabled" });
-      }
-      const result = await antigravityRuntime.skills(installation, { cwd: f.cwd, env: overlay({ ...f.nativeEnv, AGY_CLI_DISABLE_AUTO_UPDATE: "false" }), ...(local ? {} : { allowPrintMode: true }) });
+      const result = await antigravityRuntime.skills(installation, { cwd: f.cwd, env: overlay({ ...f.nativeEnv, AGY_CLI_DISABLE_AUTO_UPDATE: "false" }) });
       assert.equal(result.kind, "ok", JSON.stringify(result));
       // The versioned file reader declares partial and omits only this unverified builtin mount.
       // Match every other native row exactly, including local skills named swarm.
@@ -114,7 +110,7 @@ describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("Antigravity nati
       await rm(join(f.home, ".gemini"), { recursive: true, force: true });
       const env = overlay(f.nativeEnv); delete env.GEMINI_API_KEY; env.GEMINI_API_KEY = null;
       const local = hasAntigravityFileSkills(installation.version);
-      const result = await antigravityRuntime.skills(installation, { cwd: f.cwd, env, ...(local ? {} : { allowPrintMode: true }) });
+      const result = await antigravityRuntime.skills(installation, { cwd: f.cwd, env });
       if (local) { expect(result).toMatchObject({ kind: "ok", view: "discovered", partial: true, items: [] }); }
       else { expect(result).toEqual({ kind: "unavailable", code: "not_authenticated", reason: "Sign in to Antigravity to read its skills." }); }
       expect(f.raw).toHaveLength(0);

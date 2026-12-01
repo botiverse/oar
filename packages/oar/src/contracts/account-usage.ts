@@ -76,8 +76,7 @@ export type AccountUsageUnsupportedReason =
   | "unsupported_auth_storage"
   | "auth_configuration_unavailable"
   | "endpoint_unavailable"
-  | "quota_unavailable"
-  | "print_mode_disabled";
+  | "quota_unavailable";
 export type AccountUsageUnavailableReason = "access_token_expired";
 export type AccountUsageReauthReason =
   | "not_authenticated" | "credentials_missing" | "scope_missing" | "credentials_rejected";
@@ -123,8 +122,6 @@ export interface AccountUsageReadOptions {
    * Default `true`. A runtime that reports no limit resets ignores it.
    */
   readonly limitResetDetails?: boolean;
-  /** Allow one-shot CLI print mode (such as `agy -p "/usage"`). Defaults to `false` (`print_mode_disabled`); persistent structured protocols and HTTP readers are unaffected. */
-  readonly allowPrintMode?: boolean;
 }
 
 export type AccountUsageReader = (installation: AvailableInstallation, options?: AccountUsageReadOptions) => Promise<AccountUsageSnapshot>;
