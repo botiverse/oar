@@ -181,22 +181,20 @@ test("a 401 from serve is an authentication failure at once, not a timeout", asy
   expect(Date.now() - started).toBeLessThan(5000);
 });
 
-// oxlint-disable-next-line max-statements -- Measure the shared budget from the real server startup through the hanging HTTP request.
 test("startup and readiness share one timeoutMs: a late listen leaves readiness only the rest", async () => {
   vi.stubEnv("OAR_KILL_GRACE_MS", "3000");
-  const { create, fake } = await opencodeAuthFixture({ listenDelayMs: 1200, hangPlugin: true });
+  const { create, fake } = await opencodeAuthFixture({ hangPlugin: true });
   const waitForFixture = holdFixtureDeadline();
   const pending = rejectionOf(create({ timeoutMs: 2000 }));
   await waitForFixture(pending, async () => {
-    expect(await eventually(() => fake.read().serverPid !== undefined, 10_000), "The server published its identity").toBe(true);
+    // Spend startup time before yielding to the child's listening announcement.
+    vi.advanceTimersByTime(1200);
+    expect(await eventually(() => fakeCalls(fake).some(call => call.method === "GET" && call.path === "/api/plugin"), 10_000)).toBe(true);
+    await vi.advanceTimersByTimeAsync(799);
+    await expect(Promise.race([pending, Promise.resolve("pending")])).resolves.toBe("pending");
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(Promise.race([pending, Promise.resolve("pending")])).resolves.toMatchObject({ kind: "timed_out" });
   });
-  const started = performance.now();
-  const error = await pending;
-  const elapsed = performance.now() - started;
-  expect(error).toMatchObject({ kind: "timed_out" });
-  // A full timeoutMs for the hanging read would end after about 3.2 s.
-  expect(elapsed, `ended after ${String(elapsed)} ms`).toBeLessThan(2800);
-  expect(fakeCalls(fake)).toContainEqual({ method: "GET", path: "/api/plugin" });
   expect(await eventually(() => !serverRunning(fake), 10_000)).toBe(true);
 });
 
