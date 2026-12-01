@@ -528,8 +528,8 @@ Qwen checks local provider configuration (its provider settings are on
 `createQwenProviderAuth`), while Devin reads `devin auth status` and flags
 `WINDSURF_API_KEY`. Bottega, OpenCode, DSH and Pi have neither (Pi's
 provider logins are on `createPiProviderAuth`, OpenCode 2's on
-`createOpencodeProviderAuth`). Antigravity's vendor warns that third-party
-access with a consumer login may break its terms; see
+`createOpencodeProviderAuth`). For Antigravity consumer-account terms and
+supported interface rules (including ACP and headless CLI usage), see
 [login](https://github.com/botiverse/oar/blob/main/docs/runtimes/antigravity.md#login).
 `runtime.logout(installation)` signs Claude, Codex, Cursor, Kimi, Grok,
 Antigravity, Factory and CodeBuddy out through their own logout (`claude auth

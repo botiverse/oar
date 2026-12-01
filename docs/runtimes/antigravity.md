@@ -715,15 +715,25 @@ and never queries OS keyrings; when the plain file is present, it reads only
 `id_token_email` (or an unverified `id_token` JWT payload) for display without
 logging or exposing token contents.
 
-The vendor's [FAQ](https://antigravity.google/docs/faq) warns that third-party
-access using Antigravity login violates its terms and may lead to suspension
-or termination, and recommends API keys; embedding `agy -p` in third-party
-applications is also unsupported on consumer plans. OAR runs the CLI's own
-login and its own ACP server rather than using the credential itself. Whether
-a host's use of a consumer account fits those terms is the host's and the
-user's call (decided for Raft by its owner on 2026-11-10;
+As checked on 2026-12-01, the vendor's
+[Additional Terms of Service](https://antigravity.google/terms) prohibit
+using Antigravity entitlements or credentials directly outside the official
+runtime, modifying or bypassing the runtime, repurposing the harness as a
+raw model proxy, or sharing, pooling, or reselling individual entitlements,
+while explicitly permitting running the unmodified Antigravity harness
+through its supported interfaces: wrapping it with a third-party UI (for
+example via ACP), calling it as a tool or subagent from another harness,
+using the CLI in headless mode, and using supported customization or
+extension mechanisms. As of 2026-12-01, the vendor's
+[FAQ](https://antigravity.google/docs/faq) still carries earlier wording
+warning against third-party access and wrapping `agy -p` on consumer plans.
+OAR runs the CLI's own login, its own unmodified ACP server, and unmodified
+CLI commands for status and opt-in print queries rather than using the
+credential itself. Whether a host's use of a consumer account fits the
+vendor's terms remains the host's and the user's call (decided for Raft by
+its owner on 2026-11-10;
 [decision](../design/decisions.md#antigravity-consumer-login)). An API key
-under its applicable terms avoids the question.
+under its applicable terms avoids consumer-plan questions altogether.
 
 OAR neither copies nor deletes the retired service's credential or history
 store. CLI conversations use a separate native directory; old service ids
@@ -782,7 +792,12 @@ process unless `options.allowPrintMode: true` is passed; with `allowPrintMode:
 true`, it reuses that single `authStatus` read for `plan` and `email`, then runs
 `agy -p "/usage" --output-format json` (no agent turn, signed-in 1.5.7; ~3.9 s
 total on 1.5.13), and `agy -p "/credits"` only when every model group has a
-used-up bucket ([account usage](../spec/account-usage.md)).
+used-up bucket ([account usage](../spec/account-usage.md)). Because `agy -p`
+uses the CLI's print-mode startup path (measured on `--print=/skills` to
+start configured global stdio MCP servers and write local print-mode state;
+see [independent skill discovery](#independent-skill-discovery) and
+[design decision](../design/decisions.md#gating-one-shot-cli-print-mode-behind-explicit-opt-in-2026-11-26)),
+`allowPrintMode` stays opt-in by default even under the updated vendor terms.
 
 ## Reader environment
 
