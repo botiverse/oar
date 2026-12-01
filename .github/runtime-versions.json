@@ -136,7 +136,7 @@
     },
     "codebuddy-aimock": {
       "package": "@tencent-ai/codebuddy-code",
-      "version": "2.179.3",
+      "version": "2.188.0",
       "command": "codebuddy",
       "env": "OAR_CODEBUDDY_BIN",
       "platforms": [
@@ -146,7 +146,7 @@
       "suite": "acp",
       "policy": "accepted",
       "purpose": "Native ACP contracts",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481"
+      "evidence": "https://github.com/botiverse/oar/actions/runs/46592680562"
     },
     "opencode-aimock": {
       "package": "opencode-ai",
