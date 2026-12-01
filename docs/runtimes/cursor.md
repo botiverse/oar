@@ -15,12 +15,21 @@ beyond its types comes from those probes and its installed bundle, marked as
 such. Versions are evidence baselines, not a support range; see the
 [runtime index](README.md) for status conventions.
 
-Current required SDK: **1.4.1**, the exact optional peer version. Hosts
+Current required SDK: **1.5.3**, the exact optional peer version. Hosts
 using Cursor install that version alongside OAR; the CLI installs it itself.
 The pin matches CI and does not promise support for older SDKs. The SDK
 also requires a Zod peer (`^3.25.0 || ^4.0.0`); this workspace resolves 4.4.3.
 
-- **1.4.1:** the exact host and CLI dependency. On November 17, Linux x64
+- **1.5.3:** the [frozen candidate jobs](https://github.com/botiverse/oar/actions/runs/46592680562)
+  passed on Linux, macOS and Windows. On December 1, Linux x64 with
+  `gpt-5.4-nano`, the [tool-denial probe](../../experiments/cursor-disallowed-tools.ts)
+  executed shell, MCP echo and read in the unrestricted session. Both the
+  restricted fresh session and its resume executed only read. The three
+  prompts passed once each and consumed 108,854 reported tokens, including
+  81,408 cached input tokens. The [November 30 report](../../experiments/runtime-version-checks/2026-11-30.md#changed-releases)
+  covers offline login, user configuration and skill discovery on the same SDK.
+  The most recent full live session suite ran on 1.4.1.
+- **1.4.1:** on November 17, Linux x64
   with an existing login and `gpt-5.4-nano`, all 12 applicable live scenarios
   passed once (`kill-runtime` skipped), as did native shell/MCP denial on
   new and resumed sessions. Offline checks passed for login, user
@@ -90,7 +99,7 @@ OAR reads out of it. Control calls are request/response record pairs.
 
 | Native concept or owner | Current OAR mapping |
 | --- | --- |
-| `@cursor/sdk` package | An optional peer dependency of `@botiverse/oar` that the host installs (`@cursor/sdk@1.4.1`) and hands over through `createCursorRuntime` ([installation](#installation-and-account-usage)); the agent runs in the host process, or in a Node child per session ([execution modes](#execution-modes)). Cursor is not in `defaultRuntimes`; the `oar` CLI depends on the SDK and adds cursor itself ([CLI registry](../../packages/cli/src/runtimes.ts)). |
+| `@cursor/sdk` package | An optional peer dependency of `@botiverse/oar` that the host installs (`@cursor/sdk@1.5.3`) and hands over through `createCursorRuntime` ([installation](#installation-and-account-usage)); the agent runs in the host process, or in a Node child per session ([execution modes](#execution-modes)). Cursor is not in `defaultRuntimes`; the `oar` CLI depends on the SDK and adds cursor itself ([CLI registry](../../packages/cli/src/runtimes.ts)). |
 | Local agent | `Session.id` is the `agentId`; `SessionOptions.resume` reopens it with `Agent.resume`. |
 | Agent state after open | One `cursor/agent_opened` frame with the `model` (and `effort`) the SDK holds. |
 | Run | A turn: a prompt is one `send`; `run.wait()`'s answer is the `cursor/run_result` frame carrying `turn_ended`. The SDK run id is `spanId` on results, `run.stream()` frames and `onDelta` frames; early callbacks retain their ingress time while waiting for `send` to return that id. |
@@ -969,7 +978,7 @@ compile and everything else works; with it, cursor loads
 [Installation](../../packages/oar/src/runtimes/cursor/installation.ts) is
 `bundled`, like pi: versionless (the embedder pins the SDK). It returns
 `unsupported` with a typed `code` when the host cannot run the SDK:
-`unsupported_platform` outside `@cursor/sdk` 1.4.1's five native companion
+`unsupported_platform` outside `@cursor/sdk` 1.5.3's five native companion
 packages (darwin arm64 and x64, linux arm64 and x64, win32 x64, per
 `package.json` `optionalDependencies`); `unsupported_node_version` below Node
 22.13.0 (per `package.json` `engines.node`); and, in subprocess mode,
