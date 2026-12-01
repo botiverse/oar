@@ -34,15 +34,16 @@ The last real-model check passed conversation, tool detail and resume on
 **1.0.50** (Linux x64, `grok-4.7`,
 [2026-10-09](../../experiments/runtime-version-checks/2026-10-09.md)): focused
 validation, not a repeat of the full live battery. The
-last full scripted-provider check, on **1.0.70**
-([2026-10-24](../../experiments/runtime-version-checks/2026-10-24.md#grok-1070)),
-passed the native vendor tests, the shared session behavior suite and the
-prompt-options probe without a real login; CI pins `@xai-official/grok@1.0.70`. The
-current release, 1.0.77
-([2026-11-15 inventory](../../experiments/runtime-version-checks/2026-11-15.md)),
-is the version of the steer, login, failure-class, abort-cleanup and
-[task-control](#native-task-control) evidence below (Linux), not of a full
-suite run.
+[accepted Grok pin](../../.github/runtime-versions.json) passed the shared
+behavior and vendor suites on Linux, macOS and Windows in the
+[December 1 candidate run](https://github.com/botiverse/oar/actions/runs/46592680562).
+The Linux prompt-options probe also passed on 1.0.97.
+
+Earlier measurements used **1.0.70** for the
+[October 24 scripted-provider suites and prompt-options probe](../../experiments/runtime-version-checks/2026-10-24.md#grok-1070)
+and **1.0.77** for the Linux steer, login, failure-class, abort-cleanup and
+[task-control](#native-task-control) observations in the
+[November 15 inventory](../../experiments/runtime-version-checks/2026-11-15.md).
 
 ## Shared launch, ownership and cleanup
 
@@ -1094,7 +1095,7 @@ attachment and load-fallback code effects; the `skills-reload` response's
 payload; the [sym]-only vendor methods; [session MCP
 servers](#session-mcp-servers) on a real login and model (measured against
 a scripted provider only; their vendor test and the shared behavior suite
-run in CI with `OAR_TEST=grok-aimock`, pinned to Grok 1.0.70;
+run in CI with `OAR_TEST=grok-aimock`, using the [accepted Grok pin](../../.github/runtime-versions.json);
 [scope and evidence](../../experiments/acp-ci-2026-10-29.md)). Design should distinguish restoring
 context, replaying observations, and adopting live execution; the Session
 OAR returns does not imply all three.
