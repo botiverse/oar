@@ -977,29 +977,35 @@ shared OAR contract lets every host withhold unattended `agy -p` / `--print`
 queries without branching on runtime IDs, while preserving explicit manual
 refreshes for hosts and CLI users who choose to allow it.
 
-**Updated (2026-12-01):** The vendor's
-[Additional Terms of Service](https://antigravity.google/terms) now
-explicitly permit using the unmodified Antigravity CLI in headless mode,
-though the vendor's [FAQ](https://antigravity.google/docs/faq) still carries
-older wording warning against wrapping `agy -p` under consumer plans as of
-2026-12-01. OAR still keeps `allowPrintMode` defaulting to `false`: one-shot
-`agy -p` / `--print` runs the CLI's print-mode startup path, which was
-measured on `--print=/skills` to start configured global stdio MCP servers,
-write onboarding and implicit-conversation state, and reformat
-`settings.json`. Connecting MCP servers sits at `depth: "models"` rather
-than `depth: "account"` in
-[orientation](../spec/orientation.md#depth-and-effects), so keeping
-`accountUsage()` (at `depth: "account"`) and the non-file `skills()`
-fallback (under `include: ["customization"]`, where Linux/macOS stable
-`1.5.10+` already uses the zero-process local file reader) behind explicit
-opt-in avoids unexpected print-mode side effects while still letting callers
-that want `agy -p "/usage"` opt in via `{ allowPrintMode: true }` with no
-OAR change.
+**Reversed (2026-12-01):** Removed `allowPrintMode` (`--allow-print-mode`) and
+`print_mode_disabled` from `AccountUsageReadOptions`, `InventoryOptions`,
+`OrientOptions`, `AccountUsageSnapshot`, `InventoryResult`, and the `oar` CLI,
+while preserving the Linux/macOS `1.5.10` and later zero-process local file
+skill reader (`skill-files.ts`, including `~/.agents/skills` on `1.5.16` and
+later).
 
-**What would reopen it:** `agy acp` adding a native account-usage/credits RPC
-(moving `accountUsage` to ACP), `agy -p` adding a verified side-effect-free
-query mode that neither starts configured MCP servers nor writes local
-print-mode state, Google prohibiting automated invocation of `agy -p` even
-on explicit manual refresh (removing the reader), or verified Windows
-junction directory discovery parity (enabling the local file skill reader on
-Windows).
+**Why reversed:** The vendor's
+[Additional Terms of Service](https://antigravity.google/terms) now explicitly
+permit running the unmodified Antigravity CLI in headless mode (though the
+vendor's [FAQ](https://antigravity.google/docs/faq) still carries earlier
+wording as of 2026-12-01). Once the consumer-terms bar is no longer a
+blanket prohibition that forces every host to suppress print-mode queries,
+keeping a single-runtime transport switch and refusal code across three shared
+contracts violates OAR's cross-runtime interface consistency. Live probing on
+`agy 1.5.18` (2026-12-01) confirmed `agy -p "/usage" --output-format json`
+still starts configured global stdio MCP servers (`~/.gemini/config/mcp_config.json`)
+because `agy 1.5.18` offers no `--safe-mode` or `--no-mcp` isolation flag
+(unlike Claude's `--safe-mode`). As noted under
+[orientation depth and effects](../spec/orientation.md#depth-and-effects),
+adapter-specific query costs belong on each runtime's documentation page rather
+than as a cross-runtime opt-in option, so OAR documents that startup cost
+directly on [Antigravity](../runtimes/antigravity.md#orientation-query-costs)
+and [account usage](../spec/account-usage.md).
+
+**What would reopen it:** Google prohibiting headless or automated invocation
+of `agy -p` (removing or re-gating the print-mode reader), or a second runtime
+needing a shared cross-runtime query-isolation gate. Separately, `agy acp`
+adding a native account-usage/credits RPC or `agy -p` adding a verified
+side-effect-free query mode would move Antigravity off unconstrained print
+mode, and verified Windows junction directory discovery parity would enable the
+local file skill reader on Windows.

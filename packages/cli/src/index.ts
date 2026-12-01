@@ -119,11 +119,9 @@ account
   .command("usage [runtime]")
   .description("Account usage for each available installation: plan, windows used and their resets")
   .option("--json", "print the AccountUsageSnapshot per runtime as JSON")
-  .option("--allow-print-mode", "allow runtimes that read usage via one-shot CLI print mode (for example agy -p)")
-  .action(async (id: string | undefined, flags: { json?: boolean; allowPrintMode?: boolean }) => {
-    const usageOptions = flags.allowPrintMode === true ? { allowPrintMode: true } : undefined;
+  .action(async (id: string | undefined, flags: { json?: boolean }) => {
     const reports = await readEach(selected(id), async (runtime) => {
-      const report = await readUsage(runtime, usageOptions);
+      const report = await readUsage(runtime);
       return report;
     });
     if (flags.json === true) {
@@ -142,8 +140,7 @@ program
   .argument("[runtime]")
   .option("--cwd <directory>", "working directory; defaults to process.cwd()")
   .option("--timeout <ms>", "per-runtime timeout in milliseconds")
-  .option("--allow-print-mode", "allow runtimes whose inventory fallback uses one-shot CLI print mode")
-  .action(async (kind: keyof typeof inventories, id: string | undefined, flags: { cwd?: string; timeout?: string; allowPrintMode?: boolean }) => {
+  .action(async (kind: keyof typeof inventories, id: string | undefined, flags: { cwd?: string; timeout?: string }) => {
     const timeoutMs = flags.timeout === undefined ? undefined : Number(flags.timeout);
     if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs <= 0)) {
       program.error("--timeout must be a positive integer");
@@ -151,7 +148,6 @@ program
     const options = {
       ...(flags.cwd === undefined ? {} : { cwd: flags.cwd }),
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
-      ...(flags.allowPrintMode === true ? { allowPrintMode: true } : {}),
     };
     const method = inventories[kind];
     printEach(await readEach(selected(id), async (runtime) => {
