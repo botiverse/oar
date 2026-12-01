@@ -204,6 +204,17 @@ user's judgment, not something OAR can decide by withholding a wrapper. The
 key alternative. Logout is the CLI's own ACP `logout` (added 2026-11-11 once
 `agy acp` was found to declare it; print mode still refuses `/logout`).
 
+**Updated (2026-12-01):** The vendor's
+[Additional Terms of Service](https://antigravity.google/terms) now
+explicitly permit running the unmodified Antigravity harness through its
+supported interfaces (including third-party UI wrappers over ACP, calling it
+as a tool or subagent from another harness, and headless CLI mode), while
+still prohibiting direct use of Antigravity entitlements or credentials
+outside the official runtime, modifying or bypassing the runtime,
+repurposing the harness as a raw model proxy, or sharing, pooling, or
+reselling individual entitlements. As of 2026-12-01, the vendor's
+[FAQ](https://antigravity.google/docs/faq) still carries earlier wording.
+
 **What would reopen it:** the vendor blocking non-interactive or ACP use of
 consumer logins, or stating that an ACP host's use is prohibited in a way that
 puts users' accounts at risk through OAR's own action.
@@ -966,8 +977,29 @@ shared OAR contract lets every host withhold unattended `agy -p` / `--print`
 queries without branching on runtime IDs, while preserving explicit manual
 refreshes for hosts and CLI users who choose to allow it.
 
+**Updated (2026-12-01):** The vendor's
+[Additional Terms of Service](https://antigravity.google/terms) now
+explicitly permit using the unmodified Antigravity CLI in headless mode,
+though the vendor's [FAQ](https://antigravity.google/docs/faq) still carries
+older wording warning against wrapping `agy -p` under consumer plans as of
+2026-12-01. OAR still keeps `allowPrintMode` defaulting to `false`: one-shot
+`agy -p` / `--print` runs the CLI's print-mode startup path, which was
+measured on `--print=/skills` to start configured global stdio MCP servers,
+write onboarding and implicit-conversation state, and reformat
+`settings.json`. Connecting MCP servers sits at `depth: "models"` rather
+than `depth: "account"` in
+[orientation](../spec/orientation.md#depth-and-effects), so keeping
+`accountUsage()` (at `depth: "account"`) and the non-file `skills()`
+fallback (under `include: ["customization"]`, where Linux/macOS stable
+`1.5.10+` already uses the zero-process local file reader) behind explicit
+opt-in avoids unexpected print-mode side effects while still letting callers
+that want `agy -p "/usage"` opt in via `{ allowPrintMode: true }` with no
+OAR change.
+
 **What would reopen it:** `agy acp` adding a native account-usage/credits RPC
-(moving `accountUsage` to ACP), Google prohibiting any automated invocation of
-`agy -p` even on explicit manual refresh (removing the reader), or verified
-Windows junction directory discovery parity (enabling the local file skill
-reader on Windows).
+(moving `accountUsage` to ACP), `agy -p` adding a verified side-effect-free
+query mode that neither starts configured MCP servers nor writes local
+print-mode state, Google prohibiting automated invocation of `agy -p` even
+on explicit manual refresh (removing the reader), or verified Windows
+junction directory discovery parity (enabling the local file skill reader on
+Windows).
