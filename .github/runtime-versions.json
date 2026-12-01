@@ -107,7 +107,7 @@
     },
     "grok-aimock": {
       "package": "@xai-official/grok",
-      "version": "1.0.70",
+      "version": "1.0.97",
       "command": "grok",
       "env": "OAR_GROK_BIN",
       "platforms": [
@@ -118,7 +118,7 @@
       "suite": "acp",
       "policy": "accepted",
       "purpose": "Native ACP contracts",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+      "evidence": "https://github.com/botiverse/oar/actions/runs/46592680562",
       "channel": "https://x.ai/cli/stable"
     },
     "grok-long-initialize": {
