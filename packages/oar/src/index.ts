@@ -84,6 +84,6 @@ export { userShellEnvironment } from "./shared/shell-environment.js";
 export { writeShellEnvironmentCapture } from "./shared/shell-environment-capture.js";
 export { factoryRuntime } from "./runtimes/factory/index.js";
 export { dshRuntime } from "./runtimes/dsh/index.js";
-export { bottegaRuntime } from "./runtimes/bottega/index.js";
+export { bottegaRuntime, createBottegaRuntime, type BottegaChildProcess, type BottegaRuntime, type BottegaRuntimeOptions } from "./runtimes/bottega/index.js";
 export { codebuddyRuntime } from "./runtimes/codebuddy/index.js";
 export { devinRuntime } from "./runtimes/devin/index.js";
