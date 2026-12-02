@@ -65,7 +65,7 @@ function configurationPaths(env: NodeJS.ProcessEnv, cwd: string): readonly strin
 
 /** Native exclusion flags and child-only overrides; auth and refresh use the original store. */
 export function claudeUserConfiguration(options: SessionOptions): { readonly args: readonly string[]; readonly settings: JsonRecord; readonly env: NodeJS.ProcessEnv } {
-  const env = sessionEnvironment(claudeSessionEnv(options.env));
+  const env = sessionEnvironment(claudeSessionEnv(options.env, { clearEffortEnv: options.effort !== undefined }));
   const excluded = configurationExclusions(options.userConfiguration);
   if (excluded.size === 0) { return { args: [], settings: {}, env }; }
   const settings = excluded.has("settings");

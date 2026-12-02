@@ -647,6 +647,20 @@ stream (`system/init` or the `assistant` frame; the transcript file already
 records `effort` per assistant message, but oar never reads transcripts),
 or a `get_settings` that can be narrowed to `applied`.
 
+**Reopened (2026-12-02):** `SessionOptions.effortFallback: "lower"` lets hosts
+accept host-clamped or model-clamped effort on claude (for example
+`maxEffortLevel` or `xhigh -> high` on 4.6 models), which requires surfacing
+the actual applied level through `Session.effort()` and `{ kind: "effort", effort }`
+rather than forcing hosts to echo the requested level. Following Qoder's
+redaction pattern (`packages/oar/src/runtimes/qoder/session.ts`), whenever
+claude's `get_settings` read-back runs at open (`effort` or `modelRequests`
+set) and reports a string `applied.effort`, the adapter now reports a redacted
+`control_response` frame whose `response.response` replaces every key
+(`effective`, `sources`, etc.) with `"[redacted]"` except `applied: { effort }`
+(stripping all other `applied` fields) and emits `{ kind: "effort", effort }`.
+No user settings, hooks, permissions, or `env` values enter records, while
+`Session.effort()` and record replay reflect the runtime's actual applied level.
+
 ## Reaching a runtime through another host's adapter (2026-10-05)
 
 **Considered:** driving a runtime through an adapter someone else wrote

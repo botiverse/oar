@@ -9,6 +9,7 @@ export const bottegaRefusedSessionOptions: RefusedSessionOptions = {
   disallowedTools: "bottega's tools are its apps' actions; a per-session denial through serve is not built",
   launchArgs: "OAR owns bottega's launch (`bottega serve`); arbitrary flags are not verified",
   serviceTier: "bottega has no per-session service-tier setting",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   additionalDirectories: "a bottega session works in one directory; more are not verified",
   outputSchema: "bottega has no final-output schema channel",
   name: "a bottega session is named by its id; no other name is set through serve",

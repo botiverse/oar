@@ -10,6 +10,7 @@ export const dshRefusedSessionOptions: RefusedSessionOptions = {
   fork: "OAR has not verified a native DSH fork that opens a copy of a saved session under a new id, cut after a chosen turn",
   launchArgs: "DSH overlays can disable the OAR bridge; arbitrary launch overlays have no verified final-composition check",
   serviceTier: "DSH has no verified per-session service-tier setting and readback",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   outputSchema: "DSH has no verified final-output schema channel",
   userConfiguration: "DSH default-config dumping omits provider routes with user patches; no verified boot filter preserves providers, login and history",
   endTurnProcessesOnAbort: "DSH cancellation leaves background jobs alive; selected Linux jobs can be killed natively, but complete per-turn process cleanup is not verified",

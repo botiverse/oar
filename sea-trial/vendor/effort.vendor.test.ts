@@ -42,8 +42,8 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("claude effort on the 
           "high",
         ]
       `);
-      // claude's stream names no effort; its only report (get_settings) is consumed at open.
-      expect([session.effort().value, resumed.effort().value]).toEqual([null, null]);
+      // claude reports its confirmed applied effort from the redacted get_settings readback at open.
+      expect([session.effort().value, resumed.effort().value]).toEqual(["low", "high"]);
     } finally {
       await env.stop();
     }
@@ -74,6 +74,39 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("claude effort on the 
       await env.stop();
     }
   }, 60_000);
+
+  test("effortFallback lower accepts a model-clamped lower effort on claude-opus-4-6 and reports the applied level", async () => {
+    const env = await startClaudeAimock(undefined, { captureRaw: true });
+    try {
+      const session = await runtimeUnderTest(runtime, env.env).startSession({
+        model: "claude-opus-4-6",
+        effort: "xhigh",
+        effortFallback: "lower",
+      });
+      await runTurn(session, "hello");
+      await session.dispose();
+      expect(session.effort().value).toBe("high");
+      expect(readings(env.raw, (body) => asRecord(body.output_config)?.effort)).toEqual(["high"]);
+    } finally {
+      await env.stop();
+    }
+  }, 120_000);
+
+  test("inherited CLAUDE_CODE_EFFORT_LEVEL is cleared when SessionOptions.effort is given", async () => {
+    const env = await startClaudeAimock(undefined, { captureRaw: true });
+    const previous = process.env.CLAUDE_CODE_EFFORT_LEVEL;
+    process.env.CLAUDE_CODE_EFFORT_LEVEL = "low";
+    try {
+      const session = await runtimeUnderTest(runtime, env.env).startSession({ effort: "high" });
+      await runTurn(session, "hello");
+      await session.dispose();
+      expect(session.effort().value).toBe("high");
+      expect(readings(env.raw, (body) => asRecord(body.output_config)?.effort)).toEqual(["high"]);
+    } finally {
+      if (previous === undefined) { delete process.env.CLAUDE_CODE_EFFORT_LEVEL; } else { process.env.CLAUDE_CODE_EFFORT_LEVEL = previous; }
+      await env.stop();
+    }
+  }, 120_000);
 });
 
 describe.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex effort on the wire", () => {

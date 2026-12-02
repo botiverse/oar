@@ -41,7 +41,7 @@ function refusalFor(answer: JsonRecord | Error, option: Option, requested: strin
     return errors.join("\n") || "claude initialization failed (result/error_during_execution)";
   }
   if (option === "modelRequests") { return "Claude could not confirm its model request capture settings"; }
-  if (option === "effort") { return claudeEffortRefusal(requested, answer); }
+  if (option === "effort") { return claudeEffortRefusal(requested, answer, options.effortFallback); }
   if (option === "serviceTier") { return claudeServiceTierRefusal(requested, answer, options.serviceTierFallback); }
   const response = asRecord(answer.response);
   if (response?.subtype !== "success") {
@@ -69,7 +69,8 @@ interface OpenSettings {
   /** True for private readbacks, whose account details and configuration must not enter records. */
   consume(message: JsonRecord): boolean;
   exited(code: number | null): void;
-  confirm(options: SessionOptions, capture?: ClaudeModelRequests): Promise<void>;
+  /** Runs the open-time readbacks and returns the confirmed `get_settings` answer when one ran. */
+  confirm(options: SessionOptions, capture?: ClaudeModelRequests): Promise<JsonRecord | null>;
   /**
    * A resume's token baseline: claude's `get_usage` `session.model_usage`,
    * the running total the resumed process continues (token-usage.ts). Never
@@ -100,9 +101,9 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
   const lifetime: { exited: boolean; code: number | null; failure: JsonRecord | null } = { exited: false, code: null, failure: null };
   let opening = true;
   const exitError = (method: Method): Error => new Error(`claude exited (code ${String(lifetime.code)}) before answering ${method}`);
-  const confirm = async (method: Method, option: Option, options: SessionOptions, capture?: ClaudeModelRequests): Promise<void> => {
+  const confirm = async (method: Method, option: Option, options: SessionOptions, capture?: ClaudeModelRequests): Promise<JsonRecord | null> => {
     const requested = option === "mcpServers" ? "mcpServers" : options[option];
-    if (requested === undefined) { return; }
+    if (requested === undefined) { return null; }
     const { redact } = sessionCredentialRedactor(options);
     const { promise, resolve } = Promise.withResolvers<JsonRecord | Error>();
     const id = `oar-${option}-${randomUUID()}`;
@@ -136,6 +137,7 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
         if (option === "modelRequests") { throw new UnsupportedOptionError(option, redact(refusal)); }
         throw new Error(redact(refusal), cause === undefined ? undefined : { cause });
       }
+      return method === "get_settings" && !(answer instanceof Error) ? answer : null;
     } catch (error) {
       child.kill();
       await child.exited;
@@ -210,11 +212,12 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
         const init = options.resume !== undefined ? "resume" : (options.serviceTier !== undefined ? "serviceTier" : undefined);
         if (init === "resume") { await confirm("initialize", init, options, capture); }
         const settings = options.effort !== undefined ? "effort" : (capture === undefined ? undefined : "modelRequests");
-        if (settings !== undefined) { await confirm("get_settings", settings, options, capture); }
+        const settingsAnswer = settings === undefined ? null : await confirm("get_settings", settings, options, capture);
         if (init === "serviceTier") { await confirm("initialize", init, options, capture); }
         if (init === undefined && capture !== undefined) { await confirm("initialize", "modelRequests", options, capture); }
         if (init === undefined && capture === undefined && child.mcpConfigFile === true) { await confirm("initialize", "mcpServers", options, capture); }
         await releaseMcpConfig(child);
+        return settingsAnswer;
       } finally {
         deadline.stop();
         opening = false;

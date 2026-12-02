@@ -749,7 +749,12 @@ Four cases change the level without a word on stdout:
 - a model without effort (Haiku 4.5) sends none, whatever the level, also
   silently;
 - a `maxEffortLevel` setting or `CLAUDE_CODE_EFFORT_LEVEL` can clamp or
-  override the flag ([sym] 2.1.284 setting docs; not exercised).
+  override the flag ([sym] 2.1.284 setting docs). When `SessionOptions.effort`
+  is given, OAR clears inherited `CLAUDE_CODE_EFFORT_LEVEL` from the child
+  environment before applying `SessionOptions.env` so ambient shell settings
+  cannot silently override `--effort` (an explicit `SessionOptions.env.CLAUDE_CODE_EFFORT_LEVEL`
+  still wins; omitting `SessionOptions.effort` leaves the inherited variable
+  unchanged).
 
 So the adapter asks claude before the session opens with the token-free
 `get_settings` control request, answered once the SessionStart hooks ran
@@ -758,18 +763,29 @@ the API", `null` when the model takes none; the first three cases read so
 in its answer on 2.1.292 ([env] 2026-10-14; the 4.6 and Haiku 4.5 refusals
 are pinned by the [vendor test](../../sea-trial/vendor/effort.vendor.test.ts),
 claude-aimock). OAR keeps no per-model table of
-levels: anything but the requested level refuses the open with claude's
+levels: by default, anything but the requested level refuses the open with claude's
 word and stops the process: `claude applies effort medium for
 claude-opus-5-5[1m] although bogus was requested`, `claude applies effort
 high for claude-opus-4-6 although xhigh was requested`, `claude sends
 no effort for claude-haiku-4-5-20251001 (the model takes none), so effort low
-would be dropped`. That answer is consumed, not recorded, because it also
-dumps the merged settings of every source (hooks, permissions, any `env`
-block) verbatim
+would be dropped`. With `SessionOptions.effortFallback: "lower"`, an open also
+succeeds on fresh, resume, and fork sessions when both the requested level and
+the string `applied.effort` lie on Claude's ordered scale
+(`low < medium < high < xhigh < max`) and the applied level is strictly lower
+than requested; `null` (models without effort), unknown requested or applied
+levels, upward escalation, and `get_settings` errors/timeouts/exits are still
+refused. Because the raw `get_settings` answer dumps the merged settings of
+every source (hooks, permissions, any `env` block) verbatim, the adapter
+consumes the raw reply and reports a redacted `control_response` frame keeping
+only `applied: { effort }` (replacing all other `response.response` keys with
+`"[redacted]"` and stripping other `applied` keys) with
+`{ kind: "effort", effort }` whenever `get_settings` ran at open (`effort` or
+`modelRequests` set) and reported a string `applied.effort`
 ([decision](../design/decisions.md#recording-claudes-effort-read-back-2026-09-29)).
-`Session.effort()` therefore stays null on claude; a successful open is the
-confirmation. Live model/effort changes on a running process are **not
-exposed** ([native surfaces](live-configure.md)).
+`Session.effort()` therefore reports the confirmed applied effort immediately
+at open whenever `get_settings` ran (and stays null when neither `effort` nor
+`modelRequests` was given). Live model/effort changes on a running process are
+**not exposed** ([native surfaces](live-configure.md)).
 [Adapter](../../packages/oar/src/runtimes/claude/session.ts),
 [read-back](../../packages/oar/src/runtimes/claude/effort.ts),
 [open read-backs](../../packages/oar/src/runtimes/claude/open-settings.ts),
@@ -1912,9 +1928,10 @@ make weaker steering/resume assertions.
 
 Open gaps: session MCP servers on a real login (verified against a scripted
 provider only) and against a project- or local-scope server, an effort
-clamp by `maxEffortLevel` or an override by
-`CLAUDE_CODE_EFFORT_LEVEL` (the read-back refuses either; neither was
-exercised), accepted-input receipt under load,
+clamp by `maxEffortLevel` (exercised with `effortFallback: "lower"` only
+through model capability clamping on `claude-opus-4-6`; user-configured
+`maxEffortLevel` in `~/.claude/settings.json` was not exercised against a
+scripted provider), accepted-input receipt under load,
 late interrupts across turns, a
 recorded `/clear` and `get_usage` answer, concurrent-child interleaving, native identity changes
 after conversation reset, the resumability floor of a session JSONL, and

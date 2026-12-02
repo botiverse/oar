@@ -39,7 +39,7 @@ export function sessionOptionGiven(options: SessionOptions, key: RefusableSessio
  */
 export function refuseSessionOptions(refused: RefusedSessionOptions, options: SessionOptions): void {
   checkRetainedBytes(options.retainedBytes);
-  for (const key of ["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "modelRequests", "userQuestions"] as const) {
+  for (const key of ["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "modelRequests", "userQuestions"] as const) {
     const reason = refused[key];
     if (reason === undefined || !sessionOptionGiven(options, key)) {
       continue;
@@ -53,6 +53,7 @@ export function refuseSessionOptions(refused: RefusedSessionOptions, options: Se
   checkResume(options);
   checkFork(options);
   checkNativePermissions(options);
+  checkEffortFallback(options);
   checkServiceTierFallback(options);
   checkUserQuestions(options);
 }
@@ -104,6 +105,21 @@ function checkUserQuestions(options: SessionOptions): void {
   const value: unknown = options.userQuestions;
   if (value !== undefined && value !== "host") {
     throw new UnsupportedOptionError("userQuestions", `userQuestions must be "host" when specified, received ${JSON.stringify(value)}`);
+  }
+}
+
+/**
+ * Reject runtime values outside the `effortFallback` union and reject
+ * `effortFallback` without `effort` before anything starts.
+ */
+export function checkEffortFallback(options: SessionOptions): void {
+  const value: unknown = options.effortFallback;
+  if (value === undefined) { return; }
+  if (value !== "lower") {
+    throw new UnsupportedOptionError("effortFallback", `effortFallback must be "lower" when specified, received ${JSON.stringify(value)}`);
+  }
+  if (options.effort === undefined) {
+    throw new UnsupportedOptionError("effortFallback", "effortFallback requires effort to be specified");
   }
 }
 
