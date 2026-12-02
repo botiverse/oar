@@ -1,5 +1,5 @@
 import { closeSync, constants, lstatSync, openSync, readdirSync, rmSync } from "node:fs";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -72,9 +72,18 @@ function running(pid: number): boolean {
   }
 }
 
-/** Remove `prefix` directories whose host pid no longer runs, releasing their FIFOs first; one that cannot be removed (another user's) stays. */
-export async function sweepPrivateTempDirs(prefix: string): Promise<void> {
-  const root = tmpdir();
+const FALLBACK_POSIX_TMPDIR = "/tmp";
+const FALLBACK_ERROR_CODES = new Set(["ENOENT", "ENOTDIR", "EACCES", "EPERM", "EROFS", "EEXIST", "ELOOP"]);
+const warnedFallbacks = new Set<string>();
+
+function errorCodeOf(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !("code" in error)) {
+    return undefined;
+  }
+  return typeof error.code === "string" ? error.code : undefined;
+}
+
+async function sweepRoot(root: string, prefix: string): Promise<void> {
   const names = await readdir(root).catch((): string[] => []);
   await Promise.all(names.map(async (name) => {
     const pid = name.startsWith(prefix) ? /^(\d+)-/u.exec(name.slice(prefix.length))?.[1] : undefined;
@@ -87,10 +96,54 @@ export async function sweepPrivateTempDirs(prefix: string): Promise<void> {
   }));
 }
 
+/** Remove `prefix` directories whose host pid no longer runs, releasing their FIFOs first; one that cannot be removed (another user's) stays. */
+export async function sweepPrivateTempDirs(prefix: string): Promise<void> {
+  const roots = new Set<string>([path.resolve(tmpdir())]);
+  if (process.platform !== "win32") {
+    roots.add(FALLBACK_POSIX_TMPDIR);
+  }
+  await Promise.all([...roots].map(async (root) => { await sweepRoot(root, prefix); }));
+}
+
+/**
+ * Create a 0700 temp directory under `os.tmpdir()`. If a custom `TMPDIR` does
+ * not exist yet, try creating it first; if `os.tmpdir()` still cannot be used
+ * on POSIX, fall back to a 0700 `mkdtemp` directory in `/tmp` and warn once
+ * per `(resolvedRoot, code)`.
+ */
+async function createPrivateTempDirectory(prefix: string): Promise<string> {
+  const root = path.resolve(tmpdir());
+  const stem = `${prefix}${String(process.pid)}-`;
+  try {
+    return await mkdtemp(path.join(root, stem));
+  } catch (initialError) {
+    let finalError: unknown = initialError;
+    if (errorCodeOf(initialError) === "ENOENT") {
+      try {
+        await mkdir(root, { recursive: true, mode: 0o700 });
+        return await mkdtemp(path.join(root, stem));
+      } catch (retryError) {
+        finalError = retryError;
+      }
+    }
+    const code = errorCodeOf(finalError);
+    if (process.platform !== "win32" && root !== FALLBACK_POSIX_TMPDIR && code !== undefined && FALLBACK_ERROR_CODES.has(code)) {
+      const fallback = await mkdtemp(path.join(FALLBACK_POSIX_TMPDIR, stem));
+      const warnKey = `${root}\0${code}`;
+      if (!warnedFallbacks.has(warnKey)) {
+        warnedFallbacks.add(warnKey);
+        process.stderr.write(`[oar] privateTempDir: configured TMPDIR is unusable (${code}); fell back to ${FALLBACK_POSIX_TMPDIR}\n`);
+      }
+      return fallback;
+    }
+    throw finalError;
+  }
+}
+
 /** A fresh 0700 directory for one runtime process, removed by `remove()` or, failing that, by the backstops above. */
 export async function privateTempDir(prefix: string): Promise<PrivateTempDir> {
   await sweepPrivateTempDirs(prefix);
-  const directory = await mkdtemp(path.join(tmpdir(), `${prefix}${String(process.pid)}-`));
+  const directory = await createPrivateTempDirectory(prefix);
   if (!hooked) {
     process.on("exit", removeLive);
     hooked = true;

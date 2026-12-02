@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -18,9 +18,12 @@ function freshPrefix(): string {
 }
 
 /** Run `script` in a fresh host process with `privateTempDir` imported; the last line it printed. */
-function host(script: string): { readonly status: number | null; readonly signal: NodeJS.Signals | null; readonly printed: string } {
-  const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `import { privateTempDir } from ${JSON.stringify(moduleUrl)};\n${script}`], { timeout: 20_000, encoding: "utf8" });
-  return { status: result.status, signal: result.signal, printed: result.stdout.trim().split("\n").at(-1) ?? "" };
+function host(script: string): { readonly status: number | null; readonly signal: NodeJS.Signals | null; readonly printed: string; readonly stdout: string; readonly stderr: string } {
+  const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `import { privateTempDir } from ${JSON.stringify(moduleUrl)};\n${script}`], {
+    timeout: 20_000,
+    encoding: "utf8",
+  });
+  return { status: result.status, signal: result.signal, printed: result.stdout.trim().split("\n").at(-1) ?? "", stdout: result.stdout.trim(), stderr: result.stderr };
 }
 
 const makeOne = (prefix: string): string => `const directory = await privateTempDir(${JSON.stringify(prefix)}); console.log(directory.path);`;
@@ -91,4 +94,87 @@ test.skipIf(process.platform === "win32")("removing a directory lets a reader bl
   reader.kill();
   expect(outcome).toEqual([0, null]);
   expect(existsSync(directory.path)).toBe(false);
+});
+
+function runWithTmpdir(customTmp: string): { readonly status: number | null; readonly dir: string; readonly mode: number; readonly stderr: string } {
+  const prefix = freshPrefix();
+  const result = host(
+    `process.env.TMPDIR = ${JSON.stringify(customTmp)}; const fs = await import("node:fs"); const d = await privateTempDir(${JSON.stringify(prefix)}); console.log(d.path); console.log(String(fs.statSync(d.path).mode & 0o777));`,
+  );
+  const lines = result.stdout.split("\n");
+  return { status: result.status, dir: lines.at(-2) ?? "", mode: Number(lines.at(-1)), stderr: result.stderr };
+}
+
+test.skipIf(process.platform === "win32")("missing creatable custom TMPDIR is created on ENOENT without falling back to /tmp", () => {
+  const base = path.join(tmpdir(), `oar-test-custom-tmpdir-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`);
+  const customTmp = path.join(base, "nested", "tmp");
+  try {
+    const result = runWithTmpdir(customTmp);
+    expect({ status: result.status, parent: path.dirname(result.dir), mode: result.mode, stderr: result.stderr, left: existsSync(result.dir) })
+      .toEqual({ status: 0, parent: customTmp, mode: 0o700, stderr: "", left: false });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(process.platform === "win32")("uncreatable custom TMPDIR falls back to a 0700 directory in /tmp with a stderr warning", () => {
+  const base = path.join(tmpdir(), `oar-test-bad-tmpdir-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`);
+  const blockerFile = path.join(base, "not-a-dir");
+  mkdirSync(base, { recursive: true });
+  writeFileSync(blockerFile, "x");
+  try {
+    const result = runWithTmpdir(path.join(blockerFile, "child"));
+    expect({ status: result.status, parent: path.dirname(result.dir), mode: result.mode, left: existsSync(result.dir) })
+      .toEqual({ status: 0, parent: "/tmp", mode: 0o700, left: false });
+    expect(result.stderr).toMatch(/TMPDIR is unusable.*fell back to \/tmp/u);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+function runTwiceWithTmpdir(customTmp: string): { readonly status: number | null; readonly parentA: string; readonly parentB: string; readonly mode: number; readonly warnings: number } {
+  const prefix = freshPrefix();
+  const result = host(
+    `process.env.TMPDIR = ${JSON.stringify(customTmp)}; const fs = await import("node:fs"); const a = await privateTempDir(${JSON.stringify(prefix)}); const b = await privateTempDir(${JSON.stringify(prefix)}); console.log(a.path); console.log(b.path); console.log(String(fs.statSync(a.path).mode & 0o777));`,
+  );
+  const lines = result.stdout.split("\n");
+  const warnings = result.stderr.trim().split("\n").filter((line) => line.includes("fell back to /tmp")).length;
+  return { status: result.status, parentA: path.dirname(lines.at(-3) ?? ""), parentB: path.dirname(lines.at(-2) ?? ""), mode: Number(lines.at(-1)), warnings };
+}
+
+function makeBadSymlinkTmpdirs(base: string): readonly string[] {
+  mkdirSync(base, { recursive: true });
+  const dangling = path.join(base, "dangling");
+  const loopA = path.join(base, "loop-a");
+  const loopB = path.join(base, "loop-b");
+  symlinkSync(path.join(base, "missing-target"), dangling);
+  symlinkSync(loopB, loopA);
+  symlinkSync(loopA, loopB);
+  return [dangling, loopA];
+}
+
+test.skipIf(process.platform === "win32")("dangling-symlink and symlink-loop TMPDIR fall back to 0700 in /tmp and warn once per process", () => {
+  const base = path.join(tmpdir(), `oar-test-symlink-tmpdir-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`);
+  try {
+    for (const badTmp of makeBadSymlinkTmpdirs(base)) {
+      expect(runTwiceWithTmpdir(badTmp)).toEqual({ status: 0, parentA: "/tmp", parentB: "/tmp", mode: 0o700, warnings: 1 });
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(process.platform === "win32")("sweepPrivateTempDirs cleans a dead-PID directory in /tmp even when TMPDIR points elsewhere", () => {
+  const base = path.join(tmpdir(), `oar-test-sweep-other-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`);
+  const prefix = freshPrefix();
+  const deadDir = path.join("/tmp", `${prefix}${String(spawnSync(process.execPath, ["-e", ""]).pid)}-stale`);
+  mkdirSync(base, { recursive: true });
+  mkdirSync(deadDir, { mode: 0o700 });
+  try {
+    const result = host(`process.env.TMPDIR = ${JSON.stringify(base)}; const { sweepPrivateTempDirs } = await import(${JSON.stringify(moduleUrl)}); await sweepPrivateTempDirs(${JSON.stringify(prefix)});`);
+    expect({ status: result.status, left: existsSync(deadDir) }).toEqual({ status: 0, left: false });
+  } finally {
+    rmSync(deadDir, { recursive: true, force: true });
+    rmSync(base, { recursive: true, force: true });
+  }
 });
