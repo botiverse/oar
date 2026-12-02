@@ -86,7 +86,7 @@ export function claudeEffortRefusal(
  * Redacted `get_settings` `control_response` frame preserving only
  * `applied: { effort }` (every other `response.response` key is replaced with
  * `"[redacted]"` and all other `applied` fields are stripped), or null when
- * `applied.effort` is not a string.
+ * `applied.effort` is not a non-empty string.
  */
 export function redactedClaudeEffortReport(answer: JsonRecord): {
   readonly type: "control_response";
@@ -97,7 +97,7 @@ export function redactedClaudeEffortReport(answer: JsonRecord): {
   if (envelope?.subtype !== "success") { return null; }
   const payload = asRecord(envelope.response);
   const effort = asRecord(payload?.applied)?.effort;
-  if (typeof effort !== "string" || payload === null) { return null; }
+  if (typeof effort !== "string" || effort.length === 0 || payload === null) { return null; }
   const redacted = Object.fromEntries(
     Object.keys(payload).map((key) => [key, key === "applied" ? { effort } : "[redacted]"]),
   );

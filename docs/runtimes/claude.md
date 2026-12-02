@@ -1928,9 +1928,10 @@ make weaker steering/resume assertions.
 
 Open gaps: session MCP servers on a real login (verified against a scripted
 provider only) and against a project- or local-scope server, an effort
-clamp by `maxEffortLevel` or an override by
-`CLAUDE_CODE_EFFORT_LEVEL` (the read-back refuses either; neither was
-exercised), accepted-input receipt under load,
+clamp by `maxEffortLevel` (exercised with `effortFallback: "lower"` only
+through model capability clamping on `claude-opus-4-6`; user-configured
+`maxEffortLevel` in `~/.claude/settings.json` was not exercised against a
+scripted provider), accepted-input receipt under load,
 late interrupts across turns, a
 recorded `/clear` and `get_usage` answer, concurrent-child interleaving, native identity changes
 after conversation reset, the resumability floor of a session JSONL, and

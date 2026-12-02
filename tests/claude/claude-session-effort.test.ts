@@ -229,5 +229,6 @@ test("redactedClaudeEffortReport strips effective, sources and extra applied fie
     events: [{ kind: "effort", effort: "medium" }],
   });
   expect(redactedClaudeEffortReport(success({ model: "claude-haiku-4-5-20251001", effort: null }))).toBeNull();
+  expect(redactedClaudeEffortReport(success({ model: "claude-opus-5[1m]", effort: "" }))).toBeNull();
   expect(redactedClaudeEffortReport(answer({ subtype: "error", request_id: "req-2", error: "boom" }))).toBeNull();
 });
