@@ -1,5 +1,6 @@
 import type { RuntimeBrand } from "../contracts/brand.js";
 import { UnsupportedOptionError } from "../contracts/errors.js";
+import { checkEffortFallback } from "../shared/session-options.js";
 import { defineRuntime, type Runtime } from "../contracts/runtime.js";
 import type { InputImage, InputOptions, RuntimeEventBody, Session, SessionCapabilities, SessionOptions, StartSession, TokenTotals, TurnOutcome } from "../contracts/session.js";
 // Built on the public runtime-author SPI (@botiverse/oar/kernel), like a host runtime.
@@ -86,6 +87,7 @@ export function scriptedRuntime(options: ScriptedRuntimeOptions): Runtime {
     await Promise.resolve();
     // SessionOptions.effort: no effort channel, so an UnsupportedOptionError on `effort`, never ignored. Not in
     // refusedSessionOptions: `effort` is no declarable key; hosts learn who takes one from listModels' effortLevels.
+    checkEffortFallback(sessionOptions);
     if (sessionOptions.effort !== undefined) {
       throw new UnsupportedOptionError("effort", `${id} lists no reasoning-effort levels; it cannot run at effort "${sessionOptions.effort}"`);
     }

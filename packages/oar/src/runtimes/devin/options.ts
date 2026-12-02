@@ -14,6 +14,7 @@ export const devinRefusedSessionOptions: RefusedSessionOptions = {
   name: "Devin exposes no verified session name setting",
   outputSchema: "Devin ACP and launch configuration expose no final-output schema channel",
   serviceTier: "Devin exposes no verified per-session service-tier setting and readback",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   systemPrompt: "Devin ACP exposes no verified system prompt replacement channel",
   userConfiguration: "Devin has no verified separation of user configuration from its native login",
   nativeMemoryDefault: "Devin exposes no verified below-user default layer for background auto-memory",

@@ -64,3 +64,26 @@ test("claude subcommands get the host environment without parent-session markers
   expect(env.TRACEPARENT).toBe("00-trace-span-01");
   expect(process.env.CLAUDE_CODE_CHILD_SESSION).toBe("parent-CLAUDE_CODE_CHILD_SESSION");
 });
+
+test.each([
+  { effort: "high", env: undefined, expected: undefined },
+  { effort: "high", env: { CLAUDE_CODE_EFFORT_LEVEL: "medium" }, expected: "medium" },
+  { effort: undefined, env: undefined, expected: "low" },
+] satisfies { effort: string | undefined; env: SessionOptions["env"]; expected: string | undefined }[])(
+  "inherited CLAUDE_CODE_EFFORT_LEVEL is cleared when effort=$effort unless explicitly set in options.env",
+  async ({ effort, env, expected }) => {
+    vi.stubEnv("CLAUDE_CODE_EFFORT_LEVEL", "low");
+    const launches: LineProcessOptions[] = [];
+    spawnLineProcess.mockImplementation((_command: string, _args: readonly string[], options: LineProcessOptions) => {
+      launches.push(options);
+      return fakeLineProcess();
+    });
+    const child = await launchClaude("claude", "session", {
+      cwd: "/work",
+      ...(effort === undefined ? {} : { effort }),
+      ...(env === undefined ? {} : { env }),
+    });
+    expect(launches[0]?.env?.CLAUDE_CODE_EFFORT_LEVEL).toBe(expected);
+    child.kill();
+  },
+);

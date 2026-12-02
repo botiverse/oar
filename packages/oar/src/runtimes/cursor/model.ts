@@ -69,6 +69,7 @@ export const cursorRefusedSessionOptions: RefusedSessionOptions = {
   outputSchema: "Cursor SDK exposes no final-output schema option",
   name: "cursor exposes no verified session name setting",
   serviceTierFallback: "Cursor exposes no server-side applied service-tier readback, so an open cannot detect a downgrade to standard service",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   systemPrompt: "Cursor's SDK runs no system prompt override for a local agent",
   appendSystemPrompt: "Cursor's SDK runs no system prompt override for a local agent",
   env: "Cursor runs in this process and its SDK takes no environment for the agent's tools; SessionOptions.env is unsupported (the subprocess execution mode takes it)",

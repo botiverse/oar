@@ -1,3 +1,4 @@
+import type { SessionOptions } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 
 /*
@@ -9,7 +10,7 @@ import { asRecord, type JsonRecord } from "../../shared/json.js";
  *   claude keeps no effort per session.
  * - Nothing in the stream-json output names the effort: `system/init` carries
  *   only `per_turn_effort_active`, `result` none. An unknown level is dropped
- *   with a stderr warning ("Unknown --effort value 'x' — ignoring it and using
+ *   with a stderr warning ("Unknown --effort value 'x' -- ignoring it and using
  *   the default effort"), a model without effort (haiku) sends none, and a
  *   `maxEffortLevel` setting or `CLAUDE_CODE_EFFORT_LEVEL` can clamp or
  *   override the flag, all silently on stdout.
@@ -18,9 +19,13 @@ import { asRecord, type JsonRecord } from "../../shared/json.js";
  *   sent to the API" after env overrides, session state and model defaults,
  *   `null` when the model takes none. The same answer also carries the merged
  *   settings of every source (`effective`, `sources`: hooks, permissions, any
- *   `env` block) verbatim, which is why the adapter consumes it instead of
- *   recording it (see session.ts).
+ *   `env` block) verbatim; the adapter records only a redacted copy holding
+ *   `applied: { effort }` and emits `{ kind: "effort", effort }` (see
+ *   session.ts).
  */
+
+/** Claude's ordered reasoning-effort scale, lowest to highest. */
+export const CLAUDE_EFFORT_LEVELS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
 
 /** How long the adapter waits for claude to answer its `get_settings` read-back (after the SessionStart hooks). */
 export const CLAUDE_EFFORT_READBACK_MS = 30_000;
@@ -39,12 +44,24 @@ export function claudeControlResponseId(message: JsonRecord): string | null {
   return typeof id === "string" ? id : null;
 }
 
+function isLowerClaudeEffort(requested: string, applied: unknown): boolean {
+  if (typeof applied !== "string") { return false; }
+  const requestedRank = CLAUDE_EFFORT_LEVELS.indexOf(requested);
+  const appliedRank = CLAUDE_EFFORT_LEVELS.indexOf(applied);
+  return requestedRank > 0 && appliedRank !== -1 && appliedRank < requestedRank;
+}
+
 /**
  * Why claude will not run `requested`, read off its `get_settings` answer, or
- * null when `applied.effort` is exactly the requested level. The message
- * names the requested level and what claude said instead.
+ * null when `applied.effort` matches `requested` (or, with `fallback: "lower"`,
+ * is a valid lower level on Claude's effort scale). The message names the
+ * requested level and what claude said instead.
  */
-export function claudeEffortRefusal(requested: string, answer: JsonRecord): string | null {
+export function claudeEffortRefusal(
+  requested: string,
+  answer: JsonRecord,
+  fallback?: SessionOptions["effortFallback"],
+): string | null {
   const response = asRecord(answer.response);
   if (response?.subtype !== "success") {
     const error = typeof response?.error === "string" ? response.error : "no success answer";
@@ -54,13 +71,39 @@ export function claudeEffortRefusal(requested: string, answer: JsonRecord): stri
   if (applied === null || !("effort" in applied)) {
     return `claude's get_settings answer names no applied effort, so effort ${requested} cannot be confirmed`;
   }
-  const model = typeof applied.model === "string" ? ` for ${applied.model}` : "";
   const effort = applied.effort;
-  if (effort === requested) {
+  if (effort === requested || (fallback === "lower" && isLowerClaudeEffort(requested, effort))) {
     return null;
   }
+  const model = typeof applied.model === "string" ? ` for ${applied.model}` : "";
   if (effort === null) {
     return `claude sends no effort${model} (the model takes none), so effort ${requested} would be dropped`;
   }
   return `claude applies effort ${typeof effort === "string" ? effort : JSON.stringify(effort)}${model} although ${requested} was requested`;
+}
+
+/**
+ * Redacted `get_settings` `control_response` frame preserving only
+ * `applied: { effort }` (every other `response.response` key is replaced with
+ * `"[redacted]"` and all other `applied` fields are stripped), or null when
+ * `applied.effort` is not a non-empty string.
+ */
+export function redactedClaudeEffortReport(answer: JsonRecord): {
+  readonly type: "control_response";
+  readonly native: JsonRecord;
+  readonly events: readonly [{ readonly kind: "effort"; readonly effort: string }];
+} | null {
+  const envelope = asRecord(answer.response);
+  if (envelope?.subtype !== "success") { return null; }
+  const payload = asRecord(envelope.response);
+  const effort = asRecord(payload?.applied)?.effort;
+  if (typeof effort !== "string" || effort.length === 0 || payload === null) { return null; }
+  const redacted = Object.fromEntries(
+    Object.keys(payload).map((key) => [key, key === "applied" ? { effort } : "[redacted]"]),
+  );
+  return {
+    type: "control_response",
+    native: { ...answer, response: { ...envelope, response: redacted } },
+    events: [{ kind: "effort", effort }],
+  };
 }

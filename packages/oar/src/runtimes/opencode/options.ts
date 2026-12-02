@@ -18,6 +18,7 @@ export const opencodeRefusedSessionOptions: RefusedSessionOptions = {
   outputSchema: "OpenCode ACP exposes no final-output schema channel; its HTTP prompt format is not configurable through ACP",
   name: "opencode ACP exposes no verified session name setting",
   serviceTier: "opencode exposes no verified per-session service-tier setting and readback",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   disallowedTools: "opencode ACP has no session tool denylist; global permission rules can be overridden by agent rules and do not use the tool-name vocabulary consistently",
   nativeMemoryDefault: "OpenCode exposes no verified below-user default layer for background auto-memory",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",

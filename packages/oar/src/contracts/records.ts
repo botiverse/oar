@@ -189,7 +189,7 @@ export type RuntimeEventBody =
   /** The model the runtime reports as in effect: its own report, never the request echoed. */
   | { readonly kind: "model"; readonly model: string }
   | TaskEventBody
-  /** The reasoning-effort level the runtime reports as in effect, in its own spelling (codex `reasoningEffort`, an ACP `thought_level` option's current value, pi `thinkingLevel`, cursor's reasoning parameter): its own report, never the request echoed. claude's stream carries none. */
+  /** The reasoning-effort level the runtime reports as in effect, in its own spelling (claude `get_settings` `applied.effort`, codex `reasoningEffort`, an ACP `thought_level` option's current value, pi `thinkingLevel`, cursor's reasoning parameter): its own report, never the request echoed. */
   | { readonly kind: "effort"; readonly effort: string }
   /** The runtime-reported service tier; `default` means explicitly no special tier. */
   | { readonly kind: "service_tier"; readonly serviceTier: string }

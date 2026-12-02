@@ -17,6 +17,7 @@ export const dimRefusedSessionOptions: RefusedSessionOptions = {
   name: "This adapter has no verified session name setting for Dim",
   outputSchema: "Dim's ACP gateway exposes no final-output schema channel",
   serviceTier: "Dim's ACP gateway does not publish service-tier config options (0.1.0-alpha.29)",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   userConfiguration: "Dim keeps providers, accounts and sessions in one home; OAR has not verified excluding user configuration from it",
   nativeMemoryDefault: "Dim exposes no verified below-user default layer for background memory",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",

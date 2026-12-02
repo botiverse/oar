@@ -35,7 +35,11 @@ function script(fastMode = "on", effort = "low", sessionId = "old-id"): FakeLine
       child.emit(`${JSON.stringify(getUsageAnswer(request?.request_id, savedModelUsage))}\n`);
       return;
     }
-    const answers: Record<string, Record<string, unknown>> = { initialize: { ...initialized, fast_mode_state: fastMode }, get_status: statusResponse(sessionId) };
+    const answers: Record<string, Record<string, unknown>> = {
+      initialize: { ...initialized, fast_mode_state: fastMode },
+      get_status: statusResponse(sessionId),
+      get_settings: { effective: initialized, sources: [{ settings: initialized }], applied: { effort, account: "oar-private-account@example.test" } },
+    };
     const response = typeof method === "string" ? answers[method] ?? { applied: { effort } } : { applied: { effort } };
     child.emit(`${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: request?.request_id, response } })}\n`);
   });
@@ -55,7 +59,14 @@ test.each(options)("opening keeps account details out of records and replay: %o"
     // A duplicate answer after opening must remain private, too.
     const request = asRecord(JSON.parse(fake.written[0] ?? "null"));
     fake.emit(`${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: request?.request_id, response: initialized } })}\n`);
-    expect(session.records().map((record) => record.body)).toEqual([{ kind: "open", placement: "auto" }, { kind: "opened", placement: "isolated" }]);
+    const bodies = session.records().map((record) => record.body);
+    if (option.effort === undefined) {
+      expect(bodies).toEqual([{ kind: "open", placement: "auto" }, { kind: "opened", placement: "isolated" }]);
+    } else {
+      expect(bodies.slice(0, 2)).toEqual([{ kind: "open", placement: "auto" }, { kind: "opened", placement: "isolated" }]);
+      expect(bodies).toHaveLength(3);
+      expect(session.effort().value).toBe(option.effort);
+    }
     expect(observed).toEqual([]);
     expect(session.serviceTier().value).toBeNull();
   } finally { await session.dispose(); }
