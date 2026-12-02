@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -18,9 +18,12 @@ function freshPrefix(): string {
 }
 
 /** Run `script` in a fresh host process with `privateTempDir` imported; the last line it printed. */
-function host(script: string): { readonly status: number | null; readonly signal: NodeJS.Signals | null; readonly printed: string } {
-  const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `import { privateTempDir } from ${JSON.stringify(moduleUrl)};\n${script}`], { timeout: 20_000, encoding: "utf8" });
-  return { status: result.status, signal: result.signal, printed: result.stdout.trim().split("\n").at(-1) ?? "" };
+function host(script: string): { readonly status: number | null; readonly signal: NodeJS.Signals | null; readonly printed: string; readonly stdout: string; readonly stderr: string } {
+  const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `import { privateTempDir } from ${JSON.stringify(moduleUrl)};\n${script}`], {
+    timeout: 20_000,
+    encoding: "utf8",
+  });
+  return { status: result.status, signal: result.signal, printed: result.stdout.trim().split("\n").at(-1) ?? "", stdout: result.stdout.trim(), stderr: result.stderr };
 }
 
 const makeOne = (prefix: string): string => `const directory = await privateTempDir(${JSON.stringify(prefix)}); console.log(directory.path);`;
@@ -91,4 +94,40 @@ test.skipIf(process.platform === "win32")("removing a directory lets a reader bl
   reader.kill();
   expect(outcome).toEqual([0, null]);
   expect(existsSync(directory.path)).toBe(false);
+});
+
+function runWithTmpdir(customTmp: string): { readonly status: number | null; readonly dir: string; readonly mode: number; readonly stderr: string } {
+  const prefix = freshPrefix();
+  const result = host(
+    `process.env.TMPDIR = ${JSON.stringify(customTmp)}; const fs = await import("node:fs"); const d = await privateTempDir(${JSON.stringify(prefix)}); console.log(d.path); console.log(String(fs.statSync(d.path).mode & 0o777));`,
+  );
+  const lines = result.stdout.split("\n");
+  return { status: result.status, dir: lines.at(-2) ?? "", mode: Number(lines.at(-1)), stderr: result.stderr };
+}
+
+test.skipIf(process.platform === "win32")("missing creatable custom TMPDIR is created on ENOENT without falling back to /tmp", () => {
+  const base = path.join(tmpdir(), `oar-test-custom-tmpdir-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`);
+  const customTmp = path.join(base, "nested", "tmp");
+  try {
+    const result = runWithTmpdir(customTmp);
+    expect({ status: result.status, parent: path.dirname(result.dir), mode: result.mode, stderr: result.stderr, left: existsSync(result.dir) })
+      .toEqual({ status: 0, parent: customTmp, mode: 0o700, stderr: "", left: false });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(process.platform === "win32")("uncreatable custom TMPDIR falls back to a 0700 directory in /tmp with a stderr warning", () => {
+  const base = path.join(tmpdir(), `oar-test-bad-tmpdir-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`);
+  const blockerFile = path.join(base, "not-a-dir");
+  mkdirSync(base, { recursive: true });
+  writeFileSync(blockerFile, "x");
+  try {
+    const result = runWithTmpdir(path.join(blockerFile, "child"));
+    expect({ status: result.status, parent: path.dirname(result.dir), mode: result.mode, left: existsSync(result.dir) })
+      .toEqual({ status: 0, parent: "/tmp", mode: 0o700, left: false });
+    expect(result.stderr).toMatch(/TMPDIR is unusable.*fell back to \/tmp/u);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
