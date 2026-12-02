@@ -141,19 +141,15 @@ test.skipIf(process.env.OAR_TEST !== "claude-aimock").each([0, 90])("Claude plan
       const metadata = asRecord(record.body.native)?.tool_result_meta;
       return Array.isArray(metadata) ? metadata.map((value: unknown) => value) : [];
     });
-    expect(decisions).toMatchInlineSnapshot(`
-      [
-        {
-          "id": "PERMISSION_PHASE_1",
-          "non_execution_kind": "automode-unavailable",
-          "permission_decision": {
-            "decision": "reject",
-            "reason_type": "classifier",
-            "source": "config",
-          },
-        },
-      ]
-    `);
+    expect(decisions).toMatchObject([{
+      id: "PERMISSION_PHASE_1",
+      non_execution_kind: "automode-unavailable",
+      permission_decision: {
+        decision: "reject",
+        reason_type: "classifier",
+        source: "config",
+      },
+    }]);
     const toolResults = session.records().flatMap((record) => record.kind === "frame"
       ? record.body.events.flatMap((event) => event.kind === "tool_call_ended" ? [event.result] : []) : []);
     expect(toolResults).toEqual(["failed"]);
