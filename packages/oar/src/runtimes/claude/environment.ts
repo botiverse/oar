@@ -31,11 +31,21 @@ const removed: Readonly<Record<string, null>> = Object.fromEntries(CLAUDE_PARENT
 
 /**
  * A session's environment changes: every inherited parent-session marker
- * removed, then the host's own `SessionOptions.env`, which can set any of them
- * again except `CLAUDECODE` (claude refuses to start nested under it).
+ * removed (plus `CLAUDE_CODE_EFFORT_LEVEL` when `SessionOptions.effort` is
+ * given so ambient shell env never overrides `--effort`), then the host's own
+ * `SessionOptions.env`, which can set any of them again except `CLAUDECODE`
+ * (claude refuses to start nested under it).
  */
-export function claudeSessionEnv(env: Readonly<Record<string, string | null>> | undefined): Readonly<Record<string, string | null>> {
-  return { ...removed, ...env, CLAUDECODE: null };
+export function claudeSessionEnv(
+  env: Readonly<Record<string, string | null>> | undefined,
+  options?: { readonly clearEffortEnv?: boolean },
+): Readonly<Record<string, string | null>> {
+  return {
+    ...removed,
+    ...(options?.clearEffortEnv === true ? { CLAUDE_CODE_EFFORT_LEVEL: null } : {}),
+    ...env,
+    CLAUDECODE: null,
+  };
 }
 
 /** The environment for the claude subcommands OAR runs (auth, usage, model list, inventory): the caller overlay, with the same parent-session marker policy as sessions. */

@@ -11,6 +11,7 @@ export interface RuntimeUnderTest {
     readonly resume?: string;
     readonly model?: string;
     readonly effort?: string;
+    readonly effortFallback?: "lower";
     readonly serviceTier?: string;
     readonly serviceTierFallback?: "default";
     readonly systemPrompt?: string;
@@ -41,6 +42,7 @@ export function runtimeUnderTest(
         cwd: cwd ?? process.cwd(),
         ...(model === undefined ? {} : { model }),
         ...(overrides.effort === undefined ? {} : { effort: overrides.effort }),
+        ...(overrides.effortFallback === undefined ? {} : { effortFallback: overrides.effortFallback }),
         ...(overrides.serviceTier === undefined ? {} : { serviceTier: overrides.serviceTier }),
         ...(overrides.serviceTierFallback === undefined ? {} : { serviceTierFallback: overrides.serviceTierFallback }),
         ...(env === undefined ? {} : { env }),

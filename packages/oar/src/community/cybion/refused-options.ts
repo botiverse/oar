@@ -11,6 +11,7 @@ export const cybionRefusedSessionOptions: RefusedSessionOptions = {
   disallowedTools: "Cybion's Agent API has no per-Thread tool filter",
   launchArgs: "A Cybion Thread is a server-side object; a session launches no process",
   serviceTier: "Cybion's Agent API exposes a boolean fast-tier flag, not a named service tier",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   additionalDirectories: "A Cybion Thread runs on its owner's Workers, so a host directory means nothing to it",
   outputSchema: "Cybion's Agent API has no per-Thread structured output setting",
   userConfiguration: "A Cybion Thread always runs with its owner's configuration, which cannot be excluded",

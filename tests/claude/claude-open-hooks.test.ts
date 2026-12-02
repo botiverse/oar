@@ -11,7 +11,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 const DEFAULT_OPTIONS = { effort: "low" };
 
-async function outcome(operation: Promise<void>): Promise<unknown> {
+async function outcome(operation: Promise<unknown>): Promise<unknown> {
   try { await operation; return undefined; } catch (error) { return error; }
 }
 

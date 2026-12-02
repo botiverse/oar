@@ -9,6 +9,7 @@ export const qwenRefusedSessionOptions: RefusedSessionOptions = {
   endTurnProcessesOnAbort: "OAR has not verified reading and ending one aborted Qwen turn's processes while its session stays usable",
   userConfiguration: "qwen has no verified separation of user configuration from its native login",
   serviceTier: "Qwen's stream-json interface does not expose a service-tier setting",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   outputSchema: "Qwen rejects --json-schema with its long-lived stream-json input protocol",
   name: "Qwen's stream-json interface does not expose a session-name readback",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",

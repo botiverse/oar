@@ -110,6 +110,7 @@ export const piRefusedSessionOptions: RefusedSessionOptions = {
   additionalDirectories: "pi's SDK configures one cwd and exposes no additional workspace directory option",
   launchArgs: "pi runs in this process through its SDK; there is no runtime command line to add arguments to",
   serviceTier: "pi exposes no verified per-session service-tier setting and readback",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   nativeMemoryDefault: "Pi has no built-in background auto-memory feature or below-user default layer",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",

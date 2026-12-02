@@ -47,6 +47,7 @@ export const morphRefusedSessionOptions: RefusedSessionOptions = {
   mcpServers: "OAR does not attach MCP servers to morph: no per-session channel is known",
   launchArgs: "morph sessions run in its Console process, which a session neither starts nor owns",
   name: "OAR knows no morph session name setting",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",

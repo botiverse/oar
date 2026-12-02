@@ -16,6 +16,7 @@ export const kimiRefusedSessionOptions: RefusedSessionOptions = {
   outputSchema: "Kimi ACP and launch configuration expose no final-output schema channel",
   name: "kimi exposes no verified session name setting",
   serviceTier: "kimi exposes no verified per-session service-tier setting and readback",
+  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   disallowedTools: "kimi ACP exposes no session tool denylist; its agent-profile disallowedTools cannot be overlaid through the ACP launch or session options",
   systemPrompt: "kimi acp has no per-session system prompt input; its launcher does not forward --agent-file or --agent",
   nativeMemoryDefault: "Kimi exposes no verified below-user default layer for background auto-memory",
