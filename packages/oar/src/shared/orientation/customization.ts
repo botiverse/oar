@@ -1,11 +1,10 @@
 import type { SessionOptions } from "../../contracts/session-options.js";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { realpath } from "node:fs/promises";
 import type { AvailableInstallation } from "../../contracts/installation.js";
 import type { InventoryResult, SkillEntry } from "../../contracts/inventory.js";
 import type { Customization, Probe } from "../../contracts/orientation.js";
 import type { Runtime } from "../../contracts/runtime.js";
+import { privateTempDir } from "../private-temp.js";
 import { observedNow, type ProbeBudget } from "./budget.js";
 import type { ProbeSlots } from "./slots.js";
 
@@ -40,10 +39,10 @@ function summarize(results: readonly (readonly [Category, Probe<InventoryResult<
 /** Native readers own their child processes; the directory lives until they settle, including after a timeout. */
 export async function readCustomization(runtime: Runtime, installation: AvailableInstallation, budget: ProbeBudget, slots: ProbeSlots, env: SessionOptions["env"]): Promise<Probe<Customization>> {
   const result = await budget.run(async () => {
-    const temporary = await mkdtemp(join(tmpdir(), "oar-orient-"));
+    const temporary = await privateTempDir("oar-orient-");
     const pending: Promise<unknown>[] = [];
     try {
-      const cwd = await realpath(temporary);
+      const cwd = await realpath(temporary.path);
       const results = await Promise.all(categories.map(async (category): Promise<readonly [Category, Probe<InventoryResult<Sourced>>]> => {
         const probe = await budget.run(async (timeoutMs) => {
           const read = runtime[category](installation, { cwd, timeoutMs, ...(env === undefined ? {} : { env }) });
@@ -54,7 +53,7 @@ export async function readCustomization(runtime: Runtime, installation: Availabl
         return [category, probe];
       }));
       return summarize(results);
-    } finally { await Promise.allSettled(pending); await rm(temporary, { force: true, recursive: true }); }
+    } finally { await Promise.allSettled(pending); await temporary.removeAsync(); }
   });
   return result.kind === "ok" ? result.value : result;
 }

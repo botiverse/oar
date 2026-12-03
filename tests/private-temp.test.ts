@@ -40,6 +40,24 @@ test("a directory is 0700 and named for its host's pid; remove() takes it", asyn
   expect(existsSync(directory.path)).toBe(false);
 });
 
+test("removeAsync removes the directory with retry options, is idempotent, and clears live tracking", async () => {
+  const prefix = freshPrefix();
+  const directory = await privateTempDir(prefix);
+  await directory.removeAsync({ maxRetries: 10, retryDelay: 10 });
+  await directory.removeAsync({ maxRetries: 10, retryDelay: 10 });
+  expect(existsSync(directory.path)).toBe(false);
+  // Recreate the same path after removeAsync() in a child host: exit must not delete a directory
+  // that was already dropped from live tracking.
+  const child = host(
+    `import fs from "node:fs"; const d = await privateTempDir(${JSON.stringify(freshPrefix())}); await d.removeAsync({ maxRetries: 2, retryDelay: 5 }); fs.mkdirSync(d.path, { mode: 0o700 }); console.log(d.path);`,
+  );
+  try {
+    expect({ status: child.status, recreatedStillExists: existsSync(child.printed) }).toEqual({ status: 0, recreatedStillExists: true });
+  } finally {
+    rmSync(child.printed, { recursive: true, force: true });
+  }
+});
+
 test("a host that exits without removing its directory, by process.exit() or an uncaught exception, takes it on its exit event", () => {
   for (const ending of ["process.exit(0);", "throw new Error(\"host bug\");"]) {
     const prefix = freshPrefix();

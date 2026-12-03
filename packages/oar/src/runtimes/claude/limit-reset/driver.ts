@@ -1,8 +1,6 @@
 /* oxlint-disable eslint/max-lines -- One driver: the session, its key rules and both flows read together. */
 import { readClaudeConfigField } from "../global-config.js";
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { privateTempDir } from "../../../shared/private-temp.js";
 
 import type {
   AccountUsageSnapshot,
@@ -258,11 +256,11 @@ async function readCachedFlags(env: NodeJS.ProcessEnv): Promise<ClaudeLimitReset
  * it is empty) and keeps one entry for it in its config.
  */
 async function makeWorkDir(): Promise<{ path: string; remove: () => Promise<void> }> {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "oar-claude-limit-reset-"));
+  const directory = await privateTempDir("oar-claude-limit-reset-");
   return {
-    path: directory,
+    path: directory.path,
     remove: async () => {
-      await rm(directory, { recursive: true, force: true });
+      await directory.removeAsync();
     },
   };
 }

@@ -22,10 +22,12 @@ import path from "node:path";
  * forever, which unlinking the FIFO alone would leave it doing.
  */
 
-/** A directory `privateTempDir` made: its path, and its removal (synchronous, idempotent). */
+/** A directory `privateTempDir` made: its path, and its removal (synchronous or async with optional retries, both idempotent). */
 export interface PrivateTempDir {
   readonly path: string;
   remove(): void;
+  /** Remove asynchronously with optional `fs.rm` retries (for Windows executable handles), then clear live tracking. */
+  removeAsync(options?: { readonly maxRetries?: number; readonly retryDelay?: number }): Promise<void>;
 }
 
 const live = new Set<string>();
@@ -154,6 +156,11 @@ export async function privateTempDir(prefix: string): Promise<PrivateTempDir> {
     remove: () => {
       live.delete(directory);
       removeDirectory(directory);
+    },
+    removeAsync: async (options) => {
+      releaseFifos(directory);
+      await rm(directory, { recursive: true, force: true, ...options });
+      live.delete(directory);
     },
   };
 }
