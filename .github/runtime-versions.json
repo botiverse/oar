@@ -3,8 +3,8 @@
   "runtimes": {
     "claude-aimock": {
       "package": "@anthropic-ai/claude-code",
-      "version": "2.1.326",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/44071060592/job/133997095524",
+      "version": "2.1.335",
+      "evidence": "https://github.com/botiverse/oar/actions/runs/47052374787",
       "command": "claude",
       "env": "OAR_CLAUDE_BIN",
       "platforms": [
