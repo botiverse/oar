@@ -29,7 +29,7 @@ async function fixture(manifest: unknown, args = ["fixture"]) {
 const pin = (entry: unknown) => ({ schemaVersion: 1, runtimes: { fixture: entry } });
 
 test.each([
-  ["claude-aimock", "@anthropic-ai/claude-code@2.1.326"],
+  ["claude-aimock", "@anthropic-ai/claude-code@2.1.335"],
   ["codex-aimock", "@openai/codex@0.169.0"],
   ["qwen-aimock", "@qwen-code/qwen-code@0.29.3"],
   ["grok-long-initialize", "@xai-official/grok@1.0.70"],
