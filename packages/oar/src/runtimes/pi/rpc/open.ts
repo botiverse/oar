@@ -44,7 +44,7 @@ export interface OpenPiRpc {
   readonly child: LineProcess;
   readonly control: ReturnType<typeof piRpcControl>;
   readonly state: RpcSessionState;
-  readonly directory: PrivateTempDir;
+  readonly directory: Pick<PrivateTempDir, "path" | "remove">;
 }
 
 interface PiRpcReadLifetime {
