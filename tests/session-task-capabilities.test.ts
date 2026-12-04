@@ -13,6 +13,7 @@ describe("native task records and child output", () => {
     ["dsh", "0.2.1-rc.5", ["agent", "shell"], undefined],
     ["dsh", "0.2.2-rc.5", ["agent", "shell"], { background: "child_text" }],
     ["grok", "1.0.70", ["agent"], { foreground: "parent_tool_result", background: "task_output" }],
+    ["grok", "1.0.100", ["agent", "shell"], { foreground: "parent_tool_result", background: "task_output" }],
     ["qoder", "1.1.83", ["agent"], undefined],
     ["qwen", "0.27.4", ["agent"], { foreground: "parent_tool_result" }],
     ["kimi", "2.6.3", [], { foreground: "parent_tool_result" }],
