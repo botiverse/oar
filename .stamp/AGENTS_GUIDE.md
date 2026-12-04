@@ -7,6 +7,16 @@ change travels.
 - **Branch and pull request.** Push to `agent/<your-name>/<topic>` and open
   one pull request per change with `stamp pr create`. Titles follow
   Conventional Commits (`fix(pi): ...`, `docs(spec): ...`).
+- **Human co-author attribution.** Every agent commit must end with
+  `Co-authored-by:` trailer(s) crediting the responsible human(s):
+  - When a specific human requested, reported or co-designed the change, credit
+    that person (`stamp identity coauthor --for @HANDLE` when they are signed in
+    to Stamp on this server, otherwise their verified GitHub noreply address).
+  - For autonomous or unowned agent work (daily patrols, pin advances,
+    inspections, releases or changes with no single human requester), credit
+    both `xxchan` and `TennyZhuang`:
+    - `Co-authored-by: xxchan <37948597+xxchan@users.noreply.github.com>`
+    - `Co-authored-by: TennyZhuang <9161438+TennyZhuang@users.noreply.github.com>`
 - **Before pushing.** `CI=1 pnpm run check` passes locally.
 - **Review.** Every pull request needs an approval at its exact head:
   `stamp pr approve N --repo botiverse/oar --head SHA --base SHA`.
