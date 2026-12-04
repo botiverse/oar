@@ -19,8 +19,8 @@
   },
   "dependencies": {
     "@botiverse/oar": "workspace:*",
-    "@earendil-works/pi-ai": "~1.7.0",
-    "@earendil-works/pi-coding-agent": "~1.7.0",
+    "@earendil-works/pi-ai": "~1.8.0",
+    "@earendil-works/pi-coding-agent": "~1.8.0",
     "commander": "^12.1.0"
   },
   "peerDependencies": {
