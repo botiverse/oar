@@ -856,6 +856,9 @@ spelling; linked directories within the workspace and under the global
 `~/.gemini` and `~/.agents/skills` roots are followed. It reads skill and
 plugin manifests, applies native duplicate precedence and invocation flags,
 and includes only the native builtin mounts already materialized on disk.
+Starting with 1.5.24 it also reads the root agent's
+`builtin/contrib/skills/document_deliverables/SKILL.md`. Earlier versions
+omit this path even when a newer executable has populated the same home.
 `disable-slash-command: true` winners are omitted, while
 `disable-model-invocation: true` entries remain with that flag. Both readers
 report `userInvocable: true` for every listed entry, including model-hidden

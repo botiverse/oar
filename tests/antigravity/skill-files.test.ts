@@ -63,6 +63,23 @@ fileTest.each(verifiedVersions)("%s omits the uncertain swarm builtin and marks 
   expect(local.partial).toBe(true);
 });
 
+fileTest.each([
+  ["1.5.22", false], ["1.5.23", false], ["1.5.24", true],
+] as const)("%s reads only its mounted contrib skills from a materialized home", async (version, mounted) => {
+  const f = await fixture();
+  const contrib = join(f.home, ".gemini/antigravity-cli/builtin/contrib/skills");
+  const name = "document_deliverables";
+  await skill(join(contrib, name), name);
+  await skill(join(contrib, "unmounted"), "unmounted");
+  const result = await antigravityRuntime.skills({ ...installation, version }, f);
+  assert.equal(result.kind, "ok");
+  expect(result.partial).toBe(true);
+  expect(result.items).toEqual(mounted ? [{
+    name, scope: "builtin", path: join(contrib, name, "SKILL.md"), userInvocable: true, disableModelInvocation: false,
+  }] : []);
+  expect(mocks.auth).not.toHaveBeenCalled(); expect(mocks.run).not.toHaveBeenCalled();
+});
+
 fileTest("native root and alias precedence, hidden winners and plugin enable overrides", async () => {
   const f = await fixture();
   for (const [root, description] of [[join(f.home, "repo/.agent"), "repo"], [join(f.cwd, ".agent"), "cwd"], [join(f.home, ".gemini"), "global"]]) {
