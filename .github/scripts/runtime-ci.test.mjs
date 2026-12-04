@@ -382,7 +382,11 @@ for (const eol of ["\n", "\r\n"]) test(`Cursor candidate keeps its imported SDK 
     assert.equal(CURSOR_SDK_VERSION, manifest.peerDependencies["@cursor/sdk"]);
     assert.equal(manifest.version, before.version);
     assert.equal(JSON.parse(readFileSync(path.join(directory, "package.json"))).devDependencies["@cursor/sdk"], CURSOR_SDK_VERSION);
-    assert.equal(JSON.parse(readFileSync(path.join(directory, "packages/cli/package.json"))).dependencies["@cursor/sdk"], CURSOR_SDK_VERSION);
+    const cliManifest = JSON.parse(readFileSync(path.join(directory, "packages/cli/package.json")));
+    assert.equal(cliManifest.dependencies["@cursor/sdk"], undefined);
+    assert.equal(cliManifest.peerDependencies["@cursor/sdk"], CURSOR_SDK_VERSION);
+    assert.equal(cliManifest.peerDependenciesMeta["@cursor/sdk"]?.optional, true);
+    assert.equal(cliManifest.devDependencies["@cursor/sdk"], CURSOR_SDK_VERSION);
     assert.equal(readFileSync(sourceFile, "utf8"), sourceBefore);
     const candidateText = readFileSync(versionFile, "utf8");
     assert.equal(candidateText.split(eol)[0], sourceBefore.split(/\r?\n/u)[0]);

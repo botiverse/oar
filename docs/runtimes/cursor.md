@@ -15,10 +15,13 @@ beyond its types comes from those probes and its installed bundle, marked as
 such. Versions are evidence baselines, not a support range; see the
 [runtime index](README.md) for status conventions.
 
-Current required SDK: **1.5.3**, the exact optional peer version. Hosts
-using Cursor install that version alongside OAR; the CLI installs it itself.
-The pin matches CI and does not promise support for older SDKs. The SDK
-also requires a Zod peer (`^3.25.0 || ^4.0.0`); this workspace resolves 4.4.3.
+Current required SDK: **1.5.3**, the exact optional peer version. Both
+`@botiverse/oar` and `@botiverse/oar-cli` declare `@cursor/sdk` as an
+optional peer dependency (`Anysphere Inc.`, proprietary, subject to Cursor's
+[Terms of Service](https://cursor.com/terms-of-service)), so users install
+`@cursor/sdk@1.5.3` separately when using Cursor (`npm install @cursor/sdk@1.5.3`).
+The pin matches CI and does not promise support for older SDKs. The SDK also
+requires a Zod peer (`^3.25.0 || ^4.0.0`); this workspace resolves 4.4.3.
 
 - **1.5.3:** the [frozen candidate jobs](https://github.com/botiverse/oar/actions/runs/46592680562)
   passed on Linux, macOS and Windows. On December 1, Linux x64 with
@@ -99,7 +102,7 @@ OAR reads out of it. Control calls are request/response record pairs.
 
 | Native concept or owner | Current OAR mapping |
 | --- | --- |
-| `@cursor/sdk` package | An optional peer dependency of `@botiverse/oar` that the host installs (`@cursor/sdk@1.5.3`) and hands over through `createCursorRuntime` ([installation](#installation-and-account-usage)); the agent runs in the host process, or in a Node child per session ([execution modes](#execution-modes)). Cursor is not in `defaultRuntimes`; the `oar` CLI depends on the SDK and adds cursor itself ([CLI registry](../../packages/cli/src/runtimes.ts)). |
+| `@cursor/sdk` package | An optional peer dependency of both `@botiverse/oar` and `@botiverse/oar-cli` (`Anysphere Inc.`, proprietary, subject to Cursor's Terms of Service) that the user installs separately (`npm install @cursor/sdk@1.5.3`) and hands over through `createCursorRuntime` ([installation](#installation-and-account-usage)); the agent runs in the host process, or in a Node child per session ([execution modes](#execution-modes)). Cursor is not in `defaultRuntimes`; the `oar` CLI registers it when `@cursor/sdk` is installed and reports `unsupported` (`dependency_missing`) otherwise ([CLI registry](../../packages/cli/src/runtimes.ts)). |
 | Local agent | `Session.id` is the `agentId`; `SessionOptions.resume` reopens it with `Agent.resume`. |
 | Agent state after open | One `cursor/agent_opened` frame with the `model` (and `effort`) the SDK holds. |
 | Run | A turn: a prompt is one `send`; `run.wait()`'s answer is the `cursor/run_result` frame carrying `turn_ended`. The SDK run id is `spanId` on results, `run.stream()` frames and `onDelta` frames; early callbacks retain their ingress time while waiting for `send` to return that id. |
@@ -952,9 +955,10 @@ Not verified: macOS and Windows, and other models.
 
 ### Installation and account usage
 
-The SDK is an optional peer rather than a dependency because it is large
-(about 38 MB with its native package) and most hosts never open cursor. The
-host hands it over instead of OAR looking it up:
+The SDK is an optional peer rather than a dependency because it is proprietary
+(`Anysphere Inc.`, subject to Cursor's Terms of Service) and large (about
+38 MB with its native package), and most hosts never open cursor. The host
+hands it over instead of OAR looking it up:
 
 ```ts
 import { createCursorRuntime, createRuntimeRegistry, defaultRuntimes } from "@botiverse/oar";

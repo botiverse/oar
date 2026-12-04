@@ -9,6 +9,7 @@
   "files": [
     "dist",
     "!dist/.tsbuildinfo",
+    "NOTICE",
     "README.md"
   ],
   "scripts": {
@@ -18,10 +19,20 @@
   },
   "dependencies": {
     "@botiverse/oar": "workspace:*",
-    "@cursor/sdk": "1.5.3",
     "@earendil-works/pi-ai": "~1.7.0",
     "@earendil-works/pi-coding-agent": "~1.7.0",
     "commander": "^12.1.0"
+  },
+  "peerDependencies": {
+    "@cursor/sdk": "1.5.3"
+  },
+  "peerDependenciesMeta": {
+    "@cursor/sdk": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@cursor/sdk": "1.5.3"
   },
   "publishConfig": {
     "access": "public"
