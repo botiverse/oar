@@ -100,6 +100,22 @@ posixTest("SEA hosts fall back to npm global bin when bottega is absent from PAT
   });
 });
 
+posixTest("a host that carries bottega has it on a SEA with nothing on PATH, and OAR_BOTTEGA_BIN still comes first", async () => {
+  const emptyDir = mkdtempSync(path.join(scratch, "carried-empty-"));
+  const probe = bottegaInstallationFor(
+    { compiledSingleExecutable: true, electron: false, resolveModule: () => null },
+    () => ({ command: "/opt/host/computer", args: ["__bottega"] }),
+  );
+  expect(await probe({ env: { PATH: emptyDir, OAR_BOTTEGA_BIN: "" } })).toEqual({ kind: "available", via: "bundled" });
+  const pinned = makeBottegaBinary(mkdtempSync(path.join(scratch, "carried-pin-")), "0.3.0");
+  expect(await probe({ env: { PATH: emptyDir, OAR_BOTTEGA_BIN: pinned } })).toEqual({
+    kind: "available",
+    via: "executable",
+    command: pinned,
+    version: "0.3.0",
+  });
+});
+
 posixTest("OAR_BOTTEGA_BIN is exclusive over bundled and npm global fallbacks", async () => {
   const manifest = makeBundledManifest();
   const npmDir = mkdtempSync(path.join(scratch, "excl-npm-"));

@@ -3,7 +3,7 @@
 import { UnsupportedOptionError } from "../../contracts/errors.js";
 import type { AvailableInstallation } from "../../contracts/installation.js";
 import { SessionNotFoundError } from "../../contracts/session-not-found-error.js";
-import type { InputOptions, RequestRecord, ResponseBody, RuntimeEventBody, Session, SessionCapabilities, SessionOptions } from "../../contracts/session.js";
+import type { InputOptions, RequestRecord, ResponseBody, RuntimeEventBody, Session, SessionCapabilities, SessionOptions, StartSession } from "../../contracts/session.js";
 import { createAbortFallback } from "../../shared/abort-fallback.js";
 import { sessionEnvironment } from "../../shared/environment.js";
 import { spawnLineProcess } from "../../shared/executable/index.js";
@@ -15,6 +15,7 @@ import type { JsonRecord } from "../../shared/json.js";
 import { withSessionCredentials, type SessionCredentials } from "../../shared/session-credentials.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { BottegaCommandError, bottegaControl } from "./control.js";
+import type { BottegaChildProcess } from "./installation.js";
 import { bottegaCommand } from "./launch.js";
 import { bottegaOpenFields, bottegaRefusedSessionOptions, type BottegaOpenFields } from "./options.js";
 import { foldBottega, initialBottegaProjection } from "./projection.js";
@@ -99,9 +100,9 @@ const inputFields = (text: string, inputId: string | undefined, options: InputOp
   ...(options?.origin === undefined ? {} : { origin: { ...options.origin } }),
 });
 
-async function open(installation: AvailableInstallation, options: SessionOptions, credentials: SessionCredentials): Promise<Session> {
+async function open(installation: AvailableInstallation, options: SessionOptions, credentials: SessionCredentials, carried: (() => BottegaChildProcess) | undefined): Promise<Session> {
   const requested = bottegaOpenFields(options);
-  const launch = bottegaCommand(installation, ["serve"]);
+  const launch = bottegaCommand(installation, ["serve"], carried);
   const child = spawnLineProcess(launch.command, launch.args, { cwd: options.cwd, env: sessionEnvironment(options.env), killTree: true, shutdown: "stdin" });
   await child.spawned;
   // Lines said before the session has its id wait for the stream that will hold them.
@@ -268,8 +269,12 @@ async function open(installation: AvailableInstallation, options: SessionOptions
   });
 }
 
-/** One owned `bottega serve` process per session, the bundled command line or the executable. */
-export const bottegaSession = withSessionCredentials(async (installation, options, credentials) => {
-  refuseSessionOptions(bottegaRefusedSessionOptions, options);
-  return open(installation, options, credentials);
-});
+/** One owned `bottega serve` process per session: the executable, the bottega the host carries, or the bundled command line. */
+export function bottegaSessionFor(carried?: () => BottegaChildProcess): StartSession {
+  return withSessionCredentials(async (installation, options, credentials) => {
+    refuseSessionOptions(bottegaRefusedSessionOptions, options);
+    return open(installation, options, credentials, carried);
+  });
+}
+
+export const bottegaSession = bottegaSessionFor();

@@ -36,6 +36,16 @@ async function probeNpmGlobalBottega(probe: Parameters<InstallationProbe>[0]): P
   return executableInstallation("", command, [], ["--help"], BOTTEGA_EXECUTABLE_OPTIONS)(probe);
 }
 
+/**
+ * How a host that carries bottega inside its own executable runs it: `command`
+ * with `args` before bottega's own (`serve`, `models --json`). A single-file
+ * host runs `@botiverse/bottega/bottega.cjs` under its own Node this way.
+ */
+export interface BottegaChildProcess {
+  readonly command: string;
+  readonly args?: readonly string[];
+}
+
 /** The command line of the bottega package the host has, found without loading it; null when it has none. */
 export function bundledBottegaCli(host: Pick<HostEnvironment, "resolveModule"> = currentHostEnvironment()): string | null {
   const manifest = host.resolveModule(`${BOTTEGA_PACKAGE}/package.json`);
@@ -54,16 +64,19 @@ export function bundledBottegaCli(host: Pick<HostEnvironment, "resolveModule"> =
 /**
  * Where bottega runs from, in this order:
  * - `OAR_BOTTEGA_BIN`, when set: that executable alone, `via: "executable"`;
+ * - the bottega the host carries, when it says how to run it (`carried`),
+ *   `via: "bundled"`;
  * - the optional dependency `@botiverse/bottega`, run by this Node
  *   (`process.execPath`), `via: "bundled"`. A single-file or Electron host
  *   has no Node to run it with, so bundled resolution is skipped there;
  * - `bottega` on PATH, or in npm's configured global bin directory (`npm prefix -g`),
  *   `via: "executable"`, at bottega 0.3.0 or later (otherwise `not_found`).
  */
-export function bottegaInstallationFor(hostOverride?: Partial<HostEnvironment>): InstallationProbe {
+export function bottegaInstallationFor(hostOverride?: Partial<HostEnvironment>, carried?: () => BottegaChildProcess): InstallationProbe {
   return async (probe = {}): Promise<InstallationSnapshot> => {
     const pinned = environmentValue(sessionEnvironment(probe.env), "OAR_BOTTEGA_BIN");
     if (pinned !== undefined && pinned !== "") { return executableBottega(probe); }
+    if (carried !== undefined) { return { kind: "available", via: "bundled" }; }
     const host: HostEnvironment = { ...currentHostEnvironment(), ...hostOverride };
     if (!host.compiledSingleExecutable && !host.electron && bundledBottegaCli(host) !== null) {
       return { kind: "available", via: "bundled" };
