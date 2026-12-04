@@ -18,8 +18,8 @@
     },
     "codex-aimock": {
       "package": "@openai/codex",
-      "version": "0.173.0",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/47052374787",
+      "version": "0.174.0",
+      "evidence": "https://github.com/botiverse/oar/actions/runs/47282076679",
       "command": "codex",
       "env": "OAR_CODEX_BIN",
       "platforms": [
