@@ -20,14 +20,21 @@ const directInstallation = executableInstallation(
 
 /** A configured override remains exclusive. Only an otherwise missing copy triggers npm's local prefix lookup. */
 export const codebuddyInstallation: InstallationProbe = async (options = {}) => {
+  const deadline = options.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs;
   const direct = await directInstallation(options);
   const env = sessionEnvironment(options.env);
   const pinned = environmentValue(env, "OAR_CODEBUDDY_BIN");
   if (direct.kind !== "not_found" || (pinned !== undefined && pinned !== "")) { return direct; }
   const npm = resolveExecutable("npm", env);
   if (npm === null) { return direct; }
-  const prefix = await npmGlobalPrefix(npm, env).catch((): null => null);
+  const prefixTimeoutMs = deadline === undefined ? undefined : Math.ceil(deadline - Date.now());
+  if (prefixTimeoutMs !== undefined && prefixTimeoutMs <= 0) { return direct; }
+  const prefix = await npmGlobalPrefix(npm, env, prefixTimeoutMs).catch((): null => null);
   if (prefix === null) { return direct; }
+  const remaining = deadline === undefined ? undefined : Math.ceil(deadline - Date.now());
+  if (remaining !== undefined && remaining <= 0) { return direct; }
   const command = path.join(npmGlobalBin(prefix), process.platform === "win32" ? "codebuddy.cmd" : "codebuddy");
-  return executableInstallation("OAR_CODEBUDDY_BIN", "codebuddy", [command], ["--help"], CODEBUDDY_OPTIONS)(options);
+  return executableInstallation("OAR_CODEBUDDY_BIN", "codebuddy", [command], ["--help"], CODEBUDDY_OPTIONS)(
+    remaining === undefined ? options : { ...options, timeoutMs: remaining },
+  );
 };

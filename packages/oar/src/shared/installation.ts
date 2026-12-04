@@ -5,6 +5,7 @@ import path from "node:path";
 import type { ExecutableInstallation, InstallationProbe, InstallationSnapshot } from "../contracts/installation.js";
 import { resolveExecutable, resolveExecutableAll, runExecutable, type VersionReader } from "./executable/index.js";
 import { assertRan } from "./executable/diagnostics.js";
+import { createProbeTimeoutBudget, stepProbeTimeoutMs, type ProbeTimeoutBudget } from "./installation-timeout.js";
 import { evaluateVersionPolicy, type ExecutableVersionPolicy } from "./version-range.js";
 
 /** Vendor identity signature verified before accepting a located executable. */
@@ -201,6 +202,7 @@ async function probeCandidate(
   readiness: readonly string[] | undefined,
   options: ExecutableInstallationOptions,
   env: Readonly<NodeJS.ProcessEnv>,
+  budget: ProbeTimeoutBudget | undefined,
 ): Promise<InstallationSnapshot> {
   const key = runKey(candidate.command, readiness, options, env);
   const cached = cachedVersion(key, candidate.command);
@@ -210,8 +212,10 @@ async function probeCandidate(
 
   if (readiness !== undefined) {
     const readyArgs = [...prefix, ...readiness];
-    const result = await runExecutable(candidate.command, readyArgs, { env, ...(options.readinessTimeoutMs === undefined ? {} : { timeoutMs: options.readinessTimeoutMs }) });
-    assertRan(result, `Failed to run ${candidate.command} ${readyArgs.join(" ")}`);
+    const context = `Failed to run ${candidate.command} ${readyArgs.join(" ")}`;
+    const timeoutMs = stepProbeTimeoutMs(options.readinessTimeoutMs, budget, context);
+    const result = await runExecutable(candidate.command, readyArgs, { env, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+    assertRan(result, context);
     if (!result.ok) { return { kind: "unsupported", code: "readiness_failed", via: "executable", command: candidate.command, reason: `${readiness.join(" ")} failed` }; }
     if (options.identity?.help !== undefined && !options.identity.help.test(`${result.stdout}\n${result.stderr}`)) {
       return { kind: "unsupported", code: "unrecognized_executable", via: "executable", command: candidate.command, reason: `${candidate.command} did not identify as ${options.identity.vendor}` };
@@ -219,8 +223,10 @@ async function probeCandidate(
   }
 
   const versionArgs = [...prefix, "--version"];
-  const versionResult = await runExecutable(candidate.command, versionArgs, { env, ...(options.versionTimeoutMs === undefined ? {} : { timeoutMs: options.versionTimeoutMs }) });
-  assertRan(versionResult, `Failed to run ${candidate.command} ${versionArgs.join(" ")}`);
+  const versionContext = `Failed to run ${candidate.command} ${versionArgs.join(" ")}`;
+  const versionTimeoutMs = stepProbeTimeoutMs(options.versionTimeoutMs, budget, versionContext);
+  const versionResult = await runExecutable(candidate.command, versionArgs, { env, ...(versionTimeoutMs === undefined ? {} : { timeoutMs: versionTimeoutMs }) });
+  assertRan(versionResult, versionContext);
   if (!versionResult.ok && (options.identity?.version !== undefined || options.versionPolicy !== undefined)) {
     return { kind: "unsupported", code: "readiness_failed", via: "executable", command: candidate.command, reason: "--version failed" };
   }
@@ -255,6 +261,7 @@ export function executableInstallation(
   options: ExecutableInstallationOptions = {},
 ): InstallationProbe {
   return async (probe = {}): Promise<InstallationSnapshot> => {
+    const budget = createProbeTimeoutBudget(probe.timeoutMs);
     const env = sessionEnvironment(probe.env);
     const pinned = envVar === "" ? undefined : environmentValue(env, envVar);
     const found: LocatedExecutable[] = [];
@@ -279,7 +286,7 @@ export function executableInstallation(
     let versionRefusal: InstallationSnapshot | null = null;
     for (const candidate of found) {
       // oxlint-disable-next-line no-await-in-loop -- Candidates are probed in discovery order until one is usable.
-      const snapshot = await probeCandidate(candidate, readiness, options, env);
+      const snapshot = await probeCandidate(candidate, readiness, options, env, budget);
       if (snapshot.kind === "available") {
         return snapshot;
       }

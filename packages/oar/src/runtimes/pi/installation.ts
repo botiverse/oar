@@ -117,15 +117,22 @@ function piCommandProbeOptions(args?: readonly string[]): ExecutableInstallation
 async function probeNpmGlobalPi(
   probeOptions: Parameters<InstallationProbe>[0],
   commandProbeOptions: ExecutableInstallationOptions,
+  deadline?: number,
 ): Promise<InstallationSnapshot> {
   const effectiveProbe = { ...probeOptions, env: piSubprocessEnvOverlay(probeOptions?.env) };
   const env = piSubprocessEnv(probeOptions?.env);
   const npm = resolveExecutable("npm", env);
   if (npm === null) { return { kind: "not_found" }; }
-  const prefix = await npmGlobalPrefix(npm, env).catch((): null => null);
+  const prefixTimeoutMs = deadline === undefined ? undefined : Math.ceil(deadline - Date.now());
+  if (prefixTimeoutMs !== undefined && prefixTimeoutMs <= 0) { return { kind: "not_found" }; }
+  const prefix = await npmGlobalPrefix(npm, env, prefixTimeoutMs).catch((): null => null);
   if (prefix === null) { return { kind: "not_found" }; }
+  const remaining = deadline === undefined ? undefined : Math.ceil(deadline - Date.now());
+  if (remaining !== undefined && remaining <= 0) { return { kind: "not_found" }; }
   const command = path.join(npmGlobalBin(prefix), process.platform === "win32" ? "pi.cmd" : "pi");
-  return executableInstallation("", command, [], undefined, commandProbeOptions)(effectiveProbe);
+  return executableInstallation("", command, [], undefined, commandProbeOptions)(
+    remaining === undefined ? effectiveProbe : { ...effectiveProbe, timeoutMs: remaining },
+  );
 }
 
 /**
@@ -169,10 +176,11 @@ export function piInstallationFor(
           reason: `Pi RPC requires ${missing.join(" and ")} in the host for session lookup, project-package checks, and context-overflow detection, even when running an explicit command. Install ${missing.join(" ")} in your project.`,
         };
       }
+      const deadline = probeOptions.timeoutMs === undefined ? undefined : Date.now() + probeOptions.timeoutMs;
       const effectiveProbe = { ...probeOptions, env: piSubprocessEnvOverlay(probeOptions.env) };
       let snapshot = await commandProbe(effectiveProbe);
       if (snapshot.kind === "not_found" && standalone) {
-        snapshot = await probeNpmGlobalPi(effectiveProbe, commandProbeOptions);
+        snapshot = await probeNpmGlobalPi(effectiveProbe, commandProbeOptions, deadline);
       }
       return snapshot;
     }
