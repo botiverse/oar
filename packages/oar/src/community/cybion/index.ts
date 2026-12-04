@@ -1,6 +1,7 @@
 import type { RuntimeBrand } from "../../contracts/brand.js";
 import type { InstallationProbe } from "../../contracts/installation.js";
 import type { Runtime } from "../../contracts/runtime.js";
+import { assertQueryTimeout } from "../../shared/executable/query.js";
 import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { CybionClient, type CybionOptions } from "./client.js";
 import { cybionRefusedSessionOptions } from "./refused-options.js";
@@ -19,7 +20,8 @@ const cybionBrand: RuntimeBrand = {
 };
 
 /** The adapter drives a deployment over HTTP: there is no local executable to probe. */
-const cybionInstallation: InstallationProbe = async () => {
+const cybionInstallation: InstallationProbe = async (options = {}) => {
+  if (options.timeoutMs !== undefined) { assertQueryTimeout(options.timeoutMs); }
   await Promise.resolve();
   return { kind: "available", via: "bundled" };
 };

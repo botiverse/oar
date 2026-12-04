@@ -8,6 +8,8 @@ import { assertRan } from "./executable/diagnostics.js";
 import { createProbeTimeoutBudget, stepProbeTimeoutMs, type ProbeTimeoutBudget } from "./installation-timeout.js";
 import { evaluateVersionPolicy, type ExecutableVersionPolicy } from "./version-range.js";
 
+export { createProbeTimeoutBudget, stepProbeTimeoutMs, type ProbeTimeoutBudget } from "./installation-timeout.js";
+
 /** Vendor identity signature verified before accepting a located executable. */
 export interface ExecutableIdentity {
   readonly vendor: string;
@@ -29,9 +31,7 @@ export interface ExecutableInstallationOptions {
 
 export type ExecutableFallbacks = readonly string[] | ((env: Readonly<NodeJS.ProcessEnv>) => readonly string[]);
 
-function isPinnedPath(entry: string): boolean {
-  return entry.includes("/") || entry.includes("\\");
-}
+function isPinnedPath(entry: string): boolean { return entry.includes("/") || entry.includes("\\"); }
 
 /**
  * Where an installation entry is, found without spawning anything: a pinned

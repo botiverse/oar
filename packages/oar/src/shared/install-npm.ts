@@ -1,6 +1,8 @@
 import path from "node:path";
 import type { InstallPlanner, InstallStep, InstallUnsupported } from "../contracts/install.js";
+import { processFailure, type ProcessDiagnostics } from "./executable/diagnostics.js";
 import { runExecutable } from "./executable/index.js";
+import { stepProbeTimeoutMs, type ProbeTimeoutBudget } from "./installation-timeout.js";
 import { defaultInstallHost, type InstallHost } from "./install.js";
 import { updaterEnv } from "./update.js";
 import { privateTempDir } from "./private-temp.js";
@@ -16,9 +18,14 @@ export interface NpmInstallMethod {
 
 /** Only controlled categories reach a plan; native output and error messages stay private. */
 class NpmPrefixError extends Error {
-  constructor(category: string) {
+  readonly timeoutDiagnostics?: ProcessDiagnostics;
+
+  constructor(category: string, timeoutDiagnostics?: ProcessDiagnostics) {
     super(`Could not determine npm's global installation directory: ${category}.`);
     this.name = "NpmPrefixError";
+    if (timeoutDiagnostics !== undefined) {
+      this.timeoutDiagnostics = timeoutDiagnostics;
+    }
   }
 }
 
@@ -33,7 +40,7 @@ export async function npmGlobalPrefix(npm: string, env: NodeJS.ProcessEnv = proc
     });
     if (!result.ok) {
       if (result.diagnostics?.timeoutMs !== undefined) {
-        throw new NpmPrefixError(`query timed out after ${String(timeoutMs)} ms`);
+        throw new NpmPrefixError(`query timed out after ${String(timeoutMs)} ms`, result.diagnostics);
       }
       if (result.exitCode !== null) {
         throw new NpmPrefixError(`query exited with code ${String(result.exitCode)}`);
@@ -49,6 +56,29 @@ export async function npmGlobalPrefix(npm: string, env: NodeJS.ProcessEnv = proc
     }
     return prefix;
   } finally { cache.remove(); }
+}
+
+/**
+ * Probe npm's global installation prefix within an optional wall-clock probe
+ * budget. Non-timeout npm errors resolve to `null` (treating the fallback as
+ * unavailable), while budget exhaustion or an `npm prefix -g` timeout throws
+ * `processFailure` to match `executableInstallation`.
+ */
+export async function probeNpmGlobalPrefix(
+  npm: string,
+  env: NodeJS.ProcessEnv,
+  budget: ProbeTimeoutBudget | undefined,
+): Promise<string | null> {
+  const context = `Failed to run ${npm} prefix -g`;
+  const timeoutMs = stepProbeTimeoutMs(PREFIX_TIMEOUT_MS, budget, context);
+  try {
+    return await npmGlobalPrefix(npm, env, timeoutMs);
+  } catch (error: unknown) {
+    if (error instanceof NpmPrefixError && error.timeoutDiagnostics !== undefined) {
+      throw processFailure(context, error.timeoutDiagnostics);
+    }
+    return null;
+  }
 }
 
 /** npm puts global launchers directly in the prefix on Windows, and in its bin directory on POSIX. */
