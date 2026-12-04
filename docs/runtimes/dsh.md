@@ -458,7 +458,7 @@ its `default` is present with zero models and no failure, OAR answers
 
 ## Installation and configuration
 
-`installation` uses `OAR_DSH_BIN` alone when non-empty, otherwise `dsh` on PATH. `installPlan` and
+`installation` uses `OAR_DSH_BIN` alone when non-empty, otherwise `dsh` on PATH, falling back to the DeepSeek Harness Desktop bundled launcher on macOS (`/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh` and `~/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh`) and Windows (`%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`). `installPlan` and
 `install` run `npm install -g @deepseek-ai/dsh` (the package declares Node 24.9 or later; OAR does not check it). DSH's
 default route is `deepseek-official`, with an API key (see the real-provider run
 above). Any other route goes in the user's own patch, for example
