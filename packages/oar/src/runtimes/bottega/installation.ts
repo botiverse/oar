@@ -26,14 +26,20 @@ const BOTTEGA_EXECUTABLE_OPTIONS: ExecutableInstallationOptions = {
 /** `bottega` on PATH or the one `OAR_BOTTEGA_BIN` pins (a launcher that runs it elsewhere, a container, is pinned the same way). */
 const executableBottega = executableInstallation("OAR_BOTTEGA_BIN", "bottega", [], ["--help"], BOTTEGA_EXECUTABLE_OPTIONS);
 
-async function probeNpmGlobalBottega(probe: Parameters<InstallationProbe>[0]): Promise<InstallationSnapshot> {
+async function probeNpmGlobalBottega(probe: Parameters<InstallationProbe>[0], deadline?: number): Promise<InstallationSnapshot> {
   const env = sessionEnvironment(probe?.env);
   const npm = resolveExecutable("npm", env);
   if (npm === null) { return { kind: "not_found" }; }
-  const prefix = await npmGlobalPrefix(npm, env).catch((): null => null);
+  const prefixTimeoutMs = deadline === undefined ? undefined : Math.ceil(deadline - Date.now());
+  if (prefixTimeoutMs !== undefined && prefixTimeoutMs <= 0) { return { kind: "not_found" }; }
+  const prefix = await npmGlobalPrefix(npm, env, prefixTimeoutMs).catch((): null => null);
   if (prefix === null) { return { kind: "not_found" }; }
+  const remaining = deadline === undefined ? undefined : Math.ceil(deadline - Date.now());
+  if (remaining !== undefined && remaining <= 0) { return { kind: "not_found" }; }
   const command = path.join(npmGlobalBin(prefix), process.platform === "win32" ? "bottega.cmd" : "bottega");
-  return executableInstallation("", command, [], ["--help"], BOTTEGA_EXECUTABLE_OPTIONS)(probe);
+  return executableInstallation("", command, [], ["--help"], BOTTEGA_EXECUTABLE_OPTIONS)(
+    remaining === undefined ? probe : { ...probe, timeoutMs: remaining },
+  );
 }
 
 /**
@@ -81,9 +87,10 @@ export function bottegaInstallationFor(hostOverride?: Partial<HostEnvironment>, 
     if (!host.compiledSingleExecutable && !host.electron && bundledBottegaCli(host) !== null) {
       return { kind: "available", via: "bundled" };
     }
+    const deadline = probe.timeoutMs === undefined ? undefined : Date.now() + probe.timeoutMs;
     const found = await executableBottega(probe);
     if (found.kind !== "not_found") { return found; }
-    return probeNpmGlobalBottega(probe);
+    return probeNpmGlobalBottega(probe, deadline);
   };
 }
 

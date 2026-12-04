@@ -63,7 +63,7 @@ async function readRuntime(runtime: Runtime, requested: OrientOptions, until: nu
   const options: OrientOptions = runtime.refusedSessionOptions?.env === undefined && env !== undefined ? { ...rest, env } : rest;
   const budget = new ProbeBudget(until, options.signal);
   const installationReader = runtime.installation;
-  const installation = await budget.run(installationReader === undefined ? undefined : async (): Promise<InstallationSnapshot> => { const result = await installationReader.call(runtime, options.env === undefined ? {} : { env: options.env }); return result; });
+  const installation = await budget.run(installationReader === undefined ? undefined : async (timeoutMs): Promise<InstallationSnapshot> => { const result = await installationReader.call(runtime, { timeoutMs, ...(options.env === undefined ? {} : { env: options.env }) }); return result; });
   if (installation.kind !== "ok" || installation.value.kind !== "available") { return absent(runtime, installation, options); }
   const available = installation.value;
   const authReader = runtime.authStatus, providersReader = runtime.providers;

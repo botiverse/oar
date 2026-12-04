@@ -23,17 +23,17 @@ class NpmPrefixError extends Error {
 }
 
 /** Read npm's own configuration, including environment and user/global npmrc, without installing or retaining cache files. */
-export async function npmGlobalPrefix(npm: string, env: NodeJS.ProcessEnv = process.env): Promise<string> {
+export async function npmGlobalPrefix(npm: string, env: NodeJS.ProcessEnv = process.env, timeoutMs = PREFIX_TIMEOUT_MS): Promise<string> {
   // npm eagerly creates cache files even for prefix. Keep them in OAR's
   // private system-temporary directory, never in HOME or Node's installation.
   const cache = await privateTempDir("oar-npm-prefix-");
   try {
     const result = await runExecutable(npm, ["prefix", "-g", "--cache", cache.path, "--loglevel=error", "--logs-max=0", "--timing=false", "--update-notifier=false"], {
-      env: updaterEnv(env), timeoutMs: PREFIX_TIMEOUT_MS,
+      env: updaterEnv(env), timeoutMs,
     });
     if (!result.ok) {
       if (result.diagnostics?.timeoutMs !== undefined) {
-        throw new NpmPrefixError(`query timed out after ${String(PREFIX_TIMEOUT_MS)} ms`);
+        throw new NpmPrefixError(`query timed out after ${String(timeoutMs)} ms`);
       }
       if (result.exitCode !== null) {
         throw new NpmPrefixError(`query exited with code ${String(result.exitCode)}`);
