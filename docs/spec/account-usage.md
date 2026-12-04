@@ -187,8 +187,8 @@ What keeps it from spending a reset the person did not ask for:
 - The command always names a kind: `five_hour`, `weekly`, `fable` or
   `full`, typed as `/limit-reset 5-hour` and so on. A bare `/limit-reset`
   can claim with no confirmation, so it is never typed.
-- Every screen must match text recorded from Claude Code 2.1.322 or 2.1.332
-  word for word: the prompt under a `Claude Code v<version>` banner, the
+- Every screen must match text recorded from Claude Code 2.1.322, 2.1.332 or
+  2.1.336 word for word: the prompt under a `Claude Code v<version>` banner, the
   confirmation dialog for the kind asked (title, the effect line, the
   count line, an optional numbered or unnumbered early-use warning, the selected
   Yes row naming it, No below; only the dates, the count, the percentage and
@@ -302,18 +302,24 @@ The older program can spend a 5-hour reset on opening the command;
 
 A redeem's `nothing_to_reset` is claude's "saved for when you reach a usage
 limit" line, or the older program's "isn't available right now" for a
-`five_hour` request; `no_reset` is its "No … reset to use" or "Reset used · no
-resets left" line. On `inspectLimitResets`, 2.1.332 lines stating a held reset
-cannot be used right now (for example, when blocked by another limit) are
-reported as `not_offered` so inspection continues to the remaining kinds;
-`redeemLimitReset` still treats them as `unknown`. `unknown` with
-`fiveHourSpent: true` is the older program spending its 5-hour reset for a
-request of another kind (only with consent).
+`five_hour` request; `no_reset` is its "No … reset to use", "Reset used · no
+resets left", or the older program's "Weekly reset used" line. On
+`inspectLimitResets`, 2.1.332 lines stating a held reset cannot be used right
+now (for example, when blocked by another limit) are reported as `not_offered`
+so inspection continues to the remaining kinds; `redeemLimitReset` still treats
+them as `unknown`. On the older program, "Weekly reset used" reports
+`program: "legacy"` with `five_hour: "none"` (and other kinds `not_offered`),
+and the 2.1.336 non-5-hour limit refusal ("Claude Code can't reset your …
+limit · …") reports `program: "legacy"` with all kinds `not_offered` (still
+`unknown` on `redeemLimitReset`). `unknown` with `fiveHourSpent: true` is the
+older program spending its 5-hour reset for a request of another kind (only
+with consent).
 
-Evidence: offline harnesses drove the real 2.1.322 and 2.1.332 UIs against
-fake backends (Raft team, 2026-11-10, 21 scenarios on 2.1.322; 2026-11-27
-verification on 2.1.332); the recognisers are tested against their recorded
-screens ([driver](../../packages/oar/src/runtimes/claude/limit-reset/driver.ts),
+Evidence: offline harnesses drove the real 2.1.322, 2.1.332 and 2.1.336 UIs
+against fake backends (Raft team, 2026-11-10, 21 scenarios on 2.1.322;
+2026-11-27 verification on 2.1.332; 2026-12-04 verification on 2.1.336); the
+recognisers are tested against their recorded screens
+([driver](../../packages/oar/src/runtimes/claude/limit-reset/driver.ts),
 [tests](../../tests/claude/claude-limit-reset-driver.test.ts)). No real
 account's reset has been spent through OAR, and the real server's labels
 for the Fable and full kinds are not verified.

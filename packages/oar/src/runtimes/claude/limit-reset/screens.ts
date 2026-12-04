@@ -5,33 +5,15 @@ import type { LimitResetStartupScreen } from "../../../contracts/account-usage.j
 export type ClaudeLimitResetKind = "five_hour" | "weekly" | "fable" | "full";
 export const CLAUDE_LIMIT_RESET_KINDS: readonly ClaudeLimitResetKind[] = ["five_hour", "weekly", "fable", "full"];
 
-/**
- * What Claude Code's terminal UI shows (recorded from 2.1.322 and 2.1.332) around `/limit-reset`,
- * read from the screen's text. Every string here is copied from screens those
- * versions drew against a fake backend; nothing is matched loosely, because a
- * screen that is not positively recognised must end the attempt.
- */
-/** The argument `/limit-reset` takes for each kind. */
+/** Claude Code 2.1.322/2.1.332/2.1.336 `/limit-reset` terminal UI recognisers; unrecognised screens fail closed. */
 export const CLAUDE_LIMIT_RESET_KIND_ARGS: Record<ClaudeLimitResetKind, string> = {
   five_hour: "5-hour",
   weekly: "weekly",
   fable: "fable",
   full: "full",
 };
-/** The kind's name as the confirmation dialog writes it ("Use a Fable reset?"). */
-const DIALOG_KIND_NAMES: Record<ClaudeLimitResetKind, string> = {
-  five_hour: "5-hour",
-  weekly: "weekly",
-  fable: "Fable",
-  full: "full",
-};
-/** The kind's name in the dialog's count line ("2 five-hour resets left"). */
-const COUNT_KIND_NAMES: Record<ClaudeLimitResetKind, string> = {
-  five_hour: "five-hour",
-  weekly: "weekly",
-  fable: "Fable",
-  full: "full",
-};
+const DIALOG_KIND_NAMES: Record<ClaudeLimitResetKind, string> = { five_hour: "5-hour", weekly: "weekly", fable: "Fable", full: "full" };
+const COUNT_KIND_NAMES: Record<ClaudeLimitResetKind, string> = { five_hour: "five-hour", weekly: "weekly", fable: "Fable", full: "full" };
 
 /** The line Claude Code prints after a kind's reset was used. */
 const SUCCESS_LINES: Record<ClaudeLimitResetKind, RegExp> = {
@@ -42,6 +24,8 @@ const SUCCESS_LINES: Record<ClaudeLimitResetKind, RegExp> = {
 };
 
 const DIALOG_FOOTER = "Enter to confirm · Esc to cancel";
+/** Non-confirming startup dialogs in 2.1.336 (for example the autocompact default notice) end with Esc to close. */
+const DIALOG_CLOSE_FOOTER = "Enter to confirm · Esc to close";
 const SELECTED = "❯ ";
 
 function kindFromName(names: Record<ClaudeLimitResetKind, string>, name: string): ClaudeLimitResetKind | null {
@@ -59,7 +43,7 @@ export function claudeLimitResetCommand(kind: ClaudeLimitResetKind): string {
 
 /** Whether any dialog that takes Enter is open. */
 export function hasDialogFooter(screen: string): boolean {
-  return screen.includes(DIALOG_FOOTER);
+  return screen.includes(DIALOG_FOOTER) || screen.includes(DIALOG_CLOSE_FOOTER);
 }
 
 /**
@@ -235,8 +219,12 @@ export type ClaudeResultLine =
   | { is: "not_offered" }
   /** Claude's older once-a-week 5-hour reset was spent, with no confirmation. */
   | { is: "legacy_reset" }
-  /** The older reset is not available now. */
+  /** The older reset is not available now (does not distinguish not-at-limit from none held). */
   | { is: "legacy_unavailable" }
+  /** The older program explicitly reported the weekly 5-hour reset was already spent. */
+  | { is: "legacy_spent" }
+  /** The older program refused because the account is at a non-5-hour limit that CLI cannot reset. */
+  | { is: "legacy_not_offered" }
   /** A line this driver has no record of. */
   | { is: "unrecognised" };
 
@@ -247,6 +235,9 @@ const NOT_OFFERED_PATTERNS: readonly RegExp[] = [
   /^Resets can't be used while you continue at lower priority · run \/limit-reset after that ends$/u,
 ];
 
+/** Legacy program refusal when blocked by a non-5-hour limit (`Hle(i)` in 2.1.336: weekly, Opus, Sonnet or Fable). */
+const LEGACY_NOT_OFFERED_PATTERN = /^Claude Code can't reset your (?:weekly|Opus|Sonnet|Fable) limit · (?:any resets you have are at https:\/\/claude\.ai\/settings\/usage|see Usage in Settings for any resets you have)$/u;
+
 function classifyResultLine(text: string): ClaudeResultLine {
   const matched = CLAUDE_LIMIT_RESET_KINDS.find((kind) => SUCCESS_LINES[kind].test(text));
   if (matched) { return { is: "reset", kind: matched }; }
@@ -255,8 +246,11 @@ function classifyResultLine(text: string): ClaudeResultLine {
     || text === "Reset used · no resets left") { return { is: "none" }; }
   if (text.startsWith("You have a reset saved for when you reach a usage limit · ")) { return { is: "needs_limit" }; }
   if (NOT_OFFERED_PATTERNS.some((pattern) => pattern.test(text))) { return { is: "not_offered" }; }
-  if (text.startsWith("5-hour limit reset · next reset available ")) { return { is: "legacy_reset" }; }
+  if (text.startsWith("5-hour limit reset · next reset available ")
+    || text.startsWith("5-hour limit reset · your weekly limit still applies")) { return { is: "legacy_reset" }; }
   if (text === "A 5-hour limit reset isn't available right now.") { return { is: "legacy_unavailable" }; }
+  if (text === "Weekly reset used" || text.startsWith("Weekly reset used · available again ")) { return { is: "legacy_spent" }; }
+  if (LEGACY_NOT_OFFERED_PATTERN.test(text)) { return { is: "legacy_not_offered" }; }
   return { is: "unrecognised" };
 }
 

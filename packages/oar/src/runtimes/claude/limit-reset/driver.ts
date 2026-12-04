@@ -74,8 +74,8 @@ import { TerminalScreen } from "./terminal-screen.js";
  *   says so (`fiveHourSpent`).
  */
 
-/** The latest Claude Code version whose `/limit-reset` screens the recognisers were recorded from (with 2.1.322). */
-export const CLAUDE_LIMIT_RESET_RECORDED_VERSION = "2.1.332";
+/** The latest Claude Code version whose `/limit-reset` screens the recognisers were recorded from (with 2.1.322 and 2.1.332). */
+export const CLAUDE_LIMIT_RESET_RECORDED_VERSION = "2.1.336";
 /** The whole budget of one call, from its arrival, unless the caller gives one. */
 export const CLAUDE_LIMIT_RESET_TIMEOUT_MS = 75_000;
 
@@ -645,6 +645,7 @@ async function redeemInSession(session: ClaudeSession, kind: ClaudeLimitResetKin
     case "result":
       switch (shown.line.is) {
         case "none":
+        case "legacy_spent":
           return { result: { kind: "no_reset" }, remember: true };
         case "legacy_unavailable":
           // The older program's "isn't available right now" may only mean the
@@ -661,6 +662,7 @@ async function redeemInSession(session: ClaudeSession, kind: ClaudeLimitResetKin
             ? { result: { kind: "reset" }, remember: true }
             : { result: { kind: "unknown", fiveHourSpent: true }, step: "result", remember: true };
         case "kept":
+        case "legacy_not_offered":
         case "not_offered":
         case "reset":
         case "unrecognised":
@@ -737,14 +739,24 @@ async function readInSession(session: ClaudeSession, kinds: readonly ClaudeLimit
     const shown = await awaitCommand(session, command, COMMAND_TIMEOUT_MS, (screen) => screen.is !== "pending");
     session.note(`command:${kind}`);
     if (shown.is === "no_command") { return { result: NO_COMMAND, step: "command" }; }
-    if (shown.is === "result" && (shown.line.is === "legacy_unavailable" || shown.line.is === "legacy_reset")) {
+    if (shown.is === "result" && (
+      shown.line.is === "legacy_unavailable"
+      || shown.line.is === "legacy_reset"
+      || shown.line.is === "legacy_spent"
+      || shown.line.is === "legacy_not_offered"
+    )) {
       // The older program answered: it ignores the kind, so every further
       // command would get the same answer, or at the limit spend its reset.
       // `legacy_reset` means it just spent one, which only consent allows.
       // Its "isn't available right now" may only mean the account is not at
-      // the 5-hour limit yet, so it is not read as holding none.
+      // the 5-hour limit yet, so it is not read as holding none; "Weekly reset
+      // used" positively means none left; the non-5-hour limit refusal
+      // explicitly states Claude Code cannot reset the current limit.
       const spent = shown.line.is === "legacy_reset";
-      const fiveHour: LimitResetKindStatus = { id: "five_hour", state: "unknown" };
+      const fiveHourState = shown.line.is === "legacy_spent"
+        ? "none"
+        : (shown.line.is === "legacy_not_offered" ? "not_offered" : "unknown");
+      const fiveHour: LimitResetKindStatus = { id: "five_hour", state: fiveHourState };
       return {
         result: {
           kind: "inspected",
