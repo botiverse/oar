@@ -1,3 +1,5 @@
+import type { InstallationProbe } from "../../contracts/installation.js";
+import type { Installer } from "../../contracts/install.js";
 import { planInstaller } from "../../shared/install.js";
 import { npmInstallPlan, type NpmInstallMethod } from "../../shared/install-npm.js";
 import { bottegaInstallation, BOTTEGA_PACKAGE } from "./installation.js";
@@ -9,4 +11,10 @@ export const bottegaInstallMethod: NpmInstallMethod = {
 };
 
 export const bottegaInstallPlan = npmInstallPlan(bottegaInstallMethod);
-export const bottegaInstall = planInstaller(bottegaInstallation, bottegaInstallPlan);
+
+/** The installer for where a runtime looks for bottega: with a bottega the host carries, already installed. */
+export function bottegaInstallFor(installation: InstallationProbe): Installer {
+  return planInstaller(installation, bottegaInstallPlan);
+}
+
+export const bottegaInstall = bottegaInstallFor(bottegaInstallation);

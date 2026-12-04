@@ -66,11 +66,18 @@ ideas shape the mapping:
 ## Installation, models and credentials
 
 OAR runs the `@botiverse/bottega` package it carries as an optional
-dependency (`via: "bundled"`, under the host's Node), or, in a single-file or
-Electron host or where the package is absent, an installed `bottega` at or
-above `BOTTEGA_MINIMUM_VERSION` on PATH or in npm's global bin directory
-(`not_found` when neither is present). `OAR_BOTTEGA_BIN` pins an executable,
-which may be a launcher (below). Install and update checks use npm.
+dependency (`via: "bundled"`, under the host's Node). A single-file or
+Electron host has no Node to run that package with. It carries bottega's
+command line as one file instead (`@botiverse/bottega/bottega.cjs`, from
+bottega 0.3.10), and `createBottegaRuntime({ carried })` gives OAR the
+command that runs it. OAR asks for the command at each start, since an
+upgrade may move the host's executable; that bottega is `via: "bundled"`
+too, and nothing else is looked for. Otherwise, or where the package is
+absent, OAR runs an installed `bottega` at or above
+`BOTTEGA_MINIMUM_VERSION` on PATH or in npm's global bin directory
+(`not_found` when neither is present). `OAR_BOTTEGA_BIN` pins an executable
+ahead of all of these, and may be a launcher (below). Install and update
+checks use npm.
 
 `listModels` runs `bottega models --json --stale` in the session environment:
 the models bottega holds a key for, from provider environment variables (the
@@ -109,11 +116,13 @@ mounted at the path it has on the host, and the session's environment
   fixture's home has only a loopback endpoint, an empty `CODEX_HOME`, and a
   stand-in `raft` first on PATH.
 - `pnpm vitest run tests/bottega`: the projection, the options and the
-  adapter against a scripted `bottega serve` (22 tests); with
+  adapter against a scripted `bottega serve`, and a carried bottega
+  installed, opened and listed through a host's command (34 tests); with
   `OAR_BOTTEGA_BIN`, 6 more against the real process: where each kind of
   input lands on the screen the provider is sent, the Raft app coming on for
   a Raft wake, appended instructions, resume, and the abort and run-of-events
   points above. The failed-turn rule is tested in bottega's own
-  `bottega/src/serve.test.ts`.
+  `bottega/src/serve.test.ts`. The same 6 pass with `OAR_BOTTEGA_BIN`
+  naming a launcher of `bottega.cjs` alone (macOS arm64, 2026-12-02).
 - Not verified: Windows; macOS in CI; images; a provider failure through the
   real process; a host's own MCP servers.
