@@ -14,7 +14,7 @@ import {
   type ClaudeLimitResetRedeemInput,
   type ClaudeLimitResetsReadInput,
 } from "../../packages/oar/src/runtimes/claude/limit-reset/driver.js";
-import { commandScreen, confirmDialog, promptInput, startupScreenOf, type ClaudeLimitResetKind as RuntimeLimitResetKind } from "../../packages/oar/src/runtimes/claude/limit-reset/screens.js";
+import { commandScreen, confirmDialog, hasDialogFooter, promptInput, startupScreenOf, trustScreen, type ClaudeLimitResetKind as RuntimeLimitResetKind } from "../../packages/oar/src/runtimes/claude/limit-reset/screens.js";
 import type { OpenClaudeLimitResetTerminal } from "../../packages/oar/src/shared/executable/script-terminal.js";
 
 // Every screen here is one Claude Code 2.1.322 drew in the offline harness
@@ -1410,4 +1410,151 @@ test("2.1.332 unnumbered early-use warning and lowercase sign-in prompt", async 
   const signInReport = await finish(driverFor(lowerSignIn).driver.read({ atFiveHourLimit: false }));
   assert.deepEqual(signInReport.result, { kind: "reauth_required", reason: "not_authenticated" });
   assert.equal(lowerSignIn.keys(), "");
+});
+
+test("2.1.336 legacy non-5-hour refusal lines: screen parser matches all recorded variants and rejects altered text", () => {
+  const limits = ["weekly", "Opus", "Sonnet", "Fable"];
+  const tails = [
+    "any resets you have are at https://claude.ai/settings/usage",
+    "see Usage in Settings for any resets you have",
+  ];
+  for (const limit of limits) {
+    for (const tail of tails) {
+      const line = `Claude Code can't reset your ${limit} limit · ${tail}`;
+      assert.deepEqual(commandScreen(nbspResultScreen("/limit-reset weekly", [line]), "/limit-reset weekly"), {
+        is: "result",
+        line: { is: "legacy_not_offered" },
+      }, line);
+    }
+  }
+  assert.deepEqual(
+    commandScreen(nbspResultScreen("/limit-reset weekly", [
+      "Claude Code can't reset your weekly limit · any resets you have are at",
+      "https://claude.ai/settings/usage",
+    ]), "/limit-reset weekly"),
+    { is: "result", line: { is: "legacy_not_offered" } },
+  );
+  assert.deepEqual(
+    commandScreen(nbspResultScreen("/limit-reset weekly", ["Claude Code can't reset your 5-hour limit · any resets you have are at https://claude.ai/settings/usage"]), "/limit-reset weekly"),
+    { is: "result", line: { is: "unrecognised" } },
+  );
+  assert.deepEqual(
+    commandScreen(nbspResultScreen("/limit-reset weekly", ["Claude Code can't reset your weekly limit · contact support"]), "/limit-reset weekly"),
+    { is: "result", line: { is: "unrecognised" } },
+  );
+});
+
+test("2.1.336 legacy non-5-hour refusal: read reports legacy with all kinds not_offered and redeem fails closed", async () => {
+  const verbatim = "Claude Code can't reset your weekly limit · any resets you have are at https://claude.ai/settings/usage";
+  const readReplacer = replaceNoneWith(verbatim);
+  const readFake = new FakeClaude({
+    commands: { "/limit-reset weekly": { shows: "read-none-weekly" }, "/limit-reset fable": { shows: "legacy-reset" } },
+    screenText: readReplacer.screenText,
+  });
+  const readReport = await finish(driverFor(readFake).driver.read({ atFiveHourLimit: false }));
+  assert.ok(readReplacer.count > 0);
+  assert.equal(readReport.step, undefined);
+  assert.deepEqual(readReport.result, {
+    kind: "inspected",
+    program: "legacy",
+    version: "2.1.332",
+    resets: [
+      { id: "five_hour", state: "not_offered" },
+      { id: "weekly", state: "not_offered" },
+      { id: "fable", state: "not_offered" },
+      { id: "full", state: "not_offered" },
+    ],
+  });
+  assert.equal(readFake.keys().split("/limit-reset").length - 1, 1);
+
+  const redeemReplacer = replaceNoneWith(verbatim);
+  const redeemFake = new FakeClaude({
+    commands: { "/limit-reset weekly": { shows: "none", recordedWith: "/limit-reset 5-hour" } },
+    screenText: redeemReplacer.screenText,
+  });
+  const redeemReport = await finish(driverFor(redeemFake).driver.redeem({ kind: "weekly", idempotencyKey: KEY }));
+  assert.ok(redeemReplacer.count > 0);
+  assert.deepEqual(redeemReport.result, { kind: "unknown" });
+  assert.equal(redeemReport.step, "result");
+});
+
+test("2.1.336 legacy spent and dateless success lines", async () => {
+  for (const line of ["Weekly reset used · available again Dec 11, 2pm", "Weekly reset used"]) {
+    assert.deepEqual(commandScreen(nbspResultScreen("/limit-reset weekly", [line]), "/limit-reset weekly"), {
+      is: "result",
+      line: { is: "legacy_spent" },
+    }, line);
+  }
+  assert.deepEqual(
+    commandScreen(nbspResultScreen("/limit-reset weekly", ["Weekly reset used · something unexpected"]), "/limit-reset weekly"),
+    { is: "result", line: { is: "unrecognised" } },
+  );
+  assert.deepEqual(
+    commandScreen(nbspResultScreen("/limit-reset 5-hour", ["5-hour limit reset · your weekly limit still applies · send a message to continue"]), "/limit-reset 5-hour"),
+    { is: "result", line: { is: "legacy_reset" } },
+  );
+
+  const spentReadReplacer = replaceNoneWith("Weekly reset used · available again Dec 11, 2pm");
+  const spentRead = new FakeClaude({
+    commands: { "/limit-reset weekly": { shows: "read-none-weekly" }, "/limit-reset fable": { shows: "legacy-reset" } },
+    screenText: spentReadReplacer.screenText,
+  });
+  const readReport = await finish(driverFor(spentRead).driver.read({ atFiveHourLimit: false }));
+  assert.ok(spentReadReplacer.count > 0);
+  assert.equal(readReport.step, undefined);
+  assert.deepEqual(readReport.result, {
+    kind: "inspected",
+    program: "legacy",
+    version: "2.1.332",
+    resets: [
+      { id: "five_hour", state: "none" },
+      { id: "weekly", state: "not_offered" },
+      { id: "fable", state: "not_offered" },
+      { id: "full", state: "not_offered" },
+    ],
+  });
+  assert.equal(spentRead.keys().split("/limit-reset").length - 1, 1);
+
+  const spentRedeemReplacer = replaceNoneWith("Weekly reset used");
+  const spentRedeem = new FakeClaude({
+    commands: { "/limit-reset 5-hour": { shows: "none" } },
+    screenText: spentRedeemReplacer.screenText,
+  });
+  const redeemReport = await finish(driverFor(spentRedeem).driver.redeem({ kind: "five_hour", idempotencyKey: KEY }));
+  assert.ok(spentRedeemReplacer.count > 0);
+  assert.deepEqual(redeemReport.result, { kind: "no_reset" });
+});
+
+test("2.1.336 Enter to confirm · Esc to close dialog footer is recognised as dialog without accepting confirm or trust", async () => {
+  const closeNotice = [
+    "Claude Code v2.1.336",
+    "Autocompact now defaults to 200k tokens",
+    "❯ Apply (all models)",
+    "  Keep 1M",
+    "Enter to confirm · Esc to close",
+  ].join("\n");
+  assert.equal(hasDialogFooter(closeNotice), true);
+  assert.equal(startupScreenOf(closeNotice), "dialog");
+  assert.equal(promptInput(`${closeNotice}\n❯\u00A0\n────\n? for shortcuts`), null);
+  assert.deepEqual(commandScreen(closeNotice, "/limit-reset weekly"), { is: "other_dialog" });
+
+  // Strict trustScreen and confirmDialog still require "Esc to cancel", never "Esc to close".
+  const alteredTrust = fixture("trust").replace("Enter to confirm · Esc to cancel", "Enter to confirm · Esc to close");
+  assert.notEqual(alteredTrust, fixture("trust"));
+  assert.equal(trustScreen(alteredTrust), null);
+  const alteredConfirm = fixture("confirm-weekly").replace("Enter to confirm · Esc to cancel", "Enter to confirm · Esc to close");
+  assert.notEqual(alteredConfirm, fixture("confirm-weekly"));
+  assert.equal(confirmDialog(alteredConfirm), null);
+
+  // At startup after trust is accepted, a one-time close-footer dialog stops cleanly as startup.screen: "dialog" with no keys sent on it.
+  const postTrustNotice = new FakeClaude({
+    screenText: (text, mode) => (mode === "prompt" ? closeNotice : text),
+  });
+  const startupReport = await finish(driverFor(postTrustNotice).driver.read({ atFiveHourLimit: false }));
+  assert.deepEqual(startupReport.result, {
+    kind: "not_attempted",
+    reason: "startup_failed",
+    startup: { screen: "dialog", version: "2.1.336" },
+  });
+  assert.equal(postTrustNotice.keys(), `${ARROW_DOWN}${ENTER}`);
 });
