@@ -30,7 +30,7 @@ const pin = (entry: unknown) => ({ schemaVersion: 1, runtimes: { fixture: entry 
 
 test.each([
   ["claude-aimock", "@anthropic-ai/claude-code@2.1.336"],
-  ["codex-aimock", "@openai/codex@0.173.0"],
+  ["codex-aimock", "@openai/codex@0.174.0"],
   ["qwen-aimock", "@qwen-code/qwen-code@0.29.3"],
   ["grok-long-initialize", "@xai-official/grok@1.0.70"],
 ])("reads the accepted %s package independently of cwd", (backend, spec) => {
