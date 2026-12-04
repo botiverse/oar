@@ -361,7 +361,7 @@ Missing modes remain unknown. See [child result timing and version coverage](../
 | Claude | `system/task_started`, patches, changed progress descriptions, notifications | Native `stop_task`; acceptance is not an end. |
 | Codex | Parent `subAgentActivity` items | Interrupt the known child's active turn; no parent abort or synthesized task ending. |
 | Qoder | Native task starts, patches, progress and notifications | Native `stop_task`, verified on 1.1.83 foreground/background agents. |
-| Grok | Parent `subagent_spawned` / `subagent_finished` | Absent: child `session/cancel` left its work running on 1.0.77. |
+| Grok | Parent `subagent_spawned` / `subagent_finished` (`>= 1.0.70`); `_x.ai/task_backgrounded` / `_x.ai/task_completed` for background shell commands and monitors (`>= 1.0.100`) | Absent: child `session/cancel` left its work running on 1.0.77. |
 | Qwen | `system/task_started` / `task_notification` with nested `data`, verified on 0.26.8 | Absent: no verified host single-task control. |
 | OpenCode 2.3.0 | `opencode/session/child_update` status `created`, `running`, `completed`, `failed`, `interrupted` | Absent. |
 | DSH | `subagent/start` / `subagent/end`; durable `job/registered` / `job/settled` for shell and other jobs, including foreground commands ([mapping and completion boundaries](../runtimes/dsh.md#root-completion-and-background-work)) | Native `jobs.kill` and `jobs.wait` for this session's explicitly backgrounded shell jobs. |
