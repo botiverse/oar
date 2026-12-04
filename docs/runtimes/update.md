@@ -93,8 +93,7 @@ reads `droid update --check` and `upgrade` runs `droid update`
 `checkUpdate` reads `https://registry.npmjs.org/@botiverse/bottega/latest`; there is no `upgrade` because bottega has no self-update command ([Bottega](bottega.md#installation-models-and-credentials)).
 
 **pi and cursor.** In process through their SDKs: the Pi SDK packages are
-[optional dependencies of OAR](../../packages/oar/package.json) (and direct dependencies of the oar CLI), and `@cursor/sdk` an optional peer dependency that the host installs and hands to `createCursorRuntime` (the oar
-CLI depends on it). Both in-process installations are `via: "bundled"`; neither in-process runtime
+[optional dependencies of OAR](../../packages/oar/package.json) (and direct dependencies of the oar CLI), and `@cursor/sdk` (proprietary, subject to Cursor's Terms of Service) is an optional peer dependency of both `@botiverse/oar` and `@botiverse/oar-cli` that users install separately and hand to `createCursorRuntime` (or let the CLI detect when installed). Both in-process installations are `via: "bundled"`; neither in-process runtime
 has `checkUpdate` or `upgrade`, so `oar upgrade` reports each as bundled with
 oar and moving with the oar version.
 Pi's optional RPC process (`createPiRuntime({ execution: "subprocess" })`)

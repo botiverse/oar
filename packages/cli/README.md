@@ -16,11 +16,15 @@ oar run claude "What does this repo do?"
 
 ## Commands
 
-The registered runtimes are OAR's `defaultRuntimes`, cursor, which the CLI
-adds itself on the `@cursor/sdk` 1.5.3 it depends on (in process, or in a
-Node child per session and call with `OAR_CURSOR_EXECUTION=subprocess`), and the
-community runtimes (Mister Morph and Dim) from `@botiverse/oar/community`
-(`src/runtimes.ts`).
+The registered runtimes are OAR's `defaultRuntimes`, `cursor` (using the
+optional `@cursor/sdk` 1.5.3 peer dependency when installed separately by the
+user, e.g. `npm install @cursor/sdk@1.5.3`, in process or in a Node child per
+session and call with `OAR_CURSOR_EXECUTION=subprocess`; when `@cursor/sdk` is
+not installed, discovery reports `unsupported` with `dependency_missing`), and
+the community runtimes (Mister Morph and Dim) from `@botiverse/oar/community`
+(`src/runtimes.ts`). Note that `@cursor/sdk` is proprietary (`Anysphere Inc.`,
+subject to Cursor's Terms of Service) and is not installed automatically with
+`@botiverse/oar-cli`.
 Commands that take an optional `[runtime]` cover every registered runtime
 when it is omitted (or `all`). A runtime whose probe or
 read fails (a timeout, a network error) reports its `error` in place of a

@@ -388,8 +388,11 @@ newer push or dispatch on the same ref cancels any in-progress or queued
   `runtimes/pi`/`qwen` probes pass, adding cursor without `@cursor/sdk` fails
   the host's compile, adding Pi Durable peers opens a `pi-durable` session and
   bundles for a browser, and adding `@cursor/sdk` makes cursor load. Finally,
-  the CLI installed into the slim host (`--omit=optional`) lists both `cursor`
-  and `pi` models through the direct dependencies it brings itself. It needs the npm
+  the CLI installed into the slim host (`--omit=optional`) brings `pi` as a
+  direct dependency (listing `pi` models) while keeping `@cursor/sdk` absent as
+  an optional peer (`cursor` probes `unsupported` with `dependency_missing`),
+  and adding `@cursor/sdk` afterward makes `cursor` available and list models.
+  It needs the npm
   registry. The temporary host's root overrides hold the Pi family and undici
   at the accepted workspace versions, derived from `package.json` and the
   installed lockfile graph. The check refuses a baseline outside OAR's

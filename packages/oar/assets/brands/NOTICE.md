@@ -5,37 +5,35 @@ Source: https://github.com/lobehub/lobe-icons/tree/a94750e3f5f8fc33757b839d85030
 Files: claudecode-color.svg, codex.svg, kimi-color.svg, grok.svg, cursor.svg, opencode.svg, antigravity-color.svg, qoder.svg, codebuddy.svg, deepseek.svg (as dsh.svg), devin-color.svg (as devin.svg).
 Brand names and marks belong to their respective owners.
 
-Mister Morph: `app_logo_dark.svg` from the Mister Morph website (quailyquaily/mistermorph-website, `public/`), the project's own mark. `morph-on-dark.svg` swaps its two colors (#1F1F1F and white) for dark backgrounds.
+Mister Morph: `app_logo_dark.svg` from the Mister Morph website (quailyquaily/mistermorph-website, `public/`), contributed directly by the Mister Morph maintainer (`@lyricat`, `quailyquaily/mistermorph`, Apache-2.0) in OAR PR #114 under OAR's Apache-2.0 license. `morph-on-dark.svg` swaps its two colors (#1F1F1F and white) for dark backgrounds. Mister Morph branding belongs to its owner; the LobeHub MIT license below does not cover this asset.
 
 Cybion: `clients/brand/cybion-logo.svg` from the Cybion project's own brand
-assets (`zccz14/cybion`, a private repository), copied unmodified on 2026-11-21.
-The Cybion runtime is contributed by that project, so this is the project
-supplying its own mark rather than an asset taken from a published page. It
-carries its own dark background and is used on both backgrounds. Cybion branding
-belongs to its owner; the LobeHub MIT license below does not cover this asset.
+assets (`zccz14/cybion`, a private repository), contributed directly by the
+Cybion project author (`@zccz14`) in OAR PR #1104 under OAR's Apache-2.0
+license on 2026-11-21. It carries its own dark background and is used on both
+backgrounds. Cybion branding belongs to its owner; the LobeHub MIT license
+below does not cover this asset.
 
-Dim: https://dimagent.com/dimagent-favicon.svg (retrieved 2026-11-26), unmodified official site asset for identification: the DimAgent mark on its brand-green tile, linked from the arcships/dim repository's homepage. It carries its own background and is used on both backgrounds. DimAgent branding belongs to its owner; the LobeHub MIT license below does not cover this asset.
+Bottega: the mark of bottega's desktop app (`bottega/desktop/build/icon.html` in botiverse/bottega, Apache-2.0), redrawn without its shadows and cropped to its tile in OAR PR #1251: the context meter, one bar per window coloured by its app. It carries its own dark background and is used on both backgrounds. Bottega is a Botiverse project; the LobeHub MIT license below does not cover this asset.
 
-Factory Droid: https://factory.com/favicon.svg (retrieved 2026-11-15), unmodified official site asset for identification. Factory branding belongs to its owner; the LobeHub MIT license below does not cover this asset. It carries its own dark background and is used on both backgrounds.
+## Assets pending open-source license confirmation
 
-Bottega: the mark of bottega's desktop app (`bottega/desktop/build/icon.html` in botiverse/bottega), redrawn without its shadows and cropped to its tile: the context meter, one bar per window coloured by its app. It carries its own dark background and is used on both backgrounds. Bottega is a Botiverse project; the LobeHub MIT license below does not cover this asset.
+The website SVG files below were retrieved for runtime identification without an explicit open-source copyright license notice on the assets themselves. Before redistribution under strict open-source release policies (such as an Apache Software Foundation source release), each requires explicit owner permission or removal/replacement:
 
-Pi: https://pi.dev/logo-on-dark.svg (retrieved 2026-09-16), unmodified official site asset for identification on dark backgrounds. Pi branding belongs to its respective owner; the LobeHub MIT license below does not cover this asset.
+- **Dim** (`dim.svg`): https://dimagent.com/dimagent-favicon.svg (retrieved 2026-11-26), unmodified official site asset linked from the `arcships/dim` (MIT) repository homepage. It carries its own background and is used on both backgrounds. DimAgent branding belongs to its owner; the LobeHub MIT license below does not cover this asset.
+- **Factory Droid** (`factory.svg`): https://factory.com/favicon.svg (retrieved 2026-11-15), unmodified official site asset for identification. It carries its own dark background and is used on both backgrounds. Factory branding belongs to its owner; the LobeHub MIT license below does not cover this asset.
+- **Pi and Pi Durable** (`pi.svg`, `pi-on-light.svg`, `pi-on-dark.svg`, `pi-durable.svg`, `pi-durable-on-light.svg`, `pi-durable-on-dark.svg`): https://pi.dev/logo-on-light.svg and https://pi.dev/logo-on-dark.svg (retrieved 2026-09-16), unmodified official site assets (the two upstream files currently have identical content; `pi-durable.svg` shares the same Pi artwork). While upstream Pi repositories (`earendil-works/pi`, `badlogic/pi-mono`) are MIT-licensed, these website SVGs carry no explicit open-source license header on `pi.dev`. Pi branding belongs to its respective owner; the LobeHub MIT license below does not cover these assets.
 
 ## Theme variants
 
 `light` and `dark` refer to the destination background. Claude Code, Antigravity
 and Devin retain their single color assets and use the default fallback on both
 backgrounds.
-Codex, Grok, Cursor, OpenCode, CodeBuddy and DeepSeek Harness variants replace the upstream `currentColor` with explicit black
-or white so they work in external `<img>` elements. Kimi's light variant changes
+Codex, Grok, Cursor, OpenCode, CodeBuddy, DeepSeek Harness and Qoder variants replace the upstream `currentColor` with explicit black or dark-gray (`#111111` for Qoder) on light backgrounds and white on dark backgrounds
+so they work in external `<img>` elements. Kimi's light variant changes
 its white foreground to black; its dark variant is unchanged. These are local
-color adaptations of the MIT-licensed LobeHub paths, not separately sourced
+color adaptations of the MIT-licensed LobeHub (and Qoder) paths, not separately sourced
 official brand variants.
-
-Pi variants are unmodified https://pi.dev/logo-on-light.svg and
-https://pi.dev/logo-on-dark.svg, retrieved 2026-09-16. The two official files
-currently have identical content. Neither is covered by the LobeHub license.
 
 ## LobeHub license
 
@@ -61,14 +59,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-`pi-durable.svg` uses the same Pi artwork and attribution as `pi.svg`.
-
 ## Qwen Code
 
 Qwen Code's sidebar icon is from QwenLM/qwen-code, commit
 ac97ce7a70d9b2ea5d62b357e3d9b0851423afc9,
 `packages/vscode-ide-companion/assets/sidebar-icon.svg`.
 Source: https://github.com/QwenLM/qwen-code/blob/ac97ce7a70d9b2ea5d62b357e3d9b0851423afc9/packages/vscode-ide-companion/assets/sidebar-icon.svg
-Copyright 2025 Qwen Team, Apache License 2.0 (see QWEN-LICENSE.txt).
+Copyright 2025 Google LLC and Copyright 2025 Qwen, Apache License 2.0 (see QWEN-LICENSE.txt; the upstream repository contains no `NOTICE` file at that commit).
 The default asset is unchanged; theme variants replace currentColor with
 black or white for standalone image rendering. Brand marks belong to their owners.
