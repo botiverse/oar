@@ -73,6 +73,7 @@
   "files": [
     "dist",
     "!dist/.tsbuildinfo",
+    "NOTICE",
     "README.md",
     "assets"
   ],

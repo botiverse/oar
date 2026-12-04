@@ -19,8 +19,10 @@ import { cleanInstallPolicy } from "./fixtures/clean-install-pins.js";
  * once moved to optionalDependencies and the CLI crashed without it
  * (reverted in 026fe2c); no test inside the workspace could see that,
  * because the workspace always has every package. Then the host adds the
- * SDK: the line compiles, and cursor loads through it. The CLI, which
- * depends on the SDK, runs with cursor. Needs the npm registry; the
+ * SDK: the line compiles, and cursor loads through it. The CLI keeps Pi as a
+ * direct dependency and declares `@cursor/sdk` as an optional peer dependency:
+ * without the SDK it reports `unsupported` (`dependency_missing`), and once a
+ * user installs `@cursor/sdk` it runs cursor. Needs the npm registry; the
  * `clean-install` CI job runs it.
  */
 
@@ -43,6 +45,8 @@ function pack(directory: string, tarball: RegExp): string {
   const packed = path.join(work, name);
   const license = execFileSync("tar", ["-xOf", packed, "package/LICENSE"]);
   assert.deepEqual(license, readFileSync(path.join(root, "LICENSE")), `${directory} must ship the current root LICENSE verbatim`);
+  const notice = execFileSync("tar", ["-xOf", packed, "package/NOTICE"]);
+  assert.deepEqual(notice, readFileSync(path.join(root, "NOTICE")), `${directory} must ship the current root NOTICE verbatim`);
   return packed;
 }
 
@@ -181,32 +185,23 @@ function probe(directory: string, ...args: readonly string[]): { readonly kinds:
   return { kinds: { ...kinds }, pi, piRpc, models };
 }
 
+function runSingleJson(oar: string, args: readonly string[], cwd: string): string {
+  const parsed: unknown = JSON.parse(run(oar, [...args, "--json"], cwd));
+  assert.ok(Array.isArray(parsed) && parsed.length === 1, JSON.stringify(parsed));
+  return JSON.stringify(parsed[0]);
+}
+
 /** Official TypeScript checks a host consuming the tsrs-built package. Keep the
  * typescript devDependency for this compatibility check, independently of OAR's
  * build compiler. Return errors in OAR's declarations or the host's check.ts. */
 function typecheck(directory: string, source: string): string[] {
   writeFileSync(path.join(directory, "check.ts"), source);
+  // With skipLibCheck off a host checks OAR's declarations without hiding missing peers; only report @botiverse/* and check.ts.
   writeFileSync(path.join(directory, "tsconfig.json"), JSON.stringify({
-    compilerOptions: {
-      module: "nodenext",
-      target: "es2024",
-      strict: true,
-      noEmit: true,
-      // A host that checks OAR's declarations must not meet an import of a
-      // package it did not install.
-      skipLibCheck: false,
-      types: ["node"],
-      typeRoots: [path.join(root, "node_modules/@types")],
-    },
+    compilerOptions: { module: "nodenext", target: "es2024", strict: true, noEmit: true, skipLibCheck: false, types: ["node"], typeRoots: [path.join(root, "node_modules/@types")] },
     files: ["check.ts"],
   }));
-  const tsc = spawnSync(process.execPath, [path.join(root, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json", "--pretty", "false"], {
-    cwd: directory,
-    encoding: "utf8",
-  });
-  // With skipLibCheck off tsc also reports other packages' own declaration
-  // errors (pi-ai imports JSON without an import attribute); only OAR's
-  // declarations and the check file are this test's concern.
+  const tsc = spawnSync(process.execPath, [path.join(root, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json", "--pretty", "false"], { cwd: directory, encoding: "utf8" });
   return tsc.stdout.split("\n").filter((line) => line.includes(" error TS") && (line.startsWith("node_modules/@botiverse/") || !line.startsWith("node_modules/")));
 }
 
@@ -218,6 +213,9 @@ function initProject(directory: string): void {
 
 const library = pack("packages/oar", /^botiverse-oar-\d.*\.tgz$/u);
 const cli = pack("packages/cli", /^botiverse-oar-cli-.*\.tgz$/u);
+for (const entry of readdirSync(path.join(root, "packages/cli/dist")).filter((file) => file.endsWith(".d.ts"))) {
+  assert.doesNotMatch(readFileSync(path.join(root, "packages/cli/dist", entry), "utf8"), /(?:from|import\s*\()\s*["']@cursor\/sdk/u, `packages/cli/dist/${entry} imports @cursor/sdk`);
+}
 
 // 1. Slim host (`npm install --omit=optional`): no Pi packages installed; every
 // default runtime probes without throwing, Pi reports `dependency_missing`, and
@@ -281,16 +279,19 @@ const withSdk = probe(host, "cursor");
 assert.equal(withSdk.kinds.cursor, "available");
 assert.ok(withSdk.models === "ok" || withSdk.models === "unauthenticated", String(withSdk.models));
 
-// 3. The CLI brings both @cursor/sdk and Pi as direct dependencies, even under --omit=optional.
+// 3. The CLI keeps Pi as a direct dependency under --omit=optional, while `@cursor/sdk` stays an optional peer.
 npmInstall(slim, ["--omit=optional"], cli);
+assert.equal(existsSync(path.join(slim, "node_modules/@cursor")), false, "@cursor/sdk was installed with @botiverse/oar-cli by default");
 const oar = path.join(slim, "node_modules/.bin/oar");
 assert.match(run(oar, ["--help"], slim), /Usage: oar/u);
-const listed: unknown = JSON.parse(run(oar, ["models", "cursor", "--json"], slim));
-assert.ok(Array.isArray(listed) && listed.length === 1, JSON.stringify(listed));
-assert.match(JSON.stringify(listed[0]), /"runtimeId":"cursor","models":\{"kind":"(?:ok|unauthenticated)"/u);
-const piListed: unknown = JSON.parse(run(oar, ["models", "pi", "--json"], slim));
-assert.ok(Array.isArray(piListed) && piListed.length === 1, JSON.stringify(piListed));
-assert.match(JSON.stringify(piListed[0]), /"runtimeId":"pi","models":\{"kind":"(?:ok|unauthenticated)"/u);
+assert.match(runSingleJson(oar, ["installation", "cursor"], slim), /"runtimeId":"cursor","installation":\{"kind":"unsupported","code":"dependency_missing","reason":"[^"]*npm install @cursor\/sdk@/u);
+const missingModels = runSingleJson(oar, ["models", "cursor"], slim);
+assert.match(missingModels, /"runtimeId":"cursor","installation":\{"kind":"unsupported","code":"dependency_missing","reason":"[^"]*npm install @cursor\/sdk@/u);
+assert.match(missingModels, /"models":null/u);
+assert.match(runSingleJson(oar, ["models", "pi"], slim), /"runtimeId":"pi","models":\{"kind":"(?:ok|unauthenticated)"/u);
+npmInstall(slim, ["--omit=optional"], `@cursor/sdk@${peerVersion("@cursor/sdk")}`);
+assert.match(runSingleJson(oar, ["installation", "cursor"], slim), /"runtimeId":"cursor","installation":\{"kind":"available","via":"bundled"\}/u);
+assert.match(runSingleJson(oar, ["models", "cursor"], slim), /"runtimeId":"cursor","models":\{"kind":"(?:ok|unauthenticated)"/u);
 
 rmSync(work, { recursive: true, force: true });
 policy.passed();

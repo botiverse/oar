@@ -46,7 +46,10 @@ export async function readModels(
 export function renderModels(report: ModelsReport): string[] {
   const { runtimeId, models } = report;
   if (models === null) {
-    return [`${runtimeId}: not available (${report.installation?.kind ?? "unknown"})`];
+    const detail = report.installation?.kind === "unsupported"
+      ? `unsupported: ${report.installation.reason}`
+      : (report.installation?.kind ?? "unknown");
+    return [`${runtimeId}: not available (${detail})`];
   }
   if (models.kind === "unauthenticated") {
     return [`${runtimeId}: not logged in${models.detail === undefined ? "" : ` (${models.detail})`}`];

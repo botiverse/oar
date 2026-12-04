@@ -43,7 +43,8 @@ export function registerRunCommand(program: Command, version: string): void {
       }
       const installation = await runtime.installation();
       if (installation.kind !== "available") {
-        process.stderr.write(`${id} is not available: ${installation.kind}\n`);
+        const detail = installation.kind === "unsupported" ? `unsupported (${installation.reason})` : installation.kind;
+        process.stderr.write(`${id} is not available: ${detail}\n`);
         process.exitCode = 1;
         return;
       }
