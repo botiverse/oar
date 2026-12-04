@@ -1678,8 +1678,9 @@ to count as usage and may start an idle account's 5-hour window (a
 third-party report for 2.1.316, not measured by OAR). So inspect only when
 the person asks, and never poll.
 
-Evidence: screens recorded from 2.1.322 and 2.1.332 against fake backends
-(including onboarding, confirmation dialogs, and 2.1.332 result lines); no
+Evidence: screens recorded from 2.1.322, 2.1.332 and 2.1.336 against fake
+backends (including onboarding, confirmation dialogs, and 2.1.332/2.1.336
+result lines); no
 real account's reset has been spent through OAR. On real accounts (2.1.322
 and 2.1.323, a new empty folder) the empty input box shows a dimmed
 suggestion such as `Try "how do I log an error?"`, which the fake backend
@@ -1690,7 +1691,15 @@ result gutter (`  ⎿ \u00A0`), default theme onboarding selection (`Auto
 (match terminal)`), Security notes trailing line (`Press Enter to continue`
 without ellipsis), signed-out status text (`Not logged in · run /login`),
 unnumbered early-use warning, and per-kind `not_offered` / `Reset used · no
-resets left` result lines; OAR matches both the 2.1.322 and 2.1.332 forms.
+resets left` result lines; OAR matches both the 2.1.322 and 2.1.332 forms. On
+2.1.336, OAR also classifies the older program's non-5-hour limit refusal
+(`Claude Code can't reset your <limit> · …`, reported as `program: "legacy"`
+with every kind `not_offered`), its already-spent line (`Weekly reset used`
+with or without `available again …`, reported as `program: "legacy"` with
+`five_hour: "none"` on inspect and `no_reset` on redeem), its dateless
+5-hour success line, and one-time startup notices ending with `Enter to
+confirm · Esc to close` (reported as `startup.screen: "dialog"` without
+dismissing user preferences).
 
 ### Logout
 
