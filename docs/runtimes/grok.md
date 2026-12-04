@@ -576,9 +576,13 @@ per-session-start connection housekeeping `_x.ai/queue/changed` (the delivery
 queue, with the prompt text), `_x.ai/models/update`, `_x.ai/settings/update`,
 `_x.ai/announcements/update`, `_x.ai/mcp/servers_updated`,
 `_x.ai/mcp/init_progress`, `_x.ai/mcp/server_status`, `_x.ai/mcp_initialized`,
-and `_x.ai/session/interjection` (the echo of an accepted interjection).
-Still [sym]-only and kept registered: `_x.ai/session/update`,
-`_x.ai/task_backgrounded`, `_x.ai/task_completed`, `_x.ai/session/usage`.
+and `_x.ai/session/interjection` (the echo of an accepted interjection), plus
+`_x.ai/task_backgrounded` and `_x.ai/task_completed` (background shell and
+monitor lifecycle, observed live on Grok 1.0.100 in
+[grok-background-tasks.vendor.test.ts](../../sea-trial/vendor/grok-background-tasks.vendor.test.ts)).
+Still [sym]-only on live turns (`_x.ai/session/update` appears on
+`session/load` replay) and kept registered: `_x.ai/session/update`,
+`_x.ai/session/usage`.
 An unlisted method is a frame OAR never sees (`grok-wire-tap.ts` shows wire
 versus stream; [wire-shape test](../../tests/acp/acp-grok-wire-shapes.test.ts)).
 
@@ -1192,6 +1196,20 @@ explicit `child_session_id`, native type and description. Graph and token
 ownership rules are unchanged. Grok 1.0.77 continued a child model call after
 a `session/cancel` notification named that child, so `stopTask` is absent;
 parent cancellation is a different operation and is not used as a substitute.
+
+On Grok 1.0.100, background shell commands (`run_terminal_command`) and
+monitors (`monitor`) report lifecycle transitions on `_x.ai/task_backgrounded`
+(`update.sessionUpdate: "task_backgrounded"`) and `_x.ai/task_completed`
+(`update.sessionUpdate: "task_completed"`). OAR maps `task_backgrounded` to
+`task_started` (`taskType: "shell"`, `nativeType: "monitor"` when
+`monitor_description` is present and `"bash"` otherwise, `background: true`,
+plus `description` and `toolCallId`) and `task_completed` (keyed by
+`task_snapshot.task_id`) to `task_ended` (`stopped` when `explicitly_killed`
+is true, `completed` when `exit_code === 0`, otherwise `failed`, plus
+`outputFile` when present). Replayed frames (`_meta.isReplay: true`) and
+`background_tasks` snapshots are ignored. Verified live against Grok 1.0.100
+with a scripted provider in
+[grok-background-tasks.vendor.test.ts](../../sea-trial/vendor/grok-background-tasks.vendor.test.ts).
 
 [Native evidence and reproducible probes](../../experiments/task-controls/README.md).
 

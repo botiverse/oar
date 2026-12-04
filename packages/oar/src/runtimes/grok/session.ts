@@ -122,9 +122,13 @@ export function grokPromptTokens(response: JsonRecord): TokenTotals | null {
  * `_x.ai/mcp/server_status`, `_x.ai/mcp_initialized`, all of which the tap
  * showed on the wire but missing from the stream until listed here.
  *
- * Still [sym] only (in the binary's symbol table, never on a live wire):
- * `_x.ai/session/update`, `_x.ai/task_backgrounded`, `_x.ai/task_completed`,
- * `_x.ai/session/usage`. Kept registered: an unlisted name is a dropped frame.
+ * Observed on the live wire, grok 1.0.100: `_x.ai/task_backgrounded` and
+ * `_x.ai/task_completed` carry background shell and monitor lifecycle
+ * (`task_backgrounded`, `task_completed`).
+ *
+ * Still [sym] only on live turns (`_x.ai/session/update` appears on
+ * `session/load` replay): `_x.ai/session/update`, `_x.ai/session/usage`.
+ * Kept registered: an unlisted name is a dropped frame.
  */
 export const GROK_EXTENSION_NOTIFICATIONS: readonly string[] = [
   // live 2026-09-11
@@ -141,10 +145,11 @@ export const GROK_EXTENSION_NOTIFICATIONS: readonly string[] = [
   "_x.ai/mcp_initialized",
   // live 1.0.77: the echo of an accepted `_x.ai/interject` (experiments/grok-interject)
   "_x.ai/session/interjection",
-  // [sym] only
-  "_x.ai/session/update",
+  // live 1.0.100: background shell and monitor task lifecycle (`task_backgrounded` / `task_completed`)
   "_x.ai/task_backgrounded",
   "_x.ai/task_completed",
+  // session/load replay and [sym] only
+  "_x.ai/session/update",
   "_x.ai/session/usage",
 ];
 
