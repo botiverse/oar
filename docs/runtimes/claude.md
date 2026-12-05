@@ -772,9 +772,13 @@ would be dropped`. With `SessionOptions.effortFallback: "lower"`, an open also
 succeeds on fresh, resume, and fork sessions when both the requested level and
 the string `applied.effort` lie on Claude's ordered scale
 (`low < medium < high < xhigh < max`) and the applied level is strictly lower
-than requested; `null` (models without effort), unknown requested or applied
-levels, upward escalation, and `get_settings` errors/timeouts/exits are still
-refused. Because the raw `get_settings` answer dumps the merged settings of
+than requested; with `SessionOptions.effortFallback: "any"`, any valid level on
+that scale (lower or higher than requested, for example when a third-party model
+or local configuration overrides `--effort` upward) is accepted and reported
+truthfully through `Session.effort()`. In both modes, `null` (models without
+effort), unknown requested or applied levels, and `get_settings`
+errors/timeouts/exits are still refused (and `"lower"` still refuses upward
+escalation). Because the raw `get_settings` answer dumps the merged settings of
 every source (hooks, permissions, any `env` block) verbatim, the adapter
 consumes the raw reply and reports a redacted `control_response` frame keeping
 only `applied: { effort }` (replacing all other `response.response` keys with
