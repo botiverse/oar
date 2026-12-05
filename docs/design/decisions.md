@@ -647,9 +647,10 @@ stream (`system/init` or the `assistant` frame; the transcript file already
 records `effort` per assistant message, but oar never reads transcripts),
 or a `get_settings` that can be narrowed to `applied`.
 
-**Reopened (2026-12-02):** `SessionOptions.effortFallback: "lower"` lets hosts
-accept host-clamped or model-clamped effort on claude (for example
-`maxEffortLevel` or `xhigh -> high` on 4.6 models), which requires surfacing
+**Reopened (2026-12-02, extended 2026-12-05):** `SessionOptions.effortFallback: "lower" | "any"` lets hosts
+accept host-clamped, model-clamped, or (with `"any"`) upwardly overridden effort
+on claude (for example `maxEffortLevel`, `xhigh -> high` on 4.6 models, or a
+third-party model reporting `max` when `high` was requested), which requires surfacing
 the actual applied level through `Session.effort()` and `{ kind: "effort", effort }`
 rather than forcing hosts to echo the requested level. Following Qoder's
 redaction pattern (`packages/oar/src/runtimes/qoder/session.ts`), whenever

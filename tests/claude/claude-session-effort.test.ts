@@ -198,6 +198,21 @@ test.each([
   await session.dispose();
 });
 
+test.each([
+  { label: "fresh", extra: {} },
+  { label: "resume", extra: { resume: "earlier-id" } },
+  { label: "fork", extra: { resume: "earlier-id", fork: {} } },
+])("effortFallback any accepts a valid higher effort on $label open and reports it via Session.effort()", async ({ extra }) => {
+  scriptedClaude({ model: "auto/glm-5.3-flash[1m]", effort: "max" });
+  const session = await claudeSession(installation, { cwd: "/work", effort: "high", effortFallback: "any", ...extra });
+  const records = session.records();
+  const replayed = effortOf(structuredClone(records), session.id);
+  expect([session.effort().value, replayed.value]).toEqual(["max", "max"]);
+  const effortEvents = records.flatMap((record) => (record.kind === "frame" ? record.body.events : [])).filter((event) => event.kind === "effort");
+  expect(effortEvents).toEqual([{ kind: "effort", effort: "max" }]);
+  await session.dispose();
+});
+
 test("claudeEffortRefusal with effortFallback lower accepts exact and lower levels, and refuses null, unknown or higher levels", () => {
   expect(claudeEffortRefusal("high", success({ model: "claude-opus-5[1m]", effort: "high" }), "lower")).toBeNull();
   expect(claudeEffortRefusal("high", success({ model: "claude-opus-5[1m]", effort: "medium" }), "lower")).toBeNull();
@@ -208,6 +223,18 @@ test("claudeEffortRefusal with effortFallback lower accepts exact and lower leve
   expect(claudeEffortRefusal("high", success({ model: "claude-opus-5[1m]", effort: "minimal" }), "lower")).toContain("although high was requested");
   expect(claudeEffortRefusal("low", success({ model: "claude-opus-5[1m]", effort: "high" }), "lower")).toContain("although low was requested");
   expect(claudeEffortRefusal("high", answer({ subtype: "error", request_id: "r", error: "nope" }), "lower")).toContain("get_settings: nope");
+});
+
+test("claudeEffortRefusal with effortFallback any accepts exact, lower and higher valid levels, and refuses null, unknown, absent or errors", () => {
+  expect(claudeEffortRefusal("high", success({ model: "claude-opus-5[1m]", effort: "high" }), "any")).toBeNull();
+  expect(claudeEffortRefusal("high", success({ model: "claude-opus-5[1m]", effort: "medium" }), "any")).toBeNull();
+  expect(claudeEffortRefusal("high", success({ model: "auto/glm-5.3-flash[1m]", effort: "max" }), "any")).toBeNull();
+  expect(claudeEffortRefusal("low", success({ model: "claude-opus-5[1m]", effort: "xhigh" }), "any")).toBeNull();
+  expect(claudeEffortRefusal("low", success({ model: "claude-haiku-4-5-20251001", effort: null }), "any")).toContain("sends no effort");
+  expect(claudeEffortRefusal("bogus", success({ model: "claude-opus-5[1m]", effort: "medium" }), "any")).toContain("although bogus was requested");
+  expect(claudeEffortRefusal("high", success({ model: "claude-opus-5[1m]", effort: "minimal" }), "any")).toContain("although high was requested");
+  expect(claudeEffortRefusal("high", answer({ subtype: "success", request_id: "r", response: { applied: {} } }), "any")).toContain("names no applied effort");
+  expect(claudeEffortRefusal("high", answer({ subtype: "error", request_id: "r", error: "nope" }), "any")).toContain("get_settings: nope");
 });
 
 test("redactedClaudeEffortReport strips effective, sources and extra applied fields, and returns null when effort is absent or null", () => {
