@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { afterEach, expect, test, vi } from "vitest";
-import { defineRuntime, RuntimeRegistry, orient, UnsupportedOptionError, type AuthStatusReader, type Runtime, type InstallationSnapshot, type ListModelsResult, type InventoryResult, type SkillEntry } from "../packages/oar/src/index.js";
+import { defineRuntime, RuntimeRegistry, orient, UnsupportedOptionError, type AuthStatusReader, type Runtime, type InstallationProbeOptions, type InstallationSnapshot, type ListModelsResult, type InventoryResult, type SkillEntry } from "../packages/oar/src/index.js";
 
 afterEach(() => { vi.useRealTimers(); });
 function runtime(overrides: Partial<Runtime> = {}): Runtime {
@@ -188,7 +188,7 @@ test("a declared local auth reader preserves its native answer", async () => {
 // oxlint-disable-next-line max-statements -- All observation surfaces must receive exactly the host's chosen overlay.
 test.each([false, true])("orient uses the declared session env policy for every reader (refused: %s)", async (refused) => {
   const env = { HOME: "scoped", HTTP_PROXY: null };
-  const installation = vi.fn(async () => ({ kind: "available", via: "bundled" } as const));
+  const installation = vi.fn(async (_options?: InstallationProbeOptions) => ({ kind: "available", via: "bundled" } as const));
   const authStatus = vi.fn(async () => ({ kind: "logged_in", source: "fixture" } as const));
   const providers = vi.fn(async () => []);
   const accountUsage = vi.fn(async () => ({ kind: "available", rateLimited: false, windows: [] } as const));
@@ -196,7 +196,14 @@ test.each([false, true])("orient uses the declared session env policy for every 
   const inventory = vi.fn(async () => ({ ...catalog([]), items: [] }));
   const fixture = runtime({ refusedSessionOptions: refused ? { env: "fixture uses host environment" } : {}, installation, authStatus, providers, accountUsage, listModels, skills: inventory, commands: inventory, tools: inventory, mcpServers: inventory });
   await orient(new RuntimeRegistry([fixture]), { depth: "models", include: ["customization"], env });
-  expect(installation).toHaveBeenCalledWith(refused ? {} : { env });
+  expect(installation).toHaveBeenCalledTimes(1);
+  const installOptions = installation.mock.calls[0]?.[0];
+  expect(typeof installOptions?.timeoutMs).toBe("number");
+  if (refused) {
+    expect(installOptions).not.toHaveProperty("env");
+  } else {
+    expect(installOptions?.env).toEqual(env);
+  }
   for (const read of [authStatus, providers, accountUsage, listModels, inventory]) {
     if (refused) {
       const calls: readonly (readonly unknown[])[] = read.mock.calls;

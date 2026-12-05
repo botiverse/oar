@@ -1,5 +1,6 @@
 /* oxlint-disable import/max-dependencies -- Runtime composition imports one module per capability and shared validation. */
 import { refuseReaderEnvironment } from "../../shared/refuse-environment.js";
+import { assertQueryTimeout } from "../../shared/executable/query.js";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import type { Harness, HarnessOptions } from "@earendil-works/pi-durable";
 import type { SessionOpenContext } from "../../contracts/placement.js";
@@ -38,7 +39,7 @@ export function createPiDurableRuntime({ harness, models }: PiDurableRuntimeOpti
     resumedSessionOptions: {
       appendSystemPrompt: { provided: "immediate", omitted: "saved" },
     },
-    installation: async (options = {}) => { refuseReaderEnvironment(options.env, "Pi Durable uses the host environment"); await Promise.resolve(); return { kind: "available", via: "bundled" }; },
+    installation: async (options = {}) => { refuseReaderEnvironment(options.env, "Pi Durable uses the host environment"); if (options.timeoutMs !== undefined) { assertQueryTimeout(options.timeoutMs); } await Promise.resolve(); return { kind: "available", via: "bundled" }; },
     listModels: async (_installation, options = {}) => { refuseReaderEnvironment(options.env, "Pi Durable uses the host environment"); await Promise.resolve(); return { kind: "ok", models: projectPiModels(currentModels().getModels(), getSupportedThinkingLevels) }; },
     session: async (installation: AvailableInstallation, options: SessionOptions, context?: SessionOpenContext) => {
       if (installation.via !== "bundled") { throw new Error("pi-durable requires the host's bundled Harness"); }
