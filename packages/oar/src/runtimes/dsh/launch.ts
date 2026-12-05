@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import type { SessionOptions } from "../../contracts/session.js";
 import { sessionEnvironment } from "../../shared/environment.js";
 import { spawnLineProcess, type LineProcess } from "../../shared/executable/index.js";
-import { privateTempDir, type PrivateTempDir } from "../../shared/private-temp.js";
+import { withPrivateTempDir, type PrivateTempDir } from "../../shared/private-temp.js";
 import { dshBridgeSource } from "./bridge.js";
 import { acquireDshProfile, type DshProfileWait } from "./profile-startup.js";
 
@@ -40,11 +40,9 @@ export interface DshLaunchOptions {
  */
 export async function launchDsh(command: string, cwd: string, env: NodeJS.ProcessEnv, options: DshLaunchOptions = {}): Promise<LaunchedDsh> {
   const { disableSessionLogUpload = false, signal } = options;
-  const directory = await privateTempDir("oar-dsh-");
-  let release: (() => void) | undefined = undefined;
-  try {
-    const bridge = path.join(directory.path, "bridge.mjs");
-    const patch = path.join(directory.path, "patch.json");
+  const { directory, patch } = await withPrivateTempDir("oar-dsh-", async (dir) => {
+    const bridge = path.join(dir.path, "bridge.mjs");
+    const patchPath = path.join(dir.path, "patch.json");
     await writeFile(bridge, dshBridgeSource, { mode: 0o600, flag: "wx" });
     const bridgeConfig = disableSessionLogUpload ? { sessionLogPlugin: { id: SESSION_LOG_PLUGIN_ID, name: SESSION_LOG_PLUGIN_NAME } } : {};
     const patchRows: readonly unknown[] = [
@@ -52,7 +50,11 @@ export async function launchDsh(command: string, cwd: string, env: NodeJS.Proces
       { insert: [{ id: "oar-dsh-bridge", name: pathToFileURL(bridge).href, config: bridgeConfig }] },
       ...(disableSessionLogUpload ? [{ id: SESSION_LOG_PLUGIN_ID, name: SESSION_LOG_PLUGIN_NAME, config: { enabled: false } }] : []),
     ];
-    await writeFile(patch, JSON.stringify(patchRows), { mode: 0o600, flag: "wx" });
+    await writeFile(patchPath, JSON.stringify(patchRows), { mode: 0o600, flag: "wx" });
+    return { directory: dir, patch: patchPath };
+  });
+  let release: (() => void) | undefined = undefined;
+  try {
     const finish = await acquireDshProfile(env, cwd, signal, options.profileWait);
     release = finish;
     signal?.throwIfAborted();

@@ -4,7 +4,7 @@ import { open, writeFile, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { runExecutable } from "./executable/run.js";
-import { privateTempDir, sweepPrivateTempDirs, type PrivateTempDir } from "./private-temp.js";
+import { sweepPrivateTempDirs, withPrivateTempDir, type PrivateTempDir } from "./private-temp.js";
 
 /*
  * One-shot private handoff for a runtime `--mcp-config <path>` file whose
@@ -126,9 +126,8 @@ export async function sweepAbandonedMcpConfigDirs(prefix: string): Promise<void>
 
 /** Create a private FIFO (or 0600 file fallback) carrying `content` under `prefix`. */
 export async function handOverMcpConfigFile(prefix: string, content: string, fileRefusal?: string): Promise<McpConfigHandoff> {
-  const directory = await privateTempDir(prefix);
-  const file = path.join(directory.path, "mcp.json");
-  try {
+  const handoff = await withPrivateTempDir(prefix, async (directory) => {
+    const file = path.join(directory.path, "mcp.json");
     if (await makeFifo(file)) {
       return fifoHandoff(file, content, directory);
     }
@@ -136,20 +135,18 @@ export async function handOverMcpConfigFile(prefix: string, content: string, fil
       throw new UnsupportedOptionError("mcpServers", fileRefusal);
     }
     await writeFile(file, content, { mode: 0o600, flag: "wx" });
-  } catch (error) {
-    directory.remove();
-    throw error;
-  }
-  const remove = (): void => {
-    directory.remove();
-  };
-  return {
-    kind: "file",
-    path: file,
-    start: () => {
-      // Non-FIFO platforms read the 0600 file; callers remove it via releaseAfterRead() or end().
-    },
-    releaseAfterRead: remove,
-    end: remove,
-  };
+    const remove = (): void => {
+      directory.remove();
+    };
+    return {
+      kind: "file" as const,
+      path: file,
+      start: (): void => {
+        // Non-FIFO platforms read the 0600 file; callers remove it via releaseAfterRead() or end().
+      },
+      releaseAfterRead: remove,
+      end: remove,
+    };
+  });
+  return handoff;
 }

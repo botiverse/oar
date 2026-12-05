@@ -6,7 +6,7 @@ import type { SessionOptions } from "../../contracts/session.js";
 import { processFailure } from "../../shared/executable/diagnostics.js";
 import { runExecutable, type ExecutableRunner } from "../../shared/executable/run.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
-import { privateTempDir } from "../../shared/private-temp.js";
+import { withPrivateTempDir } from "../../shared/private-temp.js";
 
 import { inlineContent, promptContent, validateOpenCodePrompts } from "./inline-prompt-config.js";
 
@@ -80,26 +80,24 @@ async function activeAgent(command: string, options: SessionOptions, run: Execut
 
 /** A session-owned instructions file, removed by `cleanup`. */
 export async function instructionsFile(text: string | undefined): Promise<{ readonly path?: string; readonly cleanup: () => Promise<void> }> {
-  // privateTempDir: a host that ends without disposing leaves it to the backstops there.
-  const directory = text === undefined ? undefined : await privateTempDir("oar-opencode-prompt-");
-  let removal: Promise<void> | undefined = undefined;
+  // withPrivateTempDir: a host that ends without disposing leaves it to the backstops there.
+  const created = text === undefined
+    ? null
+    : await withPrivateTempDir("oar-opencode-prompt-", async (directory) => {
+      const file = path.join(directory.path, "instructions.md");
+      await writeFile(file, text, { mode: 0o600 });
+      return { directory, file };
+    });
+  let removal: Promise<void> | null = null;
   const cleanup = async (): Promise<void> => {
-    if (directory !== undefined) {
-      removal ??= rm(directory.path, { recursive: true, force: true });
+    if (created !== null) {
+      removal ??= rm(created.directory.path, { recursive: true, force: true });
       await removal;
       // Already gone; this only takes it off the exit backstop.
-      directory.remove();
+      created.directory.remove();
     }
   };
-  if (directory === undefined) { return { cleanup }; }
-  const file = path.join(directory.path, "instructions.md");
-  try {
-    await writeFile(file, text ?? "", { mode: 0o600 });
-  } catch (error) {
-    await cleanup();
-    throw error;
-  }
-  return { path: file, cleanup };
+  return created === null ? { cleanup } : { path: created.file, cleanup };
 }
 
 /** Include host config in discovery, then verify the final inline config with the same native reader. */

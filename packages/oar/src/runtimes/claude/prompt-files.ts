@@ -1,16 +1,17 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { SessionOptions } from "../../contracts/session.js";
-import { privateTempDir, sweepPrivateTempDirs } from "../../shared/private-temp.js";
+import { sweepPrivateTempDirs, withPrivateTempDir } from "../../shared/private-temp.js";
 
 const PREFIX = "oar-claude-prompts-";
 
 /** Native file flags avoid exposing prompts in argv and its platform length limits. */
 export async function claudePromptFiles(options: SessionOptions): Promise<{ readonly args: readonly string[]; remove(): void } | null> {
-  await sweepPrivateTempDirs(PREFIX);
-  if (options.systemPrompt === undefined && options.appendSystemPrompt === undefined) { return null; }
-  const directory = await privateTempDir(PREFIX);
-  try {
+  if (options.systemPrompt === undefined && options.appendSystemPrompt === undefined) {
+    await sweepPrivateTempDirs(PREFIX);
+    return null;
+  }
+  return withPrivateTempDir(PREFIX, async (directory) => {
     const args: string[] = [];
     for (const [flag, name, text] of [
       ["--system-prompt-file", "system.txt", options.systemPrompt],
@@ -22,5 +23,5 @@ export async function claudePromptFiles(options: SessionOptions): Promise<{ read
       args.push(flag, file);
     }
     return { args, remove: () => { directory.remove(); } };
-  } catch (error) { directory.remove(); throw error; }
+  });
 }

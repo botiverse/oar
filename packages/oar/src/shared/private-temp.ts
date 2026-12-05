@@ -1,6 +1,6 @@
 import { closeSync, constants, lstatSync, openSync, readdirSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { constants as osConstants, tmpdir } from "node:os";
 import path from "node:path";
 
 /*
@@ -75,14 +75,62 @@ function running(pid: number): boolean {
 }
 
 const FALLBACK_POSIX_TMPDIR = "/tmp";
-const FALLBACK_ERROR_CODES = new Set(["ENOENT", "ENOTDIR", "EACCES", "EPERM", "EROFS", "EEXIST", "ELOOP"]);
+const FALLBACK_TEMP_DIR_ENV = "OAR_FALLBACK_TEMP_DIR";
+const FALLBACK_ERROR_CODES = new Set(["ENOENT", "ENOTDIR", "EACCES", "EPERM", "EROFS", "EEXIST", "ELOOP", "EDQUOT", "ENOSPC"]);
+const POPULATE_FALLBACK_ERROR_CODES = new Set(["EDQUOT", "ENOSPC"]);
+const EDQUOT_ERRNO: number | undefined = osConstants.errno.EDQUOT;
+const ENOSPC_ERRNO: number | undefined = osConstants.errno.ENOSPC;
 const warnedFallbacks = new Set<string>();
 
 function errorCodeOf(error: unknown): string | undefined {
-  if (!(error instanceof Error) || !("code" in error)) {
+  if (!(error instanceof Error)) {
     return undefined;
   }
-  return typeof error.code === "string" ? error.code : undefined;
+  const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
+  if (code !== undefined && code.length > 0 && !code.startsWith("Unknown system error")) {
+    return code;
+  }
+  // libuv on Linux leaves EDQUOT (-122) unmapped as "Unknown system error -122";
+  // resolve by numeric errno so disk-quota failures trigger fallback reliably.
+  if ("errno" in error && typeof error.errno === "number") {
+    const absErrno = Math.abs(error.errno);
+    if (EDQUOT_ERRNO !== undefined && absErrno === EDQUOT_ERRNO) {
+      return "EDQUOT";
+    }
+    if (ENOSPC_ERRNO !== undefined && absErrno === ENOSPC_ERRNO) {
+      return "ENOSPC";
+    }
+  }
+  return code;
+}
+
+function candidateRoots(): readonly string[] {
+  const raw: string[] = [tmpdir()];
+  if (process.platform !== "win32") {
+    raw.push(FALLBACK_POSIX_TMPDIR);
+  }
+  const configuredFallback = process.env[FALLBACK_TEMP_DIR_ENV]?.trim();
+  if (configuredFallback !== undefined && configuredFallback.length > 0) {
+    raw.push(configuredFallback);
+  }
+  const seen = new Set<string>();
+  const resolved: string[] = [];
+  for (const candidate of raw) {
+    const normalized = path.resolve(candidate);
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      resolved.push(normalized);
+    }
+  }
+  return resolved;
+}
+
+function warnFallback(failedRoot: string, code: string, fallbackRoot: string): void {
+  const warnKey = `${failedRoot}\0${code}\0${fallbackRoot}`;
+  if (!warnedFallbacks.has(warnKey)) {
+    warnedFallbacks.add(warnKey);
+    process.stderr.write(`[oar] privateTempDir: configured TMPDIR is unusable (${code}); fell back to ${fallbackRoot}\n`);
+  }
 }
 
 async function sweepRoot(root: string, prefix: string): Promise<void> {
@@ -100,52 +148,23 @@ async function sweepRoot(root: string, prefix: string): Promise<void> {
 
 /** Remove `prefix` directories whose host pid no longer runs, releasing their FIFOs first; one that cannot be removed (another user's) stays. */
 export async function sweepPrivateTempDirs(prefix: string): Promise<void> {
-  const roots = new Set<string>([path.resolve(tmpdir())]);
-  if (process.platform !== "win32") {
-    roots.add(FALLBACK_POSIX_TMPDIR);
-  }
-  await Promise.all([...roots].map(async (root) => { await sweepRoot(root, prefix); }));
+  const roots = candidateRoots();
+  await Promise.all(roots.map(async (root) => { await sweepRoot(root, prefix); }));
 }
 
-/**
- * Create a 0700 temp directory under `os.tmpdir()`. If a custom `TMPDIR` does
- * not exist yet, try creating it first; if `os.tmpdir()` still cannot be used
- * on POSIX, fall back to a 0700 `mkdtemp` directory in `/tmp` and warn once
- * per `(resolvedRoot, code)`.
- */
-async function createPrivateTempDirectory(prefix: string): Promise<string> {
-  const root = path.resolve(tmpdir());
-  const stem = `${prefix}${String(process.pid)}-`;
+async function createUnderRoot(root: string, stem: string): Promise<string> {
   try {
     return await mkdtemp(path.join(root, stem));
   } catch (initialError) {
-    let finalError: unknown = initialError;
     if (errorCodeOf(initialError) === "ENOENT") {
-      try {
-        await mkdir(root, { recursive: true, mode: 0o700 });
-        return await mkdtemp(path.join(root, stem));
-      } catch (retryError) {
-        finalError = retryError;
-      }
+      await mkdir(root, { recursive: true, mode: 0o700 });
+      return mkdtemp(path.join(root, stem));
     }
-    const code = errorCodeOf(finalError);
-    if (process.platform !== "win32" && root !== FALLBACK_POSIX_TMPDIR && code !== undefined && FALLBACK_ERROR_CODES.has(code)) {
-      const fallback = await mkdtemp(path.join(FALLBACK_POSIX_TMPDIR, stem));
-      const warnKey = `${root}\0${code}`;
-      if (!warnedFallbacks.has(warnKey)) {
-        warnedFallbacks.add(warnKey);
-        process.stderr.write(`[oar] privateTempDir: configured TMPDIR is unusable (${code}); fell back to ${FALLBACK_POSIX_TMPDIR}\n`);
-      }
-      return fallback;
-    }
-    throw finalError;
+    throw initialError;
   }
 }
 
-/** A fresh 0700 directory for one runtime process, removed by `remove()` or, failing that, by the backstops above. */
-export async function privateTempDir(prefix: string): Promise<PrivateTempDir> {
-  await sweepPrivateTempDirs(prefix);
-  const directory = await createPrivateTempDirectory(prefix);
+function registerLiveDirectory(directory: string): PrivateTempDir {
   if (!hooked) {
     process.on("exit", removeLive);
     hooked = true;
@@ -163,4 +182,63 @@ export async function privateTempDir(prefix: string): Promise<PrivateTempDir> {
       live.delete(directory);
     },
   };
+}
+
+/**
+ * Create a 0700 directory under the first usable candidate root (`os.tmpdir()`,
+ * `/tmp` on POSIX, and `OAR_FALLBACK_TEMP_DIR` if set) and run `populate(dir)`.
+ * Missing candidate roots are created with mode 0700 on `ENOENT`. If directory
+ * creation fails with a fallback error code, or if `populate` throws `EDQUOT`
+ * or `ENOSPC`, the failed directory is removed and the next candidate root is
+ * tried, warning once per `(failedRoot, code, fallbackRoot)` on fallback.
+ */
+export async function withPrivateTempDir<T>(
+  prefix: string,
+  populate: (directory: PrivateTempDir) => Promise<T> | T,
+): Promise<T> {
+  await sweepPrivateTempDirs(prefix);
+  const roots = candidateRoots();
+  const stem = `${prefix}${String(process.pid)}-`;
+  let priorFailure: { readonly root: string; readonly code: string } | null = null;
+  for (let index = 0; index < roots.length; index += 1) {
+    const root = roots[index];
+    if (root === undefined) { continue; }
+    const hasNext = index + 1 < roots.length;
+    let directoryPath = "";
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- Try candidate temp roots in priority order.
+      directoryPath = await createUnderRoot(root, stem);
+    } catch (createError) {
+      const code = errorCodeOf(createError);
+      if (hasNext && code !== undefined && FALLBACK_ERROR_CODES.has(code)) {
+        priorFailure ??= { root, code };
+        continue;
+      }
+      throw createError;
+    }
+    const directory = registerLiveDirectory(directoryPath);
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- Populate only inside the selected candidate root.
+      const result = await populate(directory);
+      if (priorFailure !== null) {
+        warnFallback(priorFailure.root, priorFailure.code, root);
+      }
+      return result;
+    } catch (populateError) {
+      directory.remove();
+      const code = errorCodeOf(populateError);
+      if (hasNext && code !== undefined && POPULATE_FALLBACK_ERROR_CODES.has(code)) {
+        priorFailure ??= { root, code };
+        continue;
+      }
+      throw populateError;
+    }
+  }
+  throw new Error("No candidate temporary directory root was available");
+}
+
+/** A fresh 0700 directory for one runtime process, removed by `remove()` or, failing that, by the backstops above. */
+export async function privateTempDir(prefix: string): Promise<PrivateTempDir> {
+  const directory = await withPrivateTempDir(prefix, (dir) => dir);
+  return directory;
 }
