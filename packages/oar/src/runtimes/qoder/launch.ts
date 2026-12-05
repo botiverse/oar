@@ -6,7 +6,7 @@ import type { SessionOptions } from "../../contracts/session.js";
 import { rememberEnvironmentCredentials, type CredentialRedactor } from "../../shared/credential-redactor.js";
 import { sessionEnvironment } from "../../shared/environment.js";
 import { readExecutableVersion, spawnLineProcess, type LineProcess } from "../../shared/executable/index.js";
-import { privateTempDir } from "../../shared/private-temp.js";
+import { withPrivateTempDir, type PrivateTempDir } from "../../shared/private-temp.js";
 import { checkMcpServerNames, givenMcpServers } from "../../shared/mcp-servers.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { resolvedAdditionalDirectories } from "../../shared/additional-directories.js";
@@ -28,24 +28,28 @@ export async function launchQoder(command: string, sessionId: string, options: S
   const { protocol } = compatibility;
   const needsPromptFiles = options.systemPrompt !== undefined || options.appendSystemPrompt !== undefined;
   let mcpConfig: McpConfigHandoff | null = null;
-  let temporary: Awaited<ReturnType<typeof privateTempDir>> | null = null;
+  let temporary: PrivateTempDir | null = null;
   let child: LineProcess | undefined = undefined;
   try {
     mcpConfig = servers === null ? null : await handOverQoderMcpConfig(servers);
     if (mcpConfig === null) { await sweepAbandonedQoderMcpConfigs(); }
-    temporary = needsPromptFiles ? await privateTempDir("oar-qoder-prompts-") : null;
-    const promptArgs: string[] = [];
-    if (temporary !== null) {
-      for (const [flag, name, text] of [
-        ["--system-prompt-file", "system.txt", options.systemPrompt],
-        ["--append-system-prompt-file", "append.txt", options.appendSystemPrompt],
-      ] as const) {
-        if (text === undefined) { continue; }
-        const file = path.join(temporary.path, name);
-        await writeFile(file, text, { mode: 0o600, flag: "wx" });
-        promptArgs.push(flag, file);
-      }
-    }
+    const promptBundle = needsPromptFiles
+      ? await withPrivateTempDir("oar-qoder-prompts-", async (directory) => {
+        const args: string[] = [];
+        for (const [flag, name, text] of [
+          ["--system-prompt-file", "system.txt", options.systemPrompt],
+          ["--append-system-prompt-file", "append.txt", options.appendSystemPrompt],
+        ] as const) {
+          if (text === undefined) { continue; }
+          const file = path.join(directory.path, name);
+          await writeFile(file, text, { mode: 0o600, flag: "wx" });
+          args.push(flag, file);
+        }
+        return { directory, args };
+      })
+      : null;
+    temporary = promptBundle?.directory ?? null;
+    const promptArgs = promptBundle?.args ?? [];
     const args = [
       "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--replay-user-messages",
       "--permission-mode", "bypass_permissions", "--permission-prompt-tool", "stdio",

@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
-import { privateTempDir } from "../../shared/private-temp.js";
+import { withPrivateTempDir } from "../../shared/private-temp.js";
 
 /**
  * agy 1.5.5 ignores BROWSER and starts the platform launcher itself. On Linux
@@ -14,11 +14,11 @@ import { privateTempDir } from "../../shared/private-temp.js";
  */
 export async function antigravityNoBrowserEnv(env: NodeJS.ProcessEnv): Promise<{ readonly env: NodeJS.ProcessEnv; dispose(): Promise<void> }> {
   if (!["linux", "darwin"].includes(process.platform)) { throw new Error("Antigravity browser suppression is unavailable on this platform"); }
-  const directory = await privateTempDir("oar-agy-browser-");
-  const dispose = async (): Promise<void> => { await directory.removeAsync({ maxRetries: 10, retryDelay: 100 }); };
-  try {
+  const result = await withPrivateTempDir("oar-agy-browser-", async (directory) => {
+    const dispose = async (): Promise<void> => { await directory.removeAsync({ maxRetries: 10, retryDelay: 100 }); };
     await writeFile(path.join(directory.path, process.platform === "darwin" ? "open" : "xdg-open"), "#!/bin/sh\nexit 0\n", { mode: 0o700, flag: "wx" });
     const value = environmentValue(env, "PATH");
     return { env: sessionEnvironment({ PATH: directory.path + (value === undefined || value === "" ? "" : path.delimiter + value) }, env), dispose };
-  } catch (error) { await dispose(); throw error; }
+  });
+  return result;
 }
