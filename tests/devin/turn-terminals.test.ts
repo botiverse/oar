@@ -39,7 +39,7 @@ test("devin with endTurnProcessesOnAbort ends the aborted turn's command and kee
   const dir = scratchDir("oar-devin-abort-");
   const earlier = path.join(dir, "earlier.txt");
   const aborted = path.join(dir, "aborted.txt");
-  const session = await startFakeDevin(fakeExecutable, { cwd: dir, endTurnProcessesOnAbort: true });
+  const session = await startFakeDevin(fakeExecutable, { cwd: process.cwd(), endTurnProcessesOnAbort: true });
   try {
     // A completed turn leaves its own terminal running; the abort must spare it.
     expect(await promptAndWait(session, `terminal-done ${earlier} 1500`)).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
@@ -62,7 +62,7 @@ test("devin with endTurnProcessesOnAbort ends the aborted turn's command and kee
 test("devin without endTurnProcessesOnAbort leaves the aborted turn's command running", async () => {
   const dir = scratchDir("oar-devin-abort-native-");
   const marker = path.join(dir, "marker.txt");
-  const session = await startFakeDevin(fakeExecutable, { cwd: dir });
+  const session = await startFakeDevin(fakeExecutable, { cwd: process.cwd() });
   try {
     const started = await session.prompt(`terminal-hold ${marker} 800`);
     await until(() => answeredTerminals(session) === 1);
