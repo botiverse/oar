@@ -95,7 +95,7 @@ test("watchdog verifies host start identity on Linux and Darwin when provided", 
   assert.ok(linuxLine.includes("IFS= read -r _s < /proc/4242/stat"));
   assert.ok(linuxLine.includes(`[ "\${20}" = '987654' ]`));
   const darwinLine = scriptInvocation({ ...INPUT, platform: "darwin" }, "/usr/bin/script", 4242, "Wed Nov  2 09:05:00 2026").args[4] ?? "";
-  assert.ok(darwinLine.includes("ps -p 4242 -o stat=,lstart="));
+  assert.ok(darwinLine.includes("LC_ALL=C TZ=UTC ps -p 4242 -o stat=,lstart="));
   assert.ok(darwinLine.includes("[ \"$_s\" = 'Wed Nov  2 09:05:00 2026' ]"));
 });
 
@@ -129,8 +129,8 @@ function killProcessGroup(pid: number | undefined): void {
   try { process.kill(-pid, "SIGKILL"); } catch {}
 }
 
-async function runDarwinWatchdogCase(spec: { dir: string; prog: string; pid: number; startedAt: string; timeoutMs: number }): Promise<boolean> {
-  const env = { PATH: `${spec.dir}:/usr/bin:/bin` };
+async function runDarwinWatchdogCase(spec: { dir: string; prog: string; pid: number; startedAt: string; timeoutMs: number; env?: NodeJS.ProcessEnv }): Promise<boolean> {
+  const env: NodeJS.ProcessEnv = { PATH: `${spec.dir}:/usr/bin:/bin`, ...spec.env };
   const child = spawn("/bin/sh", ["-c", scriptInvocation({ ...INPUT, platform: "darwin", command: spec.prog, env }, "/usr/bin/script", spec.pid, spec.startedAt).args[4] ?? ""], { env, detached: true, stdio: "ignore" });
   const exited = Promise.withResolvers<boolean>();
   child.once("exit", () => { exited.resolve(true); });
@@ -147,7 +147,8 @@ async function createDarwinWatchdogFixture(): Promise<{ dir: string; prog: strin
   const pid = replacement.pid ?? 0;
   assert.ok(pid > 0);
   const prog = path.join(dir, "prog.sh");
-  await writeFile(path.join(dir, "ps"), "#!/bin/sh\necho \"S+   Wed Nov  2 09:05:00 2026\"\n", { mode: 0o700 });
+  // Emit the expected timestamp only when ps receives LC_ALL=C and TZ=UTC.
+  await writeFile(path.join(dir, "ps"), "#!/bin/sh\nif [ \"$LC_ALL\" = C ] && [ \"$TZ\" = UTC ]; then echo \"S+   Wed Nov  2 09:05:00 2026\"; else echo \"S+   Wed Nov  2 01:05:00 2026\"; fi\n", { mode: 0o700 });
   await writeFile(prog, "#!/bin/sh\nexec sleep 30\n", { mode: 0o700 });
   return {
     dir,
@@ -165,7 +166,7 @@ test.skipIf(process.platform === "win32")("Darwin watchdog stops on reused PID s
   const fixture = await createDarwinWatchdogFixture();
   try {
     assert.equal(await runDarwinWatchdogCase({ dir: fixture.dir, prog: fixture.prog, pid: fixture.pid, startedAt: "Wed Nov  2 09:04:00 2026", timeoutMs: 5000 }), true);
-    assert.equal(await runDarwinWatchdogCase({ dir: fixture.dir, prog: fixture.prog, pid: fixture.pid, startedAt: "Wed Nov  2 09:05:00 2026", timeoutMs: 1500 }), false);
+    assert.equal(await runDarwinWatchdogCase({ dir: fixture.dir, prog: fixture.prog, pid: fixture.pid, startedAt: "Wed Nov  2 09:05:00 2026", timeoutMs: 1500, env: { TZ: "America/Los_Angeles", LC_ALL: "fr_FR.UTF-8" } }), false);
   } finally {
     await fixture.cleanup();
   }

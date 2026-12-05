@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
-import { findScriptUtility, openScriptTerminal } from "../packages/oar/src/shared/executable/script-terminal.js";
+import { findScriptUtility, listHostProcesses, openScriptTerminal, readProcessStart, scriptInvocation } from "../packages/oar/src/shared/executable/script-terminal.js";
 import { processStart } from "./fixtures/process-tree.js";
 
 /*
@@ -115,6 +115,38 @@ test.skipIf(process.platform !== "linux" || findScriptUtility() === null)("watch
   } finally {
     await liveTerminal.kill();
     await reusedTerminal.kill();
+    await fixture.cleanup();
+  }
+}, 20_000);
+
+function killGroup(pid: number | undefined): void {
+  if (pid === undefined) { return; }
+  try { process.kill(-pid, "SIGKILL"); } catch {}
+}
+
+async function darwinWatchdogExited(spec: { program: string; pid: number; startedAt: string; env: NodeJS.ProcessEnv; timeoutMs: number }): Promise<boolean> {
+  const line = scriptInvocation({ command: spec.program, cwd: path.dirname(spec.program), env: spec.env, cols: 80, rows: 24, platform: "darwin" }, "/usr/bin/script", spec.pid, spec.startedAt).args[4] ?? "";
+  const child = spawn("/bin/sh", ["-c", line], { env: spec.env, detached: true, stdio: "ignore" });
+  const exited = Promise.withResolvers<boolean>();
+  child.once("exit", () => { exited.resolve(true); });
+  const timer = setTimeout(() => { exited.resolve(false); }, spec.timeoutMs);
+  const done = await exited.promise;
+  clearTimeout(timer);
+  if (!done) { killGroup(child.pid); }
+  return done;
+}
+
+test.skipIf(process.platform === "win32")("Darwin ps start identity and watchdog agree across differing host and child TZ values", async () => {
+  const fixture = await createPidReuseFixture();
+  try {
+    const startFromLa = readProcessStart(fixture.pid, "darwin", { ...process.env, TZ: "America/Los_Angeles" });
+    const startFromTokyo = readProcessStart(fixture.pid, "darwin", { ...process.env, TZ: "Asia/Tokyo" });
+    const listedFromLa = listHostProcesses("darwin", { ...process.env, TZ: "America/Los_Angeles" }).find((each) => each.pid === fixture.pid)?.startedAt;
+    expect(startFromLa).toBeTruthy();
+    expect(startFromTokyo).toBe(startFromLa);
+    expect(listedFromLa).toBe(startFromLa);
+    expect(await darwinWatchdogExited({ program: fixture.program, pid: fixture.pid, startedAt: startFromLa ?? "", env: { PATH: "/usr/bin:/bin", TZ: "Asia/Shanghai" }, timeoutMs: 1500 })).toBe(false);
+  } finally {
     await fixture.cleanup();
   }
 }, 20_000);
