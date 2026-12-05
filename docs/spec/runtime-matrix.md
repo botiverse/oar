@@ -1080,10 +1080,11 @@ upload switch, a verified per-session native permissions inherit path, or a veri
 can copy a whole session. Other adapters refuse `fork`
 ([forking a session](#forking-a-session)). `modelRequests: "latest"` is accepted
 by Claude (`>= 2.1.274`) and Pi SDK, and refused elsewhere
-([model-request.md](model-request.md)). `effortFallback: "lower"` is accepted
-by Claude (allowing a verified lower effort on Claude's ordered scale
-`low < medium < high < xhigh < max` when `SessionOptions.effort` is given,
-and reporting the applied level through `Session.effort()`) and refused by all
+([model-request.md](model-request.md)). `effortFallback: "lower" | "any"` is accepted
+by Claude (allowing a verified lower effort, or with `"any"` any verified level,
+on Claude's ordered scale `low < medium < high < xhigh < max` when
+`SessionOptions.effort` is given, and reporting the applied level through
+`Session.effort()`) and refused by all
 other core runtimes and `pi-durable` via `refusedSessionOptions.effortFallback`.
 The table omits all nine, apart
 from Codex's shared-placement refusal and Claude's row below (and Cursor's `serviceTierFallback` refusal is noted in its row).

@@ -123,8 +123,8 @@ export interface SessionOptions {
    * `Session.effort()` is the runtime's report, where it gives one.
    */
   readonly effort?: string;
-  /** `"lower"` allows an open where the runtime explicitly reports a valid lower reasoning-effort level on its scale (for example a Claude `maxEffortLevel` or model clamp); requires `effort`. Higher levels, null/dropped effort, unknown values, absent reports and read-back errors still fail. Refused by runtimes that do not support effort fallback. */
-  readonly effortFallback?: "lower";
+  /** `"lower"` allows an open where the runtime explicitly reports a valid lower reasoning-effort level on its scale (for example a Claude `maxEffortLevel` or model clamp); `"any"` accepts any valid level on the runtime's scale (lower or higher than requested). Requires `effort`. Null/dropped effort, unknown levels, absent reports and read-back errors still fail. Refused by runtimes that do not support effort fallback. */
+  readonly effortFallback?: "lower" | "any";
   /** Runtime-native service tier (`ModelEntry.serviceTiers` or `default` opt-out); applied at open. Codex and Claude verify the applied tier at open (unless `serviceTierFallback` is set) and fold native reports into `Session.serviceTier()`; Cursor validates against the live catalog and sends `params.fast` explicitly, keeps `Session.serviceTier()` as `null`, and refuses `serviceTierFallback`. */
   readonly serviceTier?: string;
   /** `"default"` allows an open where the runtime explicitly reports standard service (Codex `serviceTier: null`, Claude `off`/`cooldown` for `fast`); requires `serviceTier`. Aliases, other substitutions, absent reports and errors still fail. Refused by runtimes without server-side applied-tier readback (Cursor). */

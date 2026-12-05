@@ -51,11 +51,16 @@ function isLowerClaudeEffort(requested: string, applied: unknown): boolean {
   return requestedRank > 0 && appliedRank !== -1 && appliedRank < requestedRank;
 }
 
+function isKnownClaudeEffortPair(requested: string, applied: unknown): boolean {
+  return typeof applied === "string" && CLAUDE_EFFORT_LEVELS.includes(requested) && CLAUDE_EFFORT_LEVELS.includes(applied);
+}
+
 /**
  * Why claude will not run `requested`, read off its `get_settings` answer, or
  * null when `applied.effort` matches `requested` (or, with `fallback: "lower"`,
- * is a valid lower level on Claude's effort scale). The message names the
- * requested level and what claude said instead.
+ * is a valid lower level on Claude's effort scale; or, with `fallback: "any"`,
+ * is any valid level on Claude's effort scale). The message names the requested
+ * level and what claude said instead.
  */
 export function claudeEffortRefusal(
   requested: string,
@@ -72,7 +77,11 @@ export function claudeEffortRefusal(
     return `claude's get_settings answer names no applied effort, so effort ${requested} cannot be confirmed`;
   }
   const effort = applied.effort;
-  if (effort === requested || (fallback === "lower" && isLowerClaudeEffort(requested, effort))) {
+  if (
+    effort === requested
+    || (fallback === "lower" && isLowerClaudeEffort(requested, effort))
+    || (fallback === "any" && isKnownClaudeEffortPair(requested, effort))
+  ) {
     return null;
   }
   const model = typeof applied.model === "string" ? ` for ${applied.model}` : "";

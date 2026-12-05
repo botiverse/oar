@@ -115,8 +115,8 @@ function checkUserQuestions(options: SessionOptions): void {
 export function checkEffortFallback(options: SessionOptions): void {
   const value: unknown = options.effortFallback;
   if (value === undefined) { return; }
-  if (value !== "lower") {
-    throw new UnsupportedOptionError("effortFallback", `effortFallback must be "lower" when specified, received ${JSON.stringify(value)}`);
+  if (value !== "lower" && value !== "any") {
+    throw new UnsupportedOptionError("effortFallback", `effortFallback must be "lower" or "any" when specified, received ${JSON.stringify(value)}`);
   }
   if (options.effort === undefined) {
     throw new UnsupportedOptionError("effortFallback", "effortFallback requires effort to be specified");
