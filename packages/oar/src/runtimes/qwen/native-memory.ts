@@ -6,7 +6,7 @@ import type { SessionOptions } from "../../contracts/session.js";
 import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
 import { environmentHome } from "../../shared/environment-home.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
-import { privateTempDir, sweepPrivateTempDirs, type PrivateTempDir } from "../../shared/private-temp.js";
+import { sweepPrivateTempDirs, withPrivateTempDir, type PrivateTempDir } from "../../shared/private-temp.js";
 import { semverAtLeast } from "../../shared/semver.js";
 
 export const QWEN_DEFAULTS_PREFIX = "oar-qwen-defaults-";
@@ -239,15 +239,14 @@ export async function prepareQwenNativeMemory(
         enableAutoSkill: false,
       },
     };
-    temporary = await privateTempDir(QWEN_DEFAULTS_PREFIX);
-    try {
-      effectiveDefaultsPath = path.join(temporary.path, "system-defaults.json");
-      await writeFile(effectiveDefaultsPath, `${JSON.stringify(effectiveDefaultsRecord, null, 2)}\n`, { mode: 0o600, flag: "wx" });
-      childEnv = sessionEnvironment({ QWEN_CODE_SYSTEM_DEFAULTS_PATH: effectiveDefaultsPath }, env);
-    } catch (error) {
-      temporary.remove();
-      throw error;
-    }
+    const created = await withPrivateTempDir(QWEN_DEFAULTS_PREFIX, async (directory) => {
+      const defaultsPath = path.join(directory.path, "system-defaults.json");
+      await writeFile(defaultsPath, `${JSON.stringify(effectiveDefaultsRecord, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+      return { directory, defaultsPath };
+    });
+    temporary = created.directory;
+    effectiveDefaultsPath = created.defaultsPath;
+    childEnv = sessionEnvironment({ QWEN_CODE_SYSTEM_DEFAULTS_PATH: effectiveDefaultsPath }, env);
   } else {
     await sweepAbandonedQwenDefaults();
   }

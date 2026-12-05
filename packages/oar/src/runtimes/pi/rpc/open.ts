@@ -9,7 +9,7 @@ import type { RpcSessionState, RpcResponse } from "@earendil-works/pi-coding-age
 import type { RefusedSessionOptions, SessionOptions } from "../../../contracts/index.js";
 import { environmentValue } from "../../../shared/environment.js";
 import { spawnLineProcess, type LineProcess } from "../../../shared/executable/index.js";
-import { privateTempDir, type PrivateTempDir } from "../../../shared/private-temp.js";
+import { withPrivateTempDir, type PrivateTempDir } from "../../../shared/private-temp.js";
 import { checkSessionName, refuseSessionOptions } from "../../../shared/session-options.js";
 import { reportedStderr } from "../../../shared/executable/reported-stderr.js";
 import type { CredentialRedactor } from "../../../shared/credential-redactor.js";
@@ -81,16 +81,18 @@ export async function openPiRpc(options: SessionOptions, credentials: Credential
   signal?.throwIfAborted();
   const sessionFile = options.resume === undefined ? undefined : await piFindSessionFile(SessionManager, options.resume, options.cwd, sessionDir);
   const hasName = sessionFile !== undefined && SessionManager.open(sessionFile, sessionDir).getEntries().some((entry) => entry.type === "session_info");
-  const directory = await privateTempDir("oar-pi-rpc-");
+  const { directory, extension, promptArgs } = await withPrivateTempDir("oar-pi-rpc-", async (dir) => {
+    // A bundled host need not ship its own source files or a node_modules tree.
+    const ext = path.join(dir.path, "extension.mjs");
+    await writeFile(ext, piRpcExtensionSource, { mode: 0o600 });
+    const prompts = await piRpcPromptFiles(dir.path, options);
+    return { directory: dir, extension: ext, promptArgs: prompts };
+  });
   try {
     const config = JSON.stringify({ agentDir, resume: options.resume !== undefined,
       hasHostAppend: Boolean(options.appendSystemPrompt), projectTrusted,
       servers: (options.mcpServers ?? []).map((server) => ({ name: server.name, config: piMcpServerConfig(server) })),
     });
-    // A bundled host need not ship its own source files or a node_modules tree.
-    const extension = path.join(directory.path, "extension.mjs");
-    await writeFile(extension, piRpcExtensionSource, { mode: 0o600 });
-    const promptArgs = await piRpcPromptFiles(directory.path, options);
     signal?.throwIfAborted();
     const child = spawnLineProcess(launch.command, [
       ...launch.args,

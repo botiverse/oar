@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants as osConstants, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -193,6 +193,96 @@ test.skipIf(process.platform === "win32")("sweepPrivateTempDirs cleans a dead-PI
     expect({ status: result.status, left: existsSync(deadDir) }).toEqual({ status: 0, left: false });
   } finally {
     rmSync(deadDir, { recursive: true, force: true });
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("sweepPrivateTempDirs cleans a dead-PID directory in OAR_FALLBACK_TEMP_DIR", () => {
+  const base = path.join(tmpdir(), `oar-test-sweep-fallback-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`);
+  const prefix = freshPrefix();
+  const deadDir = path.join(base, `${prefix}${String(spawnSync(process.execPath, ["-e", ""]).pid)}-stale`);
+  mkdirSync(deadDir, { recursive: true, mode: 0o700 });
+  try {
+    const result = host(`process.env.OAR_FALLBACK_TEMP_DIR = ${JSON.stringify(base)}; const { sweepPrivateTempDirs } = await import(${JSON.stringify(moduleUrl)}); await sweepPrivateTempDirs(${JSON.stringify(prefix)});`);
+    expect({ status: result.status, left: existsSync(deadDir) }).toEqual({ status: 0, left: false });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("withPrivateTempDir keeps os.tmpdir() first when healthy and does not create OAR_FALLBACK_TEMP_DIR", () => {
+  const base = path.join(tmpdir(), `oar-test-unused-fallback-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`);
+  const fallbackRoot = path.join(base, "fallback");
+  const prefix = freshPrefix();
+  try {
+    const result = host(
+      `process.env.OAR_FALLBACK_TEMP_DIR = ${JSON.stringify(fallbackRoot)}; const { withPrivateTempDir } = await import(${JSON.stringify(moduleUrl)}); const d = await withPrivateTempDir(${JSON.stringify(prefix)}, async (dir) => dir); console.log(d.path);`,
+    );
+    expect({ status: result.status, fallbackCreated: existsSync(fallbackRoot), stderr: result.stderr })
+      .toEqual({ status: 0, fallbackCreated: false, stderr: "" });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+function verifyPopulateSpill(errorExpr: string, expectedCode: string): void {
+  const base = path.join(tmpdir(), `oar-test-populate-spill-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`);
+  const fallbackRoot = path.join(base, "nested", "fallback");
+  try {
+    const result = host(`
+      import fs from "node:fs";
+      import path from "node:path";
+      process.env.OAR_FALLBACK_TEMP_DIR = ${JSON.stringify(fallbackRoot)};
+      const { withPrivateTempDir } = await import(${JSON.stringify(moduleUrl)});
+      const tried = [];
+      const chosen = await withPrivateTempDir(${JSON.stringify(freshPrefix())}, async (dir) => {
+        tried.push(dir.path);
+        if (path.dirname(dir.path) !== path.resolve(${JSON.stringify(fallbackRoot)})) { throw ${errorExpr}; }
+        fs.writeFileSync(path.join(dir.path, "prompt.txt"), "hello", { mode: 0o600 });
+        return dir.path;
+      });
+      const modeOk = process.platform === "win32" || ((fs.statSync(chosen).mode & 0o777) === 0o700 && (fs.statSync(${JSON.stringify(fallbackRoot)}).mode & 0o777) === 0o700);
+      console.log(JSON.stringify({ chosenParent: path.dirname(chosen), leaked: tried.filter((p) => p !== chosen && fs.existsSync(p)), modeOk }));
+    `);
+    expect({ status: result.status, printed: result.printed, warned: result.stderr.includes(`(${expectedCode}); fell back to ${path.resolve(fallbackRoot)}`) })
+      .toEqual({ status: 0, printed: JSON.stringify({ chosenParent: path.resolve(fallbackRoot), leaked: [], modeOk: true }), warned: true });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
+test("withPrivateTempDir spills to missing OAR_FALLBACK_TEMP_DIR on populate EDQUOT, ENOSPC, and Linux unmapped EDQUOT errno", () => {
+  verifyPopulateSpill(`Object.assign(new Error("no space"), { code: "ENOSPC" })`, "ENOSPC");
+  verifyPopulateSpill(`Object.assign(new Error("disk quota exceeded"), { code: "EDQUOT" })`, "EDQUOT");
+  if (process.platform !== "win32") {
+    const edquotErrno = osConstants.errno.EDQUOT;
+    verifyPopulateSpill(
+      `Object.assign(new Error("Unknown system error -${String(edquotErrno)}"), { code: "Unknown system error -${String(edquotErrno)}", errno: -${String(edquotErrno)} })`,
+      "EDQUOT",
+    );
+  }
+});
+
+test("withPrivateTempDir does not fall back on non-space populate errors and removes the failed directory", () => {
+  const base = path.join(tmpdir(), `oar-test-populate-err-${String(process.pid)}-${Math.random().toString(36).slice(2, 8)}`);
+  try {
+    const result = host(`
+      import fs from "node:fs";
+      process.env.OAR_FALLBACK_TEMP_DIR = ${JSON.stringify(base)};
+      const { withPrivateTempDir } = await import(${JSON.stringify(moduleUrl)});
+      const tried = [];
+      let message = "";
+      try {
+        await withPrivateTempDir(${JSON.stringify(freshPrefix())}, (dir) => {
+          tried.push(dir.path);
+          throw Object.assign(new Error("boom"), { code: "EIO" });
+        });
+      } catch (error) { message = error instanceof Error ? error.message : String(error); }
+      console.log(JSON.stringify({ message, triedCount: tried.length, dirLeft: fs.existsSync(tried[0] ?? ""), fallbackCreated: fs.existsSync(${JSON.stringify(base)}) }));
+    `);
+    expect({ status: result.status, printed: result.printed })
+      .toEqual({ status: 0, printed: JSON.stringify({ message: "boom", triedCount: 1, dirLeft: false, fallbackCreated: false }) });
+  } finally {
     rmSync(base, { recursive: true, force: true });
   }
 });
