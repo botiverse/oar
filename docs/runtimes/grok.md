@@ -36,8 +36,8 @@ The last real-model check passed conversation, tool detail and resume on
 validation, not a repeat of the full live battery. The
 [accepted Grok pin](../../.github/runtime-versions.json) passed the shared
 behavior and vendor suites on Linux, macOS and Windows in the
-[December 3 candidate run](https://github.com/botiverse/oar/actions/runs/47052374787).
-The Linux prompt-options probe passed on 1.0.100.
+[December 5 candidate run](https://github.com/botiverse/oar/actions/runs/47489240508).
+The Linux prompt-options probe passed on 1.0.104.
 
 Earlier measurements used **1.0.70** for the
 [October 24 scripted-provider suites and prompt-options probe](../../experiments/runtime-version-checks/2026-10-24.md#grok-1070)
