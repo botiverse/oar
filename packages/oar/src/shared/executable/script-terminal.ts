@@ -71,10 +71,15 @@ export function findScriptUtility(env: NodeJS.ProcessEnv = process.env): string 
   return null;
 }
 
-/** Linux reads /proc; elsewhere `ps` (the BSD branch, which nothing exercises yet). */
-function listHostProcesses(): TerminalProcess[] {
+/** Pin locale and timezone so `ps -o lstart=` matches across host and child environments. */
+function posixPsEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...env, LC_ALL: "C", TZ: "UTC" };
+}
+
+/** Linux reads /proc; elsewhere `ps` (the BSD branch). */
+export function listHostProcesses(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): TerminalProcess[] {
   const processes: TerminalProcess[] = [];
-  if (process.platform === "linux") {
+  if (platform === "linux") {
     for (const entry of readdirSync("/proc")) {
       if (!/^\d+$/u.test(entry)) { continue; }
       try {
@@ -90,7 +95,7 @@ function listHostProcesses(): TerminalProcess[] {
     return processes;
   }
   try {
-    const output = execFileSync("ps", ["-Ao", "pid=,ppid=,pgid=,lstart="], { encoding: "utf8", timeout: 2000, env: process.env, windowsHide: true });
+    const output = execFileSync("ps", ["-Ao", "pid=,ppid=,pgid=,lstart="], { encoding: "utf8", timeout: 2000, env: posixPsEnv(env), windowsHide: true });
     for (const line of output.split("\n")) {
       const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/u.exec(line);
       // The last group always takes part in a match.
@@ -103,12 +108,13 @@ function listHostProcesses(): TerminalProcess[] {
   return processes;
 }
 
-function readPsStart(pid: number): string | undefined {
+function readPsStart(pid: number, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const args = ["-p", String(pid), "-o", "lstart="];
+  const psEnv = posixPsEnv(env);
   const run = (binary: string): string => execFileSync(binary, args, {
     encoding: "utf8",
     timeout: 2000,
-    env: { ...process.env, LC_ALL: "C" },
+    env: psEnv,
     windowsHide: true,
   }).trim();
   try {
@@ -128,7 +134,7 @@ function readPsStart(pid: number): string | undefined {
 }
 
 /** Start identity of `pid` on the current host, or `undefined` when unavailable. */
-function readProcessStart(pid: number, platform: NodeJS.Platform = process.platform): string | undefined {
+export function readProcessStart(pid: number, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string | undefined {
   if (!Number.isSafeInteger(pid) || pid <= 0) { return undefined; }
   if (platform === "linux") {
     try {
@@ -141,13 +147,13 @@ function readProcessStart(pid: number, platform: NodeJS.Platform = process.platf
       return undefined;
     }
   }
-  return readPsStart(pid);
+  return readPsStart(pid, env);
 }
 
 const HOST: ScriptTerminalHost = {
   findScript: findScriptUtility,
   spawn,
-  listProcesses: listHostProcesses,
+  listProcesses: () => listHostProcesses(),
   signal: (pid, signal) => {
     process.kill(pid, signal);
   },
@@ -172,7 +178,7 @@ function hostAliveSnippet(platform: NodeJS.Platform, hostPid: number, hostStarte
     };
   }
   return {
-    preamble: `host_alive() { kill -0 ${pid} 2>/dev/null || return 1; _s=$(PATH="\${PATH:+"$PATH:"}/bin:/usr/bin" LC_ALL=C ps -p ${pid} -o stat=,lstart= 2>/dev/null) || return 1; _s=\${_s#"\${_s%%[![:space:]]*}"}; _st=\${_s%%[[:space:]]*}; _s=\${_s#"$_st"}; _s=\${_s#"\${_s%%[![:space:]]*}"}; _s=\${_s%"\${_s##*[![:space:]]}"}; case "$_st" in Z*) return 1 ;; esac; [ "$_s" = ${expected} ]; }; `,
+    preamble: `host_alive() { kill -0 ${pid} 2>/dev/null || return 1; _s=$(PATH="\${PATH:+"$PATH:"}/bin:/usr/bin" LC_ALL=C TZ=UTC ps -p ${pid} -o stat=,lstart= 2>/dev/null) || return 1; _s=\${_s#"\${_s%%[![:space:]]*}"}; _st=\${_s%%[[:space:]]*}; _s=\${_s#"$_st"}; _s=\${_s#"\${_s%%[![:space:]]*}"}; _s=\${_s%"\${_s##*[![:space:]]}"}; case "$_st" in Z*) return 1 ;; esac; [ "$_s" = ${expected} ]; }; `,
     check: "host_alive",
   };
 }
