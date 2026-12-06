@@ -20,8 +20,8 @@ export { utcInstantFromDate } from "./shared/instant.js";
 export { RuntimeRegistry, createRuntimeRegistry } from "./registry.js";
 export { openVoyage } from "./voyage.js";
 export type { VoyageHeader, VoyageRecorder } from "./voyage.js";
-export { serveMcpTools } from "./mcp/serve-tools.js";
-export type { HostTool, HostToolContent, HostToolResult, ServeMcpToolsOptions, ServedMcpTools } from "./mcp/serve-tools.js";
+export { serveMcpTools } from "./mcp/index.js";
+export type { HostTool, HostToolContent, HostToolResult, ServeMcpToolsOptions, ServedMcpTools } from "./mcp/index.js";
 // Everything the browser-safe observe subpath exports, so the root is the full surface.
 export * from "./observe/index.js";
 export { claudeRuntime } from "./runtimes/claude/index.js";
