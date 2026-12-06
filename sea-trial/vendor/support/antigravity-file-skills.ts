@@ -1,4 +1,4 @@
-/* oxlint-disable max-statements, max-lines-per-function, no-await-in-loop, oxc/no-map-spread -- A sequential native differential control preserves startup and precedence evidence. */
+/* oxlint-disable import/max-dependencies, max-statements, max-lines-per-function, no-await-in-loop, oxc/no-map-spread -- A sequential native differential control preserves startup and precedence evidence. */
 import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -8,6 +8,7 @@ import { runExecutable } from "../../../packages/oar/src/shared/executable/index
 import { asRecord, parseJson } from "../../../packages/oar/src/shared/json.js";
 import { nativeRows } from "../../../packages/oar/src/shared/inventory.js";
 import { antigravitySkillMcpControl } from "./antigravity-skill-mcp.js";
+import { assertExecutableOk } from "./asserts.js";
 import { startAntigravityAimock } from "../../harness/aimock-acp.js";
 
 function semverAtLeast(version: string | undefined, minMajor: number, minMinor: number, minPatch: number): boolean {
@@ -48,7 +49,7 @@ export async function compareAntigravityFileSkills(output: string): Promise<void
     const cold = await antigravityRuntime.skills(installation, { cwd, env });
     assert.equal(cold.kind, "ok"); assert.equal(cold.partial, true); assert.equal(cold.items.length, 0);
     observations.push({ case: "before-native-startup", result: cold, command: installation.command });
-    const git = await runExecutable("git", ["init", dirname(cwd)], { env: nativeEnv }); assert.ok(git.ok);
+    const git = await runExecutable("git", ["init", dirname(cwd)], { env: nativeEnv }); assertExecutableOk(git, "git init");
     for (const stage of ["builtins", "roots", "flags-plugins", "manifests", "global-manifests", "symlinks"] ) {
       if (stage === "roots") {
         const roots = [join(cwd, ".agent"), join(cwd, ".agents"), join(cwd, "_agent"), join(cwd, "_agents"), join(dirname(cwd), ".agents"),
@@ -153,7 +154,7 @@ export async function compareAntigravityFileSkills(output: string): Promise<void
         ] }));
       }
       const native = await runExecutable(installation.command, ["--output-format", "json", "--print=/skills"], { cwd: queryCwd, env: nativeEnv, timeoutMs: 15_000 });
-      assert.ok(native.ok, native.stderr);
+      assertExecutableOk(native, `agy --print=/skills (${stage})`);
       const payload = asRecord(parseJson(native.stdout)); assert.ok(payload); const command = asRecord(payload.command); assert.ok(command);
       assert.equal(payload.conversation_id, ""); assert.equal(payload.num_turns, 0); assert.equal(command.name, "skills");
       observations.push({ case: stage, nativeRaw: native, config: await readFile(join(home, ".gemini/config/config.json"), "utf8").catch(() => null) });
@@ -184,7 +185,7 @@ export async function compareAntigravityFileSkills(output: string): Promise<void
     await skill(join(home, "nongit/sibling/s6"), "nongit-parent-link", "non-git sibling escape");
     await symlink(join(home, "nongit/sibling/s6"), join(nonGitCwd, ".agents/skills/p-link"), "junction");
     const nonGitNative = await runExecutable(installation.command, ["--output-format", "json", "--print=/skills"], { cwd: nonGitCwd, env: nativeEnv, timeoutMs: 15_000 });
-    assert.ok(nonGitNative.ok, nonGitNative.stderr);
+    assertExecutableOk(nonGitNative, "agy --print=/skills (non-git)");
     const nonGitCommand = asRecord(asRecord(parseJson(nonGitNative.stdout))?.command);
     const nonGitExpected = project(asRecord(nonGitCommand?.data)?.skills);
     assert.ok(!nonGitExpected.some(item => item.name === "nongit-parent-link"));

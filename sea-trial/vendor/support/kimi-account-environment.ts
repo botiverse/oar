@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- Real CLI probe composes Kimi login fixture, runtime, executable runner and assertions. */
 /** The real CLI inherits an account home for both account usage and account status. */
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -8,6 +9,7 @@ import { runExecutable } from "../../../packages/oar/src/shared/executable/index
 import { sessionEnvironment } from "../../../packages/oar/src/shared/environment.js";
 import { asRecord, parseJson } from "../../../packages/oar/src/shared/json.js";
 import { recordedInteraction } from "../../../tests/fixtures/login-interaction.js";
+import { assertExecutableOk } from "./asserts.js";
 import { kimiLoginFixture } from "./kimi-login.js";
 
 export async function probeKimiAccountEnvironment(command: string, built = false): Promise<unknown> {
@@ -25,14 +27,14 @@ export async function probeKimiAccountEnvironment(command: string, built = false
       }), { kind: "logged_in" });
     }
     const version = await runExecutable(command, ["--version"], { env: sessionEnvironment(common), timeoutMs: 30_000 });
-    assert.ok(version.ok);
+    assertExecutableOk(version, "kimi --version");
     const loginRequests = fixture.requests.filter(entry => entry.path.startsWith("/api/oauth")).length;
     const cli = fileURLToPath(new URL(`../../../packages/cli/${built ? "dist/index.js" : "src/index.ts"}`, import.meta.url));
     for (const account of ["A", "B", "A"] as const) {
       const env = sessionEnvironment({ ...common, OAR_KIMI_BIN: command, KIMI_CODE_HOME: account === "A" ? fixture.home : homeB });
       const invoke = async (args: string[]): Promise<string> => {
         const result = await runExecutable(process.execPath, [...(built ? [] : ["--import", import.meta.resolve("tsx")]), cli, ...args], { env, cwd: hostHome, timeoutMs: 60_000 });
-        assert.ok(result.ok, `CLI ${args.join(" ")} failed: ${result.stderr}`);
+        assertExecutableOk(result, `CLI ${args.join(" ")}`);
         return result.stdout;
       };
       const reports = parseJson(await invoke(["account", "usage", "kimi", "--json"]));
