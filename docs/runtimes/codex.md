@@ -94,15 +94,19 @@ On Codex 0.167.0, `agentMessage` items carry `phase` (`commentary`,
 none. OAR sets `text_delta.phase` only from the native phase reported for that
 same thread, turn and item, preserves unknown string values, never derives a
 phase from text or position, and does not rewrite earlier events on a late
-report.
+report. When `item/completed` first reports or refines a `phase` after deltas
+already streamed, OAR emits a zero-text `text_delta` (`text: ""`, `messageId`,
+`phase`) on that completion frame so consumers and `SessionView` receive the
+phase without duplicating streamed text.
 
 A message that finishes without any text delta emits its full, nonempty
-`agentMessage.text` once on `item/completed`, with the native message id and
-phase if present. Any nonempty delta suppresses this fallback, even when the
-final text differs from the streamed text: OAR neither emits the body twice
-nor guesses a missing suffix. The older subagent fixture (no deltas, trimmed
-to selected fields) shows this text; that does not establish that real Codex
-omits deltas for those messages.
+`agentMessage.text` (or joined `text`/`outputText` entries from
+`agentMessage.content` when `text` is empty or absent) once on
+`item/completed`, with the native message id and phase if present. Any nonempty
+delta suppresses this text fallback, even when the final text differs from the
+streamed text: OAR neither emits the body twice nor guesses a missing suffix.
+The older subagent fixture (no deltas, trimmed to selected fields) shows this
+text; that does not establish that real Codex omits deltas for those messages.
 
 For an `mcpToolCall`, `tool_call_started` also carries the native `server` and
 `toolName` (the item's `tool`) when they are strings; `tool: "mcpToolCall"`,
