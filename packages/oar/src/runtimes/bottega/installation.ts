@@ -4,8 +4,8 @@ import type { InstallationProbe, InstallationSnapshot } from "../../contracts/in
 import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
 import { resolveExecutable } from "../../shared/executable/index.js";
 import { currentHostEnvironment, type HostEnvironment } from "../../shared/host-environment.js";
-import { npmGlobalBin, npmGlobalPrefix } from "../../shared/install-npm.js";
-import { executableInstallation, type ExecutableInstallationOptions } from "../../shared/installation.js";
+import { npmGlobalBin, probeNpmGlobalPrefix } from "../../shared/install-npm.js";
+import { createProbeTimeoutBudget, executableInstallation, stepProbeTimeoutMs, type ExecutableInstallationOptions, type ProbeTimeoutBudget } from "../../shared/installation.js";
 import { asRecord, parseJson } from "../../shared/json.js";
 import { BOTTEGA_MINIMUM_VERSION } from "./version.js";
 
@@ -26,14 +26,17 @@ const BOTTEGA_EXECUTABLE_OPTIONS: ExecutableInstallationOptions = {
 /** `bottega` on PATH or the one `OAR_BOTTEGA_BIN` pins (a launcher that runs it elsewhere, a container, is pinned the same way). */
 const executableBottega = executableInstallation("OAR_BOTTEGA_BIN", "bottega", [], ["--help"], BOTTEGA_EXECUTABLE_OPTIONS);
 
-async function probeNpmGlobalBottega(probe: Parameters<InstallationProbe>[0]): Promise<InstallationSnapshot> {
+async function probeNpmGlobalBottega(probe: Parameters<InstallationProbe>[0], budget: ProbeTimeoutBudget | undefined): Promise<InstallationSnapshot> {
   const env = sessionEnvironment(probe?.env);
   const npm = resolveExecutable("npm", env);
   if (npm === null) { return { kind: "not_found" }; }
-  const prefix = await npmGlobalPrefix(npm, env).catch((): null => null);
+  const prefix = await probeNpmGlobalPrefix(npm, env, budget);
   if (prefix === null) { return { kind: "not_found" }; }
   const command = path.join(npmGlobalBin(prefix), process.platform === "win32" ? "bottega.cmd" : "bottega");
-  return executableInstallation("", command, [], ["--help"], BOTTEGA_EXECUTABLE_OPTIONS)(probe);
+  const remaining = stepProbeTimeoutMs(undefined, budget, `Failed to probe ${command}`);
+  return executableInstallation("", command, [], ["--help"], BOTTEGA_EXECUTABLE_OPTIONS)(
+    remaining === undefined ? probe : { ...probe, timeoutMs: remaining },
+  );
 }
 
 /**
@@ -74,6 +77,7 @@ export function bundledBottegaCli(host: Pick<HostEnvironment, "resolveModule"> =
  */
 export function bottegaInstallationFor(hostOverride?: Partial<HostEnvironment>, carried?: () => BottegaChildProcess): InstallationProbe {
   return async (probe = {}): Promise<InstallationSnapshot> => {
+    const budget = createProbeTimeoutBudget(probe.timeoutMs);
     const pinned = environmentValue(sessionEnvironment(probe.env), "OAR_BOTTEGA_BIN");
     if (pinned !== undefined && pinned !== "") { return executableBottega(probe); }
     if (carried !== undefined) { return { kind: "available", via: "bundled" }; }
@@ -83,7 +87,7 @@ export function bottegaInstallationFor(hostOverride?: Partial<HostEnvironment>, 
     }
     const found = await executableBottega(probe);
     if (found.kind !== "not_found") { return found; }
-    return probeNpmGlobalBottega(probe);
+    return probeNpmGlobalBottega(probe, budget);
   };
 }
 
