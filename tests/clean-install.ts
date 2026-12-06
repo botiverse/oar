@@ -147,12 +147,13 @@ import * as mcp from "@botiverse/oar/mcp";
 import * as observe from "@botiverse/oar/observe";
 import * as testing from "@botiverse/oar/testing";
 import { createPiProviderAuth, createPiRuntime, type PiProviderAuthOptions } from "@botiverse/oar/runtimes/pi";
+import { codexRuntime as codexSubpathRuntime, experimentalCodexListRealtimeVoices, experimentalCodexReadVoiceSettings, experimentalCodexRealtime, experimentalCodexWriteVoiceSettings, type CodexRealtimeSession } from "@botiverse/oar/runtimes/codex";
 
 export const entries = [oar, browser, capabilities, forms, agents, report, brands, suggestedVersions, kernel, mcp, observe, testing];
 export const runtimeAuthorHelpers = [kernel.inputImagesRefusal, kernel.withdrawHeld, browser.withdrawHeld];
 export type RuntimeAuthorQueue = kernel.HeldInput[];
-export const hostEntrances = [oar.defaultRuntimes, oar.orient, oar.openVoyage, oar.createRuntimeRegistry, oar.defineRuntime, oar.promptAndWait, mcp.serveMcpTools, testing.scriptedRuntime, createPiRuntime];
-export type HostContracts = [oar.Runtime, oar.RuntimeRegistry, oar.Session, oar.SessionOptions, oar.Event, oar.DeliverResult, oar.TurnOutcome, oar.VoyageRecorder, oar.Orientation, oar.OrientationDepth, oar.OrientOptions, oar.RuntimeOrientation, oar.Probe<unknown>, testing.ScriptedTurn];
+export const hostEntrances = [oar.defaultRuntimes, oar.orient, oar.openVoyage, oar.createRuntimeRegistry, oar.defineRuntime, oar.promptAndWait, mcp.serveMcpTools, testing.scriptedRuntime, createPiRuntime, codexSubpathRuntime, experimentalCodexRealtime, experimentalCodexReadVoiceSettings, experimentalCodexWriteVoiceSettings, experimentalCodexListRealtimeVoices];
+export type HostContracts = [oar.Runtime, oar.RuntimeRegistry, oar.Session, oar.SessionOptions, oar.Event, oar.DeliverResult, oar.TurnOutcome, oar.VoyageRecorder, oar.Orientation, oar.OrientationDepth, oar.OrientOptions, oar.RuntimeOrientation, oar.Probe<unknown>, testing.ScriptedTurn, CodexRealtimeSession];
 export type HostSessionMembers = Pick<oar.Session, "deliver" | "steer" | "resources">;
 
 export const compactPolicy: oar.ManualCompaction | undefined = oar.claudeRuntime.manualCompaction;

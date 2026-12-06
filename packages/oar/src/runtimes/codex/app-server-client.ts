@@ -37,7 +37,7 @@ export interface AppServerClient {
    * same chunk, so a caller can record the reply in stream order; the
    * returned promise settles afterwards, on the microtask queue.
    */
-  request(method: string, params: JsonRecord, onSettled?: (outcome: RpcOutcome) => void): Promise<JsonRecord>;
+  request(method: string, params?: JsonRecord, onSettled?: (outcome: RpcOutcome) => void): Promise<JsonRecord>;
   notify(method: string, params: JsonRecord): void;
   /** Answer a server request, by the id `onServerRequest` was given. */
   respond(id: string, reply: { readonly result: JsonRecord } | { readonly error: { readonly code: number; readonly message: string } }): void;
@@ -202,7 +202,7 @@ function createAppServerClient(
       // oxlint-disable-next-line promise/avoid-new -- settlement is driven by the response pump
       const result = await new Promise<JsonRecord>((resolve, reject) => {
         pending.set(id, { method, resolve, reject, settled });
-        child.write(`${JSON.stringify({ id, method, params })}\n`);
+        child.write(`${JSON.stringify(params === undefined ? { id, method } : { id, method, params })}\n`);
       });
       return result;
     },
