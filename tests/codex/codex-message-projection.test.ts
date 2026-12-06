@@ -38,8 +38,27 @@ test.each(["commentary", "partial_answer", "final_answer", "future-native-phase"
 
 test("a partial delta prevents appending the full completion or guessing a missing suffix", () => {
   const streamed = apply(initialCodexProjection(ROOT), "item/agentMessage/delta", delta("hel"));
-  expect(apply(streamed.state, "item/completed", item({ text: "hello", phase: "final_answer" })).events).toEqual([]);
+  expect(apply(streamed.state, "item/completed", item({ text: "hello" })).events).toEqual([]);
+  const phased = apply(streamed.state, "item/completed", item({ text: "hello", phase: "final_answer" }));
+  expect(phased.events).toEqual([{ kind: "text_delta", text: "", messageId: ID, phase: "final_answer" }]);
+  expect(apply(phased.state, "item/completed", item({ text: "hello", phase: "final_answer" })).events).toEqual([]);
   expect(streamed.events).toEqual([{ kind: "text_delta", text: "hel", messageId: ID }]);
+});
+
+test("item/completed extracts text from content text and outputText parts when item.text is empty", () => {
+  const complete = apply(initialCodexProjection(ROOT), "item/completed", {
+    threadId: ROOT, turnId: TURN,
+    item: { type: "agentMessage", id: ID, phase: "final_answer", content: [{ type: "text", text: "hello " }, { type: "outputText", text: "world" }] },
+  });
+  expect(complete.events).toEqual([{ kind: "text_delta", text: "hello world", messageId: ID, phase: "final_answer" }]);
+});
+
+test("late-reported phase on item/completed updates commentary vs final_answer without duplicating text", () => {
+  const start = apply(initialCodexProjection(ROOT), "item/started", item()).state;
+  const streamed = apply(start, "item/agentMessage/delta", delta("thinking..."));
+  const completed = apply(streamed.state, "item/completed", item({ text: "thinking...", phase: "commentary" }));
+  expect(streamed.events).toEqual([{ kind: "text_delta", text: "thinking...", messageId: ID }]);
+  expect(completed.events).toEqual([{ kind: "text_delta", text: "", messageId: ID, phase: "commentary" }]);
 });
 
 test("an empty delta does not lose the nonempty completed text", () => {

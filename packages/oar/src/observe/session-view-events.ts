@@ -44,11 +44,11 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
       if (appendMessageText(draft, event)) { return; }
       const section = laneFor(draft, event, streamId);
       const last = section?.parts.at(-1);
-      // Unnamed text retains stream order (older records, pi, ACP).
-      if (last?.kind === "text" && event.messageId === undefined) {
+      // Unnamed text retains stream order (older records, pi, ACP), keeping distinct phases apart.
+      if (last?.kind === "text" && event.messageId === undefined && last.phase === event.phase) {
         section?.parts.splice(-1, 1, { ...last, text: last.text + event.text });
       } else {
-        section?.parts.push({ kind: "text", text: event.text, ...(event.messageId === undefined ? {} : { messageId: event.messageId }) });
+        section?.parts.push({ kind: "text", text: event.text, ...(event.messageId === undefined ? {} : { messageId: event.messageId }), ...(event.phase === undefined ? {} : { phase: event.phase }) });
       }
       return;
     }
@@ -252,7 +252,8 @@ function appendMessageText(draft: Draft, event: Extract<Event, { kind: "text_del
       const part = section.parts[p];
       let updated: ViewPart | undefined = undefined;
       if (part?.kind === "text" && event.kind === "text_delta" && part.messageId === event.messageId) {
-        updated = { ...part, text: part.text + event.text };
+        const phase = event.phase ?? part.phase;
+        updated = { ...part, text: part.text + event.text, ...(phase === undefined ? {} : { phase }) };
       } else if (part?.kind === "reasoning" && event.kind === "reasoning" && part.messageId === event.messageId && part.content.kind === "text" && event.content.kind === "text") {
         updated = { ...part, content: { kind: "text", text: part.content.text + event.content.text } };
       }
