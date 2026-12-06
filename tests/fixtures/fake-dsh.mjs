@@ -45,11 +45,15 @@ function materializeBuffered(id) {
   materializedFiles.set(id, path);
 }
 
-function makeAgent(id) {
+function makeAgent(id, agentOptions = {}) {
   const nextTurn = [];
   const header = { id, cwd: process.env.FAKE_DSH_CWD ?? process.cwd() };
   const session = { id, header, seq: 0 };
+  const options = process.env.FAKE_DSH_DROP_MAX_TOKENS === "1"
+    ? Object.fromEntries(Object.entries(agentOptions).filter(([key]) => key !== "maxTokens"))
+    : { ...agentOptions };
   const agent = {
+    options,
     session,
     status: "idle",
     inbox: {
@@ -96,15 +100,25 @@ function makeAgent(id) {
   return agent;
 }
 
-function handleFor(id) {
-  const agent = makeAgent(id);
+function handleFor(id, agentOptions) {
+  const agent = makeAgent(id, agentOptions);
   sessions.set(id, agent);
   return { agent, dispose: async () => { disposedSessions.add(id); if (mode === "dispose-fails") { throw new Error("native dispose failed"); } } };
 }
 
 const agents = {
-  ...(missing.has("create") ? {} : { create: async ({ sessionId, setup }) => { const handle = handleFor(mode === "wrong-id" ? "another-id" : sessionId); await setup?.({}, handle.agent); return handle; } }),
-  ...(missing.has("resume") ? {} : { resume: async ({ resumeSessionId, setup }) => { const handle = handleFor(resumeSessionId); await setup?.({}, handle.agent); return handle; } }),
+  ...(missing.has("create") ? {} : { create: async ({ sessionId, agentOptions, setup }) => {
+    if (process.env.FAKE_DSH_AGENT_OPTIONS_RECEIPT) { appendFileSync(process.env.FAKE_DSH_AGENT_OPTIONS_RECEIPT, `${JSON.stringify({ action: "create", agentOptions })}\n`); }
+    const handle = handleFor(mode === "wrong-id" ? "another-id" : sessionId, agentOptions);
+    await setup?.({}, handle.agent);
+    return handle;
+  } }),
+  ...(missing.has("resume") ? {} : { resume: async ({ resumeSessionId, agentOptions, setup }) => {
+    if (process.env.FAKE_DSH_AGENT_OPTIONS_RECEIPT) { appendFileSync(process.env.FAKE_DSH_AGENT_OPTIONS_RECEIPT, `${JSON.stringify({ action: "resume", agentOptions })}\n`); }
+    const handle = handleFor(resumeSessionId, agentOptions);
+    await setup?.({}, handle.agent);
+    return handle;
+  } }),
 };
 const persistence = {
   ...(missing.has("open") ? {} : { open: async (id) => {

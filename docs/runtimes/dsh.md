@@ -269,7 +269,8 @@ report links those results; its manual Claude/Codex comparisons are Linux only.
 ## Session options
 
 Supported: `cwd`, `resume`, `env`, `model` as `provider/model` (a bare name is
-refused at open: it has no route), `effort` as `reasoningEffort`, and per-session
+refused at open: it has no route), `effort` as `reasoningEffort`, `maxTokens`
+([output token limit](#output-token-limit)), and per-session
 stdio or streamable HTTP `mcpServers` ([MCP details](#session-mcp-servers)), `name`,
 `disallowedTools` ([native title and tool boundaries](#session-name-and-tool-denial)),
 `systemPrompt` and `appendSystemPrompt` ([prompt boundaries](#system-prompts)),
@@ -549,6 +550,23 @@ server:
   `@deepseek-ai/dsh-plugin-package-inventory-deepseek`
   (`id: "plugin-package-inventory-deepseek"`). `SessionOptions.sessionLogUpload: "off"`
   does not disable `dsh_plugin_packages`.
+
+### Output token limit
+
+`SessionOptions.maxTokens` (DSH `>= 0.2.1-rc.5`) forwards the requested positive
+safe integer in `agentOptions.maxTokens` on `agents.create` and `agents.resume`.
+During `setup`, before `agent/created` or any provider request runs, the bridge
+verifies fail-closed that `agent.options.maxTokens` equals the requested limit;
+otherwise open rejects with `UnsupportedOptionError("maxTokens", ...)`.
+
+The limit applies to the root session's conversation-model requests across turns
+and tool steps; native `subagent` children use their own options. Supply
+`maxTokens` again on resume: providing a new value takes effect immediately on
+the first resumed request, and omitting it restores the adapter and model
+default, both before and after manual compaction
+(`resumedSessionOptions.maxTokens`: `provided: "immediate"`,
+`omitted: "default"`). A response that terminates with `stop_reason: "max_tokens"`
+maps to `turn_ended` with `{ kind: "failed", failure: "limit_reached" }`.
 
 ### Credentials
 

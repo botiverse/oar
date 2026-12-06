@@ -212,9 +212,10 @@ it.each([
   ["0.2.2-rc.5", false],
   ["bad", true],
   [undefined, true],
-] as const)("gates DSH sessionLogUpload refusal at 0.2.1-rc.5 (%s)", (version, refused) => {
+] as const)("gates DSH sessionLogUpload and maxTokens refusals at 0.2.1-rc.5 (%s)", (version, refused) => {
   const declaration = dshRuntime.sessionCapabilities(executable(version)).refusedSessionOptions;
   expect(declaration?.sessionLogUpload === undefined).toBe(!refused);
+  expect(declaration?.maxTokens === undefined).toBe(!refused);
 });
 
 it.each([

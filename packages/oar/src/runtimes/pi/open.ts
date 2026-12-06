@@ -113,6 +113,7 @@ export const piRefusedSessionOptions: RefusedSessionOptions = {
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   nativeMemoryDefault: "Pi has no built-in background auto-memory feature or below-user default layer",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
+  maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
 };
