@@ -150,6 +150,7 @@ ${dshPromptSource}  const configureSession = (agent, request) => {
     configureDirectories(agent, request);
     configureTools(agent, request);
     configurePrompt(agent, request);
+    configureMaxTokens(agent, request);
   };
 
 ${dshGoalSource}

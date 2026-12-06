@@ -45,6 +45,13 @@ export const dshControlSource = String.raw`
       });
     }
   };
+  const configureMaxTokens = (agent, request) => {
+    const requested = request.agentOptions?.maxTokens;
+    if (requested === undefined) { return; }
+    if (agent.options?.maxTokens !== requested) {
+      throw refusal("option_not_applied", "DSH did not apply maxTokens " + String(requested), "maxTokens");
+    }
+  };
 
   const compacting = new Map();
   const sessionControls = {

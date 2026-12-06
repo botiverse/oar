@@ -103,6 +103,7 @@ export interface SessionOptions {
   readonly additionalDirectories?: readonly string[];
   /** Runtime-native model identifier; the runtime's default when omitted. */
   readonly model?: string;
+  readonly maxTokens?: number; /** Maximum output tokens per conversation-model request (positive safe integer; omitted preserves the runtime/model default; repeat on resume; refused where unsupported via `refusedSessionOptions.maxTokens`). */
   /**
    * Runtime-native reasoning-effort level for every turn of this Session, one
    * of the chosen model's `ModelEntry.effortLevels`. Applied at open, with or
