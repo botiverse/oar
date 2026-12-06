@@ -105,8 +105,28 @@ test("claude withdrawing a question closes it; an exit closes the rest", async (
   expect(replies(child)).toEqual([]);
 });
 
-test.each([["--permission-mode", "plan"], ["--permission-prompts=none"]])("%j cannot be combined with host questions", async (...launchArgs) => {
+test.each([
+  ["default", ["--permission-mode", "default"]],
+  ["acceptEdits", ["--permission-mode", "acceptEdits"]],
+  ["plan", ["--permission-mode=plan"]],
+] as const)("host questions combine with --permission-mode %s without bypass or --permission-prompts none", async (_mode, launchArgs) => {
+  const { session, args, child } = await open({ userQuestions: "host", launchArgs });
+  expect(args).not.toContain("--dangerously-skip-permissions");
+  expect(args).not.toContain("--permission-prompts");
+  expect(args.slice(args.indexOf("--permission-prompt-tool")).slice(0, 2)).toEqual(["--permission-prompt-tool", "stdio"]);
+  expect(args.slice(args.indexOf("--disallowed-tools"))).toEqual(["--disallowed-tools", "EnterPlanMode", "ExitPlanMode"]);
+  ask(child, "p", { toolName: "Write", input: { file_path: "a.txt", content: "x" } });
+  expect(replies(child)).toMatchObject([reply("p", { behavior: "deny" })]);
+  await session.dispose();
+});
+
+test.each([["--permission-mode", "dontAsk"], ["--permission-mode=dontAsk"], ["--permission-prompts=none"], ["--permission-prompts", "none"]])("%j cannot be combined with host questions", async (...launchArgs) => {
   await expect(open({ userQuestions: "host", launchArgs })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "userQuestions" });
+  expect(spawnLineProcess).not.toHaveBeenCalled();
+});
+
+test.each([["--permission-mode", "unknown"], ["--permission-mode=default", "--dangerously-skip-permissions"]])("invalid permission launchArgs %j still refuse on launchArgs with host questions", async (...launchArgs) => {
+  await expect(open({ userQuestions: "host", launchArgs })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "launchArgs" });
   expect(spawnLineProcess).not.toHaveBeenCalled();
 });
 

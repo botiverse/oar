@@ -65,16 +65,22 @@ export function claudeSettingsArgs(settings: JsonRecord, launchArgs: readonly st
   return ["--settings", JSON.stringify(settings)];
 }
 
-/** A permission mode brings `--permission-prompts none`, under which claude asks no one. */
+/** `--permission-prompts` (which OAR restricts to `none`) and `--permission-mode dontAsk` stop Claude from routing `AskUserQuestion` to OAR. */
 export function refuseQuestionLaunchArgs(launchArgs: readonly string[] | undefined): void {
-  const flag = (launchArgs ?? []).map((arg) => arg.split("=", 1)[0]).find((name) => name === "--permission-mode" || name === "--permission-prompts");
-  if (flag !== undefined) {
-    throw new UnsupportedOptionError("userQuestions", `claude cannot ask questions with ${flag} in launchArgs: it turns permission prompts off`);
+  const args = launchArgs ?? [];
+  for (const [index, arg] of args.entries()) {
+    const [flag] = arg.split("=", 1);
+    if (flag === "--permission-prompts") {
+      throw new UnsupportedOptionError("userQuestions", "claude cannot ask questions with --permission-prompts in launchArgs: it turns permission prompts off");
+    }
+    if (flag === "--permission-mode" && (arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : args[index + 1]) === "dontAsk") {
+      throw new UnsupportedOptionError("userQuestions", "claude cannot ask questions with --permission-mode dontAsk in launchArgs: dontAsk denies AskUserQuestion locally");
+    }
   }
 }
 
-/** Keep explicit native modes noninteractive; omission preserves OAR's default bypass. */
-export function claudePermissionArgs(launchArgs: readonly string[] | undefined): readonly string[] {
+/** Keep explicit native modes noninteractive; with host questions OAR routes `--permission-prompt-tool stdio` and denies non-question approvals instead of adding `--permission-prompts none`. Omission preserves OAR's default bypass. */
+export function claudePermissionArgs(launchArgs: readonly string[] | undefined, userQuestions?: "host"): readonly string[] {
   const args = launchArgs ?? [];
   let hasMode = false;
   for (const [index, arg] of args.entries()) {
@@ -93,5 +99,5 @@ export function claudePermissionArgs(launchArgs: readonly string[] | undefined):
   if (hasMode && args.some((arg) => arg.split("=", 1)[0] === "--dangerously-skip-permissions")) {
     throw new UnsupportedOptionError("launchArgs", "claude --dangerously-skip-permissions overrides the requested --permission-mode; choose one permission policy");
   }
-  return hasMode ? ["--permission-prompts", "none"] : ["--dangerously-skip-permissions"];
+  return hasMode ? (userQuestions === "host" ? [] : ["--permission-prompts", "none"]) : ["--dangerously-skip-permissions"];
 }
