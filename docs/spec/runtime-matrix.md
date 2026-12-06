@@ -132,6 +132,19 @@ resume.
 | DSH (`< 0.2.1-rc.5` or unreadable) | Refused at open (`UnsupportedOptionError("sessionLogUpload", ...)`), declared in `sessionCapabilities`. |
 | All other runtimes | Refused at open (`refusedSessionOptions.sessionLogUpload`): no verified switch. |
 
+## Output token limit
+
+`SessionOptions.maxTokens` caps output tokens per model request to a positive
+safe integer. Non-integer, non-positive, or unsafe values are refused centrally
+with `UnsupportedOptionError("maxTokens", ...)` before anything starts.
+Omission preserves the runtime and model default. Supply it again on resume.
+
+| Runtime | `maxTokens` |
+|---|---|
+| DSH (`>= 0.2.1-rc.5`) | Passed through native `AgentOptions.maxTokens` to `agents.create()` and `agents.resume()`. Applies across turns of the opened session and immediately on the first request of a resumed session; omitting `maxTokens` on resume restores the model/adapter default rather than carrying the saved session's cap. Scoped per agent via `AgentOptions` rather than a process-wide request hook, so child subagents with their own `agentOptions.maxTokens` keep their override ([details](../runtimes/dsh.md#oar-mapping), [vendor test](../../sea-trial/vendor/dsh-max-tokens.vendor.test.ts)). |
+| DSH (`< 0.2.1-rc.5` or unreadable) | Refused at open (`UnsupportedOptionError("maxTokens", ...)`), declared in `sessionCapabilities`. |
+| All other runtimes | Refused at open (`refusedSessionOptions.maxTokens`): no verified per-session output token limit channel. |
+
 ## Native permissions
 
 `SessionOptions.nativePermissions: "inherit"` leaves the runtime's own
@@ -1045,7 +1058,7 @@ reading the message.
 
 `Runtime.refusedSessionOptions` declares, before any session opens, the
 `SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`), each with that reason. The adapter checks the same map, so
+non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`; `maxTokens`: any value), each with that reason. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even
@@ -1071,6 +1084,8 @@ app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processe
 ([native memory default](#native-memory-default)),
 `sessionLogUpload: "off"` everywhere except DSH `>= 0.2.1-rc.5`
 ([session log upload](#session-log-upload)),
+`maxTokens` everywhere except DSH `>= 0.2.1-rc.5`
+([output token limit](#output-token-limit)),
 `nativePermissions: "inherit"` everywhere except Codex
 ([native permissions](#native-permissions)),
 and `userQuestions: "host"` everywhere except Claude and Codex
@@ -1078,7 +1093,7 @@ and `userQuestions: "host"` everywhere except Claude and Codex
 for want of a verified way to end one aborted turn's processes while the
 session stays usable (in the host process, no process tree of its own to
 read), a below-user default settings layer, a verified vendor session-log
-upload switch, a verified per-session native permissions inherit path, or a verified way for a host to answer questions. Claude and Codex accept forks through a chosen turn. OpenCode v2
+upload switch, a verified per-session output token limit channel, a verified per-session native permissions inherit path, or a verified way for a host to answer questions. Claude and Codex accept forks through a chosen turn. OpenCode v2
 can copy a whole session. Other adapters refuse `fork`
 ([forking a session](#forking-a-session)). `modelRequests: "latest"` is accepted
 by Claude (`>= 2.1.274`) and Pi SDK, and refused elsewhere
@@ -1088,7 +1103,7 @@ on Claude's ordered scale `low < medium < high < xhigh < max` when
 `SessionOptions.effort` is given, and reporting the applied level through
 `Session.effort()`) and refused by all
 other core runtimes and `pi-durable` via `refusedSessionOptions.effortFallback`.
-The table omits all nine, apart
+The table omits all ten, apart
 from Codex's shared-placement refusal and Claude's row below (and Cursor's `serviceTierFallback` refusal is noted in its row).
 These refusals have one reason wherever the table lists them: `serviceTier`,
 no verified per-session tier setting and readback; `outputSchema`, no

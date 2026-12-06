@@ -90,7 +90,7 @@ it differs from the request, the open is refused rather than run.
 | abort | `agent.cancel({kind: "user"}, {keepInbox: false})` | Accepted is delivery; the outcome is the native `turn/end`. Pending inbox entries are discarded natively and reported as `input_dropped`. `keepInbox: true` would leave them stranded on an idle agent. A 10-second fallback kills the process if no turn end follows. |
 | dispose | `handle.dispose()`, `persistence.flush()`, stdin close | Native turn end `aborted` with `{kind: "disposed"}`; pending inbox entries are discarded natively. The process owner bounds shutdown and removes survivors; the `exited` response answers the request. |
 | nativeSessionFile | `sessionPersistence.stat(id)` (`location.path`) | Available from `0.2.2-alpha.2` (`0.2.1-rc.5` omits `location` on `stat(id)`, so `sessionCapabilities` declares `false` and the session member is absent below `0.2.2-alpha.2`). Queries `stat(id)` on each live call so selected-generation changes are picked up rather than cached; on an explicit call when `stat(id)` has not materialized yet while `session.seq > 0` (DSH's 200 ms live-write batch), drains the session via `sessions.flush(session)` before re-reading `stat(id)` without flushing a 0-event session. Returns the native absolute path once a regular file exists on disk (typically `session.v4.jsonl.zstd`), `null` before materialization, and remains readable after disposal from the last observed path. |
-| maxTokens | Cordis `ctx.on("agent/request", ...)` waterfall hook | Available from `0.2.1-rc.5`. Passed through the private `oar-dsh-bridge` plugin config on open and resume (no user file edited) and fails closed with `UnsupportedOptionError("maxTokens", ...)` when `ctx.on` is unavailable or `maxTokens` is not a positive safe integer. |
+| maxTokens | `AgentOptions.maxTokens` on `agents.create` and `agents.resume` | Available from `0.2.1-rc.5` (verified end to end against real DSH `0.2.1-rc.5` and `0.2.2-rc.5` in [`dsh-max-tokens.vendor.test.ts`](../../sea-trial/vendor/dsh-max-tokens.vendor.test.ts)). Routed through `dshAgentOptions` so the cap applies across turns of the opened session and immediately on the first request of a resumed session; omitting `maxTokens` on resume restores the model/adapter default rather than carrying the saved session's cap. Using per-agent `AgentOptions` instead of a root request hook leaves child subagents' own `agentOptions.maxTokens` overrides intact (while children without an override follow DSH's native inheritance). Non-positive or non-safe-integer values and versions below `0.2.1-rc.5` are refused before launch with `UnsupportedOptionError("maxTokens", ...)`. |
 
 `inject` has no OAR control and is not exposed.
 
@@ -270,7 +270,8 @@ report links those results; its manual Claude/Codex comparisons are Linux only.
 ## Session options
 
 Supported: `cwd`, `resume`, `env`, `model` as `provider/model` (a bare name is
-refused at open: it has no route), `effort` as `reasoningEffort`, and per-session
+refused at open: it has no route), `effort` as `reasoningEffort`, `maxTokens` as
+`AgentOptions.maxTokens`, and per-session
 stdio or streamable HTTP `mcpServers` ([MCP details](#session-mcp-servers)), `name`,
 `disallowedTools` ([native title and tool boundaries](#session-name-and-tool-denial)),
 `systemPrompt` and `appendSystemPrompt` ([prompt boundaries](#system-prompts)),

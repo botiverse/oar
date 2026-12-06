@@ -37,7 +37,7 @@ function openFailure(error: unknown, sessionId: string, resuming: boolean): unkn
   if (error.native.name === "SessionPersistenceNotFoundError") {
     return new SessionNotFoundError(sessionId, `DSH has no saved session ${sessionId}`, { method: "sessionPersistence.open", native: error.native });
   }
-  if ((error.code === "native_method_unavailable" || error.code === "option_not_applied") && (error.capability === "name" || error.capability === "disallowedTools" || error.capability === "additionalDirectories" || error.capability === "sessionLogUpload" || error.capability === "maxTokens")) {
+  if ((error.code === "native_method_unavailable" || error.code === "option_not_applied") && (error.capability === "name" || error.capability === "disallowedTools" || error.capability === "additionalDirectories" || error.capability === "sessionLogUpload")) {
     return new UnsupportedOptionError(error.capability, error.message);
   }
   if (error.code === "prompt_not_applied" && (error.capability === "systemPrompt" || error.capability === "appendSystemPrompt")) {
@@ -103,10 +103,7 @@ async function open(command: string, options: SessionOptions, env: NodeJS.Proces
   const agentOptions = dshAgentOptions(options);
   const kernel = credentials.kernel(sessionId);
   let projection = initialDshProjection(sessionId);
-  const { child, directory, profileLoaded } = await launchDsh(command, options.cwd, env, {
-    disableSessionLogUpload: options.sessionLogUpload === "off",
-    ...(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens }),
-  });
+  const { child, directory, profileLoaded } = await launchDsh(command, options.cwd, env, { disableSessionLogUpload: options.sessionLogUpload === "off" });
   const fallback = createAbortFallback(() => { child.kill(); });
   let exited = false;
   let hasSessionFileStat = false;

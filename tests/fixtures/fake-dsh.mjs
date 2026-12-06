@@ -29,11 +29,6 @@ if (mode === "stdout-noise") { process.stdout.write("not json at all\n"); }
 const listeners = new Map();
 const on = (channel, listener) => { listeners.set(channel, [...(listeners.get(channel) ?? []), listener]); return () => {}; };
 const emit = (channel, ...args) => { for (const listener of listeners.get(channel) ?? []) { listener(...args); } };
-const waterfall = async (channel, payload, fallback) => {
-  const stack = [...(listeners.get(channel) ?? [])];
-  const invoke = async (index) => (index < stack.length ? await stack[index](payload, () => invoke(index + 1)) : await fallback());
-  return await invoke(0);
-};
 const missing = new Set((process.env.FAKE_DSH_MISSING ?? "").split(",").filter((name) => name.length > 0));
 const sessions = new Map();
 const materializedFiles = new Map();
@@ -50,11 +45,12 @@ function materializeBuffered(id) {
   materializedFiles.set(id, path);
 }
 
-function makeAgent(id) {
+function makeAgent(id, agentOptions = {}) {
   const nextTurn = [];
   const header = { id, cwd: process.env.FAKE_DSH_CWD ?? process.cwd() };
   const session = { id, header, seq: 0 };
   const agent = {
+    options: agentOptions,
     session,
     status: "idle",
     inbox: {
@@ -73,12 +69,17 @@ function makeAgent(id) {
     if (agent.status === "idle" && mode !== "hold") {
       agent.status = "running";
       emit("session/event", session, { type: "turn/start", seq: 0, time: 0, data: { turn: 1 } });
-      setTimeout(async () => {
+      setTimeout(() => {
         const turn = (turnCounts.get(id) ?? 0) + 1;
         turnCounts.set(id, turn);
         session.seq = turn;
         if (process.env.FAKE_DSH_EMIT_REQUEST_HEADER === "1") {
-          const config = await waterfall("agent/request", { agent, turn, step: 0 }, async () => ({ provider: "local", model: "thinks", maxTokens: 256_000 }));
+          const config = {
+            provider: agentOptions.provider ?? "local",
+            model: agentOptions.model ?? "thinks",
+            ...(agentOptions.reasoningEffort === undefined ? {} : { reasoningEffort: agentOptions.reasoningEffort }),
+            maxTokens: agentOptions.maxTokens ?? 256_000,
+          };
           emit("session/event", session, { type: "request/header", seq: turn, time: 0, data: { header: { config } } });
         }
         const path = fakeSessionFile(id, turn);
@@ -105,20 +106,22 @@ function makeAgent(id) {
   return agent;
 }
 
-function handleFor(id) {
-  const agent = makeAgent(id);
+function handleFor(id, agentOptions) {
+  const agent = makeAgent(id, agentOptions);
   sessions.set(id, agent);
   return { agent, dispose: async () => { disposedSessions.add(id); if (mode === "dispose-fails") { throw new Error("native dispose failed"); } } };
 }
 
 const agents = {
-  ...(missing.has("create") ? {} : { create: async ({ sessionId, setup }) => { const handle = handleFor(mode === "wrong-id" ? "another-id" : sessionId); await setup?.({}, handle.agent); return handle; } }),
-  ...(missing.has("resume") ? {} : { resume: async ({ resumeSessionId, setup }) => { const handle = handleFor(resumeSessionId); await setup?.({}, handle.agent); return handle; } }),
+  ...(missing.has("create") ? {} : { create: async ({ sessionId, agentOptions, setup }) => { const handle = handleFor(mode === "wrong-id" ? "another-id" : sessionId, agentOptions); await setup?.({}, handle.agent); return handle; } }),
+  ...(missing.has("resume") ? {} : { resume: async ({ resumeSessionId, agentOptions, setup }) => { const handle = handleFor(resumeSessionId, agentOptions); await setup?.({}, handle.agent); return handle; } }),
 };
 const persistence = {
   ...(missing.has("open") ? {} : { open: async (id) => {
     if (id.startsWith("00000000")) { throw Object.assign(new Error(`session "${id}" not found`), { name: "SessionPersistenceNotFoundError", sessionId: id }); }
-    return { header: { id, ...(mode === "no-saved-cwd" ? {} : { cwd: process.env.FAKE_DSH_CWD ?? process.cwd() }) }, read: async () => ({ events: [] }), close: async () => {} };
+    const savedMaxTokens = process.env.FAKE_DSH_SAVED_MAX_TOKENS === undefined ? undefined : Number(process.env.FAKE_DSH_SAVED_MAX_TOKENS);
+    const events = savedMaxTokens === undefined ? [] : [{ type: "request/header", data: { header: { config: { provider: "local", model: "thinks", maxTokens: savedMaxTokens } } } }];
+    return { header: { id, ...(mode === "no-saved-cwd" ? {} : { cwd: process.env.FAKE_DSH_CWD ?? process.cwd() }) }, read: async () => ({ events }), close: async () => {} };
   } }),
   ...(missing.has("stat") ? {} : { stat: async (id) => {
     if (process.env.FAKE_DSH_STAT_THROW_AFTER_DISPOSE === "1" && disposedSessions.has(id)) {
@@ -192,7 +195,7 @@ const ctx = {
     return { ctx: { fiber: { state: mode === "mcp-inactive" ? 0 : 2, await: async () => {} } } };
   },
   get: (name) => name === "loader" ? (mode === "no-loader" ? undefined : loader) : services[name],
-  ...(missing.has("ctx.on") ? {} : { on }),
+  on,
   effect: () => {},
 };
 bridge.apply(ctx, bridgeRow.config ?? {});

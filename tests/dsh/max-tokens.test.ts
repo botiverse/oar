@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { dshRuntime, UnsupportedOptionError, type Session } from "../../packages/oar/src/index.js";
 import { awaitTurnEnd } from "../../packages/oar/src/observe/turns.js";
+import { dshAgentOptions } from "../../packages/oar/src/runtimes/dsh/options.js";
 import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { fakeAgentBinary } from "../fixtures/process-tree.js";
 
@@ -23,10 +24,17 @@ function observedMaxTokens(session: Session): unknown {
   return undefined;
 }
 
+test("dshAgentOptions routes maxTokens alongside model and effort", () => {
+  expect(dshAgentOptions({ maxTokens: 512 })).toEqual({ maxTokens: 512 });
+  expect(dshAgentOptions({ model: "p/m", effort: "low", maxTokens: 1024 })).toEqual({
+    provider: "p", model: "m", reasoningEffort: "low", maxTokens: 1024,
+  });
+});
+
 test.each([
   ["open", {}],
   ["resume", { resume: "11111111-1111-4111-8111-111111111111" }],
-] as const)("DSH applies SessionOptions.maxTokens through its agent/request hook on %s", async (_label, extra) => {
+] as const)("DSH routes SessionOptions.maxTokens through AgentOptions.maxTokens on %s", async (_label, extra) => {
   const session = await dshRuntime.session(installation, {
     cwd: dir, ...extra, maxTokens: 2048, env: { FAKE_DSH_EMIT_REQUEST_HEADER: "1" },
   });
@@ -39,9 +47,12 @@ test.each([
   }
 });
 
-test("omitting maxTokens preserves DSH's default request maxTokens", async () => {
+test.each([
+  ["open", {}],
+  ["resume", { resume: "11111111-1111-4111-8111-111111111111" }],
+] as const)("omitting maxTokens on %s uses DSH's default without carrying a saved cap", async (_label, extra) => {
   const session = await dshRuntime.session(installation, {
-    cwd: dir, env: { FAKE_DSH_EMIT_REQUEST_HEADER: "1" },
+    cwd: dir, ...extra, env: { FAKE_DSH_EMIT_REQUEST_HEADER: "1", FAKE_DSH_SAVED_MAX_TOKENS: "512" },
   });
   try {
     const sent = await session.prompt("hello");
@@ -63,12 +74,4 @@ test("DSH refuses maxTokens below 0.2.1-rc.5 before spawning", async () => {
   const old = { kind: "available", via: "executable", command: "/nonexistent/dsh", version: "0.2.1-rc.4" } as const;
   await expect(dshRuntime.session(old, { cwd: dir, maxTokens: 1024 }))
     .rejects.toMatchObject({ name: "UnsupportedOptionError", option: "maxTokens" });
-});
-
-test("DSH fails closed on maxTokens when Cordis ctx.on is unavailable", async () => {
-  const refused = await dshRuntime.session(installation, {
-    cwd: dir, maxTokens: 1024, env: { FAKE_DSH_MISSING: "ctx.on" },
-  }).catch((error: unknown) => error);
-  expect(refused).toBeInstanceOf(UnsupportedOptionError);
-  expect(refused).toMatchObject({ option: "maxTokens" });
 });

@@ -46,7 +46,7 @@ export function dshSessionLogUploadRefusal(version: string | undefined): Pick<Re
     : { sessionLogUpload: `DSH session-log upload control requires a verified version of ${DSH_MINIMUM_VERSION} or later` };
 }
 
-/** DSH 0.2.1-rc.5 and later expose the Cordis `agent/request` waterfall hook for per-session output token limits. */
+/** DSH 0.2.1-rc.5 and later honor native AgentOptions.maxTokens on agents.create() and agents.resume() (verified on 0.2.1-rc.5 and 0.2.2-rc.5). */
 export function dshMaxTokensRefusal(version: string | undefined): Pick<RefusedSessionOptions, "maxTokens"> {
   return semverAtLeast(version, DSH_MINIMUM_VERSION)
     ? {}
@@ -57,16 +57,20 @@ export interface DshAgentOptions {
   readonly provider?: string;
   readonly model?: string;
   readonly reasoningEffort?: string;
+  readonly maxTokens?: number;
 }
 
 /** DSH routes every request by provider and model; a bare model name has no route and would fail only at its first request. */
-export function dshAgentOptions(options: Pick<SessionOptions, "model" | "effort">): DshAgentOptions {
-  const { model, effort } = options;
-  const effortOption = effort === undefined ? {} : { reasoningEffort: effort };
-  if (model === undefined) { return effortOption; }
+export function dshAgentOptions(options: Pick<SessionOptions, "model" | "effort" | "maxTokens">): DshAgentOptions {
+  const { model, effort, maxTokens } = options;
+  const controls: DshAgentOptions = {
+    ...(effort === undefined ? {} : { reasoningEffort: effort }),
+    ...(maxTokens === undefined ? {} : { maxTokens }),
+  };
+  if (model === undefined) { return controls; }
   const separator = model.indexOf("/");
   if (separator <= 0 || separator === model.length - 1) {
     throw new UnsupportedOptionError("model", `DSH selects a model as provider/model, not ${JSON.stringify(model)}`);
   }
-  return { provider: model.slice(0, separator), model: model.slice(separator + 1), ...effortOption };
+  return { provider: model.slice(0, separator), model: model.slice(separator + 1), ...controls };
 }
