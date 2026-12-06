@@ -92,6 +92,8 @@ export type InstallationSnapshot =
 export interface InstallationProbeOptions {
   /** Same overlay as sessions: strings override, null removes, and the host is untouched. */
   readonly env?: SessionOptions["env"];
+  /** Overall wall-clock bound for probing subprocesses (readiness and `--version`). */
+  readonly timeoutMs?: number;
 }
 
 /** A local-only installation observation. Implementations must not perform account or usage I/O. */
