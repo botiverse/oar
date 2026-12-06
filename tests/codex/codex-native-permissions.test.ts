@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { SessionOptions } from "../../packages/oar/src/contracts/session.js";
 import { UnsupportedOptionError } from "../../packages/oar/src/index.js";
+import { codexLaunchSandboxMode } from "../../packages/oar/src/runtimes/codex/options.js";
 import { codexSession } from "../../packages/oar/src/runtimes/codex/session.js";
 import { asRecord, type JsonRecord } from "../../packages/oar/src/shared/json.js";
 import { fakeLineProcess, type FakeLineProcess } from "../fixtures/fake-line-process.js";
@@ -182,4 +183,48 @@ test("unexpected nativePermissions value rejects before spawning app-server", as
     nativePermissions: "auto",
   })).rejects.toSatisfy((error: unknown) => error instanceof UnsupportedOptionError && error.option === "nativePermissions");
   expect(spawnLineProcess).not.toHaveBeenCalled();
+});
+
+test.each(openModes)("options.env.OAR_CODEX_SANDBOX overrides process.env per session (%s)", async (label, opts, method) => {
+  process.env.OAR_CODEX_SANDBOX = "workspace-write";
+  const { requests, args } = await openAndDispose({ ...opts, env: { OAR_CODEX_SANDBOX: "read-only" } });
+  expect(args, label).toContain('sandbox_mode="read-only"');
+  const open = requests.find((request) => request.method === method);
+  expect(open?.params.approvalPolicy, label).toBe("never");
+  expect(open?.params.sandbox, label).toBe(method === "thread/start" ? undefined : "read-only");
+});
+
+test.each(openModes)("options.env.OAR_CODEX_SANDBOX inherit skips sandbox_mode and RPC sandbox while keeping approvalPolicy never (%s)", async (label, opts, method) => {
+  process.env.OAR_CODEX_SANDBOX = "read-only";
+  const { requests, args } = await openAndDispose({ ...opts, env: { OAR_CODEX_SANDBOX: "inherit" } });
+  expect(args.some((arg) => arg.startsWith("sandbox_mode=")), label).toBe(false);
+  const open = requests.find((request) => request.method === method);
+  expect(open?.params.approvalPolicy, label).toBe("never");
+  expect(open?.params, label).not.toHaveProperty("sandbox");
+});
+
+test.each(openModes)("options.env.OAR_CODEX_SANDBOX null clears inherited process.env back to danger-full-access (%s)", async (label, opts, method) => {
+  process.env.OAR_CODEX_SANDBOX = "read-only";
+  const { requests, args } = await openAndDispose({ ...opts, env: { OAR_CODEX_SANDBOX: null } });
+  expect(args, label).toContain('sandbox_mode="danger-full-access"');
+  const open = requests.find((request) => request.method === method);
+  expect(open?.params.approvalPolicy, label).toBe("never");
+  expect(open?.params.sandbox, label).toBe(method === "thread/start" ? undefined : "danger-full-access");
+});
+
+test.each(openModes)("nativePermissions inherit wins over options.env.OAR_CODEX_SANDBOX (%s)", async (label, opts, method) => {
+  const { requests, args } = await openAndDispose({ ...opts, nativePermissions: "inherit", env: { OAR_CODEX_SANDBOX: "danger-full-access" } });
+  expect(args.some((arg) => arg.startsWith("sandbox_mode=")), label).toBe(false);
+  const open = requests.find((request) => request.method === method);
+  expect(open?.params, label).not.toHaveProperty("approvalPolicy");
+  expect(open?.params, label).not.toHaveProperty("sandbox");
+});
+
+test("codexLaunchSandboxMode applies options.env over the inherited env without mutating it", () => {
+  const baseEnv: Readonly<NodeJS.ProcessEnv> = { OAR_CODEX_SANDBOX: "workspace-write" };
+  expect(codexLaunchSandboxMode({ cwd: "/work" }, baseEnv)).toBe("workspace-write");
+  expect(codexLaunchSandboxMode({ cwd: "/work", env: { OAR_CODEX_SANDBOX: "read-only" } }, baseEnv)).toBe("read-only");
+  expect(codexLaunchSandboxMode({ cwd: "/work", env: { OAR_CODEX_SANDBOX: null } }, baseEnv)).toBe("danger-full-access");
+  expect(codexLaunchSandboxMode({ cwd: "/work", nativePermissions: "inherit", env: { OAR_CODEX_SANDBOX: "read-only" } }, baseEnv)).toBe("inherit");
+  expect(baseEnv.OAR_CODEX_SANDBOX).toBe("workspace-write");
 });
