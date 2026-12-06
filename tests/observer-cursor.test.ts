@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { createSessionKernel, sealSession } from "../packages/oar/src/kernel.js";
 import type { Event } from "../packages/oar/src/contracts/session.js";
 import { observeConversation } from "../packages/oar/src/observe/conversation.js";
@@ -111,6 +111,10 @@ test.each(["prompt", "link", "open"] as const)("a later root %s corrects a provi
   expect(reduceSessionView(provisional, next)).toMatchObject({ rootSessionId: "root", model: null });
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 test("coalescing across a cursor emits only text after the boundary", () => {
   const { kernel, session } = fixture();
   const text = (value: string) => kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: value }] });
@@ -120,4 +124,62 @@ test("coalescing across a cursor emits only text after the boundary", () => {
   const events: Event[] = [];
   session.events(event => { events.push(event); }, { cursor: { sessionId: session.id, afterSeq: prefix.seq }, coalesceText: true });
   expect(events).toMatchObject([{ kind: "text_delta", text: "after" }, { kind: "model", model: "a" }]);
+});
+
+test("unsubscribing from coalesced events cancels pending maxHoldMs flush", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { kernel, session } = fixture();
+  const events: Event[] = [];
+  const unsubscribe = session.events(event => { events.push(event); }, { coalesceText: { maxHoldMs: 100 } });
+  kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: "hel" }, { kind: "text_delta", text: "lo" }] });
+  expect({ events, timers: vi.getTimerCount() }).toEqual({ events: [], timers: 1 });
+  unsubscribe();
+  unsubscribe();
+  vi.advanceTimersByTime(200);
+  expect({ events, timers: vi.getTimerCount() }).toEqual({ events: [], timers: 0 });
+});
+
+test("unsubscribing inside a non-text coalesced flush suppresses the trailing event", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { kernel, session } = fixture();
+  const events: Event[] = [];
+  const unsubscribe = session.events(event => {
+    events.push(event);
+    unsubscribe();
+  }, { coalesceText: { maxHoldMs: 100 } });
+  kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: "first" }] });
+  kernel.frame({ type: "model", native: {}, events: [{ kind: "model", model: "m" }] });
+  expect(events).toMatchObject([{ kind: "text_delta", text: "first" }]);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("unsubscribing inside a lane-change flush does not arm a new hold timer", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { kernel, session } = fixture();
+  const events: Event[] = [];
+  const unsubscribe = session.events(event => {
+    events.push(event);
+    unsubscribe();
+  }, { coalesceText: { maxHoldMs: 100 } });
+  kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: "a", phase: "commentary" }] });
+  kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: "b", phase: "final_answer" }] });
+  vi.advanceTimersByTime(200);
+  expect(events).toMatchObject([{ kind: "text_delta", text: "a", phase: "commentary" }]);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a rawEvents error during coalesced replay cancels any pending maxHoldMs timer", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { kernel } = fixture();
+  const held = kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: "buffered" }] });
+  const session = sealSession({
+    id: "root", capabilities: { queue: { durable: false }, attribution: "none", images: false },
+    prompt: async (input) => kernel.control({ kind: "prompt", input }, () => ({ kind: "accepted" })),
+    queue: async (input) => kernel.control({ kind: "queue", input }, () => ({ kind: "accepted", queued: "adapter" })),
+    abort: async () => kernel.control({ kind: "abort" }, () => ({ kind: "accepted" })),
+    rawEvents: (observer) => { observer(held); throw new Error("boom"); },
+    records: () => kernel.records(), graph: () => kernel.graph(), dispose: async () => {},
+  });
+  expect(() => session.events(() => {}, { cursor: { sessionId: session.id, afterSeq: -1 }, coalesceText: { maxHoldMs: 100 } })).toThrow("boom");
+  expect(vi.getTimerCount()).toBe(0);
 });

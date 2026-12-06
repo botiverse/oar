@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, expect, test, vi } from "vitest";
-import { coalesceText, eventsOf } from "../packages/oar/src/observe/events.js";
+import { coalesceText, createTextCoalescer, eventsOf } from "../packages/oar/src/observe/events.js";
 import { simpleStateOf as simpleStateOfSync } from "../packages/oar/src/observe/observe-agent.js";
 import { awaitTurnEnd } from "../packages/oar/src/observe/turns.js";
 import type { Event, EventObserver, RawEvent, RuntimeEventBody } from "../packages/oar/src/index.js";
@@ -93,6 +93,19 @@ test("coalesceText maxHoldMs flushes a held block on quiescence (virtual time)",
   assert.deepEqual(seen, [], "held while the stream is briefly quiet");
   vi.advanceTimersByTime(1);
   assert.deepEqual(seen, ["text:ab"], "quiescence flush after maxHoldMs");
+});
+
+test("createTextCoalescer cancel clears a pending maxHoldMs timer and drops held text", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const seen: string[] = [];
+  const coalescer = createTextCoalescer((item) => { seen.push(describeEvent(item)); }, { maxHoldMs: 100 });
+  const observer = flat(coalescer.observe);
+  observer(event([{ kind: "text_delta", text: "a" }, { kind: "text_delta", text: "b" }]));
+  expect(vi.getTimerCount()).toBe(1);
+  coalescer.cancel();
+  vi.advanceTimersByTime(200);
+  observer(event([{ kind: "text_delta", text: "c" }, { kind: "model", model: "m" }]));
+  expect({ timers: vi.getTimerCount(), seen }).toEqual({ timers: 0, seen: [] });
 });
 
 test("coalesceText merges readable reasoning without swallowing redaction, per agent", () => {
