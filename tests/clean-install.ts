@@ -143,14 +143,15 @@ import type { SubagentReport } from "@botiverse/oar/agents/report";
 import * as brands from "@botiverse/oar/brands";
 import * as suggestedVersions from "@botiverse/oar/suggested-versions";
 import * as kernel from "@botiverse/oar/kernel";
+import * as mcp from "@botiverse/oar/mcp";
 import * as observe from "@botiverse/oar/observe";
 import * as testing from "@botiverse/oar/testing";
 import { createPiProviderAuth, createPiRuntime, type PiProviderAuthOptions } from "@botiverse/oar/runtimes/pi";
 
-export const entries = [oar, browser, capabilities, forms, agents, report, brands, suggestedVersions, kernel, observe, testing];
+export const entries = [oar, browser, capabilities, forms, agents, report, brands, suggestedVersions, kernel, mcp, observe, testing];
 export const runtimeAuthorHelpers = [kernel.inputImagesRefusal, kernel.withdrawHeld, browser.withdrawHeld];
 export type RuntimeAuthorQueue = kernel.HeldInput[];
-export const hostEntrances = [oar.defaultRuntimes, oar.orient, oar.openVoyage, oar.createRuntimeRegistry, oar.defineRuntime, oar.promptAndWait, testing.scriptedRuntime, createPiRuntime];
+export const hostEntrances = [oar.defaultRuntimes, oar.orient, oar.openVoyage, oar.createRuntimeRegistry, oar.defineRuntime, oar.promptAndWait, mcp.serveMcpTools, testing.scriptedRuntime, createPiRuntime];
 export type HostContracts = [oar.Runtime, oar.RuntimeRegistry, oar.Session, oar.SessionOptions, oar.Event, oar.DeliverResult, oar.TurnOutcome, oar.VoyageRecorder, oar.Orientation, oar.OrientationDepth, oar.OrientOptions, oar.RuntimeOrientation, oar.Probe<unknown>, testing.ScriptedTurn];
 export type HostSessionMembers = Pick<oar.Session, "deliver" | "steer" | "resources">;
 
@@ -248,10 +249,10 @@ const browser = await build({
 });
 assert.deepEqual(Object.values(browser.metafile.outputs).flatMap((output) => output.imports), []);
 
-run(process.execPath, ["--input-type=module", "-e", REPORT_PROBE], host);
-run(process.execPath, ["--input-type=module", "-e", FORMS_PROBE], host);
-run(process.execPath, ["--input-type=module", "-e", CAPABILITIES_PROBE], host);
-run(process.execPath, ["--input-type=module", "-e", PI_AUTH_PROBE], host);
+const mcpCheck = 'import assert from "node:assert/strict"; import { registerHooks } from "node:module"; const loaded = []; registerHooks({ load(u, c, n) { loaded.push(u); return n(u, c); } }); const m = await import("@botiverse/oar/mcp"); assert.deepEqual(Object.keys(m), ["serveMcpTools"]); assert.equal(loaded.some((u) => u.includes("/dist/runtimes/")), false);';
+for (const script of [REPORT_PROBE, FORMS_PROBE, CAPABILITIES_PROBE, mcpCheck, PI_AUTH_PROBE]) {
+  run(process.execPath, ["--input-type=module", "-e", script], host);
+}
 assert.equal(existsSync(path.join(host, "node_modules/@cursor")), false, "@cursor/sdk was installed without being asked for");
 assert.equal(existsSync(path.join(host, "node_modules/@earendil-works/pi-durable")), false, "pi-durable was installed without being asked for");
 const bare = probe(host);
