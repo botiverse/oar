@@ -175,7 +175,7 @@ recorded. Evidence: [probe](../../experiments/user-questions-2026-11-25.md),
 
 | Runtime | `userQuestions: "host"` |
 |---|---|
-| Claude (`>= 2.1.274`) | Single choice, several choices and free text. Adds `--permission-prompt-tool stdio` and disallows `EnterPlanMode` and `ExitPlanMode`; every `can_use_tool` that is not `AskUserQuestion` is denied. Refused with `--permission-mode` or `--permission-prompts` in `launchArgs`. |
+| Claude (`>= 2.1.274`) | Single choice, several choices and free text. Adds `--permission-prompt-tool stdio` and disallows `EnterPlanMode` and `ExitPlanMode`; every `can_use_tool` that is not `AskUserQuestion` is denied. Combines with `--permission-mode` `default`, `acceptEdits` or `plan` (omitting both bypass and `--permission-prompts none`); refused with `--permission-mode dontAsk` or `--permission-prompts` in `launchArgs`. |
 | Codex (`>= 0.107.0`) | Single choice and free text; several selected options are rejected `unsupported`. Sets `features.default_mode_request_user_input=true`, which Codex marks under development. |
 | All other runtimes, and older or unreported versions | Refused at open (`refusedSessionOptions.userQuestions`). |
 
@@ -802,7 +802,10 @@ again on resume.
 | pi, pi-durable, cursor | refused: they run in the host process through their SDKs, with no command line; cursor's subprocess mode runs the SDK in a Node child of OAR's, with no Cursor command line either |
 
 For Claude, `--permission-mode` (`default`, `dontAsk`, `acceptEdits`, `plan`)
-replaces OAR's default bypass and adds `--permission-prompts none`. OAR
+replaces OAR's default bypass and adds `--permission-prompts none` (omitted
+when `SessionOptions.userQuestions: "host"` is combined with `default`,
+`acceptEdits` or `plan`, where `--permission-prompt-tool stdio` routes
+questions to the host and denies non-question approvals). OAR
 refuses `--permission-prompt-tool`, non-`none` prompt targets, missing or
 unknown modes, and a conflicting bypass flag before spawning. The mode
 and prompt target support both separate-value and equals spelling.

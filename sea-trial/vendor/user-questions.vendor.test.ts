@@ -1,8 +1,9 @@
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { access, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { appRequestKind, awaitTurnEnd, claudeRuntime, codexRuntime, userQuestionOf, type Event, type Session, type UserQuestionAnswer } from "../../packages/oar/src/index.js";
+import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { startClaudeAimock, startCodexAimock } from "../harness/aimock.js";
 import { expectAvailable } from "./support/asserts.js";
 
@@ -114,5 +115,48 @@ test.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex secret question answ
     expect(recorded).toContain("Blue");
     expect(recorded).not.toContain(pin);
     expect(recorded).not.toContain(secretToken);
+  } finally { await session.dispose(); await provider.stop(); await rm(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
+}, 60_000);
+
+test.skipIf(process.env.OAR_TEST !== "claude-aimock").each([
+  ["default", false],
+  ["acceptEdits", true],
+  ["plan", false],
+] as const)("claude host questions combine with --permission-mode %s (Write allowed=%s)", async (mode, writeAllowed) => {
+  const results: string[] = [];
+  const temporary = await mkdtemp(path.join(tmpdir(), "oar-qperm-vendor-"));
+  const cwd = await realpath(temporary);
+  const filePath = path.join(cwd, "note.txt");
+  let step = 0;
+  const provider = await startClaudeAimock((mock) => {
+    mock.onMessage(/[\s\S]*/u, (request) => {
+      const last = request.messages.findLast((message) => message.role === "tool");
+      if (last !== undefined) { results.push(JSON.stringify(last.content)); }
+      if (!JSON.stringify(request.messages).includes("ASK_AND_WRITE")) { return { content: "metadata" }; }
+      step += 1;
+      if (step === 1) { return { toolCalls: [{ id: "call_q", name: CALLS.claude.name, arguments: JSON.stringify(CALLS.claude.arguments) }] }; }
+      if (step === 2) { return { toolCalls: [{ id: "call_w", name: "Write", arguments: JSON.stringify({ file_path: filePath, content: "ok" }) }] }; }
+      return { content: "finished" };
+    });
+  });
+  const installation = await claudeRuntime.installation();
+  expectAvailable(installation, "claude");
+  const session = await claudeRuntime.session(installation, {
+    cwd, model: "sonnet", userQuestions: "host", launchArgs: ["--permission-mode", mode],
+    env: { ...provider.env, HOME: cwd, USERPROFILE: cwd, CLAUDE_CONFIG_DIR: path.join(cwd, ".claude"), ANTHROPIC_AUTH_TOKEN: null, CLAUDE_CODE_OAUTH_TOKEN: null, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
+  });
+  try {
+    const prompt = await session.prompt("ASK_AND_WRITE");
+    expect(prompt.kind).toBe("accepted");
+    await expect.poll(() => session.records().some((record) => record.kind === "request" && record.direction === "toApp"), { timeout: 25_000 }).toBe(true);
+    const request = session.records().find((record) => record.kind === "request" && record.direction === "toApp");
+    if (request?.kind !== "request") { throw new Error("no native question request"); }
+    expect(await session.answerQuestion?.(request.id, { kind: "answered", answers: { "Which color?": { selected: ["Blue"] } } })).toMatchObject({ kind: "answered" });
+    expect(await awaitTurnEnd(session, prompt.seq)).toMatchObject({ kind: "completed" });
+    const init = session.records().flatMap((record) => record.kind === "frame" && record.body.type === "system/init" ? [asRecord(record.body.native)] : []).at(-1);
+    expect(init?.permissionMode).toBe(mode);
+    expect(results[0]).toMatch(/Blue/u);
+    const exists = await access(filePath).then(() => true, () => false);
+    expect(exists).toBe(writeAllowed);
   } finally { await session.dispose(); await provider.stop(); await rm(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
 }, 60_000);
