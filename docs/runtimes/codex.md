@@ -2313,3 +2313,43 @@ generate-json-schema`). After a tool call the values are the same. On
 `usageLimitExceeded` can take a unique reset from an exhausted current-turn
 `codex` window ([controls](../../experiments/codex-quota-errors/README.md),
 [when a limit resets](../spec/runtime-matrix.md#when-a-limit-resets)).
+
+## Experimental realtime voice
+
+Codex's app-server exposes experimental thread-scoped realtime voice methods
+(`thread/realtime/*` and `account/voiceSettings/*`, checked against upstream
+`openai/codex` `57a86aa4a619` and live on **codex-cli 0.174.0** with a ChatGPT
+Pro login and no `OPENAI_API_KEY`). Because this surface is Codex-only and
+marked experimental upstream, OAR keeps it off the cross-runtime `Session` and
+`Runtime` contracts and exports Codex-specific helpers from
+`@botiverse/oar/runtimes/codex`:
+
+- `experimentalCodexRealtime(session)` returns a `CodexRealtimeSession` for an
+  open Codex `Session` (or `null` for any other runtime), reusing the session's
+  `codex app-server` process and `threadId`:
+  - `startWebrtc(options)` sends `thread/realtime/start` with
+    `transport: { type: "webrtc", sdp }` and defaults `version` to `"v3"`
+    (omitted WebRTC `version` defaults to `"v1"` in Codex, which live ChatGPT
+    backends rejected with `invalid_quicksilver_alpha_header`). It awaits
+    `thread/realtime/started` and `thread/realtime/sdp` and returns the remote
+    SDP answer so a browser peer can connect directly while Codex keeps the
+    sideband channel on the thread.
+  - `stop()`, `appendText(text, role?)`, `appendSpeech(text)`, and `onEvent()`
+    forward `thread/realtime/*` controls and sideband notifications while
+    leaving every notification recorded losslessly in `session.records()`.
+- `experimentalCodexReadVoiceSettings(installation, options?)`,
+  `experimentalCodexWriteVoiceSettings(installation, options)`, and
+  `experimentalCodexListRealtimeVoices(installation, options?)` expose
+  `account/voiceSettings/read|write` (ChatGPT auth required) and
+  `thread/realtime/listVoices` (works without ChatGPT auth), redacting explicit
+  `options.env` credentials from both results and errors.
+
+Live verification on **0.174.0** (Linux x64, ChatGPT Pro login, no API key)
+confirmed `account/voiceSettings/read`, `thread/realtime/listVoices`,
+`thread/realtime/start` (`version: "v3"`, WebRTC returning a 1,515-byte remote
+SDP answer), and `thread/realtime/stop`. `account/voiceSettings/write`,
+`appendText`, and `appendSpeech` are checked against upstream source and fake
+app-server tests only, and full browser `RTCPeerConnection` audio plus
+delegated handoff turns remain to be verified with a live browser host.
+Codex's WebSocket audio transport (`thread/realtime/appendAudio`) currently
+requires an OpenAI API key in upstream source and is not wrapped here.

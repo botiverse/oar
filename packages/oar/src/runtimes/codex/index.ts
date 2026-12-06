@@ -69,3 +69,27 @@ export const codexRuntime = defineRedactedRuntime({
   authStatus: codexAuthStatus,
   session: codexSession,
 }, { execution: "process" });
+
+export {
+  experimentalCodexRealtime,
+  type CodexRealtimeEvent,
+  type CodexRealtimeInitialItem,
+  type CodexRealtimeOutputModality,
+  type CodexRealtimeSession,
+  type CodexRealtimeStartWebrtcOptions,
+  type CodexRealtimeTextRole,
+  type CodexRealtimeVersion,
+  type CodexRealtimeWebrtcStarted,
+} from "./realtime.js";
+export {
+  experimentalCodexListRealtimeVoices,
+  experimentalCodexReadVoiceSettings,
+  experimentalCodexWriteVoiceSettings,
+  type CodexRealtimeVoicesList,
+  type CodexRealtimeVoicesListOutcome,
+  type CodexVoiceOption,
+  type CodexVoiceQueryOptions,
+  type CodexVoiceSettingsReadOutcome,
+  type CodexVoiceSettingsWriteOutcome,
+  type CodexWriteVoiceSettingsOptions,
+} from "./voice-settings.js";
