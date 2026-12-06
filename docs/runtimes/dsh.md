@@ -118,7 +118,7 @@ captured probe frames of both versions. One native payload is one frame, its
 | Frame type | Events |
 |---|---|
 | `session/event:<type>` | durable log; see below; an unknown type stays a frame with no events |
-| `agent/assistant-stream` | `text_delta`, `reasoning`, `tool_call_input_delta` from transient chunks, with the native `attemptId` as `messageId` |
+| `agent/assistant-stream` | `text_delta`, `reasoning`, `tool_call_input_delta` from transient chunks, with the native `attemptId` as `messageId`; a call's argument chunks arrive before its durable `tool/call`, and the session view names that call's part when the start arrives |
 | `agent/status` | none |
 | `agent/error` | none; the native error object is structured, cause chain included (the probe kept only a string) |
 | `subagent/start`, `subagent/end` | `task_started`, `task_ended` keyed by the native `runId`, on the root; `completed`, `aborted` is `stopped`, any other reason is `failed` |
