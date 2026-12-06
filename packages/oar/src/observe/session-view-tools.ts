@@ -73,21 +73,26 @@ export function updateToolPart(draft: Draft, event: ToolUpdate, result: ToolResu
   });
 }
 
-/** Append raw fragments, or replace them with the complete input, without changing the call's state. False when no part holds the callId. */
+/**
+ * Append raw fragments, or replace them with the complete input, without changing the call's state.
+ * False when no eligible part holds the callId: once a newer turn is active, root input never
+ * rewrites a sealed prior turn (and non-root input only reaches a call that is still running).
+ */
 export function updateToolInput(draft: Draft, event: ToolInput): boolean {
   return replaceToolPart(draft, event, (part) => {
     if (event.kind === "tool_call_input_delta") { return { ...part, input: (part.input ?? "") + event.delta, inputPartial: true, ...elidedMark(event) }; }
     const { inputPartial: _partial, ...complete } = part;
     return { ...complete, input: event.input, ...elidedMark(event) };
-  });
+  }, { scope: "input" });
 }
 
 /**
- * Name the placeholder an earlier input or end left for this call (`tool: "?"`), keeping
- * what it has gathered: a runtime may stream a call's arguments before the call starts
- * (DSH's transient `tool-call-delta` chunks precede its durable `tool/call`). A complete
- * start input replaces the fragments. False when no placeholder holds the callId, so a
- * start for a call already named still adds its own part.
+ * Name the placeholder an earlier input or end left for this call (`tool: "?"`) in the
+ * current unended segment, keeping what it has gathered: a runtime may stream a call's
+ * arguments before the call starts (DSH's transient `tool-call-delta` chunks precede its
+ * durable `tool/call`). A complete start input replaces the fragments. Never crosses into
+ * an ended turn or past an exit/release boundary. False when no eligible placeholder holds
+ * the callId, so a start for a call already named or from a new turn adds its own part.
  */
 export function startToolPart(draft: Draft, event: Extract<Event, { kind: "tool_call_started" }>): boolean {
   return replaceToolPart(draft, event, (part) => {
@@ -99,7 +104,7 @@ export function startToolPart(draft: Draft, event: Extract<Event, { kind: "tool_
       ...elidedMark(event),
       ...(part.startedAt === undefined ? { startedAt: event.receivedAt } : {}),
     };
-  }, (part) => part.tool === "?");
+  }, { scope: "current", accepts: (part) => part.tool === "?" });
 }
 
 /** A trimmed record leaves the part's content incomplete from then on, whatever later records add. */
@@ -107,23 +112,48 @@ export function elidedMark(event: Event): Pick<ToolPart, "elided"> {
   return event.elided === true ? { elided: true } : {};
 }
 
+type ToolPartScope = "all" | "current" | "input";
+
 function replaceToolPart(
   draft: Draft,
   event: ToolUpdate | ToolInput | Extract<Event, { kind: "tool_call_started" }>,
   next: (part: ToolPart) => ToolPart,
-  accepts: (part: ToolPart) => boolean = () => true,
+  options: { readonly scope?: ToolPartScope; readonly accepts?: (part: ToolPart) => boolean } = {},
 ): boolean {
+  const scope = options.scope ?? "all";
+  const accepts = options.accepts ?? ((): boolean => true);
+  const rootLane = event.agentPath.length === 0 && (draft.rootSessionId === undefined || event.sessionId === draft.rootSessionId);
+  let sawActiveTurn = draft.openTurn !== -1;
+  let crossedSealedBoundary = false;
+
   for (let m = draft.messages.length - 1; m >= 0; m -= 1) {
     const message = draft.messages[m];
+    if (message?.kind === "notice" && (message.notice.cause === "exited" || message.notice.cause === "released")) {
+      if (scope === "current") { break; }
+      if (scope === "input") { crossedSealedBoundary = true; }
+      continue;
+    }
     if (message?.kind !== "turn" && message?.kind !== "activity") {
       continue;
     }
+    if (message.kind === "turn") {
+      if (message.outcome === undefined) {
+        sawActiveTurn = true;
+      } else {
+        if (scope === "current") { break; }
+        if (scope === "input" && sawActiveTurn) { crossedSealedBoundary = true; }
+      }
+    }
+    if (scope === "input" && crossedSealedBoundary && rootLane) {
+      break;
+    }
+    const requireRunning = scope === "input" && crossedSealedBoundary;
     for (let s = message.sections.length - 1; s >= 0; s -= 1) {
       const section = message.sections[s];
       const partIndex =
         section === undefined || !sameLane(section, event.sessionId, event.agentPath)
           ? -1
-          : section.parts.findIndex((part) => part.kind === "tool" && part.callId === event.callId && accepts(part));
+          : section.parts.findIndex((part) => part.kind === "tool" && part.callId === event.callId && (!requireRunning || part.result === "running") && accepts(part));
       const part = partIndex === -1 ? undefined : section?.parts[partIndex];
       if (section === undefined || part?.kind !== "tool") {
         continue;
@@ -137,6 +167,10 @@ function replaceToolPart(
         draft.turn = null;
       }
       return true;
+    }
+    if (message.kind === "turn" && message.openedBy !== undefined) {
+      if (scope === "current") { break; }
+      if (scope === "input" && sawActiveTurn) { crossedSealedBoundary = true; }
     }
   }
   return false;
