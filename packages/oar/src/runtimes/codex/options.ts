@@ -1,5 +1,6 @@
 import type { RefusedSessionOptions } from "../../contracts/runtime.js";
 import type { SessionOptions } from "../../contracts/session.js";
+import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
 import type { JsonRecord } from "../../shared/json.js";
 
 export const codexRefusedSessionOptions: RefusedSessionOptions = {
@@ -16,7 +17,11 @@ const CODEX_SANDBOX_CONFIG_KEY = /^(?:sandbox_mode|default_permissions|["'](?:sa
 /** Effective sandbox override for this Codex open (`"inherit"` leaves native configuration in charge). */
 export function codexLaunchSandboxMode(options: SessionOptions, env: Readonly<NodeJS.ProcessEnv> = process.env): string {
   // Default bypasses approvals and sandbox; nativePermissions: "inherit" wins per session over OAR_CODEX_SANDBOX.
-  return options.nativePermissions === "inherit" ? "inherit" : env.OAR_CODEX_SANDBOX ?? "danger-full-access";
+  if (options.nativePermissions === "inherit") {
+    return "inherit";
+  }
+  const effectiveEnv = options.env === undefined ? env : sessionEnvironment(options.env, env);
+  return environmentValue(effectiveEnv, "OAR_CODEX_SANDBOX") ?? "danger-full-access";
 }
 
 function inlineConfigOverride(arg: string): string | undefined {

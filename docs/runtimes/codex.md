@@ -1106,8 +1106,10 @@ rollout's persisted unnamed permission profile (such as `readOnly` or
 selected `sandbox` (`OAR_CODEX_SANDBOX ?? "danger-full-access"`) on
 `thread/resume` and `thread/fork` whenever `OAR_CODEX_SANDBOX` is not
 `"inherit"` and host `launchArgs` do not override sandbox. `OAR_CODEX_SANDBOX`
-pins a process-wide mode, and `OAR_CODEX_SANDBOX=inherit` skips both the CLI
-and RPC sandbox overrides while keeping `approvalPolicy: "never"`.
+can be set per session via `SessionOptions.env` (with `null` clearing an
+inherited value back to the default) or process-wide via `process.env`, and
+`OAR_CODEX_SANDBOX=inherit` skips both the CLI and RPC sandbox overrides while
+keeping `approvalPolicy: "never"`.
 
 <a id="user-questions"></a>
 `SessionOptions.userQuestions: "host"` launches with
@@ -1125,8 +1127,8 @@ both: the floor is 0.107.0 ([probe](../../experiments/user-questions-2026-11-25.
 
 `SessionOptions.nativePermissions: "inherit"` overrides this per session: OAR
 omits `-c sandbox_mode=...`, `approvalPolicy`, and `sandbox` on `thread/start`,
-`thread/resume`, and `thread/fork` (winning over `process.env.OAR_CODEX_SANDBOX`
-for that session). On `thread/start`, Codex reads `sandbox_mode`,
+`thread/resume`, and `thread/fork` (winning over `OAR_CODEX_SANDBOX` in
+`SessionOptions.env` or `process.env` for that session). On `thread/start`, Codex reads `sandbox_mode`,
 `approval_policy`, and `approvals_reviewer` from `CODEX_HOME/config.toml` (or
 `~/.codex/config.toml`) and CLI `launchArgs`; on `thread/resume` and
 `thread/fork`, Codex follows its native precedence (persisted rollout
@@ -2144,7 +2146,7 @@ Where an SDK option has a counterpart:
 | `model`, `modelReasoningEffort` | `SessionOptions.model`, `SessionOptions.effort` |
 | `workingDirectory`, `additionalDirectories` | `SessionOptions.cwd`, `SessionOptions.additionalDirectories` |
 | `skipGitRepoCheck` | not needed: app-server runs outside a git repository |
-| `sandboxMode` | `OAR_CODEX_SANDBOX` (default `danger-full-access`), `SessionOptions.nativePermissions: "inherit"` per session, or `launchArgs: ["-c", "sandbox_mode=..."]` |
+| `sandboxMode` | `OAR_CODEX_SANDBOX` via `SessionOptions.env` or `process.env` (default `danger-full-access`), `SessionOptions.nativePermissions: "inherit"` per session, or `launchArgs: ["-c", "sandbox_mode=..."]` |
 | `approvalPolicy` | default `"never"`; `SessionOptions.nativePermissions: "inherit"` omits the override so `config.toml` (`approval_policy`, `approvals_reviewer`) applies (unhandled client requests are still declined) |
 | `networkAccessEnabled`, `webSearchMode`, `config`, `configOverrides` | `launchArgs: ["-c", "key=value"]` |
 | `outputSchema` (per turn) | `SessionOptions.outputSchema` (every OAR turn; codex returns text) |
