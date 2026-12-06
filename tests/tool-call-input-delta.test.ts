@@ -118,3 +118,90 @@ test("a start names the placeholder only in its own lane", () => {
   push({ kind: "tool_call_started", callId: "same", tool: "echo" });
   expect(tools(live.view).map((part) => [part.agentPath, part.tool])).toEqual([[["child"], "?"], [[], "echo"]]);
 });
+
+test("a later turn reusing callId never hijacks a sealed turn's placeholder on start or input delta (#1344)", () => {
+  const { kernel, live, push } = fixture();
+  // Turn 1: partial delta aborted before start, leaving an ended "?" placeholder.
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_input_delta", callId: "0", delta: '{"partial":' });
+  push({ kind: "turn_ended", outcome: { kind: "aborted" } });
+
+  // Turn 2: direct start reusing callId "0" creates its own part in Turn 2.
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_started", callId: "0", tool: "read_file", input: '{"path":"a.ts"}' });
+  push({ kind: "tool_call_ended", callId: "0", result: "ok", content: [{ type: "text", text: "contents-a" }] });
+  push({ kind: "turn_ended", outcome: { kind: "completed" } });
+
+  // Turn 3: DSH-style input delta before start reusing callId "0" never rewrites Turn 2.
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_input_delta", callId: "0", delta: '{"path":"b.ts"}' });
+  push({ kind: "tool_call_started", callId: "0", tool: "edit_file", input: '{"path":"b.ts"}' });
+  push({ kind: "tool_call_ended", callId: "0", result: "ok", content: [{ type: "text", text: "contents-b" }] });
+  push({ kind: "turn_ended", outcome: { kind: "completed" } });
+
+  const turns = live.view.messages.filter((message) => message.kind === "turn");
+  expect(turns).toHaveLength(3);
+  expect(turns.map((turn) => turn.sections.flatMap((section) => section.parts))).toEqual([
+    [expect.objectContaining({ kind: "tool", callId: "0", tool: "?", input: '{"partial":', inputPartial: true, result: "ended" })],
+    [expect.objectContaining({ kind: "tool", callId: "0", tool: "read_file", input: '{"path":"a.ts"}', result: "ok", content: [{ type: "text", text: "contents-a" }] })],
+    [expect.objectContaining({ kind: "tool", callId: "0", tool: "edit_file", input: '{"path":"b.ts"}', result: "ok", content: [{ type: "text", text: "contents-b" }] })],
+  ]);
+  expect(live.view).toEqual(viewOf(kernel.records()));
+});
+
+test("an orphan end in a sealed turn is not rewritten by a later turn reusing callId (#1344)", () => {
+  const { kernel, live, push } = fixture();
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_ended", callId: "call_1", result: "ok", content: [{ type: "text", text: "turn1-output" }] });
+  push({ kind: "turn_ended", outcome: { kind: "completed" } });
+
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_started", callId: "call_1", tool: "bash", input: '{"cmd":"pwd"}' });
+  push({ kind: "tool_call_ended", callId: "call_1", result: "ok", content: [{ type: "text", text: "turn2-output" }] });
+  push({ kind: "turn_ended", outcome: { kind: "completed" } });
+
+  const turns = live.view.messages.filter((message) => message.kind === "turn");
+  expect(turns.map((turn) => turn.sections.flatMap((section) => section.parts))).toEqual([
+    [expect.objectContaining({ kind: "tool", callId: "call_1", tool: "?", result: "ok", content: [{ type: "text", text: "turn1-output" }] })],
+    [expect.objectContaining({ kind: "tool", callId: "call_1", tool: "bash", input: '{"cmd":"pwd"}', result: "ok", content: [{ type: "text", text: "turn2-output" }] })],
+  ]);
+  expect(live.view).toEqual(viewOf(kernel.records()));
+});
+
+test("still-running child tool input crosses a root turn boundary while a finished child tool does not", () => {
+  const { kernel, live, push } = fixture();
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_started", callId: "c1", tool: "child_run" }, { agentPath: ["child"] });
+  push({ kind: "tool_call_started", callId: "c2", tool: "child_done" }, { agentPath: ["child"] });
+  push({ kind: "tool_call_ended", callId: "c2", result: "ok" }, { agentPath: ["child"] });
+  push({ kind: "turn_ended", outcome: { kind: "completed" } });
+
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_input_delta", callId: "c1", delta: '{"step":1}' }, { agentPath: ["child"] });
+  push({ kind: "tool_call_input_delta", callId: "c2", delta: '{"next":2}' }, { agentPath: ["child"] });
+  push({ kind: "tool_call_started", callId: "c2", tool: "child_next", input: '{"next":2}' }, { agentPath: ["child"] });
+
+  const turns = live.view.messages.filter((message) => message.kind === "turn");
+  expect(turns.map((turn) => turn.sections.flatMap((section) => section.parts))).toEqual([
+    [
+      expect.objectContaining({ kind: "tool", callId: "c1", tool: "child_run", input: '{"step":1}', inputPartial: true, result: "running" }),
+      expect.objectContaining({ kind: "tool", callId: "c2", tool: "child_done", result: "ok" }),
+    ],
+    [
+      expect.objectContaining({ kind: "tool", callId: "c2", tool: "child_next", input: '{"next":2}', result: "running" }),
+    ],
+  ]);
+  expect(live.view).toEqual(viewOf(kernel.records()));
+});
+
+test("a mid-turn steer splitting display segments still lets startToolPart name the turn's placeholder", () => {
+  const { kernel, live, push } = fixture();
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_input_delta", callId: "c1", delta: '{"a":1}' });
+  kernel.control({ kind: "steer", input: "keep going", inputId: "steer-1" }, () => ({ kind: "accepted" }));
+  push({ kind: "tool_call_started", callId: "c1", tool: "search", input: '{"a":1}' });
+  expect(tools(live.view)).toEqual([
+    expect.objectContaining({ callId: "c1", tool: "search", input: '{"a":1}', result: "running" }),
+  ]);
+  expect(live.view).toEqual(viewOf(kernel.records()));
+});
