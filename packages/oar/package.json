@@ -100,7 +100,7 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@agentclientprotocol/sdk": "^1.4.0",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.2",
     "dotenv": "^17.4.2",
     "gray-matter": "4.0.3",
     "js-yaml": "3.15.2",
