@@ -1017,10 +1017,14 @@ while other unexpected native requests remain recorded and unanswered.
 
 ### User questions
 
-`SessionOptions.userQuestions: "host"` adds `--permission-prompt-tool stdio` to
-the bypass flag. Claude then offers `AskUserQuestion`, and each call arrives as
+`SessionOptions.userQuestions: "host"` adds `--permission-prompt-tool stdio`.
+Without an explicit permission mode it keeps the bypass flag; with
+`--permission-mode` set to `default`, `acceptEdits` or `plan`, OAR omits both
+the bypass flag and `--permission-prompts none` so `AskUserQuestion` reaches
+OAR while every non-question `can_use_tool` approval is denied at once. Claude
+then offers `AskUserQuestion`, and each call arrives as
 a `can_use_tool` control request (`requires_user_interaction: true`) that
-waits; Bash and Write still run without one ([env] 2.1.274 and 2.1.332,
+waits; Bash and Write still run without one under the default bypass ([env] 2.1.274 and 2.1.332,
 [probe](../../experiments/user-questions-2026-11-25.md)). `answerQuestion`
 replies `{ behavior: "allow", updatedInput: { ...input, answers } }`, `answers`
 keyed by the question's text: one string each, several choices and free text
@@ -1031,8 +1035,10 @@ open question before it answers the interrupt.
 The prompt target also makes `EnterPlanMode` and `ExitPlanMode` available.
 Entering needs no approval and leaving does, so a session that entered plan
 mode could not edit again; OAR disallows both, as they are without the target.
-Any other `can_use_tool` (a hook's `ask`) is denied at once. The option is
-refused with `--permission-mode` or `--permission-prompts` in `launchArgs`.
+Any other `can_use_tool` (a hook's `ask`, or a tool requiring approval under
+`default`, `acceptEdits` or `plan`) is denied at once. The option stays refused
+with `--permission-mode dontAsk` (where Claude locally denies `AskUserQuestion`
+without asking OAR) or `--permission-prompts` in `launchArgs`.
 
 **On resume, supply `--permission-mode` again.** OAR does not store
 `launchArgs`. Omitting the mode restores OAR's default bypass, so a previously
@@ -1978,8 +1984,11 @@ Evidence and verification limits: [tool-denial audit](../../experiments/disallow
 `SessionOptions.launchArgs` go on claude's command line after OAR's own flags and before `--add-dir`, `--mcp-config` and `--disallowed-tools`. Each takes several values until the next argument that starts with `-`, so a bare host value (one that is neither a flag nor a flag's value) after them would be read as theirs. OAR refuses at open (`UnsupportedOptionError` on `launchArgs`) a flag it manages itself, whose use would break the session or be silently overridden: `--continue`/`-c` and `--session-id` (claude exits next to OAR's own session id), `--resume`/`-r` (use `SessionOptions.resume`), `--fork-session` (use `SessionOptions.fork`, which passes it with the id OAR assigns so `Session.id` reports the fork's; with a fork also `--resume-session-at`, use `fork.through`), `--permission-prompt-tool` (OAR has no interface for answering permission requests), `--print`/`-p`, `--input-format`, `--output-format`, `--include-partial-messages`/`--no-include-partial-messages`, `--replay-user-messages`/`--no-replay-user-messages`, `--model` (use `SessionOptions.model`), `--effort` (use `SessionOptions.effort`), `--system-prompt`/`--system-prompt-file` (use `SessionOptions.systemPrompt`), `--append-system-prompt`/`--append-system-prompt-file` (use `SessionOptions.appendSystemPrompt`), `--name`/`-n` (use `SessionOptions.name`), `--json-schema` (use `SessionOptions.outputSchema`), and `--` (OAR appends flags after host `launchArgs`), in `--flag=value` form and for short flags in attached form such as `-pfoo` or `-rabc` ([#336](https://github.com/botiverse/oar/issues/336), [launch-args.ts](../../packages/oar/src/runtimes/claude/launch-args.ts)). Each argument is normalized on its flag prefix, so a flag's value that happens to look like one of these is refused too; pass such text through the matching `SessionOptions` field instead. `--no-session-persistence` is allowed, but claude then keeps no transcript, so resuming the session later fails with `SessionNotFoundError`. A host `--settings` is also refused whenever OAR supplies its own [settings argument](#service-tiers). Other arguments pass unchecked: an unknown flag makes claude exit at once, so a fresh session without a readback can open with the exit as its first record; resume and settings readbacks reject at open if it exits before answering. Never recorded; give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
 
 `--permission-mode` (`default`, `dontAsk`, `acceptEdits` or `plan`) replaces
-OAR's default bypass and forces `--permission-prompts none`; its refusals,
-limits and resume rule are under [permissions](#tools-permissions-and-extensions).
+OAR's default bypass and adds `--permission-prompts none` (except with
+`SessionOptions.userQuestions: "host"` on `default`, `acceptEdits` or `plan`,
+where OAR uses `--permission-prompt-tool stdio` and denies non-question
+approvals); its refusals, limits and resume rule are under
+[permissions](#tools-permissions-and-extensions).
 **Resume must repeat the mode: omission restores OAR bypass.**
 
 ## Additional directories
