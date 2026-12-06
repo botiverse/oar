@@ -138,6 +138,91 @@ function sameLane(held: Event, next: Event): boolean {
     && messageIdOf(held) === messageIdOf(next);
 }
 
+export interface TextCoalescer {
+  readonly observe: EventObserver;
+  /** Drop any held text, clear a pending `maxHoldMs` timer, and suppress further deliveries. */
+  readonly cancel: () => void;
+}
+
+/**
+ * Consumer-side coalescing with explicit teardown: wrap an event observer so
+ * consecutive text (or readable reasoning) pieces of one agent arrive as one
+ * event instead of a token stream. Flushes when the kind, agent, `messageId`
+ * or native text phase changes, a non-text event arrives, or (when `maxHoldMs`
+ * is set) the stream goes quiet for that long.
+ * The merged event carries the LAST piece's envelope. Order is safe because
+ * only consecutive same-lane pieces are ever held. Call `cancel()` on
+ * unsubscribe so a pending `maxHoldMs` timer cannot flush after teardown.
+ */
+export function createTextCoalescer(
+  observer: EventObserver,
+  options: { readonly maxHoldMs?: number } = {},
+): TextCoalescer {
+  let held: Event | null = null;
+  let holdTimer: NodeJS.Timeout | null = null;
+  let cancelled = false;
+  const isCancelled = (): boolean => cancelled;
+
+  const clearHoldTimer = (): void => {
+    if (holdTimer !== null) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  };
+  const flush = (): void => {
+    clearHoldTimer();
+    if (isCancelled()) {
+      held = null;
+      return;
+    }
+    if (held !== null) {
+      const event = held;
+      held = null;
+      observer(event);
+    }
+  };
+  const armHoldTimer = (): void => {
+    if (isCancelled() || options.maxHoldMs === undefined) {
+      return;
+    }
+    clearHoldTimer();
+    holdTimer = setTimeout(flush, options.maxHoldMs);
+  };
+
+  return {
+    observe: (event): void => {
+      if (isCancelled()) {
+        return;
+      }
+      const text = textOf(event);
+      if (text !== null) {
+        const previousText = held === null ? null : textOf(held);
+        if (held !== null && previousText !== null && sameLane(held, event)) {
+          held = withText(event, `${previousText}${text}`);
+          armHoldTimer();
+          return;
+        }
+        flush();
+        if (isCancelled()) {
+          return;
+        }
+        held = event;
+        armHoldTimer();
+        return;
+      }
+      flush();
+      if (!isCancelled()) {
+        observer(event);
+      }
+    },
+    cancel: (): void => {
+      cancelled = true;
+      held = null;
+      clearHoldTimer();
+    },
+  };
+}
+
 /**
  * Consumer-side coalescing: wrap an event observer so consecutive text (or
  * readable reasoning) pieces of one agent arrive as one event instead of a
@@ -151,45 +236,5 @@ export function coalesceText(
   observer: EventObserver,
   options: { readonly maxHoldMs?: number } = {},
 ): EventObserver {
-  let held: Event | null = null;
-  let holdTimer: NodeJS.Timeout | null = null;
-
-  const flush = (): void => {
-    if (holdTimer !== null) {
-      clearTimeout(holdTimer);
-      holdTimer = null;
-    }
-    if (held !== null) {
-      const event = held;
-      held = null;
-      observer(event);
-    }
-  };
-  const armHoldTimer = (): void => {
-    if (options.maxHoldMs === undefined) {
-      return;
-    }
-    if (holdTimer !== null) {
-      clearTimeout(holdTimer);
-    }
-    holdTimer = setTimeout(flush, options.maxHoldMs);
-  };
-
-  return (event) => {
-    const text = textOf(event);
-    if (text !== null) {
-      const previousText = held === null ? null : textOf(held);
-      if (held !== null && previousText !== null && sameLane(held, event)) {
-        held = withText(event, `${previousText}${text}`);
-        armHoldTimer();
-        return;
-      }
-      flush();
-      held = event;
-      armHoldTimer();
-      return;
-    }
-    flush();
-    observer(event);
-  };
+  return createTextCoalescer(observer, options).observe;
 }
