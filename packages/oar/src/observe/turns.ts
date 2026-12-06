@@ -57,7 +57,7 @@ export interface InputHandled {
 }
 
 /** Keep request/response correlation across both the retained prefix and live records. */
-function turnEndReader(afterSeq: number, sessionId?: string, inputId?: string, onText?: (text: string) => void, boundRequest?: string): (record: RawEvent) => TurnOutcome | InputHandled | null {
+function turnEndReader(afterSeq: number, sessionId?: string, inputId?: string, onText?: (delta: TurnTextPart) => void, boundRequest?: string): (record: RawEvent) => TurnOutcome | InputHandled | null {
   let status = initialStatus;
   const input = inputWait(afterSeq, inputId, boundRequest);
   return (record) => {
@@ -74,7 +74,9 @@ function turnEndReader(afterSeq: number, sessionId?: string, inputId?: string, o
     if (disposition !== null) { return disposition; }
     if (record.kind === "frame") {
       for (const event of record.body.events) {
-        if (record.seq > afterSeq && !input.waiting() && event.kind === "text_delta") { onText?.(event.text); }
+        if (record.seq > afterSeq && !input.waiting() && event.kind === "text_delta") {
+          onText?.({ text: event.text, ...(event.messageId === undefined ? {} : { messageId: event.messageId }), ...(event.phase === undefined ? {} : { phase: event.phase }) });
+        }
         if (record.seq > afterSeq && !input.waiting() && event.kind === "turn_ended") { return event.outcome; }
       }
     }
@@ -104,7 +106,7 @@ export async function awaitTurnEnd(session: Session, afterSeq: number, inputId?:
 }
 
 /** One reader owns both the turn boundary and its text, including replay before subscription. */
-async function watchTurn(session: Session, afterSeq: number, inputId?: string, onText?: (text: string) => void, requestId?: string): Promise<TurnOutcome | InputHandled> {
+async function watchTurn(session: Session, afterSeq: number, inputId?: string, onText?: (delta: TurnTextPart) => void, requestId?: string): Promise<TurnOutcome | InputHandled> {
   const { promise, resolve } = Promise.withResolvers<TurnOutcome | InputHandled>();
   let done = false;
   const read = turnEndReader(afterSeq, session.id, inputId, onText, requestId ?? inputRequestAt(session.records(), afterSeq, session.id, inputId));
@@ -161,15 +163,41 @@ export interface PromptRunOptions {
   readonly images?: readonly InputImage[];
 }
 
+/** One root-agent text segment of a turn, grouped by `messageId` (attaching late phase updates in place) or contiguous unnamed `phase`. */
+export interface TurnTextPart {
+  readonly text: string;
+  readonly messageId?: string;
+  readonly phase?: string;
+}
+
 export type PromptRun =
   /** Native input handling without a model turn. Handler failures remain separate records; this is not success. */
   | { readonly kind: "handled"; readonly result: ControlOutcome; readonly disposition: InputHandled }
   /** The prompt did not begin a turn (busy, dead runtime); nothing was waited for. */
   | { readonly kind: "rejected"; readonly result: ControlOutcome; readonly code: RejectionCode; readonly reason: string }
-  /** The runtime ended the turn, dropped the input or exited, or OAR released the session. `text` is the root agent's text of this turn, concatenated. */
-  | { readonly kind: "ended"; readonly result: ControlOutcome; readonly outcome: TurnOutcome; readonly text: string }
+  /** The runtime ended the turn, dropped the input or exited, or OAR released the session. `text` is the root agent's text of this turn, concatenated; `textParts` preserves native `messageId` and `phase` boundaries. */
+  | { readonly kind: "ended"; readonly result: ControlOutcome; readonly outcome: TurnOutcome; readonly text: string; readonly textParts: readonly TurnTextPart[] }
   /** The caller's timeout or signal fired first and the abort was taken over; `outcome` is the native turn end, an observed exit or session release after the stop. */
-  | { readonly kind: "interrupted"; readonly by: "timeout" | "signal"; readonly result: ControlOutcome; readonly outcome: TurnOutcome; readonly text: string };
+  | { readonly kind: "interrupted"; readonly by: "timeout" | "signal"; readonly result: ControlOutcome; readonly outcome: TurnOutcome; readonly text: string; readonly textParts: readonly TurnTextPart[] };
+
+function appendTurnTextPart(parts: TurnTextPart[], delta: TurnTextPart): void {
+  if (delta.messageId !== undefined) {
+    for (let i = parts.length - 1; i >= 0; i -= 1) {
+      const part = parts[i];
+      if (part?.messageId !== delta.messageId) { continue; }
+      const phase = delta.phase ?? part.phase;
+      parts[i] = { ...part, text: part.text + delta.text, ...(phase === undefined ? {} : { phase }) };
+      return;
+    }
+  }
+  if (delta.text.length === 0) { return; }
+  const last = parts.at(-1);
+  if (delta.messageId === undefined && last !== undefined && last.messageId === undefined && last.phase === delta.phase) {
+    parts[parts.length - 1] = { ...last, text: last.text + delta.text };
+    return;
+  }
+  parts.push(delta);
+}
 
 /**
  * Prompt, then wait for the runtime to end the turn it opened. A rejected
@@ -194,12 +222,13 @@ export async function promptAndWait(session: Session, input: string, options: Pr
   const disposition = handledAttempt(session, result.requestId);
   if (disposition !== undefined) { return { kind: "handled", result, disposition }; }
   let text = "";
+  const textParts: TurnTextPart[] = [];
   const limit = armLimits(options);
   try {
-    const ended = watchTurn(session, result.seq, inputId, (delta) => { text += delta; }, result.request.id);
+    const ended = watchTurn(session, result.seq, inputId, (delta) => { text += delta.text; appendTurnTextPart(textParts, delta); }, result.request.id);
     const first = await Promise.race([ended, limit.fired]);
     if (typeof first !== "string") {
-      return first.kind === "handled" ? { kind: "handled", result, disposition: first } : { kind: "ended", result, outcome: first, text };
+      return first.kind === "handled" ? { kind: "handled", result, disposition: first } : { kind: "ended", result, outcome: first, text, textParts };
     }
     // A receipt may have arrived while the caller's already-fired limit and
     // the live reader were settling. Never abort an unrelated extension run.
@@ -209,8 +238,8 @@ export async function promptAndWait(session: Session, input: string, options: Pr
     const outcome = await ended;
     if (outcome.kind === "handled") { return { kind: "handled", result, disposition: outcome }; }
     return abort.kind === "accepted"
-      ? { kind: "interrupted", by: first, result, outcome, text }
-      : { kind: "ended", result, outcome, text };
+      ? { kind: "interrupted", by: first, result, outcome, text, textParts }
+      : { kind: "ended", result, outcome, text, textParts };
   } finally {
     limit.disarm();
   }

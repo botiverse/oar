@@ -1399,12 +1399,14 @@ The rules that make this a projection and not a second source of truth:
   reported by the runtime, currently Codex's `agentMessage.phase`. A delta
   carries the last phase reported for that same native thread, turn and item;
   a missing or null phase stays absent. OAR does not infer it from wording,
-  message order or the last message in a turn. Coalescing also keeps different
-  phases (including absent versus present) apart. A phase first reported or
-  refined at completion does not relabel already delivered deltas; instead,
-  Codex emits a zero-text `text_delta` (`text: ""`, `messageId`, `phase`) on
-  the completion frame so consumers and `SessionView` can attach the phase
-  without duplicating text.
+  message order or the last message in a turn. Coalescing, `SessionView` text
+  parts (`ViewPart`), and `promptAndWait` (`PromptRun.textParts`) also keep
+  different phases (including absent versus present) apart and retain the
+  native `phase` field verbatim. A phase first reported or refined at
+  completion does not relabel already delivered deltas; instead, Codex emits a
+  zero-text `text_delta` (`text: ""`, `messageId`, `phase`) on the completion
+  frame so consumers, `SessionView`, and `promptAndWait` (`PromptRun.textParts`)
+  can attach the phase in place without duplicating text.
 - **Completed text can be the only text.** Codex's `item/completed` emits one
   `text_delta` containing its nonempty `agentMessage.text` (or joined
   `text`/`outputText` parts from `agentMessage.content` when `text` is absent
