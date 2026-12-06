@@ -10,7 +10,7 @@ import type {
 } from "../contracts/session.js";
 import { observeWithPrefix } from "../observe/cursor.js";
 import { statusOf } from "../observe/agent-status.js";
-import { coalesceText, eventsReader } from "../observe/events.js";
+import { createTextCoalescer, eventsReader } from "../observe/events.js";
 import { contextUsageOf, effortOf, modelOf, serviceTierOf, usageOf } from "../observe/usage.js";
 import { deliverInto } from "./deliver.js";
 
@@ -111,10 +111,20 @@ export function sealSession(adapterSession: AdapterSession): Session {
     abort,
     events: (observer, options = {}) => {
       const coalesce = options.coalesceText ?? false;
-      const target = coalesce === false
-        ? observer
-        : coalesceText(observer, coalesce === true ? {} : { maxHoldMs: coalesce.maxHoldMs });
-      return observeWithPrefix(adapterSession, options.cursor, afterSeq => eventsReader(target, afterSeq));
+      if (coalesce === false) {
+        return observeWithPrefix(adapterSession, options.cursor, afterSeq => eventsReader(observer, afterSeq));
+      }
+      const coalescer = createTextCoalescer(observer, coalesce === true ? {} : { maxHoldMs: coalesce.maxHoldMs });
+      try {
+        const unsubscribe = observeWithPrefix(adapterSession, options.cursor, afterSeq => eventsReader(coalescer.observe, afterSeq));
+        return () => {
+          coalescer.cancel();
+          unsubscribe();
+        };
+      } catch (error) {
+        coalescer.cancel();
+        throw error;
+      }
     },
     model: () => modelOf(adapterSession.records(), adapterSession.id),
     effort: () => effortOf(adapterSession.records(), adapterSession.id),
