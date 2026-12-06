@@ -85,8 +85,8 @@ export type ViewNotice =
   | { readonly cause: "released"; readonly reason: "abort_fallback" | "dispose" }
   | { readonly cause: "exited"; readonly code: number | null };
 export type ViewPart =
-  /** One assistant message's text; `messageId` when the runtime named the message (`text_delta.messageId`). */
-  | { readonly kind: "text"; readonly text: string; readonly messageId?: string }
+  /** One assistant message's text; `messageId` when the runtime named the message (`text_delta.messageId`), `phase` when the runtime reported a native phase (`text_delta.phase`). */
+  | { readonly kind: "text"; readonly text: string; readonly messageId?: string; readonly phase?: string }
   | { readonly kind: "reasoning"; readonly content: ReasoningContent; readonly messageId?: string }
   | {
       readonly kind: "tool";
