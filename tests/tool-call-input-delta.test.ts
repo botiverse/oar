@@ -83,3 +83,38 @@ test("the tool phase says writing while its arguments stream, and running once t
   push({ kind: "tool_call_input", callId: "call", input: '{"widget_code":"x"}' });
   expect(phase()).toEqual({ tool: "show_widget", callId: "call" });
 });
+
+test("arguments streamed before the start join the started call: one named part takes its end (DSH tool-call-delta before tool/call)", () => {
+  const { kernel, live, push } = fixture();
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_input_delta", callId: "call", delta: "" });
+  push({ kind: "tool_call_input_delta", callId: "call", delta: '{"url":"https://www.jd.com"}' });
+  push({ kind: "tool_call_started", callId: "call", tool: "mcp__kaze__open_tab", input: '{"url": "https://www.jd.com"}' });
+  expect(tools(live.view)).toHaveLength(1);
+  expect(tools(live.view)[0]).toMatchObject({ tool: "mcp__kaze__open_tab", input: '{"url": "https://www.jd.com"}', result: "running" });
+  expect(tools(live.view)[0]).not.toHaveProperty("inputPartial");
+  expect(tools(live.view)[0]?.startedAt).toEqual(expect.any(Number));
+  push({ kind: "tool_call_ended", callId: "call", content: [{ type: "text", text: "net::ERR_ABORTED" }], result: "failed" });
+  push({ kind: "turn_ended", outcome: { kind: "completed" } });
+  expect(tools(live.view)).toHaveLength(1);
+  expect(tools(live.view)[0]).toMatchObject({ tool: "mcp__kaze__open_tab", result: "failed", content: [{ type: "text", text: "net::ERR_ABORTED" }] });
+  expect(live.view).toEqual(viewOf(kernel.records()));
+});
+
+test("a start without input keeps the streamed fragments; a start for an already named call still adds its own part", () => {
+  const { live, push } = fixture();
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_input_delta", callId: "a", delta: '{"q":' });
+  push({ kind: "tool_call_started", callId: "a", tool: "search" });
+  expect(tools(live.view)).toEqual([expect.objectContaining({ callId: "a", tool: "search", input: '{"q":', inputPartial: true })]);
+  push({ kind: "tool_call_started", callId: "a", tool: "search" });
+  expect(tools(live.view).map((part) => part.tool)).toEqual(["search", "search"]);
+});
+
+test("a start names the placeholder only in its own lane", () => {
+  const { live, push } = fixture();
+  push({ kind: "turn_active" });
+  push({ kind: "tool_call_input_delta", callId: "same", delta: "{}" }, { agentPath: ["child"] });
+  push({ kind: "tool_call_started", callId: "same", tool: "echo" });
+  expect(tools(live.view).map((part) => [part.agentPath, part.tool])).toEqual([[["child"], "?"], [[], "echo"]]);
+});
