@@ -1,4 +1,5 @@
 import { checkHostEnvironment, currentHostEnvironment, type HostEnvironment } from "../../shared/host-environment.js";
+import { assertQueryTimeout } from "../../shared/executable/query.js";
 import { refuseReaderEnvironment } from "../../shared/refuse-environment.js";
 import type { InstallationProbe } from "../../contracts/installation.js";
 import type { CursorChildProcess } from "./subprocess/child-script.js";
@@ -32,6 +33,7 @@ export function cursorInstallationFor(
   return async (options = {}) => {
     // In subprocess mode a session's environment is the child's; this probe reads none either way.
     if (execution === "in_process") { refuseReaderEnvironment(options.env, "Cursor installation probes the host SDK"); }
+    if (options.timeoutMs !== undefined) { assertQueryTimeout(options.timeoutMs); }
     await Promise.resolve();
     const host: HostEnvironment = { ...currentHostEnvironment(), ...probeConfig.host, platform, arch };
     const refusal = checkHostEnvironment({

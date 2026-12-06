@@ -3,8 +3,8 @@ import type { AvailableInstallation, InstallationProbe, InstallationSnapshot } f
 import { environmentHome } from "../../shared/environment-home.js";
 import { resolveExecutable } from "../../shared/executable/index.js";
 import { checkHostEnvironment, currentHostEnvironment, type HostEnvironment } from "../../shared/host-environment.js";
-import { npmGlobalBin, npmGlobalPrefix } from "../../shared/install-npm.js";
-import { executableInstallation, type ExecutableFallbacks, type ExecutableInstallationOptions } from "../../shared/installation.js";
+import { npmGlobalBin, probeNpmGlobalPrefix } from "../../shared/install-npm.js";
+import { createProbeTimeoutBudget, executableInstallation, stepProbeTimeoutMs, type ExecutableFallbacks, type ExecutableInstallationOptions, type ProbeTimeoutBudget } from "../../shared/installation.js";
 import { piAgentDirectories, piSubprocessEnv, piSubprocessEnvOverlay } from "./environment.js";
 import type { PiRuntimeOptions } from "./options.js";
 import { PI_RPC_MINIMUM_VERSION } from "./rpc/version.js";
@@ -117,15 +117,19 @@ function piCommandProbeOptions(args?: readonly string[]): ExecutableInstallation
 async function probeNpmGlobalPi(
   probeOptions: Parameters<InstallationProbe>[0],
   commandProbeOptions: ExecutableInstallationOptions,
+  budget: ProbeTimeoutBudget | undefined,
 ): Promise<InstallationSnapshot> {
   const effectiveProbe = { ...probeOptions, env: piSubprocessEnvOverlay(probeOptions?.env) };
   const env = piSubprocessEnv(probeOptions?.env);
   const npm = resolveExecutable("npm", env);
   if (npm === null) { return { kind: "not_found" }; }
-  const prefix = await npmGlobalPrefix(npm, env).catch((): null => null);
+  const prefix = await probeNpmGlobalPrefix(npm, env, budget);
   if (prefix === null) { return { kind: "not_found" }; }
   const command = path.join(npmGlobalBin(prefix), process.platform === "win32" ? "pi.cmd" : "pi");
-  return executableInstallation("", command, [], undefined, commandProbeOptions)(effectiveProbe);
+  const remaining = stepProbeTimeoutMs(undefined, budget, `Failed to probe ${command}`);
+  return executableInstallation("", command, [], undefined, commandProbeOptions)(
+    remaining === undefined ? effectiveProbe : { ...effectiveProbe, timeoutMs: remaining },
+  );
 }
 
 /**
@@ -159,6 +163,7 @@ export function piInstallationFor(
     : null;
 
   return async (probeOptions = {}): Promise<InstallationSnapshot> => {
+    const budget = createProbeTimeoutBudget(probeOptions.timeoutMs);
     const host: HostEnvironment = { ...currentHostEnvironment(), ...hostOverride };
     if (commandProbe !== null) {
       const missing = await missingPiPeers(host, allowImportFallback);
@@ -172,7 +177,7 @@ export function piInstallationFor(
       const effectiveProbe = { ...probeOptions, env: piSubprocessEnvOverlay(probeOptions.env) };
       let snapshot = await commandProbe(effectiveProbe);
       if (snapshot.kind === "not_found" && standalone) {
-        snapshot = await probeNpmGlobalPi(effectiveProbe, commandProbeOptions);
+        snapshot = await probeNpmGlobalPi(effectiveProbe, commandProbeOptions, budget);
       }
       return snapshot;
     }
