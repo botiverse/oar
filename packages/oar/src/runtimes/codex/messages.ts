@@ -12,6 +12,25 @@ interface MessageObservation {
 /** Message evidence is scoped by native thread, turn and item, never by text or arrival order. */
 export type CodexMessages = ReadonlyMap<string, MessageObservation>;
 
+function completedMessageText(item: JsonRecord | null): string | undefined {
+  if (typeof item?.text === "string" && item.text.length > 0) {
+    return item.text;
+  }
+  if (Array.isArray(item?.content)) {
+    const parts: string[] = [];
+    for (const entry of item.content) {
+      const part = asRecord(entry);
+      if ((part?.type === "text" || part?.type === "outputText") && typeof part.text === "string") {
+        parts.push(part.text);
+      }
+    }
+    if (parts.length > 0) {
+      return parts.join("");
+    }
+  }
+  return typeof item?.text === "string" ? item.text : undefined;
+}
+
 export function foldCodexMessages(
   previous: CodexMessages, threadId: string, method: string, params: JsonRecord,
 ): { readonly messages: CodexMessages; readonly events: readonly RuntimeEventBody[] } {
@@ -31,11 +50,16 @@ export function foldCodexMessages(
   // Deltas carry no phase. Only that same item's earlier native report can supply it.
   const phase = delta ? known?.phase : (typeof item?.phase === "string" ? item.phase : undefined);
   const events: RuntimeEventBody[] = [];
-  const text = delta ? params.delta : (method === "item/completed" ? item?.text : undefined);
+  const text = delta ? params.delta : (method === "item/completed" ? completedMessageText(item) : undefined);
   if (typeof text === "string" && (delta || (text.length > 0 && known?.streamed !== true && known?.completed !== true))) {
     events.push({ kind: "text_delta", text,
       ...(messageId === undefined ? {} : { messageId }), ...(phase === undefined ? {} : { phase }),
     });
+  } else if (method === "item/completed" && known?.streamed === true && !known.completed && phase !== undefined && phase !== known.phase) {
+    // Completion can report or refine the native phase (such as `commentary` or
+    // `final_answer`) after unphased deltas streamed. Emit a zero-text phase
+    // update so consumers and SessionView see the phase without duplicating text.
+    events.push({ kind: "text_delta", text: "", ...(messageId === undefined ? {} : { messageId }), phase });
   }
   if (key === undefined) { return { messages: previous, events }; }
   const messages = new Map([...previous, [key, {
