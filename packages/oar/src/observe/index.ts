@@ -31,7 +31,7 @@ export type { AppRequestKind } from "./app-requests.js";
 export type { ToolAction, ToolActionKind } from "./tool-activity.js";
 export type { ReasoningPart, ToolGroup, ToolGroupSegment, ToolPart } from "./tool-groups.js";
 export { awaitIdle, awaitTurnEnd, promptAndWait, turnEndAfter } from "./turns.js";
-export type { PromptRun, PromptRunOptions, InputHandled } from "./turns.js";
+export type { PromptRun, PromptRunOptions, InputHandled, TurnTextPart } from "./turns.js";
 export { contextUsageOf, usageOf } from "./usage.js";
 export { initialTaskState, reduceTasks, reduceTaskState, tasksOf } from "./tasks.js";
 export type { TaskMap, TaskState, TaskView } from "./tasks.js";
