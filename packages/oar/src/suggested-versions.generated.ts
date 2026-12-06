@@ -2,7 +2,7 @@
 // Do not edit by hand; update the JSON asset and run `pnpm --filter @botiverse/oar build`.
 const bundledSuggestedVersionsRaw: unknown = {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-06",
+  "updatedAt": "2026-11-26",
   "runtimes": {
     "codex": {
       "version": "0.166.0",
@@ -15,12 +15,6 @@ const bundledSuggestedVersionsRaw: unknown = {
       "reason": "Built-in catalog recognition for Claude Fable 5.2 (claude-fable-5-2)",
       "verifiedAt": "2026-11-26",
       "evidence": "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21321"
-    },
-    "qwen": {
-      "version": "0.29.5",
-      "reason": "Built-in MiniMax provider preset lists MiniMax-M4 with image and video input",
-      "verifiedAt": "2026-12-06",
-      "evidence": "https://github.com/QwenLM/qwen-code/blob/a0e171c6590aee49c8f4301c77daabe8f466e959/packages/core/src/providers/presets/minimax.ts"
     }
   }
 };
