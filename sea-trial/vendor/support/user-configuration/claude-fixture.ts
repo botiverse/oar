@@ -7,6 +7,7 @@ import { runExecutable } from "../../../../packages/oar/src/shared/executable/in
 import { serveMcpTools, type McpServer } from "../../../../packages/oar/src/index.js";
 import { writeClaudeConfiguration } from "./claude-files.js";
 import { stdioEcho } from "../echo-mcp.js";
+import { assertExecutableOk } from "../asserts.js";
 import { configurationModel, ORIGINAL } from "./model.js";
 import { mockRefresh, REFRESH, ROTATED, TOKEN } from "./claude-oauth.js";
 import { claudeCredentialStore } from "./claude-store.js";
@@ -32,7 +33,7 @@ function tool(name: string): { name: string; description: string; inputSchema: {
 
 async function checkedRun(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv): Promise<string> {
   const result = await runExecutable(command, args, { cwd, env, timeoutMs: 20_000 });
-  assert.ok(result.ok, JSON.stringify({ command, exitCode: result.exitCode, stderr: result.stderr, ...result.diagnostics }));
+  assertExecutableOk(result, command);
   return result.stdout;
 }
 

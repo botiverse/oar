@@ -1,6 +1,28 @@
 import assert from "node:assert/strict";
 import type { ContextUsage, ControlResult, Session, TurnOutcome } from "../../../packages/oar/src/contracts/session.js";
+import type { ExecutableResult } from "../../../packages/oar/src/shared/executable/index.js";
 import { awaitTurnEnd } from "../../../packages/oar/src/observe/turns.js";
+
+const EXECUTABLE_OUTPUT_TAIL = 2048;
+
+function boundedTail(text: string): string {
+  return text.length > EXECUTABLE_OUTPUT_TAIL ? `...${text.slice(-EXECUTABLE_OUTPUT_TAIL)}` : text;
+}
+
+/**
+ * Assert a non-secret `runExecutable` call succeeded, preserving bounded stdout,
+ * stderr, exit code, and process diagnostics on failure (CLI commands such as
+ * `oar account usage` write error rows to stdout while leaving stderr empty).
+ */
+export function assertExecutableOk(result: ExecutableResult, label: string): void {
+  if (result.ok) { return; }
+  assert.ok(result.ok, `${label} failed: ${JSON.stringify({
+    exitCode: result.exitCode,
+    stdout: boundedTail(result.stdout),
+    stderr: boundedTail(result.stderr),
+    ...(result.diagnostics === undefined ? {} : { diagnostics: result.diagnostics }),
+  })}`);
+}
 
 /** Run a body with process.env overlaid (readers read process.env, not SessionOptions.env), restoring the previous values afterwards. */
 export async function withProcessEnv(
