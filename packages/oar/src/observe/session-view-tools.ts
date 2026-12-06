@@ -82,12 +82,37 @@ export function updateToolInput(draft: Draft, event: ToolInput): boolean {
   });
 }
 
+/**
+ * Name the placeholder an earlier input or end left for this call (`tool: "?"`), keeping
+ * what it has gathered: a runtime may stream a call's arguments before the call starts
+ * (DSH's transient `tool-call-delta` chunks precede its durable `tool/call`). A complete
+ * start input replaces the fragments. False when no placeholder holds the callId, so a
+ * start for a call already named still adds its own part.
+ */
+export function startToolPart(draft: Draft, event: Extract<Event, { kind: "tool_call_started" }>): boolean {
+  return replaceToolPart(draft, event, (part) => {
+    const { inputPartial, ...rest } = part;
+    return {
+      ...rest,
+      tool: event.tool,
+      ...(event.input === undefined ? (inputPartial === undefined ? {} : { inputPartial }) : { input: event.input }),
+      ...elidedMark(event),
+      ...(part.startedAt === undefined ? { startedAt: event.receivedAt } : {}),
+    };
+  }, (part) => part.tool === "?");
+}
+
 /** A trimmed record leaves the part's content incomplete from then on, whatever later records add. */
 export function elidedMark(event: Event): Pick<ToolPart, "elided"> {
   return event.elided === true ? { elided: true } : {};
 }
 
-function replaceToolPart(draft: Draft, event: ToolUpdate | ToolInput, next: (part: ToolPart) => ToolPart): boolean {
+function replaceToolPart(
+  draft: Draft,
+  event: ToolUpdate | ToolInput | Extract<Event, { kind: "tool_call_started" }>,
+  next: (part: ToolPart) => ToolPart,
+  accepts: (part: ToolPart) => boolean = () => true,
+): boolean {
   for (let m = draft.messages.length - 1; m >= 0; m -= 1) {
     const message = draft.messages[m];
     if (message?.kind !== "turn" && message?.kind !== "activity") {
@@ -98,7 +123,7 @@ function replaceToolPart(draft: Draft, event: ToolUpdate | ToolInput, next: (par
       const partIndex =
         section === undefined || !sameLane(section, event.sessionId, event.agentPath)
           ? -1
-          : section.parts.findIndex((part) => part.kind === "tool" && part.callId === event.callId);
+          : section.parts.findIndex((part) => part.kind === "tool" && part.callId === event.callId && accepts(part));
       const part = partIndex === -1 ? undefined : section?.parts[partIndex];
       if (section === undefined || part?.kind !== "tool") {
         continue;

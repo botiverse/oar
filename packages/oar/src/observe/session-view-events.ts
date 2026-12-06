@@ -14,7 +14,7 @@ import {
   updateRequestPart,
   type Draft,
 } from "./session-view-fold.js";
-import { elidedMark, ended, endRootTools, toolPreview, updateToolInput, updateToolPart } from "./session-view-tools.js";
+import { elidedMark, ended, endRootTools, startToolPart, toolPreview, updateToolInput, updateToolPart } from "./session-view-tools.js";
 import type { PendingRequest, ViewPart } from "./session-view.js";
 
 /**
@@ -67,6 +67,7 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
       return;
     }
     case "tool_call_started":
+      if (startToolPart(draft, event)) { return; }
       laneFor(draft, event, streamId)?.parts.push({
         kind: "tool",
         callId: event.callId,
