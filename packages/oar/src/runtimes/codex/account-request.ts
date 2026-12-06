@@ -22,7 +22,7 @@ const startAccountAppServer: StartAppServerClient = (command, env) =>
  */
 export interface AccountCall {
   readonly method: string;
-  readonly params: Record<string, unknown>;
+  readonly params?: Record<string, unknown>;
   readonly legacyParams?: Record<string, unknown>;
 }
 

@@ -24,6 +24,7 @@ import { codexServerRequests } from "./runtime-requests.js";
 import { createUserQuestions } from "../../shared/user-questions.js";
 import { CODEX_QUESTION_CONFIG, codexQuestionWithdrawn, codexUserQuestionRefusal, createCodexSecretQuestions } from "./user-questions.js";
 import { codexTurnProcesses, refuseSharedTurnProcesses } from "./turn-processes.js";
+import { createCodexRealtime, registerCodexRealtimeSession } from "./realtime.js";
 /* App-server v2: RPC replies answer controls synchronously before later notifications. Model/effort read-back: open.ts.
  * Reachability: recorded exit/dispose. Native mappings: docs/runtimes/codex.md. */
 interface CodexSessionState {
@@ -94,6 +95,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     const questions = options.userQuestions === "host" ? createUserQuestions(kernel) : undefined;
     const secretQuestions = options.userQuestions === "host" ? createCodexSecretQuestions(credentials.add) : undefined;
     const tasks = codexTaskControl(kernel, client, () => state.projection.subagents);
+    const realtime = createCodexRealtime(client, threadId, credentials.redactValue);
     const nativeBusy = (): boolean => state.active !== null || state.spontaneous;
     let compactOperation: ReturnType<typeof codexCompaction> | null = null;
     const compaction = manualCompaction(kernel, { busy: codexCompactionBusy(kernel, nativeBusy), busyReason: "Codex manual compaction requires an idle session without an active goal or queued input", create: () => { compactOperation = codexCompaction(client, threadId); return compactOperation; } });
@@ -148,19 +150,16 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       }
       if (isRoot && method === "turn/completed") { turnProcesses.turnCompleted(params); }
       if (isRoot && method === "thread/settings/updated") { settingsWaiter?.(params); }
+      if (isRoot && method.startsWith("thread/realtime/")) { realtime.observe(method, scrubbedParams); }
     };
     const onServerRequest = codexServerRequests(kernel, client, questions, secretQuestions);
     // Registering flushes held frames in wire order around the open mark.
     client.handle({ onNotification, onServerRequest });
     client.onExit((code, reason) => {
-      abortFallback.clear(); secretQuestions?.clear();
-      turnProcesses.exited();
-      // The exit is an outcome only oar observes: it answers our dispose when
-      // we caused it, and stands alone when the app-server died on its own.
+      abortFallback.clear(); secretQuestions?.clear(); turnProcesses.exited(); realtime.exited(reason);
+      // The exit is an outcome only oar observes: it answers our dispose when we caused it, and stands alone on crash.
       kernel.processExited(code, reason);
-      state.active = null;
-      state.spontaneous = false;
-      state.codexTurnId = null;
+      state.active = null; state.spontaneous = false; state.codexTurnId = null;
     });
     if (readback.resumeEffort !== null) {
       // The resumed thread runs another level: set it on the loaded thread and
@@ -278,18 +277,16 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       resources: client.resources,
       dispose: async () => {
         await kernel.dispose(async () => {
-          // Idle app-server exits on stdin EOF; active turns stop immediately and await exit so codex releases CODEX_HOME sqlite locks.
-          if (!busy() && client.close !== undefined) {
-            await client.close();
-          } else {
-            client.kill();
-            await client.exited;
-          }
+          const realtimeActive = realtime.active();
+          realtime.exited("session disposed");
+          // Idle app-server exits on stdin EOF; active turns or realtime calls stop immediately so codex releases sqlite locks.
+          if (!busy() && !realtimeActive && client.close !== undefined) { await client.close(); } else { client.kill(); await client.exited; }
           await turnProcesses.settled();
         });
         secretQuestions?.clear();
       },
     });
+    registerCodexRealtimeSession(session, realtime.handle);
     return session;
   } catch (error) {
     // No Session can dispose a failed open; wait for its process before rejecting.
