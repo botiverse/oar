@@ -46,6 +46,13 @@ export function dshSessionLogUploadRefusal(version: string | undefined): Pick<Re
     : { sessionLogUpload: `DSH session-log upload control requires a verified version of ${DSH_MINIMUM_VERSION} or later` };
 }
 
+/** DSH 0.2.1-rc.5 and later expose the Cordis `agent/request` waterfall hook for per-session output token limits. */
+export function dshMaxTokensRefusal(version: string | undefined): Pick<RefusedSessionOptions, "maxTokens"> {
+  return semverAtLeast(version, DSH_MINIMUM_VERSION)
+    ? {}
+    : { maxTokens: `DSH maxTokens requires a verified version of ${DSH_MINIMUM_VERSION} or later` };
+}
+
 export interface DshAgentOptions {
   readonly provider?: string;
   readonly model?: string;

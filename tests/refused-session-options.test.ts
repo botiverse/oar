@@ -17,7 +17,7 @@ const given: Readonly<Record<RefusableSessionOption, Partial<SessionOptions>>> =
   userConfiguration: { userConfiguration: "exclude" },
   partialUserConfiguration: { userConfiguration: { exclude: ["settings"] } },
   additionalDirectories: { additionalDirectories: ["/extra"] },
-  outputSchema: { outputSchema: {} }, effortFallback: { effort: "high", effortFallback: "lower" },
+  outputSchema: { outputSchema: {} }, effortFallback: { effort: "high", effortFallback: "lower" }, maxTokens: { maxTokens: 1024 },
   serviceTier: { serviceTier: "fast" },
   serviceTierFallback: { serviceTier: "fast", serviceTierFallback: "default" },
   disallowedTools: { disallowedTools: ["native_tool"] },
@@ -55,7 +55,7 @@ test("every declared refusal is what session() rejects with", async () => {
   const declaring = allRuntimes.list().filter((runtime) => runtime.refusedSessionOptions !== undefined);
   assert.deepEqual(declaring.map((runtime) => runtime.id).toSorted(), ["antigravity", "bottega", "claude", "codebuddy", "codex", "cursor", "devin", "dsh", "factory", "grok", "kimi", "opencode", "pi", "qoder", "qwen"]);
   for (const runtime of declaring) {
-    const keys = (["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "userQuestions"] as const).filter((key) => runtime.refusedSessionOptions?.[key] !== undefined);
+    const keys = (["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "userQuestions", "maxTokens"] as const).filter((key) => runtime.refusedSessionOptions?.[key] !== undefined);
     for (const key of keys) {
       const option = refusalNames[key] ?? key;
       const opening = runtime.session(nowhere(runtime.id), { cwd: "/tmp", ...given[key] });
@@ -70,21 +70,21 @@ test("every declared refusal is what session() rejects with", async () => {
 test("the declarations say which options each runtime refuses", () => {
   const refused = Object.fromEntries(allRuntimes.list().map((runtime) => [runtime.id, Object.keys(runtime.refusedSessionOptions ?? {}).toSorted()]));
   assert.deepEqual(refused, {
-    antigravity: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "mcpServerCredentials", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
-    bottega: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "launchArgs", "mcpServers", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
-    claude: ["endTurnProcessesOnAbort", "goals", "nativeMemoryDefault", "nativePermissions", "sessionLogUpload"],
-    codebuddy: ["additionalDirectories", "appendSystemPrompt", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    codex: ["effortFallback", "modelRequests", "nativeMemoryDefault", "sessionLogUpload", "userConfiguration"],
-    cursor: ["appendSystemPrompt", "effortFallback", "endTurnProcessesOnAbort", "env", "fork", "goals", "launchArgs", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "partialUserConfiguration", "serviceTierFallback", "sessionLogUpload", "systemPrompt", "userQuestions"],
-    devin: ["additionalDirectories", "appendSystemPrompt", "disallowedTools", "effortFallback", "fork", "goals", "mcpServerCredentials", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
+    antigravity: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "maxTokens", "mcpServerCredentials", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
+    bottega: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "launchArgs", "maxTokens", "mcpServers", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
+    claude: ["endTurnProcessesOnAbort", "goals", "maxTokens", "nativeMemoryDefault", "nativePermissions", "sessionLogUpload"],
+    codebuddy: ["additionalDirectories", "appendSystemPrompt", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    codex: ["effortFallback", "maxTokens", "modelRequests", "nativeMemoryDefault", "sessionLogUpload", "userConfiguration"],
+    cursor: ["appendSystemPrompt", "effortFallback", "endTurnProcessesOnAbort", "env", "fork", "goals", "launchArgs", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "partialUserConfiguration", "serviceTierFallback", "sessionLogUpload", "systemPrompt", "userQuestions"],
+    devin: ["additionalDirectories", "appendSystemPrompt", "disallowedTools", "effortFallback", "fork", "goals", "maxTokens", "mcpServerCredentials", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
     dsh: ["effortFallback", "endTurnProcessesOnAbort", "fork", "launchArgs", "modelRequests", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "userConfiguration", "userQuestions"],
-    factory: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    grok: ["additionalDirectories", "disallowedTools", "effortFallback", "fork", "goals", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    kimi: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
-    opencode: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "goals", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    pi: ["additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "launchArgs", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    qoder: ["effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    qwen: ["effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "modelRequests", "name", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    factory: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    grok: ["additionalDirectories", "disallowedTools", "effortFallback", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    kimi: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
+    opencode: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    pi: ["additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "launchArgs", "maxTokens", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    qoder: ["effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    qwen: ["effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "maxTokens", "modelRequests", "name", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
   });
 });
 
@@ -240,7 +240,7 @@ test.each(["", "   ", "-c", "--continue", "--help", "id\0secret"])("an empty, da
 test("subprocess Pi accepts credentialed mcpServers and declares only its non-credential refusals", async () => {
   const rpc = createPiRuntime({ execution: "subprocess" });
   expect(Object.keys(rpc.refusedSessionOptions ?? {}).toSorted()).toEqual([
-    "additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "launchArgs",
+    "additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "launchArgs", "maxTokens",
     "modelRequests", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions",
   ]);
   expect(() => {

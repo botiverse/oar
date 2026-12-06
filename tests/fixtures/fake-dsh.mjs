@@ -29,6 +29,11 @@ if (mode === "stdout-noise") { process.stdout.write("not json at all\n"); }
 const listeners = new Map();
 const on = (channel, listener) => { listeners.set(channel, [...(listeners.get(channel) ?? []), listener]); return () => {}; };
 const emit = (channel, ...args) => { for (const listener of listeners.get(channel) ?? []) { listener(...args); } };
+const waterfall = async (channel, payload, fallback) => {
+  const stack = [...(listeners.get(channel) ?? [])];
+  const invoke = async (index) => (index < stack.length ? await stack[index](payload, () => invoke(index + 1)) : await fallback());
+  return await invoke(0);
+};
 const missing = new Set((process.env.FAKE_DSH_MISSING ?? "").split(",").filter((name) => name.length > 0));
 const sessions = new Map();
 const materializedFiles = new Map();
@@ -68,10 +73,14 @@ function makeAgent(id) {
     if (agent.status === "idle" && mode !== "hold") {
       agent.status = "running";
       emit("session/event", session, { type: "turn/start", seq: 0, time: 0, data: { turn: 1 } });
-      setTimeout(() => {
+      setTimeout(async () => {
         const turn = (turnCounts.get(id) ?? 0) + 1;
         turnCounts.set(id, turn);
         session.seq = turn;
+        if (process.env.FAKE_DSH_EMIT_REQUEST_HEADER === "1") {
+          const config = await waterfall("agent/request", { agent, turn, step: 0 }, async () => ({ provider: "local", model: "thinks", maxTokens: 256_000 }));
+          emit("session/event", session, { type: "request/header", seq: turn, time: 0, data: { header: { config } } });
+        }
         const path = fakeSessionFile(id, turn);
         if (path !== undefined) {
           if (process.env.FAKE_DSH_BUFFER_UNTIL_FLUSH === "1") { bufferedFiles.set(id, path); }
@@ -183,7 +192,7 @@ const ctx = {
     return { ctx: { fiber: { state: mode === "mcp-inactive" ? 0 : 2, await: async () => {} } } };
   },
   get: (name) => name === "loader" ? (mode === "no-loader" ? undefined : loader) : services[name],
-  on,
+  ...(missing.has("ctx.on") ? {} : { on }),
   effect: () => {},
 };
 bridge.apply(ctx, bridgeRow.config ?? {});

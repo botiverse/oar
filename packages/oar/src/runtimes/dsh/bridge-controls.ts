@@ -1,5 +1,16 @@
 /** Native job ownership and session-scoped sandbox grants in the DSH process. */
 export const dshControlSource = String.raw`
+  if (config?.maxTokens !== undefined) {
+    if (!Number.isSafeInteger(config.maxTokens) || config.maxTokens <= 0) {
+      throw refusal("option_not_applied", "DSH maxTokens must be a positive safe integer", "maxTokens");
+    }
+    requireMethod(ctx, "on", "maxTokens");
+    const limit = config.maxTokens;
+    ctx.on("agent/request", async (_payload, next) => {
+      const resolved = await next();
+      return { ...resolved, maxTokens: limit };
+    });
+  }
   const jobs = ctx.get("jobs");
   const sessions = ctx.get("sessions");
   const statSessionFile = async (sessionId) => {

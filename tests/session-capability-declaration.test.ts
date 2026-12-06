@@ -218,6 +218,17 @@ it.each([
 });
 
 it.each([
+  ["0.2.1-rc.4", true],
+  ["0.2.1-rc.5", false],
+  ["0.2.2-rc.5", false],
+  ["bad", true],
+  [undefined, true],
+] as const)("gates DSH maxTokens refusal at 0.2.1-rc.5 (%s)", (version, refused) => {
+  const declaration = dshRuntime.sessionCapabilities(executable(version)).refusedSessionOptions;
+  expect(declaration?.maxTokens === undefined).toBe(!refused);
+});
+
+it.each([
   ["0.2.1-rc.5", false],
   ["0.2.2-alpha.2", true],
   ["0.2.2-rc.5", true],

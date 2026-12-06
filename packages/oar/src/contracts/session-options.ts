@@ -1,8 +1,5 @@
-/*
- * How a session opens: the options every runtime's `session()` takes, and
- * the MCP servers one can attach. What a runtime cannot honor is refused
- * (`UnsupportedOptionError`, `Runtime.refusedSessionOptions`).
- */
+/* How a session opens: the options every runtime's `session()` takes, and the MCP servers one can attach.
+ * What a runtime cannot honor is refused (`UnsupportedOptionError`, `Runtime.refusedSessionOptions`). */
 
 export type UserConfigurationCategory = "settings" | "mcp" | "instructions";
 export type McpTransport = "stdio" | "http";
@@ -103,6 +100,8 @@ export interface SessionOptions {
   readonly additionalDirectories?: readonly string[];
   /** Runtime-native model identifier; the runtime's default when omitted. */
   readonly model?: string;
+  /** Positive safe integer cap on output tokens per model request (repeat on resume; refused where unsupported). */
+  readonly maxTokens?: number;
   /**
    * Runtime-native reasoning-effort level for every turn of this Session, one
    * of the chosen model's `ModelEntry.effortLevels`. Applied at open, with or

@@ -39,7 +39,7 @@ export function sessionOptionGiven(options: SessionOptions, key: RefusableSessio
  */
 export function refuseSessionOptions(refused: RefusedSessionOptions, options: SessionOptions): void {
   checkRetainedBytes(options.retainedBytes);
-  for (const key of ["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "modelRequests", "userQuestions"] as const) {
+  for (const key of ["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "modelRequests", "userQuestions", "maxTokens"] as const) {
     const reason = refused[key];
     if (reason === undefined || !sessionOptionGiven(options, key)) {
       continue;
@@ -56,6 +56,7 @@ export function refuseSessionOptions(refused: RefusedSessionOptions, options: Se
   checkEffortFallback(options);
   checkServiceTierFallback(options);
   checkUserQuestions(options);
+  checkMaxTokens(options);
 }
 
 /**
@@ -105,6 +106,14 @@ function checkUserQuestions(options: SessionOptions): void {
   const value: unknown = options.userQuestions;
   if (value !== undefined && value !== "host") {
     throw new UnsupportedOptionError("userQuestions", `userQuestions must be "host" when specified, received ${JSON.stringify(value)}`);
+  }
+}
+
+/** Reject non-positive or non-integer `maxTokens` before anything starts. */
+function checkMaxTokens(options: SessionOptions): void {
+  const value: unknown = options.maxTokens;
+  if (value !== undefined && (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0)) {
+    throw new UnsupportedOptionError("maxTokens", `maxTokens must be a positive safe integer when specified, received ${JSON.stringify(value)}`);
   }
 }
 

@@ -96,7 +96,7 @@ export function apply(ctx, config) {
   })();
 }
 
-function boot(ctx) {
+function boot(ctx, config) {
   const agents = ctx.get("agents");
   const persistence = ctx.get("sessionPersistence");
 ${dshControlSource}

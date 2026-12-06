@@ -5,7 +5,7 @@ import { onFirstCall } from "../../shared/lazy.js";
 import { semverAtLeast } from "../../shared/semver.js";
 import { dshInstallation } from "./installation.js";
 import { dshInstall, dshInstallPlan } from "./install.js";
-import { dshDirectoryRefusal, dshRefusedSessionOptions, dshSessionLogUploadRefusal, dshSupportsNativeSessionFile } from "./options.js";
+import { dshDirectoryRefusal, dshMaxTokensRefusal, dshRefusedSessionOptions, dshSessionLogUploadRefusal, dshSupportsNativeSessionFile } from "./options.js";
 import { DSH_MINIMUM_VERSION } from "./version.js";
 
 export const dshRuntime = defineRedactedRuntime({
@@ -22,7 +22,7 @@ export const dshRuntime = defineRedactedRuntime({
       contextUsage: { tokens: true, contextWindow: true },
       mcpTransports: ["stdio", "http"],
       stopTask: true,
-      refusedSessionOptions: { ...dshDirectoryRefusal(version), ...dshSessionLogUploadRefusal(version) },
+      refusedSessionOptions: { ...dshDirectoryRefusal(version), ...dshSessionLogUploadRefusal(version), ...dshMaxTokensRefusal(version) },
     };
   }, brand: runtimeBrands.dsh, verifiedPlatforms: verifiedPlatforms.dsh,
   minVersion: DSH_MINIMUM_VERSION,

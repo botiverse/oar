@@ -29,6 +29,7 @@ const SESSION_LOG_PLUGIN_NAME = "@deepseek-ai/dsh-session-log-deepseek";
 
 export interface DshLaunchOptions {
   readonly disableSessionLogUpload?: boolean;
+  readonly maxTokens?: number;
   readonly signal?: AbortSignal;
   readonly profileWait?: DshProfileWait;
 }
@@ -39,12 +40,15 @@ export interface DshLaunchOptions {
  * message is exchanged. The overlay is an invocation layer: it edits no user file.
  */
 export async function launchDsh(command: string, cwd: string, env: NodeJS.ProcessEnv, options: DshLaunchOptions = {}): Promise<LaunchedDsh> {
-  const { disableSessionLogUpload = false, signal } = options;
+  const { disableSessionLogUpload = false, maxTokens, signal } = options;
   const { directory, patch } = await withPrivateTempDir("oar-dsh-", async (dir) => {
     const bridge = path.join(dir.path, "bridge.mjs");
     const patchPath = path.join(dir.path, "patch.json");
     await writeFile(bridge, dshBridgeSource, { mode: 0o600, flag: "wx" });
-    const bridgeConfig = disableSessionLogUpload ? { sessionLogPlugin: { id: SESSION_LOG_PLUGIN_ID, name: SESSION_LOG_PLUGIN_NAME } } : {};
+    const bridgeConfig = {
+      ...(disableSessionLogUpload ? { sessionLogPlugin: { id: SESSION_LOG_PLUGIN_ID, name: SESSION_LOG_PLUGIN_NAME } } : {}),
+      ...(maxTokens === undefined ? {} : { maxTokens }),
+    };
     const patchRows: readonly unknown[] = [
       { id: "acp", disabled: true },
       { insert: [{ id: "oar-dsh-bridge", name: pathToFileURL(bridge).href, config: bridgeConfig }] },
