@@ -132,6 +132,19 @@ resume.
 | DSH (`< 0.2.1-rc.5` or unreadable) | Refused at open (`UnsupportedOptionError("sessionLogUpload", ...)`), declared in `sessionCapabilities`. |
 | All other runtimes | Refused at open (`refusedSessionOptions.sessionLogUpload`): no verified switch. |
 
+## Output token limit
+
+`SessionOptions.maxTokens` sets a positive safe integer maximum output token cap
+for each conversation-model request. Omission preserves the runtime and model
+default. Non-positive, non-integer, or non-safe-integer values are refused before
+launch with `UnsupportedOptionError` on `maxTokens`. Supply it again on resume.
+
+| Runtime | `maxTokens` |
+|---|---|
+| DSH (`>= 0.2.1-rc.5`) | Passed via native `AgentOptions.maxTokens` on `agents.create` and `agents.resume` and confirmed against `agent.options.maxTokens` during setup before any model request; applies immediately on resume and restores the default when omitted on resume ([details](../runtimes/dsh.md#output-token-limit), [vendor test](../../sea-trial/vendor/dsh-max-tokens.vendor.test.ts)). |
+| DSH (`< 0.2.1-rc.5` or unreadable) | Refused at open (`UnsupportedOptionError("maxTokens", ...)`), declared in `sessionCapabilities`. |
+| All other runtimes | Refused at open (`refusedSessionOptions.maxTokens`): no verified per-session output token limit. |
+
 ## Native permissions
 
 `SessionOptions.nativePermissions: "inherit"` leaves the runtime's own
@@ -1045,7 +1058,7 @@ reading the message.
 
 `Runtime.refusedSessionOptions` declares, before any session opens, the
 `SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`), each with that reason. The adapter checks the same map, so
+non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer), each with that reason. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even
@@ -1071,6 +1084,8 @@ app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processe
 ([native memory default](#native-memory-default)),
 `sessionLogUpload: "off"` everywhere except DSH `>= 0.2.1-rc.5`
 ([session log upload](#session-log-upload)),
+`maxTokens` everywhere except DSH `>= 0.2.1-rc.5`
+([output token limit](#output-token-limit)),
 `nativePermissions: "inherit"` everywhere except Codex
 ([native permissions](#native-permissions)),
 and `userQuestions: "host"` everywhere except Claude and Codex
@@ -1088,7 +1103,7 @@ on Claude's ordered scale `low < medium < high < xhigh < max` when
 `SessionOptions.effort` is given, and reporting the applied level through
 `Session.effort()`) and refused by all
 other core runtimes and `pi-durable` via `refusedSessionOptions.effortFallback`.
-The table omits all nine, apart
+The table omits all ten, apart
 from Codex's shared-placement refusal and Claude's row below (and Cursor's `serviceTierFallback` refusal is noted in its row).
 These refusals have one reason wherever the table lists them: `serviceTier`,
 no verified per-session tier setting and readback; `outputSchema`, no
@@ -1238,8 +1253,8 @@ offer is a plain error naming the level, not this one.
 
 `Runtime.resumedSessionOptions` lets a host choose how to resume before
 opening a session, without a runtime-name switch. It is a partial map keyed
-by `SessionOptions`; this release declares `systemPrompt`, `appendSystemPrompt`
-and (on Bottega) `effort`. Each entry has two independent dimensions:
+by `SessionOptions`; this release declares `systemPrompt`, `appendSystemPrompt`,
+`effort` (on Bottega) and `maxTokens` (on DSH). Each entry has two independent dimensions:
 
 - `provided`: a value **different from the saved value** takes effect
   `immediate`ly or at `next_compaction` (the next native compaction).
@@ -1274,6 +1289,7 @@ this declaration; that is separate from changing the system prompt.
 | Antigravity, `appendSystemPrompt` | Immediate when native capability is advertised | Default in the measured resume control | Capability-dependent; no resume entry. Replacement refused. [Details](../runtimes/antigravity.md#models-instructions-and-context) |
 | Qoder | Immediate (1.1.78 request-construction evidence) | Untested | No resume entries; [details](../runtimes/qoder.md#oar-mapping) |
 | DSH, both prompt options | Immediate | Native default | Declared; 0.2.1-rc.5 and 0.2.2-rc.1, Linux with local providers. Literal scoped registration; native children use their own defaults. Compaction unmeasured ([evidence](../runtimes/dsh.md#system-prompts)) |
+| DSH, `maxTokens` | Immediate | Native default | Declared; 0.2.1-rc.5, Linux with local providers, before and after manual compaction ([evidence](../runtimes/dsh.md#output-token-limit)) |
 | Devin | Both refused | Refused | No resume entries; both prompt options are refused at open |
 | Factory | Refused on resume (`load_session` takes no prompt) | Refused on resume | No resume entries; new sessions take both ([details](../runtimes/factory.md#session-options)) |
 | CodeBuddy | Replacement reapplied; append refused | Replacement omission untested | No resume entries |

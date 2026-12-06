@@ -13,6 +13,7 @@ export const qwenRefusedSessionOptions: RefusedSessionOptions = {
   outputSchema: "Qwen rejects --json-schema with its long-lived stream-json input protocol",
   name: "Qwen's stream-json interface does not expose a session-name readback",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
+  maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
 };
