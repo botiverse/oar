@@ -16,6 +16,10 @@
  * with verified upgrades; rerun shared and vendor suites on all three platforms.
  * runtime-latest.yml freezes and tests daily candidates without promoting pins.
  * Its shared suites do not replace the additional probes listed here.
+ * Check changed releases for a new flagship model or a required capability
+ * exposed by OAR. After same-version platform qualification, record a verified
+ * minimum in packages/oar/assets/suggested-versions.json and regenerate its
+ * TypeScript module. Keep third-party provider preset changes in the report.
  * Tool selection: rerun sea-trial/vendor/disallowed-tools*.vendor.test.ts
  * on changed supporting runtimes; Cursor also needs cursor-disallowed-tools.ts
  * (real login and tokens). Revisit refused native channels in the tool-denial audit.
@@ -76,12 +80,15 @@ import { readFile } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import path from "node:path";
 import { BOTTEGA_PACKAGE } from "../packages/oar/src/runtimes/bottega/installation.js";
+import { devinReleaseSource, readDevinDistribution } from "../packages/oar/src/runtimes/devin/update.js";
 import { versionAtLeast } from "../packages/oar/src/shared/update.js";
 import { allRuntimes } from "../sea-trial/harness/runtimes.js";
 
 const PI_PACKAGE = "@earendil-works/pi-coding-agent";
 const PI_DURABLE_PACKAGE = "@earendil-works/pi-durable";
 const CURSOR_PACKAGE = "@cursor/sdk";
+const devinPublicManifest = devinReleaseSource("curl-bash");
+assert.ok(devinPublicManifest !== undefined, "Missing public Devin release source");
 const sources: readonly { id: string; url: string; major?: number }[] = [
   // The Linux manifest used by the official https://antigravity.google/cli/install.sh.
   { id: "antigravity", url: "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json" },
@@ -89,6 +96,8 @@ const sources: readonly { id: string; url: string; major?: number }[] = [
   { id: "claude", url: "https://registry.npmjs.org/@anthropic-ai/claude-code/latest" },
   { id: "codex", url: "https://registry.npmjs.org/@openai/codex/latest" },
   { id: "cursor", url: `https://registry.npmjs.org/${CURSOR_PACKAGE}/latest` },
+  // Public standalone channel. Enterprise, desktop and portal have separate release channels.
+  { id: "devin", url: devinPublicManifest },
   { id: "dsh", url: "https://registry.npmjs.org/@deepseek-ai/dsh/latest" },
   // The npm package mirrors the release the official https://app.factory.ai/cli script installs.
   { id: "factory", url: "https://registry.npmjs.org/droid/latest" },
@@ -103,6 +112,10 @@ const sources: readonly { id: string; url: string; major?: number }[] = [
   { id: "pi", url: `https://registry.npmjs.org/${PI_PACKAGE}/latest` },
   { id: "pi-durable", url: `https://registry.npmjs.org/${PI_DURABLE_PACKAGE}/latest` },
 ];
+const trackedIds = new Set(sources.map(({ id }) => id));
+for (const runtime of allRuntimes.list()) {
+  assert.ok(trackedIds.has(runtime.id), `Missing daily release source for ${runtime.id}`);
+}
 
 function versionOf(value: string): string {
   // OpenCode 2 prints "opencode v2.x.y", unlike the bare v1 version.
@@ -165,7 +178,10 @@ const results = await Promise.all(sources.map(async ({ id, url, major }) => {
     }
     let status = "unavailable";
     if (installed !== null) {
-      if (major !== undefined && installed.split(".")[0] !== String(major)) {
+      if (id === "devin" && installation?.kind === "available" && installation.via === "executable" &&
+        devinReleaseSource(readDevinDistribution(installation.command)) !== url) {
+        status = "uncompared_distribution";
+      } else if (major !== undefined && installed.split(".")[0] !== String(major)) {
         status = "other_release_line";
       } else {
         status = installed === latest ? "current" : "different";
