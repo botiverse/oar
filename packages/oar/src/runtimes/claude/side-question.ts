@@ -27,7 +27,8 @@ export async function claudeSideQuestion(installation: AvailableInstallation, op
   const result = await runExecutable(installation.command, [
     "--print", "--output-format", "json", "--resume", options.sessionId, "--fork-session", "--session-id", fork,
     "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-    "--settings", '{"disableAllHooks":true}', "--disable-slash-commands",
+    // A user's `verbose: true` would turn the json output into an array of events.
+    "--settings", '{"disableAllHooks":true,"verbose":false}', "--disable-slash-commands",
     ...(options.model === undefined ? [] : ["--model", options.model]),
   ], { cwd: options.cwd, env, input: options.question, timeoutMs, ...(options.signal === undefined ? {} : { signal: options.signal }) });
   options.signal?.throwIfAborted();
