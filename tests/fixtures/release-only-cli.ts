@@ -28,8 +28,32 @@ function pulls(): void {
 
 function notes(): string | null {
   if (scenario.nullNotes === true) { return null; }
+  if (typeof scenario.notes === "string") { return scenario.notes; }
   if (scenario.emptyNotes === true) { return "<!-- stamp:review:v1 -->\nreview only\n<!-- /stamp:review:v1 -->"; }
-  return "Tagged release notes\n<!-- stamp:review:v1 -->\nprivate review\n<!-- /stamp:review:v1 -->\nGenerated with [Claude Code]\n";
+  if (scenario.trailersOnly === true) {
+    return "<!-- stamp:review:v1 -->\nreview only\n<!-- /stamp:review:v1 -->\n\nCo-authored-by: xxchan <37948597+xxchan@users.noreply.github.com>\n";
+  }
+  return [
+    "<!-- stamp:review:v1 -->",
+    "private review",
+    "<!-- /stamp:review:v1 -->",
+    "",
+    "Tagged release notes",
+    "- Mention `Co-authored-by:` in a bullet",
+    "",
+    "```text",
+    "Co-authored-by: Example <example@example.com>",
+    "<!-- stamp:review:v1 -->",
+    "literal fence content",
+    "<!-- /stamp:review:v1 -->",
+    "```",
+    "",
+    "Generated with [Claude Code]",
+    "Co-authored-by: xxchan <37948597+xxchan@users.noreply.github.com>\r",
+    "Co-Authored-By: TennyZhuang <9161438+TennyZhuang@users.noreply.github.com>",
+    "Signed-off-by: Alice <alice@example.com>",
+    "",
+  ].join("\n");
 }
 
 function manifest(endpoint: string): void {
@@ -60,8 +84,16 @@ record({ tool, args });
 if (tool === "npm" && args[0] === "view") {
   if (scenario.npmFailure === true || (scenario.missingCli === true && args[1]?.includes("oar-cli") === true)) { process.exit(1); }
   emit(scenario.npmVersion ?? "0.80.2");
+} else if (tool === "git") {
+  if (args[0] === "ls-remote") {
+    if (scenario.existingTag === true) { process.stdout.write(`${commit}\trefs/tags/v0.80.2\n`); }
+  } else if (args[0] !== "config" && args[0] !== "tag" && args[0] !== "push") {
+    throw new Error(`unexpected git call: ${args.join(" ")}`);
+  }
 } else if (tool === "gh" && args[0] === "api") { api(); }
-else if (tool === "gh" && args[0] === "release" && args[1] === "create") {
+else if (tool === "gh" && args[0] === "release" && args[1] === "view") {
+  if (scenario.existingRelease !== true) { process.exit(1); }
+} else if (tool === "gh" && args[0] === "release" && args[1] === "create") {
   record({ create: args, notes: readFileSync(args[args.indexOf("--notes-file") + 1] ?? "", "utf8") });
   if (scenario.existingRelease === true) { process.exit(1); }
 } else { throw new Error(`unexpected mutation: ${tool} ${args.join(" ")}`); }

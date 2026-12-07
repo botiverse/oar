@@ -25,34 +25,47 @@ function readStep(job: string, name: string): { readonly header: string; readonl
   return { header, run: readBlock(after ?? "", "        run: |\n", 10) };
 }
 
+const readJob = (workflow: string, name: string): string => workflow.split(`\n  ${name}:\n`)[1] ?? "";
+
 async function workflowScripts(): Promise<{
   readonly filter: string;
+  readonly notesFilter: string;
   readonly gate: string;
   readonly tagGate: string;
   readonly tagHeader: string;
+  readonly release: string;
   readonly recovery: string;
   readonly raw: string;
 }> {
   const content = await readFile(".github/workflows/release.yml", "utf8");
   const raw = content.replaceAll("\r\n", "\n");
-  const filter = readBlock(raw, "  RELEASE_PR_FILTER: |\n", 4);
-  const [, publishJob = ""] = raw.split("\n  publish:\n");
-  const gate = readStep(publishJob, "gate a dispatched release on main's CI").run;
+  const publishJob = readJob(raw, "publish");
   const tag = readStep(publishJob, "gate a tagged release on its release PR");
-  const [, recoveryJob = ""] = raw.split("\n  release_only:\n");
-  const recovery = readStep(recoveryJob, "verify publication and recover the GitHub release").run;
-  return { filter, gate, tagGate: tag.run, tagHeader: tag.header, recovery, raw };
+  return {
+    filter: readBlock(raw, "  RELEASE_PR_FILTER: |\n", 4),
+    notesFilter: readBlock(raw, "  RELEASE_NOTES_FILTER: |\n", 4),
+    gate: readStep(publishJob, "gate a dispatched release on main's CI").run,
+    tagGate: tag.run,
+    tagHeader: tag.header,
+    release: readStep(readJob(raw, "release"), "tag and create the GitHub release").run,
+    recovery: readStep(readJob(raw, "release_only"), "verify publication and recover the GitHub release").run,
+    raw,
+  };
 }
 
-async function prepare(directory: string, scenario: Record<string, unknown>, filter: string): Promise<NodeJS.ProcessEnv> {
+async function prepare(
+  directory: string,
+  scenario: Record<string, unknown>,
+  filters: { readonly filter: string; readonly notesFilter: string },
+): Promise<NodeJS.ProcessEnv> {
   const fixture = path.resolve("tests/fixtures/release-only-cli.ts");
-  await Promise.all(["gh", "npm"].map(async tool => writeFile(path.join(directory, tool),
+  await Promise.all(["gh", "git", "npm"].map(async tool => writeFile(path.join(directory, tool),
     `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(fixture)} ${tool} "$@"\n`, { mode: 0o700 })));
   const scenarioFile = path.join(directory, "scenario.json");
   await writeFile(scenarioFile, JSON.stringify(scenario));
   return { ...process.env, GH_TOKEN: "", PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
     GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "botiverse/oar", GITHUB_SHA: "a".repeat(40),
-    TAG: "v0.80.2", RELEASE_PR_FILTER: filter,
+    TAG: "v0.80.2", RELEASE_PR_FILTER: filters.filter, RELEASE_NOTES_FILTER: filters.notesFilter,
     RECOVERY_SCENARIO: scenarioFile, RECOVERY_CALLS: path.join(directory, "calls.jsonl") };
 }
 
@@ -68,14 +81,14 @@ async function execute(script: string, directory: string, env: NodeJS.ProcessEnv
 // Execute the actual bash step with command responses controlled at the network boundary.
 // The job itself runs only on ubuntu-latest; other systems do not need bash/jq installed.
 async function runStep(
-  step: "gate" | "tagGate" | "recovery",
+  step: "gate" | "tagGate" | "release" | "recovery",
   scenario: Record<string, unknown> = {},
   env: Record<string, string> = {},
 ): Promise<{ ok: boolean; calls: ReturnType<typeof asRecord>[]; output: string }> {
   const directory = await mkdtemp(path.join(os.tmpdir(), "oar-release '"));
   try {
     const scripts = await workflowScripts();
-    const prepared = await prepare(directory, scenario, scripts.filter);
+    const prepared = await prepare(directory, scenario, scripts);
     const result = await execute(scripts[step], directory, { ...prepared, ...env });
     const log = await readFile(path.join(directory, "calls.jsonl"), "utf8").catch(() => "");
     return { ...result, calls: log.trim().split("\n").filter(Boolean).map(line => asRecord(JSON.parse(line))) };
@@ -84,6 +97,11 @@ async function runStep(
 
 const recovery = async (scenario: Record<string, unknown> = {}, env: Record<string, string> = {}): ReturnType<typeof runStep> => {
   const result = await runStep("recovery", scenario, env);
+  return result;
+};
+
+const releaseStep = async (scenario: Record<string, unknown> = {}, env: Record<string, string> = {}): ReturnType<typeof runStep> => {
+  const result = await runStep("release", scenario, env);
   return result;
 };
 
@@ -97,15 +115,29 @@ const tagGate = async (scenario: Record<string, unknown> = {}, env: Record<strin
   return result;
 };
 
-test("publish declares pull-requests: read and shares RELEASE_PR_FILTER across dispatch, tag, and recovery", async () => {
-  const { gate, tagGate: tagCode, tagHeader, recovery: recoveryCode, raw } = await workflowScripts();
+const EXPECTED_SANITIZED_NOTES = [
+  "Tagged release notes",
+  "- Mention `Co-authored-by:` in a bullet",
+  "",
+  "```text",
+  "Co-authored-by: Example <example@example.com>",
+  "<!-- stamp:review:v1 -->",
+  "literal fence content",
+  "<!-- /stamp:review:v1 -->",
+  "```",
+  "",
+].join("\n");
+
+test("publish declares pull-requests: read and shares release filters across dispatch, tag, release, and recovery", async () => {
+  const { gate, tagGate: tagCode, tagHeader, release, recovery: recoveryCode, raw } = await workflowScripts();
   const publishPermissions = readBlock(raw.split("\n  publish:\n")[1] ?? "", "    permissions:\n", 6);
   expect(publishPermissions).toContain("pull-requests: read");
   expect(tagHeader).toContain("if: github.event_name == 'push'");
   expect(tagHeader).toMatch(/GH_TOKEN:\s+\$\{\{\s*github\.token\s*\}\}/u);
   expect(gate).toContain('"$RELEASE_PR_FILTER"');
   expect(tagCode).toContain('"$RELEASE_PR_FILTER"');
-  expect(recoveryCode).toContain('"$RELEASE_PR_FILTER"');
+  expect(release).toContain('"$RELEASE_PR_FILTER | $RELEASE_NOTES_FILTER"');
+  expect(recoveryCode).toContain('"$RELEASE_PR_FILTER | $RELEASE_NOTES_FILTER"');
 });
 
 test.skipIf(process.platform !== "linux")("tag gate accepts a matching merged release PR without dispatch-only checks", async () => {
@@ -152,12 +184,76 @@ test.skipIf(process.platform !== "linux").each([
   expect(result.calls.some(call => JSON.stringify(call).includes("/actions/workflows/ci.yml/runs"))).toBe(false);
 });
 
+test.skipIf(process.platform !== "linux")("release job strips review blocks and git attribution trailers while preserving fenced examples", async () => {
+  const result = await releaseStep();
+  expect(result.ok, result.output).toBe(true);
+  expect(result.calls.filter(call => call?.create !== undefined)).toEqual([{
+    create: ["release", "create", "v0.80.2", "--title", "v0.80.2", "--notes-file", "notes.md", "--verify-tag"],
+    notes: EXPECTED_SANITIZED_NOTES,
+  }]);
+});
+
+test.skipIf(process.platform !== "linux")("release notes filter handles CRLF, inline markers, indented code, tilde and nested fences", async () => {
+  const rawNotes = [
+    "<!-- stamp:review:v2 -->single-line review<!-- /stamp:review:v2 -->",
+    "",
+    "- Mention `<!-- stamp:review:v1 -->` and `Generated with [Claude Code]` in prose",
+    "",
+    "    Co-authored-by: Indented <indented@example.com>",
+    "",
+    "~~~text",
+    "Generated with [Claude Code]",
+    "Co-authored-by: Tilde <tilde@example.com>",
+    "~~~",
+    "",
+    "````markdown",
+    "```",
+    "Co-authored-by: Nested <nested@example.com>",
+    "```",
+    "````",
+    "",
+    "🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+    "Co-authored-by: Stripped <stripped@example.com>",
+  ].join("\r\n");
+  const expected = [
+    "- Mention `<!-- stamp:review:v1 -->` and `Generated with [Claude Code]` in prose",
+    "",
+    "    Co-authored-by: Indented <indented@example.com>",
+    "",
+    "~~~text",
+    "Generated with [Claude Code]",
+    "Co-authored-by: Tilde <tilde@example.com>",
+    "~~~",
+    "",
+    "````markdown",
+    "```",
+    "Co-authored-by: Nested <nested@example.com>",
+    "```",
+    "````",
+    "",
+  ].join("\n");
+  const result = await releaseStep({ notes: rawNotes });
+  expect(result.ok, result.output).toBe(true);
+  expect(result.calls.filter(call => call?.create !== undefined)).toEqual([{
+    create: ["release", "create", "v0.80.2", "--title", "v0.80.2", "--notes-file", "notes.md", "--verify-tag"],
+    notes: expected,
+  }]);
+});
+
+test.skipIf(process.platform !== "linux").each([
+  { emptyNotes: true }, { trailersOnly: true }, { nonReleasePr: true },
+])("release job refuses empty or mismatched release notes: %j", async scenario => {
+  const result = await releaseStep(scenario);
+  expect(result.ok, result.output).toBe(false);
+  expect(result.calls.filter(call => call?.create !== undefined)).toEqual([]);
+});
+
 test.skipIf(process.platform !== "linux").each([false, true])("recovery uses the tagged commit's release notes (lightweight=%s)", async lightweight => {
   const result = await recovery({ lightweight });
   expect(result.ok, result.output).toBe(true);
   expect(result.calls.filter(call => call?.create !== undefined)).toEqual([{
     create: ["release", "create", "v0.80.2", "--repo", "botiverse/oar", "--title", "v0.80.2", "--notes-file", "notes.md", "--verify-tag"],
-    notes: "Tagged release notes\n\n",
+    notes: EXPECTED_SANITIZED_NOTES,
   }]);
   expect(result.calls.filter(call => call?.tool === "npm").map(call => call?.args)).toEqual([
     ["view", "@botiverse/oar@0.80.2", "version", "--json", "--registry=https://registry.npmjs.org"],
@@ -168,7 +264,7 @@ test.skipIf(process.platform !== "linux").each([false, true])("recovery uses the
 test.skipIf(process.platform !== "linux").each([
   { missingTag: true }, { apiFailure: true }, { badObject: true },
   { manifestVersion: "0.80.1" }, { missingCli: true }, { npmFailure: true }, { npmVersion: "0.81.0" },
-  { wrongCommit: true }, { unmerged: true }, { ambiguous: true }, { emptyNotes: true }, { nullNotes: true }, { movedTag: true },
+  { wrongCommit: true }, { unmerged: true }, { ambiguous: true }, { emptyNotes: true }, { trailersOnly: true }, { nullNotes: true }, { movedTag: true },
 ])("recovery refuses incomplete or inconsistent publication evidence: %j", async scenario => {
   const result = await recovery(scenario);
   expect(result.ok, result.output).toBe(false);
