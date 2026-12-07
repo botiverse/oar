@@ -9,6 +9,8 @@ import {
 } from "@botiverse/oar";
 import { createDimRuntime, createMorphRuntime } from "@botiverse/oar/community";
 
+const CURSOR_SDK_MODULE = "@cursor/sdk";
+
 export interface CliCursorRuntimeOptions {
   readonly execution?: string;
   readonly resolveSdk?: () => string | null;
@@ -38,8 +40,23 @@ function resolveCursorSdk(): string | null {
   }
 }
 
+function isCursorSdk(value: unknown): value is CursorSdk {
+  if (typeof value !== "object" || value === null || !("Agent" in value) || typeof value.Agent !== "function" || !("Cursor" in value)) {
+    return false;
+  }
+  const cursor = value.Cursor;
+  if (typeof cursor !== "object" || cursor === null || !("models" in cursor)) {
+    return false;
+  }
+  const models = cursor.models;
+  return typeof models === "object" && models !== null && "list" in models && typeof models.list === "function";
+}
+
 async function loadCursorSdk(): Promise<CursorSdk> {
-  const sdk = await import("@cursor/sdk");
+  const sdk: unknown = await import(CURSOR_SDK_MODULE);
+  if (!isCursorSdk(sdk)) {
+    throw new TypeError("@cursor/sdk must export Agent and Cursor.models.list functions");
+  }
   return sdk;
 }
 
@@ -47,8 +64,9 @@ async function loadCursorSdk(): Promise<CursorSdk> {
  * Cursor on the optional `@cursor/sdk` peer dependency: when installed by the
  * user, runs in process by default, or with `OAR_CURSOR_EXECUTION=subprocess`
  * in a Node child per session and call (`docs/runtimes/cursor.md#execution-modes`).
- * The in-process loader stays written out, so this compile still checks the
- * SDK against `CursorSdk`. When `@cursor/sdk` is absent, discovery reports
+ * Dynamic loading lets `@botiverse/oar-cli` compile without `@cursor/sdk`.
+ * The workspace `sea-trial` typecheck checks the installed SDK against
+ * `CursorSdk`. When `@cursor/sdk` is absent, discovery reports
  * `unsupported` (`dependency_missing`) instead of failing CLI startup.
  */
 export function createCliCursorRuntime(options?: CliCursorRuntimeOptions): CursorRuntime {

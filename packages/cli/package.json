@@ -31,9 +31,6 @@
       "optional": true
     }
   },
-  "devDependencies": {
-    "@cursor/sdk": "1.5.3"
-  },
   "publishConfig": {
     "access": "public"
   },
