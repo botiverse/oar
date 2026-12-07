@@ -11,9 +11,11 @@ import { claudeInspectLimitResets, claudeRedeemLimitReset } from "../../packages
 const bundled = { kind: "available", via: "bundled" } as const;
 const executable = { kind: "available", via: "executable", command: "/nonexistent/claude" } as const;
 
-test("claude declares both limit-reset members", () => {
-  expect(claudeRuntime.inspectLimitResets).toBe(claudeInspectLimitResets);
-  expect(claudeRuntime.redeemLimitReset).toBe(claudeRedeemLimitReset);
+test("claude declares both limit-reset members", async () => {
+  expect(typeof claudeRuntime.inspectLimitResets).toBe("function");
+  expect(typeof claudeRuntime.redeemLimitReset).toBe("function");
+  await expect(claudeRuntime.inspectLimitResets(bundled)).resolves.toEqual({ kind: "unsupported", reason: "unsupported_installation" });
+  await expect(claudeRuntime.redeemLimitReset(bundled, { idempotencyKey: "k", resetId: "weekly" })).resolves.toEqual({ kind: "unsupported", reason: "unsupported_installation" });
 });
 
 test("a redeem without a kind is refused before anything starts: a bare /limit-reset can spend unconfirmed", async () => {
