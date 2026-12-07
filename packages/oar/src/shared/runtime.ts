@@ -1,5 +1,7 @@
-import type { AvailableInstallation } from "../contracts/installation.js";
+import type { AvailableInstallation, InstallationProbe } from "../contracts/installation.js";
+import type { RuntimeLogin } from "../contracts/login.js";
 import type { RuntimePlacementOptions } from "../contracts/placement.js";
+import type { ProviderLoginInteraction, ProviderLoginPrompt } from "../contracts/provider-auth.js";
 import { defineRuntime, type DefinedRuntime, type RuntimeDefinition } from "../contracts/runtime.js";
 import type { SessionOptions } from "../contracts/session-options.js";
 import { sessionCredentialRedactor } from "./credential-redactor.js";
@@ -45,30 +47,76 @@ export function redactEnvQuery<O extends EnvQueryOptions, R>(
   return reader.localOnly === true ? Object.assign(wrapped, { localOnly: true as const }) : wrapped;
 }
 
+function redactInstallation(probe: InstallationProbe): InstallationProbe {
+  return async (options) => {
+    const credentials = sessionCredentialRedactor(options?.env === undefined ? {} : { env: options.env });
+    try {
+      return credentials.redactValue(await probe(options));
+    } catch (error) {
+      throw credentials.redactValue(error);
+    }
+  };
+}
+
+function redactLoginPrompt(prompt: ProviderLoginPrompt, redactValue: <T>(value: T) => T): ProviderLoginPrompt {
+  const { signal, ...fields } = prompt;
+  const redacted = redactValue(fields);
+  if (redacted === fields) { return prompt; }
+  return signal === undefined ? redacted : { ...redacted, signal };
+}
+
+function redactRuntimeLogin(login: RuntimeLogin): RuntimeLogin {
+  return async (installation, interaction, options) => {
+    const credentials = sessionCredentialRedactor(options?.env === undefined ? {} : { env: options.env });
+    const wrappedInteraction: ProviderLoginInteraction = credentials.values().length === 0
+      ? interaction
+      : {
+        ...(interaction.signal === undefined ? {} : { signal: interaction.signal }),
+        onEvent: (event) => { interaction.onEvent(credentials.redactValue(event)); },
+        prompt: async (prompt) => {
+          const answer = await interaction.prompt(redactLoginPrompt(prompt, credentials.redactValue));
+          return answer;
+        },
+      };
+    try {
+      return credentials.redactValue(await login(installation, wrappedInteraction, options));
+    } catch (error) {
+      throw credentials.redactValue(error);
+    }
+  };
+}
+
 /**
- * Wrap every read-only `options.env` query present on a runtime definition
+ * Wrap every non-session `options.env` method present on a runtime definition
  * before handing it to `defineRuntime`, so `withPlacement()` keeps the same
  * redaction boundary automatically.
  */
 export function redactRuntimeReaders<const T extends RuntimeDefinition>(runtime: T): T {
   return {
     ...runtime,
+    ...(runtime.installation === undefined ? {} : { installation: redactInstallation(runtime.installation) }),
     ...(runtime.listModels === undefined ? {} : { listModels: redactEnvQuery(runtime.listModels) }),
     ...(runtime.skills === undefined ? {} : { skills: redactEnvQuery(runtime.skills) }),
     ...(runtime.commands === undefined ? {} : { commands: redactEnvQuery(runtime.commands) }),
     ...(runtime.mcpServers === undefined ? {} : { mcpServers: redactEnvQuery(runtime.mcpServers) }),
     ...(runtime.tools === undefined ? {} : { tools: redactEnvQuery(runtime.tools) }),
     ...(runtime.accountUsage === undefined ? {} : { accountUsage: redactEnvQuery(runtime.accountUsage) }),
+    ...(runtime.redeemLimitReset === undefined ? {} : { redeemLimitReset: redactEnvQuery(runtime.redeemLimitReset) }),
+    ...(runtime.inspectLimitResets === undefined ? {} : { inspectLimitResets: redactEnvQuery(runtime.inspectLimitResets) }),
     ...(runtime.authStatus === undefined ? {} : { authStatus: redactEnvQuery(runtime.authStatus) }),
     ...(runtime.providers === undefined ? {} : { providers: redactEnvQuery(runtime.providers) }),
+    ...(runtime.login === undefined ? {} : { login: redactRuntimeLogin(runtime.login) }),
+    ...(runtime.logout === undefined ? {} : { logout: redactEnvQuery(runtime.logout) }),
+    ...(runtime.sideQuestion === undefined ? {} : { sideQuestion: redactEnvQuery(runtime.sideQuestion) }),
   };
 }
 
 /**
- * Build a runtime whose read-only `options.env` queries (`listModels`,
- * `skills`, `commands`, `mcpServers`, `tools`, `accountUsage`, `authStatus`,
- * `providers`) redact explicit env credentials from both resolved results and
- * thrown errors.
+ * Build a runtime whose non-session `options.env` methods (`installation`,
+ * `listModels`, `skills`, `commands`, `mcpServers`, `tools`, `accountUsage`,
+ * `redeemLimitReset`, `inspectLimitResets`, `authStatus`, `providers`,
+ * `login`, `logout`, `sideQuestion`) redact explicit env credentials from
+ * resolved results, login interaction callbacks, and thrown errors.
  */
 export function defineRedactedRuntime<const T extends RuntimeDefinition>(
   runtime: T,

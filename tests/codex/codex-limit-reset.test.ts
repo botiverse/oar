@@ -112,8 +112,9 @@ test("an empty key or reset id is refused before codex starts", async () => {
   expect(startAppServerClient).not.toHaveBeenCalled();
 });
 
-test("codex is the runtime with a redeemer", () => {
-  expect(codexRuntime.redeemLimitReset).toBe(codexRedeemLimitReset);
+test("codex is the runtime with a redeemer", async () => {
+  expect(typeof codexRuntime.redeemLimitReset).toBe("function");
+  await expect(codexRuntime.redeemLimitReset(installation, { idempotencyKey: "" })).rejects.toThrow("idempotencyKey must not be empty");
 });
 
 test("a count-only read asks codex to skip the details, and an older codex is read bare", async () => {
