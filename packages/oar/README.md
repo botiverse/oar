@@ -81,9 +81,11 @@ root tools, withdraws the held inputs, aborts the turn and, after the
 runtime's own turn end, sends them as one merged prompt
 ([interrupting](https://github.com/botiverse/oar/blob/main/docs/spec/conversation.md#interrupting-and-merging-held-inputs)).
 `session.steer` exists only on a session whose runtime can steer (qwen,
-codebuddy, devin, community dim, and kimi ACP fallback sessions have none, nor opencode v2
-sessions whose `initialize` does not advertise steering or dsh sessions without
-`steer` in their native method inventory; kimi KAP sessions expose `steer`; see
+codebuddy, community dim, and kimi ACP fallback sessions have none, nor
+opencode v2 sessions whose `initialize` does not advertise steering, devin
+sessions whose `initialize` does not advertise `cognition.ai/midTurnPrompts`,
+or dsh sessions without `steer` in their native method inventory; kimi KAP
+sessions expose `steer`; see
 [session controls](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#session-controls)),
 so a host offers a steer control by reading the member, never a runtime
 name; `deliver` and `steerOrQueue` queue where it is absent. Before any session
@@ -203,10 +205,12 @@ too; see the [Qoder](https://github.com/botiverse/oar/blob/main/docs/runtimes/qo
 and [CodeBuddy](https://github.com/botiverse/oar/blob/main/docs/runtimes/codebuddy.md) mappings.
 `dshRuntime` (DeepSeek Harness through a private plugin on its native services, one
 process per session, `dshRuntime.minVersion` `0.2.1-rc.5` or later) is too; it selects
-models as `provider/model`, takes stdio session MCP servers, and supports native
-session names, tool denial, and literal system prompt replacement and append.
-Supply prompt and tool-denial options on every resume; native child agents use
-their own defaults. Other session options stay refused until probed ([mapping](https://github.com/botiverse/oar/blob/main/docs/runtimes/dsh.md)).
+models as `provider/model`, takes stdio and HTTP session MCP servers, and supports
+effort, `maxTokens`, `goals: true`, `sessionLogUpload: "off"`, native session names,
+tool denial, literal system prompt replacement and append, and `additionalDirectories`
+from `0.2.2-rc.3` on Linux and macOS. Supply prompt and tool-denial options on every
+resume; native child agents use their own defaults. Other session options stay
+refused until probed ([mapping](https://github.com/botiverse/oar/blob/main/docs/runtimes/dsh.md)).
 `devinRuntime` (Devin CLI's `devin acp`, isolated process per session) is in
 `defaultRuntimes` too; it reads `authStatus` and `distribution` update markers,
 attaches stdio/HTTP session MCP entries, switches model and effort synchronously
@@ -320,18 +324,19 @@ Give the option again on resume. See
 [user configuration](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#user-configuration).
 
 `SessionOptions.endTurnProcessesOnAbort: true` (Codex in an isolated
-app-server, and Grok; other runtimes and Codex in shared placement refuse it)
-makes an accepted `abort()` also end the processes that turn started, where
-the native interrupt leaves them running. Codex compares process-table reads;
-Grok stops the terminals OAR hosted for that turn. MCP servers and earlier
-background commands are kept with what they start, and the session stays
-usable. A `cleanup` response on the abort request says what happened. On
-Codex a failed or unfinished process-table read ends nothing, and so does
-Windows, which has no process groups to tell them apart; Grok uses a
-process-tree kill there, not yet run. See
+app-server, Grok, and Devin; other runtimes and Codex in shared placement
+refuse it) makes an accepted `abort()` also end the processes that turn
+started, where the native interrupt leaves them running. Codex compares
+process-table reads; Grok and Devin stop the terminals OAR hosted for that
+turn. MCP servers and earlier background commands are kept with what they
+start, and the session stays usable. A `cleanup` response on the abort request
+says what happened. On Codex a failed or unfinished process-table read ends
+nothing, and so does Windows, which has no process groups to tell them apart;
+Grok and Devin use a process-tree kill there, not yet run. See
 [ending a turn's processes](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#ending-a-turns-processes-on-abort),
-[Codex](https://github.com/botiverse/oar/blob/main/docs/runtimes/codex.md#ending-a-turns-processes-on-abort)
-and [Grok](https://github.com/botiverse/oar/blob/main/docs/runtimes/grok.md#ending-a-turns-processes-on-abort).
+[Codex](https://github.com/botiverse/oar/blob/main/docs/runtimes/codex.md#ending-a-turns-processes-on-abort),
+[Grok](https://github.com/botiverse/oar/blob/main/docs/runtimes/grok.md#ending-a-turns-processes-on-abort)
+and [Devin](https://github.com/botiverse/oar/blob/main/docs/runtimes/devin.md#ending-a-turns-processes-on-abort).
 
 `SessionOptions.outputSchema` supplies a JSON Schema object for final output.
 Claude and Grok report their native validated value on a completed
