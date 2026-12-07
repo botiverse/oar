@@ -156,9 +156,10 @@ Where it goes depends on how long it holds:
   `create*Runtime` exports.
   A runtime gets a constructor when it first needs one; for a built-in
   runtime, calling it without arguments gives the built-in one. The process environment
-  knobs `OAR_CODEX_BIN`, `OAR_CODEX_SANDBOX` and `OAR_PI_AGENT_DIR` are
-  settings of this kind; they move into constructors when a host first needs
-  them per instance.
+  knobs `OAR_CODEX_BIN` and `OAR_PI_AGENT_DIR` are settings of this kind; they
+  move into constructors when a host first needs them per instance
+  (`OAR_CODEX_SANDBOX` already reads `SessionOptions.env` per session, falling
+  back to `process.env`).
 - **For one session**, use the smallest option for the verified capability.
   `SessionOptions.goals: true` enables structured native goals; unsupported
   runtimes declare and refuse it. It is a shared concept even while few

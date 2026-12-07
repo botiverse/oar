@@ -57,7 +57,7 @@ provider's echoed authentication header across live delivery and replay.
 |---|---|
 | CLI process | One owned subprocess per OAR Session; stdio carries inputs, controls, and frames. Its exit is an `exited` response record (answering `dispose` when OAR caused it). |
 | Persistent session ID | `Session.id`, passed as `--session-id` or `--resume`. Every record carries it as `sessionId`. |
-| stream-json frame | One `Frame` record per stdout line (control traffic below and the effort read-back at open are the exceptions): `type` = `type[/subtype]`, `native` = the frame verbatim, `events` = OAR's readings (text_delta, reasoning, tool_call_started/ended, user_message, turn_ended, usage, model, task_*, compaction_started, compaction_ended). Frames OAR does not interpret (`system/thinking_tokens`, …) carry no events; nor does `rate_limit_event`, read only for a failed turn's `resetsAt` ([below](#usage-limits)). No `spanId`: claude frames carry no turn id. |
+| stream-json frame | One `Frame` record per stdout line (control traffic below is the exception; the `get_settings` effort read-back at open is emitted as a redacted `control_response` frame): `type` = `type[/subtype]`, `native` = the frame verbatim, `events` = OAR's readings (text_delta, reasoning, tool_call_started/ended, user_message, turn_ended, usage, model, effort, task_*, compaction_started, compaction_ended). Frames OAR does not interpret (`system/thinking_tokens`, …) carry no events; nor does `rate_limit_event`, read only for a failed turn's `resetsAt` ([below](#usage-limits)). No `spanId`: claude frames carry no turn id. |
 | User turn and `result` | The `prompt` request records intent. After native `command_lifecycle queued`, its turn starts at the matching `started`; otherwise the request remains the fallback start. The root `result` frame emits any `service_tier` and `usage` event (the root's tokens from the main loop's `usage`, the session total from `modelUsage` ([tokens](#token-totals)), and the context the root's latest model call sent ([context](#models-instructions-and-context))) before ending the turn with `turn_ended` (`aborted` while OAR's own interrupt is outstanding, `failed` on `is_error`, else `completed`; a model refusal is `model_refused`; a subscription limit is `quota` with any reported reset, [below](#usage-limits)). |
 | Subagent messages (`parent_tool_use_id`) | `agentPath = [...parentPath, taskCallId]` ([details](#observation-children-and-history)); `capabilities.attribution` is `attributed`. |
 | `tool_use` / `tool_result` blocks | A streamed `content_block_start` gives `tool_call_started` (`callId`, `tool`, no input); `input_json_delta.partial_json` gives append-only `tool_call_input_delta`; the completed `tool_use` gives `tool_call_input` with the whole input. Without a partial opening, the completed block gives one `tool_call_started` carrying its input. `tool_call_ended` (`callId`, `content`, `result`): `is_error: true` is `failed`; `false` or an absent field is `ok` ([evidence](#tool-call-outcome-reporting)). |
@@ -551,10 +551,11 @@ The root still reads its selection from `system/init`. A 2.1.292 child that
 reported Haiku is also covered by [recorded replay](../../tests/replay/fixtures/claude-usage-subagent-compact.projected.txt).
 
 **Mapped:** every JSON frame enters the stream verbatim in `native` (of a
-Frame, or of the response record for a control reply), except the effort
-read-back answer the adapter consumes at open, so message identity, input
-echoes, control replies and telemetry are there even where OAR has no event
-for them. OAR requests `--include-partial-messages` on both new sessions
+Frame, or of the response record for a control reply), except the raw
+`get_settings` effort read-back at open (which is emitted as a redacted
+`control_response` frame keeping only `applied: { effort }`), so message
+identity, input echoes, control replies and telemetry are there even where OAR
+has no event for them. OAR requests `--include-partial-messages` on both new sessions
 and resumes. Every `stream_event` becomes a frame, including message/block
 boundaries, signatures and partial tool JSON. Text and thinking deltas become
 `text_delta` and readable `reasoning`, with the API `message.id` carried from
@@ -725,7 +726,7 @@ loaded, so authentication is unaffected).
 [readback probe](../../experiments/session-model-readback.ts),
 [unit test](../../tests/claude/claude-session-model.test.ts).
 
-**Effort (mapped, confirmed at open, not in the stream).** `SessionOptions.effort`
+**Effort (mapped, confirmed at open, redacted into the stream).** `SessionOptions.effort`
 is `--effort <level>` (2.1.284: low, medium, high, xhigh, max) on a new
 session and on `--resume` alike; the Messages API request then carries
 `output_config: {effort}` beside `thinking: {type: "adaptive"}` (`low` on the
@@ -1778,13 +1779,20 @@ former only.
    first turn) and one `--settings` object (service tier and
    [user configuration](#user-configuration)); then
    `--dangerously-skip-permissions` by default, or `--permission-prompts none`
-   with an explicit native permission mode; `--system-prompt-file`,
-   `--append-system-prompt-file`; `--setting-sources project,local
+   with an explicit native permission mode (omitting both bypass and
+   `--permission-prompts none` when `SessionOptions.userQuestions: "host"` is
+   combined with `--permission-mode` `default`, `acceptEdits`, or `plan`);
+   `--system-prompt-file`, `--append-system-prompt-file`;
+   `--permission-prompt-tool stdio` under `SessionOptions.userQuestions: "host"`
+   (which standalone keeps `--dangerously-skip-permissions`, and adds
+   `EnterPlanMode` and `ExitPlanMode` to `--disallowed-tools`);
+   `--setting-sources project,local
    --strict-mcp-config` under `userConfiguration: "exclude"`; `--json-schema`;
    then the host's `launchArgs`, `--add-dir`, `--mcp-config <file>` (for
    `SessionOptions.mcpServers`) and `--disallowed-tools`. `CLAUDECODE` is cleared from
    the child environment, as is an inherited `CLAUDE_CODE_ENTRYPOINT` (an explicit
-   host entrypoint wins). Prompts are `user` message lines on stdin. Present
+   host entrypoint wins) and, when `SessionOptions.effort` is set, an inherited
+   `CLAUDE_CODE_EFFORT_LEVEL` (an explicit `SessionOptions.env` value still wins). Prompts are `user` message lines on stdin. Present
    in 2.1.261 help but not on the session path:
    `--no-session-persistence` (the inventory and account
    usage readers pass it), `--tools`, `--agents`, `--bg`, `--cloud`, `--teleport`,
@@ -1825,12 +1833,21 @@ former only.
 7. **Tools and permissions.** Default `--dangerously-skip-permissions`, or
    explicit `default`, `dontAsk`, `acceptEdits` or `plan` with native local
    approval denial (`--permission-prompts none`); no host approval channel.
+   Under `SessionOptions.userQuestions: "host"`, OAR adds
+   `--permission-prompt-tool stdio` (keeping `--dangerously-skip-permissions`
+   standalone, or omitting both bypass and `--permission-prompts none` when
+   combined with `--permission-mode` `default`, `acceptEdits`, or `plan`, and
+   disallowing `EnterPlanMode` and `ExitPlanMode`), where `AskUserQuestion`
+   waits for `Session.answerQuestion` and every non-question `can_use_tool` is
+   denied immediately.
    Reapply the mode on resume. Tool blocks map as in the
    [mapping](#high-level-mapping-to-oar); a `control_request` from claude is a
    `toApp` request. OAR automatically declines MCP `elicitation` requests with
-   `{ action: "decline" }` (recorded as `answered` / `app_answered`), and leaves
-   other unexpected requests (such as `can_use_tool`) unanswered. Under skip
-   permissions no `can_use_tool` has been observed. Source: projection and session.
+   `{ action: "decline" }` (recorded as `answered` / `app_answered`), denies
+   non-question `can_use_tool` under `userQuestions: "host"`, and leaves
+   other unexpected requests unanswered. Under skip
+   permissions without `userQuestions: "host"`, no `can_use_tool` has been
+   observed. Source: projection and session.
 8. **Extension points.** MCP, agents, skills, plugins, hooks, and permission
    callbacks exist natively; OAR passes session MCP servers (`--mcp-config`),
    tool denials (`--disallowed-tools`) and noninteractive native permission
