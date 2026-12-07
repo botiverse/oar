@@ -332,10 +332,10 @@ newer push or dispatch on the same ref cancels any in-progress or queued
   caught Windows-only failures; macOS unit/native checks and Windows
   non-OpenCode native checks run daily in `platform-matrix.yml`.
 - `behavior`: `pnpm run sea-trial` plus the backend's vendor tests on Linux for
-  all nine backends (`claude-aimock`, `codex-aimock`, `pi-aimock`,
+  all ten backends (`claude-aimock`, `codex-aimock`, `pi-aimock`,
   `pi-rpc-aimock`, `pi-durable-aimock`, `qwen-aimock`, `dsh-aimock` pinned to
-  0.2.1-rc.5, `qoder-native` pinned to 1.1.81, and `factory-aimock` pinned to
-  1.12.1), plus on main pushes/dispatches Windows `dsh-aimock` and Windows
+  0.2.1-rc.5, `qoder-native` pinned to 1.1.81, `factory-aimock` pinned to
+  1.12.1, and `bottega-aimock`), plus on main pushes/dispatches Windows `dsh-aimock` and Windows
   `codex-aimock`. `dsh-aimock` and `qoder-native` run at shared-case
   concurrency 2; missing `dsh-aimock` or `factory-aimock` installations fail.
 - `pi-rpc-minimum`: Ubuntu behavior and vendor suites with a separately
@@ -379,8 +379,9 @@ newer push or dispatch on the same ref cancels any in-progress or queued
   slim host (`--omit=optional`, no Pi packages or peers) verifies default
   runtimes probe without throwing (`pi` and `pi-rpc` report
   `dependency_missing`), the tested exported entries (root, `browser`,
-  `capabilities`, `forms`, `observe`, `kernel`, `brands`, `testing`, `agents`,
-  `agents/report`, and `runtimes/pi`) type-check, and adding the Pi Durable
+  `capabilities`, `forms`, `observe`, `kernel`, `brands`, `suggested-versions`,
+  `mcp`, `testing`, `agents`, `agents/report`, `runtimes/pi`, and
+  `runtimes/codex`) type-check, and adding the Pi Durable
   peers lets `pi-durable` open without
   `@earendil-works/pi-coding-agent`; next a default host (`npm install`, with Pi
   `optionalDependencies`) verifies `pi` and `pi-rpc` probe `available`,
