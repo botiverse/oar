@@ -1,7 +1,7 @@
 /* oxlint-disable oxc/no-map-spread -- Preserve only native skill metadata in the public result. */
 import type { InventoryReader, InventoryResult, SkillEntry } from "../../contracts/inventory.js";
 import { sessionEnvironment } from "../../shared/environment.js";
-import { withQueryDeadline } from "../../shared/executable/query.js";
+import { assertQueryTimeout, withQueryDeadline } from "../../shared/executable/query.js";
 import { type JsonRecord } from "../../shared/json.js";
 import { boolField, inventoryOk, unavailableInventory, named, nativeRows, skillScope, textField, unsupportedInventory, workspaceScope } from "../../shared/inventory.js";
 
@@ -31,7 +31,7 @@ export const kimiSkills: InventoryReader<SkillEntry> = async (installation, opti
   }
   const scope = workspaceScope(options);
   const timeoutMs = options.timeoutMs ?? 15_000;
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) { throw new RangeError("timeoutMs must be positive and finite"); }
+  assertQueryTimeout(timeoutMs);
   return withQueryDeadline<InventoryResult<SkillEntry>>("Kimi skill discovery", timeoutMs, async signal => {
     try {
       const { child, web } = await startKimiWeb(installation.command, sessionEnvironment(options.env), signal, scope.cwd);
