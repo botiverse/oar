@@ -39,8 +39,20 @@ test.skipIf(process.env.OAR_TEST !== "claude-aimock").each([
       const before = await readFile(file);
       const marks = await hookMarks(hook.file);
       expect(marks.length).toBeGreaterThan(0);
-      const answer = await claudeRuntime.sideQuestion(installation, { ...options, question, sessionId: source.id });
-      expect(answer).toBe("one answer");
+      const reply = await claudeRuntime.sideQuestion(installation, { ...options, question, sessionId: source.id });
+      // The scripted provider reports no tokens; the fork's result still carries a usage object.
+      expect(reply).toMatchInlineSnapshot(`
+        {
+          "answer": "one answer",
+          "kind": "ok",
+          "usage": {
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "input": 0,
+            "output": 0,
+          },
+        }
+      `);
       const wire = fixture.raw.findLast(request => JSON.stringify(request.body).includes(question))?.body;
       expect(wire).toMatchObject({ tools: [] });
       expect(JSON.stringify(wire)).toContain("saved source history");
@@ -65,7 +77,12 @@ test.skipIf(process.env.OAR_TEST !== "claude-aimock").each([
     } finally { await source.dispose(); }
     await ask("question for the stopped source");
 
-    await expect(claudeRuntime.sideQuestion(installation, { ...options, sessionId: randomUUID(), question: "missing source" })).rejects.toThrow("successful side answer");
+    expect(await claudeRuntime.sideQuestion(installation, { ...options, sessionId: randomUUID(), question: "missing source" })).toMatchInlineSnapshot(`
+      {
+        "kind": "failed",
+        "reason": "Claude did not return a successful side answer (exit code 1)",
+      }
+    `);
     expect(fixture.raw.some(request => JSON.stringify(request.body).includes("missing source"))).toBe(false);
   } finally {
     release.resolve();

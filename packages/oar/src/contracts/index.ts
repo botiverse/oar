@@ -185,4 +185,4 @@ export type { UserShellEnvironment, UserShellEnvironmentOptions, UserShellEnviro
 
 export type { PlacementRequest, SessionPlacement, SessionOpenContext, SessionCleanup, SessionRelease, RuntimePlacementOptions } from "./placement.js";
 
-export type { SideQuestionOptions } from "./side-question.js";
+export type { SideQuestionOptions, SideQuestionResult } from "./side-question.js";
