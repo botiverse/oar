@@ -471,10 +471,9 @@ Outside ci.yml and its pull-request and release gates:
   Two daily checks run even when top-level versions are unchanged: CodeBuddy's
   real public npm installer on all three systems, and
   `pnpm run clean-install -- --mode=published` on Linux, which resolves OAR's
-  original published Pi ranges without host overrides. CodeBuddy retains
-  install phases and npm debug/timing tails before cleaning its isolated
-  HOME; its 180-second install and 240-second child limits are unchanged
-  ([details](../experiments/codebuddy-install-diagnostics/README.md)).
+  original published Pi ranges without host overrides. The CodeBuddy smoke installs into an
+  isolated HOME and npm prefix. It gives the install 180 seconds and its child
+  process 240 seconds, within a five-minute workflow step.
   The CodeBuddy and published-host jobs have 15- and 20-minute ceilings.
 - [`acp-windows.yml`](../.github/workflows/acp-windows.yml) observes the Kimi
   and Grok ACP backends on Windows after main pushes. Each job reports its
@@ -494,14 +493,6 @@ Outside ci.yml and its pull-request and release gates:
   `opencode-sharing-experiment.yml` (with a configured plugin
   child-environment comparison) and `grok-sharing-experiment.yml`
   workflows, against experimental adapters outside the package.
-
-The Antigravity, Grok, Kimi and OpenCode synthetic ACP fixtures retain incremental
-provider requests, matcher selections and streamed response chunks under
-`acp-provider/` in the existing run artifacts.
-They survive a failed assertion or unfinished turn and fixture HOME cleanup;
-entries and files have explicit size limits. Headers, URL queries and environment
-variables are omitted. This is test evidence only and changes no matcher,
-assertion or native timeout ([November 6 failures and boundaries](../experiments/acp-ci-failures/README.md)).
 
 Windows `codex-aimock`, every `qoder-native` and `dsh-aimock` behavior job, and the Windows
 OpenCode ACP gates and ACP observations, forward child stderr to the job log with
