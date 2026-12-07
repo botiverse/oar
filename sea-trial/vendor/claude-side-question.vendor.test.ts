@@ -7,7 +7,11 @@ import { claudeRuntime, promptAndWait } from "../../packages/oar/src/index.js";
 import { startClaudeAimock } from "../harness/aimock.js";
 import { hookMarks, sessionStartHook } from "./support/session-start-hook.js";
 
-test.skipIf(process.env.OAR_TEST !== "claude-aimock")("answers once from a running or stopped source without saving or invoking a user hook", async () => {
+// User `verbose: true` turns `--output-format json` into an array of events; the side question must still read one result.
+test.skipIf(process.env.OAR_TEST !== "claude-aimock").each([
+  { settings: "default user settings", verbose: {} },
+  { settings: "user verbose output", verbose: { verbose: true } },
+])("answers once from a running or stopped source without saving or invoking a user hook, with $settings", async ({ verbose }) => {
   const installation = await claudeRuntime.installation();
   if (installation.kind !== "available") { throw new Error("Claude fixture unavailable"); }
   expect(claudeRuntime.sessionCapabilities(installation).sideQuestion).toBe(true);
@@ -20,7 +24,7 @@ test.skipIf(process.env.OAR_TEST !== "claude-aimock")("answers once from a runni
   }, { captureRaw: true });
   try {
     const hook = sessionStartHook(root, 0);
-    await writeFile(path.join(root, "settings.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: hook.command }] }] } }));
+    await writeFile(path.join(root, "settings.json"), JSON.stringify({ ...verbose, hooks: { SessionStart: [{ hooks: [{ type: "command", command: hook.command }] }] } }));
     const options = { cwd: root, env: { ...fixture.env, HOME: root, CLAUDE_CONFIG_DIR: root, CLAUDE_CODE_OAUTH_TOKEN: null, ANTHROPIC_AUTH_TOKEN: null }, model: "sonnet" };
     const source = await claudeRuntime.session(installation, options);
     const transcripts = async (): Promise<string[]> => {
