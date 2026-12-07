@@ -338,8 +338,13 @@ omitted, Claude selects its configured default. Pass the source model
 explicitly when it should answer the side question.
 
 The fork has no tools or MCP servers, disables user and project hooks, and
-saves no transcript. Administrator policy still applies. The answer is
-returned to the caller. Source history stays unchanged. See the [Claude
+saves no transcript. Administrator policy still applies. The call resolves
+to a `SideQuestionResult`: `{ kind: "ok", answer }` or `{ kind: "failed",
+reason }`. Both carry `usage`, the main-loop token usage the runtime
+reported for the fork's own request, when it reported one, so a host can
+count a failed attempt's tokens too. Invalid options, an unsupported
+installation, `signal` and `timeoutMs` still reject. Source history stays
+unchanged. See the [Claude
 runtime page](../runtimes/claude.md#side-questions).
 
 ### MCP startup before the first input
