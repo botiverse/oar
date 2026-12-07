@@ -408,9 +408,7 @@ DSH and Pi RPC minimums, Qoder replay, Kimi login/skills, and OpenCode v1/v2
 helpers do not automatically follow upstream releases. SDK baselines remain
 in the workspace manifests and lockfile. The
 [`runtime-version.mjs`](../.github/scripts/runtime-version.mjs) reader fails
-on a missing pin, invalid manifest or non-exact version. The manual Grok
-cold-start experiment uses it to read its separate historical control,
-without running `--version` before the numbered observations. The
+on a missing pin, invalid manifest or non-exact version. The
 [`runtime-install.mjs`](../.github/scripts/runtime-install.mjs) installer
 requires HTTPS npm tarballs and SHA-512 integrity, checks the downloaded
 artifact's digest, installs in a private prefix and HOME, and requires the native `--version` to equal the selected version
@@ -477,14 +475,11 @@ Outside ci.yml and its pull-request and release gates:
   ([details](../experiments/codebuddy-install-diagnostics/README.md)).
   The CodeBuddy and published-host jobs have 15- and 20-minute ceilings.
 - [`acp-windows.yml`](../.github/workflows/acp-windows.yml) observes the Kimi
-  and Grok ACP backends on Windows after main pushes. Each job reports its
-  first attempt and retains logs and traces for daily inspection. Grok's
-  launch comparison runs after its tests, so it cannot prewarm them. It retains
-  bootstrap read/decode/write/copy/spawn phases for the explicit Node path
-  and repeats that path and the OAR-resolved executable in the same HOME
-  after either success or failure. The seven launches keep their 15-second
-  initialize and five-second cleanup limits; the diagnostic step remains
-  three minutes. [Measurement scope](../experiments/grok-startup/README.md).
+  and Grok ACP backends on Windows after main pushes and on manual dispatch.
+  Both jobs install the accepted runtime and run the shared behavior and
+  vendor suites directly. The artifact step runs even on failure and retains
+  available traces. The [Grok startup measurements](../experiments/grok-startup/README.md)
+  document the retired launch probes.
 - [`osv-scanner.yml`](../.github/workflows/osv-scanner.yml) scans
   dependencies daily and reports findings in its job log without failing;
   only a scanner error fails it.
