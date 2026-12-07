@@ -1,5 +1,6 @@
 import type { Session } from "../../contracts/session.js";
 import type { JsonRecord } from "../../shared/json.js";
+import { MAX_TIMER_MS } from "../../shared/timer.js";
 import type { AppServerClient } from "./app-server-client.js";
 import {
   buildRealtimeStartParams,
@@ -45,8 +46,8 @@ export function experimentalCodexRealtime(session: Session): CodexRealtimeSessio
 }
 
 function validateTimeoutMs(timeoutMs: number): void {
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-    throw new RangeError(`timeoutMs must be a positive finite number (got ${String(timeoutMs)})`);
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS) {
+    throw new RangeError(`timeoutMs must be a positive finite timer duration (got ${String(timeoutMs)})`);
   }
 }
 

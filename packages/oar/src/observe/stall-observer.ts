@@ -1,4 +1,5 @@
 import type { Session, Unsubscribe } from "../contracts/session.js";
+import { MAX_TIMER_MS } from "../shared/timer.js";
 import { initialStatus, reduceStatus, stallOf } from "./agent-status.js";
 
 /**
@@ -43,7 +44,7 @@ export function observeStalls(
         if (Number.isFinite(remaining) && remaining > 0) {
           // A timer can fire before the wall clock reaches the threshold.
           // Keep retries in the timer's range without polling invalid clocks.
-          arm(Math.min(2_147_483_647, Math.max(1, remaining)));
+          arm(Math.min(MAX_TIMER_MS, Math.max(1, remaining)));
         }
       }
     }, delayMs);

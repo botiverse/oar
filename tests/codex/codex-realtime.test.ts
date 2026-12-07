@@ -65,6 +65,8 @@ test("startWebrtc validates inputs and redacts realtime error notifications", as
   const { realtime } = await openFakeRealtimeSession(await createFakeCodexRealtime(), { FAKE_REALTIME_MODE: "start_error", OPENAI_API_KEY: secret });
   await expect(realtime.startWebrtc({ sdp: "  " })).rejects.toThrow("non-empty SDP");
   await expect(realtime.startWebrtc({ sdp: "v=0", timeoutMs: 0 })).rejects.toThrow(RangeError);
+  await expect(realtime.startWebrtc({ sdp: "v=0", timeoutMs: 2_147_483_648 })).rejects.toThrow(RangeError);
+  await expect(realtime.startWebrtc({ sdp: "v=0", timeoutMs: Number.MAX_SAFE_INTEGER })).rejects.toThrow(RangeError);
   const message = await realtime.startWebrtc({ sdp: "v=0\r\noffer\r\n" }).then(() => "", (error: unknown) => error instanceof Error ? error.message : "");
   expect(message).toContain("upstream rejected");
   expect(message).not.toContain(secret);

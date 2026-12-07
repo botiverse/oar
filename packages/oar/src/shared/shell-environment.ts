@@ -6,6 +6,7 @@ import { UserShellEnvironmentError, type UserShellEnvironment, type UserShellEnv
 import { asRecord, parseJson } from "./json.js";
 import { nodeEvalExecutable } from "./executable/node-eval.js";
 import { signalProcessGroup, trackOwnedProcess } from "./executable/process.js";
+import { MAX_TIMER_MS } from "./timer.js";
 
 const OUTPUT_LIMIT = 2 * 1024 * 1024;
 const criticalVariables = [
@@ -114,7 +115,7 @@ export async function userShellEnvironment(options: UserShellEnvironmentOptions 
   const shell = inherited.SHELL;
   if (shell === undefined || shell.trim() === "") { throw new UserShellEnvironmentError("shell_not_set"); }
   const timeoutMs = options.timeoutMs ?? 10_000;
-  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) { throw new RangeError("timeoutMs must be a positive integer that fits a timer"); }
+  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS) { throw new RangeError("timeoutMs must be a positive integer that fits a timer"); }
   if (options.command === undefined && (options.args?.length ?? 0) > 0) { throw new RangeError("args requires command"); }
   const executable = options.command ?? await captureExecutable();
   const customCommand = options.command !== undefined;

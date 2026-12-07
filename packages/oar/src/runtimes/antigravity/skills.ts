@@ -5,7 +5,7 @@ import { hasAntigravityFileSkills, readAntigravityFileSkills } from "./skill-fil
 import { remainingMs } from "../../shared/deadline.js";
 import { sessionEnvironment } from "../../shared/environment.js";
 import { runExecutable } from "../../shared/executable/index.js";
-import { withQueryDeadline } from "../../shared/executable/query.js";
+import { assertQueryTimeout, withQueryDeadline } from "../../shared/executable/query.js";
 import { inventoryOk, named, nativeRows, textField, unavailableInventory, unsupportedInventory, workspaceScope } from "../../shared/inventory.js";
 import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
 import { readAntigravityAuthStatus } from "./auth.js";
@@ -39,7 +39,7 @@ function catalog(stdout: string): SkillEntry[] {
 export const antigravitySkills: InventoryReader<SkillEntry> = async (installation, options = {}) => {
   if (installation.via !== "executable") { return unsupportedInventory("installation_unsupported", "Antigravity skill discovery requires an executable."); }
   const timeoutMs = options.timeoutMs ?? 15_000;
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) { throw new RangeError("timeoutMs must be positive and finite"); }
+  assertQueryTimeout(timeoutMs);
   // agy compares the literal string "true". "1" still launches its updater.
   const overlay = { ...options.env, [ANTIGRAVITY_DISABLE_AUTO_UPDATE_ENV]: "true" };
   const env = sessionEnvironment(overlay);

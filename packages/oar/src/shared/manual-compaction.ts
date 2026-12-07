@@ -1,6 +1,7 @@
 import type { CompactionOptions, CompactionOutcome } from "../contracts/compaction.js";
 import type { Frame, RejectionCode, RequestRecord, ResponseBody, ResponseRecord } from "../contracts/session.js";
 import type { RecordAt, SessionKernel } from "./session-kernel.js";
+import { MAX_TIMER_MS } from "./timer.js";
 
 export type CompactionSettlement =
   | { readonly kind: "rejected"; readonly code: RejectionCode; readonly reason: string }
@@ -67,7 +68,7 @@ export function manualCompaction(kernel: SessionKernel, options: {
     requestId: () => active?.request.id,
     admitted: () => active?.response?.body.kind === "accepted",
     compact: async (wait = {}) => {
-      if (wait.timeoutMs !== undefined && (!Number.isFinite(wait.timeoutMs) || wait.timeoutMs < 0)) { throw new RangeError("compact timeoutMs must be finite and non-negative"); }
+      if (wait.timeoutMs !== undefined && (!Number.isFinite(wait.timeoutMs) || wait.timeoutMs < 0 || wait.timeoutMs > MAX_TIMER_MS)) { throw new RangeError("compact timeoutMs must be finite, non-negative, and fit a timer"); }
       const blocked = kernel.unreachable() ?? (wait.signal?.aborted === true
         ? { kind: "rejected", code: "aborted", reason: "The caller's signal was already aborted; no native compaction was sent" } as const
         : (reserved || options.busy() ? { kind: "rejected", code: "busy", reason: options.busyReason } as const : null));
