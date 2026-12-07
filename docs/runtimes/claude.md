@@ -2316,4 +2316,10 @@ output off, and asks Claude to skip session persistence. With `verbose: true`
 in the user's settings, Claude 2.1.337 prints `--output-format json` as an
 array of events instead of the one result object the answer is read from.
 Managed policy hooks still run, as the administrator set them. The fork makes
-its own provider request. A failed or timed-out request rejects. [Claude hook precedence](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks)
+its own provider request. A timed-out or aborted request rejects. Otherwise
+the call resolves to `{ kind: "ok", answer }`, or to `{ kind: "failed",
+reason }` when Claude exits with an error, reports an error result, or
+returns no answer attributed to the fork. Either outcome carries `usage`
+when the fork's own result, matched by its `session_id`, reports usage. It is
+read from that result's `usage`, main loop only, as for a turn: `modelUsage`
+of a resumed process can include the source's earlier turns. [Claude hook precedence](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks)

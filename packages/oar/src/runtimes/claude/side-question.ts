@@ -1,17 +1,18 @@
 import { randomUUID } from "node:crypto";
-import type { AvailableInstallation, SideQuestionOptions } from "../../contracts/index.js";
+import type { AvailableInstallation, SideQuestionOptions, SideQuestionResult } from "../../contracts/index.js";
 import { rememberEnvironmentCredentials, sessionCredentialRedactor } from "../../shared/credential-redactor.js";
 import { runExecutable } from "../../shared/executable/run.js";
 import { asRecord, parseJson } from "../../shared/json.js";
 import { semverAtLeast } from "../../shared/semver.js";
 import { claudeCredentials } from "./credentials.js";
 import { claudeEnv } from "./environment.js";
+import { withMainLoop } from "./token-usage.js";
 
 export function supportsClaudeSideQuestion(installation: AvailableInstallation): boolean {
   return installation.via === "executable" && semverAtLeast(installation.version, "2.1.326");
 }
 
-export async function claudeSideQuestion(installation: AvailableInstallation, options: SideQuestionOptions): Promise<string> {
+export async function claudeSideQuestion(installation: AvailableInstallation, options: SideQuestionOptions): Promise<SideQuestionResult> {
   if (installation.via !== "executable" || !supportsClaudeSideQuestion(installation)) {
     throw new Error("Claude side questions require a verified executable from 2.1.326");
   }
@@ -34,10 +35,15 @@ export async function claudeSideQuestion(installation: AvailableInstallation, op
   options.signal?.throwIfAborted();
   if (result.diagnostics?.timeoutMs !== undefined) { throw new DOMException("Claude side question timed out", "TimeoutError"); }
   const reply = asRecord(parseJson(result.stdout));
+  // The fork's own result spent its tokens whether or not it answered; `modelUsage` would carry the source's turns.
+  const usage = reply?.type === "result" && reply.session_id === fork ? withMainLoop(undefined, reply) : null;
+  const spent = usage === null ? {} : { usage };
   if (!result.ok || reply?.type !== "result" || reply.subtype !== "success" || reply.is_error !== false) {
     const code = result.exitCode === null ? "" : ` (exit code ${result.exitCode})`;
-    throw new Error(`Claude did not return a successful side answer${code}`);
+    return { kind: "failed", reason: `Claude did not return a successful side answer${code}`, ...spent };
   }
-  if (reply.session_id !== fork || typeof reply.result !== "string") { throw new Error("Claude returned no answer attributed to the requested fork"); }
-  return clean.redact(reply.result);
+  if (reply.session_id !== fork || typeof reply.result !== "string") {
+    return { kind: "failed", reason: "Claude returned no answer attributed to the requested fork", ...spent };
+  }
+  return { kind: "ok", answer: clean.redact(reply.result), ...spent };
 }
