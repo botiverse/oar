@@ -263,13 +263,6 @@ jobs:
         timeout-minutes: 5
         env:
           OAR_TEST: codebuddy-install
-          OAR_TRIAL_RUN_DIR: ${{ github.workspace }}/oar-trial-run
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: codebuddy-install-${{ matrix.os }}
-          path: oar-trial-run/codebuddy-install
-          if-no-files-found: warn
 
   published-host:
     runs-on: ubuntu-latest
