@@ -26,7 +26,7 @@ const verboseUser: ExecutableRunner = async (_command, args) => {
   const stdout = settings?.verbose === false
     ? JSON.stringify(result)
     : JSON.stringify([{ type: "system", subtype: "init", session_id: forkOf(args) }, { type: "assistant", session_id: forkOf(args) }, result]);
-  return { ok: true, stdout, stderr: "", exitCode: 0 };
+  return { ok: true, stdout, stderr: "", exitCode: null };
 };
 
 test("a user's verbose setting does not turn the side answer into an event array", async () => {
@@ -42,7 +42,8 @@ const usage = { input_tokens: 3, cache_read_input_tokens: 100, cache_creation_in
 function replying(fields: (fork: string) => Record<string, unknown>, ok = true): ExecutableRunner {
   return async (_command, args) => {
     const result = { type: "result", subtype: "success", is_error: false, session_id: forkOf(args), result: "one answer", ...fields(forkOf(args)) };
-    return { ok, stdout: JSON.stringify(result), stderr: "", exitCode: ok ? 0 : 1 };
+    // `runExecutable` reports an exit code only for a failed run.
+    return { ok, stdout: JSON.stringify(result), stderr: "", exitCode: ok ? null : 1 };
   };
 }
 
@@ -67,6 +68,18 @@ test("an answer carries the fork's main-loop usage, cache reads and writes count
 });
 
 test("a failed result attributed to the fork still carries the usage it spent", async () => {
+  expect(await ask(replying(() => ({ subtype: "error_during_execution", is_error: true, usage })))).toMatchInlineSnapshot(`
+    {
+      "kind": "failed",
+      "reason": "Claude did not return a successful side answer",
+      "usage": {
+        "cacheRead": 100,
+        "cacheWrite": 20,
+        "input": 123,
+        "output": 7,
+      },
+    }
+  `);
   expect(await ask(replying(() => ({ subtype: "error_during_execution", is_error: true, usage }), false))).toMatchInlineSnapshot(`
     {
       "kind": "failed",
@@ -97,7 +110,7 @@ test("usage is omitted without an attributed result that carries it", async () =
   expect(await ask(replying(() => ({ type: "assistant", usage })))).toMatchInlineSnapshot(`
     {
       "kind": "failed",
-      "reason": "Claude did not return a successful side answer (exit code 0)",
+      "reason": "Claude did not return a successful side answer",
     }
   `);
   expect(await ask(async () => ({ ok: false, stdout: "", stderr: "", exitCode: null }))).toMatchInlineSnapshot(`
