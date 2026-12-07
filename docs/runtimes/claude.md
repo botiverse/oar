@@ -2311,7 +2311,9 @@ answer belonged to a new native fork. The fork saved no session file and
 left the source transcript unchanged.
 
 OAR sends the question on stdin, gives the fork zero tools, supplies an empty
-strict MCP configuration, disables user and project hooks, and asks Claude
-to skip session persistence. Managed policy hooks still run, as the
-administrator set them. The fork makes its own provider request. A failed or
-timed-out request rejects. [Claude hook precedence](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks)
+strict MCP configuration, disables user and project hooks, turns verbose
+output off, and asks Claude to skip session persistence. With `verbose: true`
+in the user's settings, Claude 2.1.337 prints `--output-format json` as an
+array of events instead of the one result object the answer is read from.
+Managed policy hooks still run, as the administrator set them. The fork makes
+its own provider request. A failed or timed-out request rejects. [Claude hook precedence](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks)
