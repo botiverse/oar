@@ -1,54 +1,19 @@
 # Native CI investigation closeout
 
-Runtime version check: 2026-11-07. This closes the bounded investigation of
-the [November 6 failures](README.md), with three observations still active.
-OpenCode's slow successful Windows prompts were localized to native snapshot
-tracking. The original CodeBuddy install timeouts, Antigravity MCP mismatch
-and intermittent Grok initialization timeouts remain unexplained.
+The November 7 investigation localized OpenCode's slow successful Windows
+prompts to native snapshot tracking. The December 7 review assessed the
+remaining diagnostics against the intervening 30 days of ordinary runs.
+[Original investigation](README.md)
 
 ## Diagnostic retention
 
-| Diagnostic and tests | Decision | Evidence and next decision point |
-| --- | --- | --- |
-| CodeBuddy npm debug/timing capture; `tests/codebuddy/install-diagnostics.test.ts` and the smoke regressions | Keep in the ordinary installation smoke. | Five ordinary Windows successes took approximately 169, 140, 118, 83 and 87 seconds. The requested sample minimum is met, but none captures a 180-second timeout. Inspect the next natural timeout's last npm operation before deciding on a fix or removing capture. |
-| ACP provider requests, matcher selections and streamed replies; `tests/provider-evidence.test.ts` | Keep for all four synthetic ACP providers. | The original macOS Antigravity mismatch had no provider journal. A natural recurrence must distinguish the returned script from native tool execution. Reassess capture and its tests after that comparison; passing jobs alone do not answer it. |
-| Grok's seven post-suite launches and bootstrap phases; `tests/grok/bootstrap-trace.test.ts` | Keep in the ordinary Windows observation workflow. | No observed first-launch timeout followed by its same-HOME retry has been captured with phase records. Later successful probes do not observe a suite process that timed out. Reassess after that paired sample. If the three-minute step ceiling is reached, reduce attempts rather than raising it. |
-| Automatic OpenCode native-log copying; `tests/opencode/native-log-evidence.test.ts` | Remove the normal fixture hook and its three dedicated tests. Keep the bounded copier only in the manual snapshot experiment. | The snapshot interval is localized, and the four changed vendor files now pass on Windows with native snapshots enabled. No continuing automatic copy is needed for that question. Use the manual experiment if a new failure specifically needs these native phase markers. |
-
-The November 7 Codex cleanup follow-up adds one retained diagnostic:
-Windows `codex-aimock` pending directory removal takes a bounded process
-snapshot, guarded by `tests/fixture-process-snapshot.test.ts`, its Windows
-native counterpart `tests/fixture-process-snapshot.windows.test.ts`, and the observer
-cases in `tests/fixture-directory-cleanup.test.ts`. It records only process
-name, PID and parent PID, with directory/observer identity and timing.
-There is no natural pending-removal sample with this snapshot yet. The
-[scope and validation](../windows-codex-ci/vendor-cleanup.md) preserve that
-gap; neither process presence nor absence identifies the directory lock owner.
-
-Review the four retained diagnostics on **2026-12-07**, with **Cindy owning
-the decision**. If a required sample has not arrived, the default is to remove
-that diagnostic and its dedicated tests, record "not observed again; cause
-unknown", and restore it from Git history if the failure recurs. This does
-not count as a fix. If failures are still occurring but the probe has not
-captured its target sample, revise its placement at that review instead of
-continuing to wait with the same probe.
-
-The retained tests guard diagnostics that still execute, including truncation,
-original-error preservation and observer failures. The removed tests guarded
-the retired automatic copy. The manual
-[comparison](opencode-first-prompt.ts) explicitly calls the relocated
-[copier](opencode-evidence.ts) before disposing its fixture HOME. Its bounds
-remain four files and 1 MiB per file, with head/tail gaps and omissions in
-the manifest. It changes no native logging or snapshot setting.
-
-These are ordinary-run observations, owned by Otter with Cindy reviewing
-the next decision. Do not dispatch extra workflows just to fill the sample
-count. The next relevant failure triggers evidence inspection; absence of
-a recurrence is not proof that the original failure was fixed. Keep the
-CodeBuddy smoke's 180-second install, 240-second child and five-minute step
-limits; the product's default install limit remains 600 seconds. Keep Grok's
-15-second initialization and five-second cleanup limits. No workflow,
-matcher, assertion, test deadline or product behavior changes in this cleanup.
+| Diagnostic | December 7 decision and evidence |
+| --- | --- |
+| CodeBuddy npm debug logs and install timing | Retired. The daily installer smoke passed on Linux, macOS and Windows over the review period. The 180-second install timeout did not recur. Its cause is unknown. The smoke still checks native installation and repeat installation with a 240-second child limit. [Original timeouts and phase measurements](windows-followup.md#codebuddy-and-next-decisions) |
+| Synthetic ACP provider request and reply journal | Retired. The macOS Antigravity MCP case did not repeat the missing `clash-user` result. The cause is unknown. Vendor assertions can still inspect the requests captured by their own proxy. [Original failure](README.md#antigravity-the-scripted-providers-decision-was-not-archived) |
+| Windows Codex pending-removal process snapshot | Retired. No natural pending removal triggered a snapshot during the review. The cause of the original delay is unknown. The cleanup helper retains its five-second wait, retry policy and late-outcome records. [Cleanup validation](../windows-codex-ci/vendor-cleanup.md) |
+| Grok Windows startup instrumentation | Retire the push workflow's process wrappers and launch probes. Fresh-HOME suite initialization reached 24.416 seconds in the November 18 sample, within the product's 60-second budget. The separate 15-second probe reported four `LaunchLeakError` failures in the last three days. The causes of the write and termination stalls remain unknown. [Startup measurements](../grok-startup/README.md) |
+| Automatic OpenCode native-log copying | Retired in November after the slow interval was localized. The [manual comparison](opencode-first-prompt.ts) calls the [bounded copier](opencode-evidence.ts) before disposing of the fixture HOME. Its manifest records up to four files and 1 MiB per file, including gaps and omissions. |
 
 ## OpenCode: Windows validation completed
 
@@ -91,9 +56,9 @@ unnecessary.
 The [Antigravity report](README.md#antigravity-the-scripted-providers-decision-was-not-archived)
 keeps the original missing `clash-user` failure and ten successful Linux
 controls. No new evidence identifies a premature matcher decision or a
-native omission. The provider recorder remains necessary for this distinction.
+native omission. The original run lacked the provider evidence needed to distinguish them.
 
-Grok still failed two shared cases at initialization in
+On November 7 Grok failed two shared cases at initialization in
 [main job 128225418265](https://github.com/botiverse/oar/actions/runs/42315029120/job/128225418265),
 then passed all seven later controls. The OAR path took 5.703 seconds on its
 first launch and 328 ms on reuse; the observed Node path took 8.236 seconds

@@ -33,9 +33,9 @@ of the case deadline. The same removal continues after that wait, retaining
 its directory identity in any eventual success/failure diagnostic. A removal
 failure is recorded without replacing the native test's earlier failure.
 
-## Pending-removal observation
+## November 7 process observation (retired)
 
-Only Windows `codex-aimock` pending removal starts a process observation.
+The November 7 diagnostic ran only when a Windows `codex-aimock` removal was pending.
 One PowerShell CIM query requests `Name`, `ProcessId` and `ParentProcessId`.
 The observer accepts at most 512 KiB per output stream and records at most
 1,024 processes, marking a longer table as truncated. A separate ten-second
@@ -71,15 +71,12 @@ used PATH's older Codex 0.162.0: 76 passed and two failed (resumed service tier
 and the unknown-model status). Both failures reproduce at the unchanged
 base; no assertion was adjusted for them.
 
-Cross-platform results are pending the pull request's ordinary CI. A
-Windows-only unit test calls the real observer and requires `captured` with
-the current test-worker PID in its rows; timeout or query failure fails that
-test. Linux skips it, so Windows CIM execution was not tested locally.
-No extra observation workflow is added. No natural pending-removal sample
-with this diagnostic has yet been captured.
+The Windows-only observer test exercised a real CIM query and required the
+test worker's PID in its result. The Linux controls used synthetic rows.
 
-Cindy owns the **2026-12-07** [retention review](../acp-ci-failures/closeout.md#diagnostic-retention).
-If no target sample arrives, remove the process observer and its dedicated
-tests, keeping the cleanup helper and evidence of the unresolved cause.
-If failures continue without a target sample, review the probe's placement
-rather than treating missing data as a resolution.
+At the December 7 review, no natural Windows Codex pending removal had
+triggered the snapshot during the preceding 30 days. The cause of the
+original delay remains unknown. The observer and its dedicated tests were
+retired. The cleanup tests still exercise the five-second wait, retries,
+late outcomes and preservation of the original failure.
+[Diagnostic retention decisions](../acp-ci-failures/closeout.md#diagnostic-retention)
