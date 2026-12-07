@@ -40,22 +40,31 @@ function resolveCursorSdk(): string | null {
   }
 }
 
+function isObjectOrFunction(value: unknown): value is object {
+  return (typeof value === "object" || typeof value === "function") && value !== null;
+}
+
 function isCursorSdk(value: unknown): value is CursorSdk {
-  if (typeof value !== "object" || value === null || !("Agent" in value) || typeof value.Agent !== "function" || !("Cursor" in value)) {
+  if (!isObjectOrFunction(value) || !("Agent" in value) || !("Cursor" in value)) {
     return false;
   }
+  const agent = value.Agent;
   const cursor = value.Cursor;
-  if (typeof cursor !== "object" || cursor === null || !("models" in cursor)) {
+  if (!isObjectOrFunction(cursor) || !("models" in cursor)) {
     return false;
   }
   const models = cursor.models;
-  return typeof models === "object" && models !== null && "list" in models && typeof models.list === "function";
+  return isObjectOrFunction(agent) &&
+    "create" in agent && typeof agent.create === "function" &&
+    "resume" in agent && typeof agent.resume === "function" &&
+    "listRuns" in agent && typeof agent.listRuns === "function" &&
+    isObjectOrFunction(models) && "list" in models && typeof models.list === "function";
 }
 
 async function loadCursorSdk(): Promise<CursorSdk> {
   const sdk: unknown = await import(CURSOR_SDK_MODULE);
   if (!isCursorSdk(sdk)) {
-    throw new TypeError("@cursor/sdk must export Agent and Cursor.models.list functions");
+    throw new TypeError("@cursor/sdk must export Agent (create, resume, listRuns) and Cursor.models.list");
   }
   return sdk;
 }
