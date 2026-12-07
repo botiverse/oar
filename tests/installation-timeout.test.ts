@@ -9,7 +9,7 @@ import { bottegaInstallationFor } from "../packages/oar/src/runtimes/bottega/ins
 import { executableInstallation } from "../packages/oar/src/shared/installation.js";
 
 const tempDirs: string[] = [];
-const INVALID_TIMEOUTS = [0, -1, Number.NaN, Number.POSITIVE_INFINITY] as const;
+const INVALID_TIMEOUTS = [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648, Number.MAX_SAFE_INTEGER] as const;
 
 function makeScratchDir(prefix: string): string {
   const dir = mkdtempSync(path.join(tmpdir(), prefix));

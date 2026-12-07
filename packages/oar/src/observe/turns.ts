@@ -2,6 +2,7 @@ import { droppedOutcome, inputRequestAt, inputWait } from "./input-wait.js";
 import { initialStatus, reduceStatus } from "./agent-status.js";
 import { exitTurnOutcome, releaseTurnOutcome } from "./turn-stop.js";
 import type { ControlOutcome, InputImage, RejectionCode, Session, RawEvent, TurnOutcome } from "../contracts/session.js";
+import { MAX_TIMER_MS } from "../shared/timer.js";
 
 /**
  * Turn helpers for consumers. A turn is a SPAN on the stream, not a control
@@ -214,6 +215,9 @@ function appendTurnTextPart(parts: TurnTextPart[], delta: TurnTextPart): void {
  * continues waiting.
  */
 export async function promptAndWait(session: Session, input: string, options: PromptRunOptions = {}): Promise<PromptRun> {
+  if (options.timeoutMs !== undefined && (!Number.isFinite(options.timeoutMs) || options.timeoutMs < 0 || options.timeoutMs > MAX_TIMER_MS)) {
+    throw new RangeError("timeoutMs must be finite, non-negative, and fit a timer");
+  }
   const inputId = options.inputId ?? globalThis.crypto.randomUUID();
   const result = await session.prompt(input, { inputId, ...(options.images === undefined ? {} : { images: options.images }) });
   if (result.kind === "rejected") {

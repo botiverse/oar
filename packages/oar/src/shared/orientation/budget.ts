@@ -4,6 +4,8 @@ import type { Probe } from "../../contracts/orientation.js";
 import type { ProbeSlots } from "./slots.js";
 import { utcInstantFromDate } from "../instant.js";
 
+export { MAX_TIMER_MS } from "../timer.js";
+
 export function observedNow(): UtcInstant {
   const instant = utcInstantFromDate(new Date());
   if (instant === null) { throw new RangeError("Clock did not return a valid date"); }

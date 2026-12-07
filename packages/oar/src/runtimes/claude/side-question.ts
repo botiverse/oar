@@ -4,6 +4,7 @@ import { rememberEnvironmentCredentials, sessionCredentialRedactor } from "../..
 import { runExecutable } from "../../shared/executable/run.js";
 import { asRecord, parseJson } from "../../shared/json.js";
 import { semverAtLeast } from "../../shared/semver.js";
+import { MAX_TIMER_MS } from "../../shared/timer.js";
 import { claudeCredentials } from "./credentials.js";
 import { claudeEnv } from "./environment.js";
 import { withMainLoop } from "./token-usage.js";
@@ -19,7 +20,7 @@ export async function claudeSideQuestion(installation: AvailableInstallation, op
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(options.sessionId)) { throw new TypeError("A native Claude session UUID is required"); }
   if (typeof options.question !== "string" || options.question.length === 0) { throw new TypeError("A side question requires text"); }
   const timeoutMs = options.timeoutMs ?? 60_000;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) { throw new RangeError("timeoutMs must be a positive timer duration"); }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS) { throw new RangeError("timeoutMs must be a positive timer duration"); }
   options.signal?.throwIfAborted();
   const fork = randomUUID();
   const env = claudeEnv({ ...options.env, ENABLE_CLAUDEAI_MCP_SERVERS: "false" });

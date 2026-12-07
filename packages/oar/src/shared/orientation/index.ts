@@ -5,7 +5,7 @@ import type { ListModelsResult, ModelEntry } from "../../contracts/list-models.j
 import type { OrientOptions, Orientation, Probe, RuntimeOrientation } from "../../contracts/orientation.js";
 import { installedSessionCapabilities, type Runtime } from "../../contracts/runtime.js";
 import type { RuntimeRegistry } from "../../registry.js";
-import { ProbeBudget, observedNow } from "./budget.js";
+import { MAX_TIMER_MS, ProbeBudget, observedNow } from "./budget.js";
 import { ProbeSlots } from "./slots.js";
 import { readCustomization } from "./customization.js";
 
@@ -82,7 +82,7 @@ async function readRuntime(runtime: Runtime, requested: OrientOptions, until: nu
 export async function orient(registry: RuntimeRegistry, options: OrientOptions = {}): Promise<Orientation> {
   options.signal?.throwIfAborted();
   const timeoutMs = options.timeoutMs ?? 60_000;
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) { throw new RangeError("timeoutMs must be positive and fit a timer"); }
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS) { throw new RangeError("timeoutMs must be positive and fit a timer"); }
   const runtimes = options.runtimes === undefined ? registry.list() : [...new Set(options.runtimes)].map((id) => registry.require(id));
   const slots = new ProbeSlots();
   const until = Date.now() + timeoutMs;

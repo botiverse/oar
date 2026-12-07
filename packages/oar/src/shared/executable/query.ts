@@ -1,3 +1,5 @@
+import { MAX_TIMER_MS } from "../timer.js";
+
 /** A private child whose kill method stops its process tree and whose exit joins cleanup. */
 interface QueryProcess {
   kill(): void;
@@ -7,7 +9,9 @@ interface QueryProcess {
 export type OwnQueryProcess = <P extends QueryProcess>(process: P) => P;
 
 export function assertQueryTimeout(timeoutMs: number): void {
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) { throw new RangeError("timeoutMs must be positive and finite"); }
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS) {
+    throw new RangeError("timeoutMs must be positive and fit a timer");
+  }
 }
 
 /**

@@ -1,4 +1,4 @@
-import { withQueryDeadline } from "../../../shared/executable/query.js";
+import { assertQueryTimeout, withQueryDeadline } from "../../../shared/executable/query.js";
 import type { InventoryOptions } from "../../../contracts/inventory.js";
 import { sessionCredentialRedactor } from "../../../shared/credential-redactor.js";
 import { workspaceScope } from "../../../shared/inventory.js";
@@ -8,7 +8,7 @@ import { openPiRpc, type OpenPiRpc } from "./open.js";
 /** Validate caller input before the reader's native-error boundary. */
 export function piRpcReadTimeout(options: InventoryOptions): number {
   const timeoutMs = options.timeoutMs ?? 15_000;
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) { throw new RangeError("timeoutMs must be positive and finite"); }
+  assertQueryTimeout(timeoutMs);
   return timeoutMs;
 }
 

@@ -4,6 +4,7 @@ import { nativeError, spawnChecked, stderrTail, type ProcessDiagnostics, type Pr
 import { stopProbe } from "./probe-cleanup.js";
 import { closePipesAfterExit } from "./pipe-close.js";
 import { withHeldPipes, type HeldPipes } from "./process-cleanup.js";
+import { MAX_TIMER_MS } from "../timer.js";
 import { windowsSpawnTarget } from "./windows-shim.js";
 
 export interface ExecutableResult {
@@ -96,8 +97,8 @@ export const runExecutable: ExecutableRunner = async (executable, args, options 
       stop?.();
     };
     try {
-      if (!Number.isInteger(timeoutMs) || timeoutMs < 0) {
-        throw Object.assign(new RangeError("timeoutMs must be a nonnegative integer"), { code: "ERR_OUT_OF_RANGE" });
+      if (!Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_TIMER_MS) {
+        throw Object.assign(new RangeError("timeoutMs must be a nonnegative integer that fits a timer"), { code: "ERR_OUT_OF_RANGE" });
       }
       // Both the direct shim target and the escaped cmd.exe fallback are
       // explicit executables: Node must not add a shell or quote again.

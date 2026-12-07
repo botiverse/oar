@@ -7,6 +7,7 @@ import { createAcpClient, methods, startAcpProcess, withAcpDeadline } from "../.
 import { sessionEnvironment } from "../../shared/environment.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { redactText } from "../../shared/redact-text.js";
+import { MAX_TIMER_MS } from "../../shared/timer.js";
 import {
   QwenProviderAuthError,
   type QwenProvider, type QwenProviderAuth, type QwenProviderAuthOptions,
@@ -64,7 +65,7 @@ function failure(error: unknown, method: string): QwenProviderAuthError {
 
 export function qwenProviderAuth(installation: ExecutableInstallation, options: QwenProviderAuthOptions): QwenProviderAuth {
   const timeoutMs = options.timeoutMs ?? 30_000;
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) { throw new RangeError("Qwen provider timeoutMs must be positive and finite"); }
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS) { throw new RangeError("Qwen provider timeoutMs must be positive and fit a timer"); }
   const command = installation.command;
   const cwd = resolve(options.cwd ?? process.cwd());
   const overlay = { ...options.env };
