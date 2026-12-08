@@ -81,7 +81,7 @@ import { findPackageJSON } from "node:module";
 import path from "node:path";
 import { BOTTEGA_PACKAGE } from "../packages/oar/src/runtimes/bottega/installation.js";
 import { devinReleaseSource, readDevinDistribution } from "../packages/oar/src/runtimes/devin/update.js";
-import { MUSE_STABLE_CHANNEL_URL } from "../packages/oar/src/runtimes/muse/update.js";
+import { MUSE_STABLE_CHANNEL_URL, museChannelSemver } from "../packages/oar/src/runtimes/muse/update.js";
 import { versionAtLeast } from "../packages/oar/src/shared/update.js";
 import { allRuntimes } from "../sea-trial/harness/runtimes.js";
 
@@ -163,7 +163,7 @@ const results = await Promise.all(sources.map(async ({ id, url, major }) => {
     } else {
       const data: unknown = await response.json();
       assert.ok(typeof data === "object" && data !== null && "version" in data && typeof data.version === "string");
-      latest = versionOf(data.version);
+      latest = versionOf(id === "muse" ? museChannelSemver(data.version) : data.version);
     }
     const installation = id === "pi-durable" ? undefined : await allRuntimes.require(id).installation?.();
     let installed: string | null = null;
