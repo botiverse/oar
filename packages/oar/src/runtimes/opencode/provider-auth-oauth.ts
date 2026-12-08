@@ -1,6 +1,7 @@
 import type { ProviderLoginInteraction } from "../../contracts/provider-auth.js";
 import { asNumber, asRecord } from "../../shared/json.js";
 import type { LoginSecrets } from "../../shared/login.js";
+import { assertPositiveTimerMs } from "../../shared/timer.js";
 import { OpencodeProviderAuthError } from "./provider-auth-error.js";
 import { ask, askForm, eitherSignal } from "./provider-auth-prompts.js";
 import { deviceCodeOf, type OpencodeIntegration } from "./provider-auth-registry.js";
@@ -140,6 +141,7 @@ async function pasteCode(flow: OauthFlow, attempt: Attempt, path: string, signal
  */
 async function wait(flow: OauthFlow, attempt: Attempt, path: string): Promise<void> {
   const { interaction, timeoutMs, pollMs } = flow;
+  assertPositiveTimerMs(timeoutMs);
   const outcome = Promise.withResolvers<void>();
   const stop = new AbortController();
   const fail = (error: unknown): void => { if (!stop.signal.aborted) { outcome.reject(error); } };

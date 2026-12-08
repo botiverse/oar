@@ -3,11 +3,13 @@ import { StringDecoder } from "node:string_decoder";
 import spawn from "cross-spawn";
 import type { AvailableInstallation, ExecutableInstallation } from "../contracts/installation.js";
 import type { LoginResult, LoginUnsupportedReason } from "../contracts/login.js";
-import { spawnChecked, OWN_PROCESS_GROUP, trackOwnedProcess, windowsSpawnTarget, type ProcessCleanupDiagnostics } from "./executable/index.js";
+import { assertPositiveTimerMs, spawnChecked, OWN_PROCESS_GROUP, trackOwnedProcess, windowsSpawnTarget, type ProcessCleanupDiagnostics } from "./executable/index.js";
 import { hostWatchdogTarget } from "./executable/host-watchdog.js";
 import { locateExecutable } from "./installation.js";
 import { releaseVersion, versionAtLeast } from "./update.js";
 import { redactTokenShapes } from "./token-redaction.js";
+
+export { assertPositiveTimerMs } from "./executable/index.js";
 
 /*
  * Mechanisms every login driver shares: running a vendor login command over
@@ -222,6 +224,7 @@ export interface LoginBounds {
 
 /** The deadline and the caller's abort signal as one promise. */
 export function loginBounds(signal: AbortSignal | undefined, timeoutMs: number): LoginBounds {
+  assertPositiveTimerMs(timeoutMs);
   const { promise, resolve } = Promise.withResolvers<LoginStop>();
   const timer = setTimeout(() => {
     resolve("timed_out");

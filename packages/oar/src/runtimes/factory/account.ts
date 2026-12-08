@@ -6,6 +6,7 @@ import { sessionEnvironment } from "../../shared/environment.js";
 import { spawnLineProcess, type LineProcess } from "../../shared/executable/index.js";
 import { asRecord, asRecordList, parseJson, type JsonRecord } from "../../shared/json.js";
 import { loginBounds, loginExecutable, stoppedResult } from "../../shared/login.js";
+import { assertPositiveTimerMs } from "../../shared/timer.js";
 
 /*
  * Factory droid's sign-in lives on its own ACP entry, `droid exec
@@ -186,6 +187,7 @@ export async function factoryLogout(installation: AvailableInstallation, options
   const target = loginExecutable(installation, "Factory droid", undefined, env);
   if (target.kind === "settled") { return target.result; }
   const timeoutMs = options.timeoutMs ?? QUERY_TIMEOUT_MS;
+  assertPositiveTimerMs(timeoutMs);
   try {
     return await withDroidAcp(target.installation.command, env, () => null, async (call) => { const result = await bounded<LogoutResult>(timeoutMs,
       { kind: "failed", reason: "timed_out", detail: `droid logout did not finish within ${String(timeoutMs)} ms` }, undefined, async () => {

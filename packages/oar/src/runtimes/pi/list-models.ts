@@ -1,5 +1,6 @@
 import type { ModelLister } from "../../contracts/list-models.js";
 import { listingCwd } from "../../shared/listing-cwd.js";
+import { assertPositiveTimerMs } from "../../shared/timer.js";
 import { checkPiProjectPackages, reportMissingPiPackages } from "./project.js";
 import type { PiProjectOptions } from "./options.js";
 import { preparePi } from "./static-modules.js";
@@ -42,8 +43,10 @@ export function createPiListModels<Model extends PiListedModel>(
     if (installation.via !== "bundled") {
       return { kind: "unsupported", reason: "pi model listing runs through the bundled Pi SDK" };
     }
+    const timeoutMs = options.timeoutMs ?? 15_000;
+    assertPositiveTimerMs(timeoutMs);
     try {
-      const signal = AbortSignal.timeout(options.timeoutMs ?? 15_000);
+      const signal = AbortSignal.timeout(timeoutMs);
       const runtime = await createRuntime(signal, listingCwd(options));
       const available = await runtime.getAvailable(undefined, { signal });
       if (available.length === 0 && (runtime.getModels?.().length ?? 0) > 0) {

@@ -4,6 +4,7 @@ import type { UpdateCheck, UpdateChecker, UpgradeOptions, UpgradeResult } from "
 import { isolatedOutput, readExecutableVersion, runIsolated, type IsolatedResult } from "./executable/index.js";
 import { clearInstallationCache } from "./installation.js";
 import { parseJson } from "./json.js";
+import { assertPositiveTimerMs } from "./timer.js";
 
 export const CHECK_TIMEOUT_MS = 20_000;
 const UPGRADE_TIMEOUT_MS = 600_000;
@@ -99,6 +100,7 @@ export async function readReleaseSource(
   url: string,
   timeoutMs: number,
 ): Promise<{ readonly ok: true; readonly text: string } | { readonly ok: false; readonly check: UpdateCheck }> {
+  assertPositiveTimerMs(timeoutMs);
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {

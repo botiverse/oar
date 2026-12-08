@@ -3,6 +3,7 @@ import type { AvailableInstallation } from "../contracts/installation.js";
 import type { Runtime } from "../contracts/runtime.js";
 import type { Session, TaskEventBody, Unsubscribe } from "../contracts/session.js";
 import { applyTaskEvent, initialTasks, type TaskMap, type TaskView } from "../observe/tasks.js";
+import { assertNonNegativeTimerMs } from "../shared/timer.js";
 import { defaultRuntimes as builtInRuntimes } from "../index.js";
 import { attachLog, DEFAULT_WAIT_MS, hostDepth, installationOf, logName, readerOrTimeout, sessionOf, SUBAGENT_DEPTH_ENV } from "./helpers.js";
 import { createSubagent } from "./subagent.js";
@@ -231,7 +232,9 @@ export function createSubagents(options: SubagentsOptions = {}): Subagents {
     get: (id: string): Subagent | undefined => agents.get(id),
     list: (): readonly SubagentInfo[] => [...agents.values()].map((agent) => agent.info()),
     wait: async (wait: WaitOptions = {}): Promise<readonly SubagentReport[]> => {
-      const deadline = Date.now() + (wait.timeoutMs ?? DEFAULT_WAIT_MS);
+      const timeoutMs = wait.timeoutMs ?? DEFAULT_WAIT_MS;
+      assertNonNegativeTimerMs(timeoutMs);
+      const deadline = Date.now() + timeoutMs;
       const over = (): boolean => closed || wait.signal?.aborted === true || Date.now() >= deadline;
       let taken = take(wait.ids);
       while (taken.length === 0 && !over()) {

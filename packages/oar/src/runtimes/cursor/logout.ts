@@ -2,6 +2,7 @@ import { UnsupportedOptionError } from "../../contracts/errors.js";
 import type { LogoutResult, RuntimeLogout } from "../../contracts/login.js";
 import { errorMessage, LoginSecrets } from "../../shared/login.js";
 import { confirmedLogout, logoutTimedOut, type NativeLogout } from "../../shared/logout.js";
+import { assertPositiveTimerMs } from "../../shared/timer.js";
 import { readCursorAuthStatus } from "./auth-status.js";
 import { callRedaction, cursorSdkAccess, IN_PROCESS_ENV, withLease, type CursorSdkSource } from "./access.js";
 import { CURSOR_SDK_VERSION } from "./sdk-version.js";
@@ -24,6 +25,7 @@ const LOGOUT_TIMEOUT_MS = 20_000;
 
 /** The SDK's logout within `timeoutMs`; past it OAR stops waiting (a local removal it cannot stop). */
 async function sdkLogout(logout: () => Promise<void>, timeoutMs: number): Promise<NativeLogout> {
+  assertPositiveTimerMs(timeoutMs);
   const deadline = Promise.withResolvers<"timed_out">();
   const timer = setTimeout(() => {
     deadline.resolve("timed_out");

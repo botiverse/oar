@@ -6,6 +6,7 @@ import type {
   RawEventObserver,
   RequestBody,
 } from "../contracts/session.js";
+import { assertNonNegativeTimerMs } from "../shared/timer.js";
 import { upgradeLegacyBody } from "./legacy.js";
 
 /**
@@ -158,6 +159,9 @@ export function createTextCoalescer(
   observer: EventObserver,
   options: { readonly maxHoldMs?: number } = {},
 ): TextCoalescer {
+  if (options.maxHoldMs !== undefined) {
+    assertNonNegativeTimerMs(options.maxHoldMs, "maxHoldMs");
+  }
   let held: Event | null = null;
   let holdTimer: NodeJS.Timeout | null = null;
   let cancelled = false;
