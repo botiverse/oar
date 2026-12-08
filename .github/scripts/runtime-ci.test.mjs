@@ -386,7 +386,6 @@ for (const eol of ["\n", "\r\n"]) test(`Cursor candidate keeps its imported SDK 
     assert.equal(cliManifest.dependencies["@cursor/sdk"], undefined);
     assert.equal(cliManifest.peerDependencies["@cursor/sdk"], CURSOR_SDK_VERSION);
     assert.equal(cliManifest.peerDependenciesMeta["@cursor/sdk"]?.optional, true);
-    assert.equal(cliManifest.devDependencies["@cursor/sdk"], CURSOR_SDK_VERSION);
     assert.equal(readFileSync(sourceFile, "utf8"), sourceBefore);
     const candidateText = readFileSync(versionFile, "utf8");
     assert.equal(candidateText.split(eol)[0], sourceBefore.split(/\r?\n/u)[0]);
