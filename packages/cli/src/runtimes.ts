@@ -7,7 +7,7 @@ import {
   type CursorSdk,
   type InstallationSnapshot,
 } from "@botiverse/oar";
-import { createDimRuntime, createMorphRuntime } from "@botiverse/oar/community";
+import { createBubRuntime, createDimRuntime, createMorphRuntime } from "@botiverse/oar/community";
 
 const CURSOR_SDK_MODULE = "@cursor/sdk";
 
@@ -110,4 +110,5 @@ export const runtimes = createRuntimeRegistry([
   createCliCursorRuntime(),
   createMorphRuntime(),
   createDimRuntime(),
+  createBubRuntime(),
 ]);

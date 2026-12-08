@@ -16,6 +16,8 @@ below does not cover this asset.
 
 Bottega: the mark of bottega's desktop app (`bottega/desktop/build/icon.html` in botiverse/bottega, Apache-2.0), redrawn without its shadows and cropped to its tile in OAR PR #1251: the context meter, one bar per window coloured by its app. It carries its own dark background and is used on both backgrounds. Bottega is a Botiverse project; the LobeHub MIT license below does not cover this asset.
 
+Bub: `website/src/assets/bub-logo.png` from the bubbuild/bub repository (Apache License 2.0), retrieved 2026-11-27. The project publishes its mascot only as PNG, and this asset must be a self-contained SVG, so `bub.svg` is that artwork traced to paths with potrace, unchanged in shape, on a white tile so the black line art shows on both backgrounds. Bub branding belongs to its owner; the LobeHub MIT license below does not cover this asset.
+
 ## Assets pending open-source license confirmation
 
 The website SVG files below were retrieved for runtime identification without an explicit open-source copyright license notice on the assets themselves. Before redistribution under strict open-source release policies (such as an Apache Software Foundation source release), each requires explicit owner permission or removal/replacement:
