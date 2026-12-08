@@ -1233,6 +1233,40 @@
           }
         },
         "rootClosed": false
+      },
+      "lazyMcpControls": {
+        "steering": {
+          "legacyDirectCall": "timeout",
+          "dispatcherCall": "pass",
+          "providerRequestsOnPass": 2,
+          "steerAcceptedAndEarlyReplyObservedInBoth": true
+        },
+        "dispatcherEcho": {
+          "attachAndResume": "pass",
+          "sameNameIsolation": "pass"
+        },
+        "catalogReplacement": {
+          "calls": [
+            "oar_probe_alpha",
+            "oar_probe_beta"
+          ],
+          "log": [
+            "server/discover",
+            "initialize",
+            "notifications/initialized",
+            "GET stream",
+            "GET stream",
+            "tools/list",
+            "notifications/roots/list_changed",
+            "tools/call",
+            "setTools",
+            "notifications/roots/list_changed",
+            "tools/call"
+          ],
+          "connected": true,
+          "relisted": false,
+          "replacementNameSuppliedByMock": true
+        }
       }
     },
     "muse": {
