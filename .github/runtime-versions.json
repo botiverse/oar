@@ -33,8 +33,8 @@
     },
     "qwen-aimock": {
       "package": "@qwen-code/qwen-code",
-      "version": "0.29.5",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/47765901841",
+      "version": "0.29.6",
+      "evidence": "https://github.com/botiverse/oar/actions/runs/48002996733",
       "command": "qwen",
       "env": "OAR_QWEN_BIN",
       "platforms": [
@@ -107,7 +107,7 @@
     },
     "grok-aimock": {
       "package": "@xai-official/grok",
-      "version": "1.0.104",
+      "version": "1.0.106",
       "command": "grok",
       "env": "OAR_GROK_BIN",
       "platforms": [
@@ -118,12 +118,12 @@
       "suite": "acp",
       "policy": "accepted",
       "purpose": "Native ACP contracts",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/47489240508",
+      "evidence": "https://github.com/botiverse/oar/actions/runs/48002996733",
       "channel": "https://x.ai/cli/stable"
     },
     "codebuddy-aimock": {
       "package": "@tencent-ai/codebuddy-code",
-      "version": "2.189.0",
+      "version": "2.190.0",
       "command": "codebuddy",
       "env": "OAR_CODEBUDDY_BIN",
       "platforms": [
@@ -133,7 +133,7 @@
       "suite": "acp",
       "policy": "accepted",
       "purpose": "Native ACP contracts",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/47489240508"
+      "evidence": "https://github.com/botiverse/oar/actions/runs/48002996733"
     },
     "opencode-aimock": {
       "package": "opencode-ai",
