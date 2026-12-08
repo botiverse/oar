@@ -22,6 +22,24 @@ test("correlates OAR inputId across turn/started, userMessage, and turn/complete
   expect(endCmds[0]).toMatchObject({ body: { events: [{ kind: "turn_ended", outcome: { kind: "completed" }, inputId: "oar-in-1", forkAnchor: "turn-1" }] } });
 });
 
+test("resolves steered userMessage via commandId while keeping prompt inputId on turn_ended", () => {
+  const withPrompt = registerMuseCommandInput(initialMuseProjection("root-1"), "cmd-prompt", "oar-prompt");
+  const bound = bindMuseTurnInput(withPrompt, "turn-1", "oar-prompt");
+  const registered = registerMuseCommandInput(bound, "cmd-steer", "oar-steer");
+  const { state: afterSteer, commands: steerCmds } = foldMuseNotification(registered, "item/completed", {
+    sessionId: "root-1",
+    item: { itemId: "u-steer", kind: "userMessage", turnId: "turn-1", commandId: "cmd-steer", text: "steer text" },
+  });
+  expect(steerCmds[0]).toMatchObject({
+    body: { events: [{ kind: "user_message", input: "steer text", inputId: "oar-steer", turnId: "turn-1", nativeMessageId: "u-steer" }] },
+  });
+
+  const { commands: endCmds } = foldMuseNotification(afterSteer, "turn/completed", { sessionId: "root-1", turnId: "turn-1", terminal: "completed" });
+  expect(endCmds[0]).toMatchObject({
+    body: { events: [{ kind: "turn_ended", outcome: { kind: "completed" }, inputId: "oar-prompt", forkAnchor: "turn-1" }] },
+  });
+});
+
 test("projects streamed agentMessage without duplicating text on completion", () => {
   const { state: s1 } = foldMuseNotification(initialMuseProjection("root-1"), "item/started", {
     sessionId: "root-1",

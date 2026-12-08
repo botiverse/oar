@@ -226,7 +226,7 @@ export const museSession: StartSession = withSessionCredentials(async (installat
           : { commandId, sessionId, input: preparedParts, ...(kind === "queue" ? { ifBusy: "queue" } : {}), ...(options.effort === undefined ? {} : { reasoningEffort: options.effort }) },
         onReply: (reply) => {
           const turnId = typeof reply.turnId === "string" ? reply.turnId : undefined;
-          if (turnId !== undefined && oarInputId !== null) { state.projection = bindMuseTurnInput(state.projection, turnId, oarInputId); }
+          if (kind !== "steer" && turnId !== undefined && oarInputId !== null) { state.projection = bindMuseTurnInput(state.projection, turnId, oarInputId); }
           if (kind === "prompt") {
             if (reply.disposition === "queued") {
               if (claimedIdle) { state.active = null; }

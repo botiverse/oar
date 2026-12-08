@@ -108,5 +108,10 @@ test("listModels and skills project native MSP and CLI JSON outputs", async () =
         { name: "plugin:meta:3d", source: "plugin", scope: "other" },
       ],
     });
+    for (const badStdout of ["Warning: update available", "{}", "{\"skills\":[123]}"]) {
+      // oxlint-disable-next-line no-await-in-loop -- Probe each malformed stdout payload independently.
+      expect(await museRuntime.skills(inst, { cwd: dir, env: { XDG_CONFIG_HOME: dir, FAKE_MUSE_SKILLS_STDOUT: badStdout } }))
+        .toMatchObject({ kind: "unavailable", code: "query_failed" });
+    }
   });
 });

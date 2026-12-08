@@ -79,6 +79,22 @@ test("supports steer with expectedTurnId, queue + withdraw, and idle steer refus
   });
 });
 
+test("steer with inputId attributes steered user_message without overwriting prompt inputId on turn_ended", async () => {
+  await withFakeSession("oar-muse-steer-id-", {}, async (session) => {
+    const [promptId, steerId] = [randomUUID(), randomUUID()];
+    expect(await session.prompt("hold please", { inputId: promptId })).toMatchObject({ response: { body: { kind: "accepted" } } });
+    expect(await eventually(() => session.records().some((r) => r.kind === "frame" && r.body.type === "turn/started"), 3000)).toBe(true);
+    expect(await session.steer?.("release now", { inputId: steerId })).toMatchObject({ response: { body: { kind: "accepted" } } });
+    expect(await eventually(() => turnEndsOf(session) >= 1, 3000)).toBe(true);
+    const events = session.records().flatMap((r) => (r.kind === "frame" ? r.body.events : []));
+    expect(events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "user_message", input: "hold please", inputId: promptId }),
+      expect.objectContaining({ kind: "user_message", input: "release now", inputId: steerId }),
+      expect.objectContaining({ kind: "turn_ended", inputId: promptId, outcome: { kind: "completed" } }),
+    ]));
+  });
+});
+
 test("supports stopTask, manual compact, and abort", async () => {
   await withFakeSession("oar-muse-abort-", {}, async (session) => {
     expect(await session.stopTask?.("agent-1")).toMatchObject({ response: { body: { kind: "accepted" } } });
@@ -100,7 +116,10 @@ test("surfaces SessionNotFoundError, ModelConfirmationError, effort/fork setters
     await expect(museRuntime.session(inst, { cwd: dir, model: "muse-code-1", env: { FAKE_MUSE_REPORTED_MODEL: "other-model" } })).rejects.toBeInstanceOf(ModelConfirmationError);
     await expect(museRuntime.session(inst, { cwd: dir, resume: "src", fork: {}, appendSystemPrompt: "extra" })).rejects.toBeInstanceOf(UnsupportedOptionError);
     const forked = await museRuntime.session(inst, { cwd: dir, resume: "019a0000-0000-7000-8000-000000000001", fork: { through: "turn-1" }, model: "muse-code-fast", effort: "high" });
-    expect(forked.id).toBe("019a0000-0000-7000-8000-0000000000f0");
+    expect({ id: forked.id, view: viewOf(forked.records()) }).toMatchObject({
+      id: "019a0000-0000-7000-8000-0000000000f0",
+      view: { model: "muse-code-fast", effort: "high" },
+    });
     await forked.dispose();
   } finally {
     rmSync(dir, { recursive: true, force: true });
