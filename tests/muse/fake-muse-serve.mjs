@@ -22,6 +22,10 @@ if (args[0] === "logout") {
   process.exit(0);
 }
 if (args[0] === "skills" && args[1] === "list") {
+  if (process.env.FAKE_MUSE_SKILLS_STDOUT !== undefined) {
+    console.log(process.env.FAKE_MUSE_SKILLS_STDOUT);
+    process.exit(0);
+  }
   const skills = [
     { name: "doctor", description: "Diagnose Muse runtime", scope: "bundled", path: "bundled://skills/doctor/SKILL.md", enabled: true },
     { name: "project-lint", description: "Run project checks", scope: "project", path: "/repo/.muse/skills/project-lint/SKILL.md", enabled: true },
@@ -215,13 +219,19 @@ for await (const line of createInterface({ input: process.stdin })) {
         },
       },
     });
-  } else if (method === "session/setApprovalMode" || method === "session/setReasoningEffort" || method === "session/rename" || method === "session/leave") {
+  } else if (method === "session/setApprovalMode" || method === "session/rename" || method === "session/leave") {
+    send({ id, result: { commandId: params.commandId, status: "accepted" } });
+  } else if (method === "session/setReasoningEffort") {
+    if (typeof params.reasoningEffort === "string") {
+      notify("session/reasoningEffortChanged", { sessionId, reasoningEffort: params.reasoningEffort });
+    }
     send({ id, result: { commandId: params.commandId, status: "accepted" } });
   } else if (method === "session/setModel") {
     if (typeof params.model?.modelId !== "string") {
       fail(id, -32_602, "missing model.modelId", { kind: "invalidParams" });
       continue;
     }
+    notify("session/modelChanged", { sessionId, modelId: params.model.modelId });
     send({ id, result: { commandId: params.commandId, status: "accepted" } });
   } else if (method === "session/compact") {
     if (process.env.FAKE_MUSE_COMPACT_NOOP === "1") {
@@ -251,6 +261,10 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     const text = (params.input ?? []).filter((p) => p.type === "text").map((p) => p.text).join("\n");
     send({ id, result: { commandId: params.commandId, status: "accepted", turnId: activeTurn.turnId } });
+    notify("item/completed", {
+      sessionId,
+      item: { itemId: `u-steer-${String(params.commandId)}`, kind: "userMessage", turnId: activeTurn.turnId, commandId: params.commandId, text },
+    });
     if (text.includes("release")) { finishTurn("completed"); }
   } else if (method === "turn/unqueue") {
     const idx = queued.findIndex((q) => q.turnId === params.turnId);

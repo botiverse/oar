@@ -2,8 +2,8 @@
 import type { InventoryReader, SkillEntry } from "../../contracts/inventory.js";
 import { sessionEnvironment } from "../../shared/environment.js";
 import { spawnLineProcess } from "../../shared/executable/index.js";
-import { asRecord, asRecordList, parseJson, type JsonRecord } from "../../shared/json.js";
-import { inventoryOk, inventoryRead, named, skillScope, textField, unsupportedInventory, workspaceScope } from "../../shared/inventory.js";
+import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
+import { inventoryOk, inventoryRead, named, nativeRows, skillScope, textField, unsupportedInventory, workspaceScope } from "../../shared/inventory.js";
 
 function projectMuseSkill(row: JsonRecord): SkillEntry {
   const activation = typeof row.activation === "string" ? row.activation : undefined;
@@ -40,7 +40,7 @@ export const museSkills: InventoryReader<SkillEntry> = async (installation, opti
       throw new Error("Muse skill query failed");
     }
     const parsed = asRecord(parseJson(Buffer.concat(chunks).toString("utf8")));
-    const rows = asRecordList(parsed?.skills);
+    const rows = nativeRows(parsed?.skills);
     const items = rows.map((row) => projectMuseSkill(row));
     const hasDiagnostics = Array.isArray(parsed?.diagnostics) && parsed.diagnostics.length > 0;
     return inventoryOk(scope, "discovered", items, hasDiagnostics);

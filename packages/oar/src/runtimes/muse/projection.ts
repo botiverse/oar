@@ -148,8 +148,8 @@ export function foldMuseNotification(
 
   const resolveInputId = (turnId?: string, commandId?: string): string | undefined => {
     if (!isRoot) { return undefined; }
-    return (turnId === undefined ? undefined : state.turnInputIds.get(turnId))
-      ?? (commandId === undefined ? undefined : state.commandInputIds.get(commandId));
+    return (commandId === undefined ? undefined : state.commandInputIds.get(commandId))
+      ?? (turnId === undefined ? undefined : state.turnInputIds.get(turnId));
   };
 
   if (method === "turn/started") {
