@@ -14,7 +14,24 @@ import { processTreeResources } from "../packages/oar/src/shared/executable/proc
  * how many reads are open.
  */
 
-const fs = vi.hoisted(() => ({ fail: new Map<string, string>(), open: 0, peak: 0, listings: 0 }));
+const fs = vi.hoisted(() => ({
+  fail: new Map<string, string>(),
+  pending: new Set<Promise<void>>(),
+  open: 0,
+  peak: 0,
+  listings: 0,
+  enter(): () => void {
+    this.open += 1;
+    this.peak = Math.max(this.peak, this.open);
+    const settled = Promise.withResolvers<void>();
+    this.pending.add(settled.promise);
+    return (): void => {
+      this.open -= 1;
+      this.pending.delete(settled.promise);
+      settled.resolve();
+    };
+  },
+}));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<{ readonly readdir: typeof Readdir; readonly readFile: typeof ReadFile }>();
@@ -27,15 +44,14 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     readFile: async (...args: Parameters<typeof actual.readFile>) => {
       const file = typeof args[0] === "string" ? args[0] : "";
       const code = fs.fail.get(file);
-      fs.open += 1;
-      fs.peak = Math.max(fs.peak, fs.open);
+      const leave = fs.enter();
       try {
         if (code !== undefined) {
           throw Object.assign(new Error(`${code}: ${file}`), { code });
         }
         return await actual.readFile(...args);
       } finally {
-        fs.open -= 1;
+        leave();
       }
     },
   };
@@ -58,7 +74,8 @@ beforeEach(async () => {
   if (child.pid !== undefined) { owned.push(captureProcess(child.pid)); }
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await Promise.all(fs.pending);
   for (const identity of owned.splice(0)) { signalFixture(identity); }
 });
 
