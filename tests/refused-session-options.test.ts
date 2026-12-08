@@ -52,7 +52,7 @@ function refusalMessage(reason: string | undefined, key: RefusableSessionOption)
 
 test("every declared refusal is what session() rejects with", async () => {
   const declaring = allRuntimes.list().filter((runtime) => runtime.refusedSessionOptions !== undefined);
-  assert.deepEqual(declaring.map((runtime) => runtime.id).toSorted(), ["antigravity", "bottega", "claude", "codebuddy", "codex", "cursor", "devin", "dsh", "factory", "grok", "kimi", "opencode", "pi", "qoder", "qwen"]);
+  assert.deepEqual(declaring.map((runtime) => runtime.id).toSorted(), ["antigravity", "bottega", "claude", "codebuddy", "codex", "cursor", "devin", "dsh", "factory", "grok", "kimi", "muse", "opencode", "pi", "qoder", "qwen"]);
   for (const runtime of declaring) {
     const keys = (["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "userQuestions", "maxTokens"] as const).filter((key) => runtime.refusedSessionOptions?.[key] !== undefined);
     for (const key of keys) {
@@ -80,6 +80,7 @@ test("the declarations say which options each runtime refuses", () => {
     factory: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
     grok: ["additionalDirectories", "disallowedTools", "effortFallback", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
     kimi: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
+    muse: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "goals", "maxTokens", "modelRequests", "nativeMemoryDefault", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration"],
     opencode: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
     pi: ["additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "launchArgs", "maxTokens", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
     qoder: ["effortFallback", "endTurnProcessesOnAbort", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
@@ -93,7 +94,7 @@ test.each(["", "   ", "a\0b"])("a blank name or one with a NUL is refused before
     // oxlint-disable-next-line no-await-in-loop -- one open at a time keeps the failure attributable.
     await expect(runtime.session(nowhere(runtime.id), { cwd: "/tmp", name }), runtime.id).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "name", message: "name must not be blank or contain NUL characters" });
   }
-  expect(allRuntimes.list().filter((runtime) => runtime.refusedSessionOptions?.name === undefined).map((runtime) => runtime.id).toSorted()).toEqual(["claude", "codex", "dsh", "pi"]);
+  expect(allRuntimes.list().filter((runtime) => runtime.refusedSessionOptions?.name === undefined).map((runtime) => runtime.id).toSorted()).toEqual(["claude", "codex", "dsh", "muse", "pi"]);
 });
 
 test("omitted or false goals and endTurnProcessesOnAbort preserve native defaults on every declared runtime", () => {
@@ -128,7 +129,7 @@ test("entries without credentials are no mcpServerCredentials given, and every r
 // that takes mcpServers refuses the names before anything starts.
 test.each(["__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__"])("a reserved MCP server name is refused before anything starts: %s", async (name) => {
   const taking = allRuntimes.list().filter((runtime) => runtime.refusedSessionOptions?.mcpServers === undefined);
-  expect(taking.map((runtime) => runtime.id).toSorted()).toEqual(["antigravity", "claude", "codebuddy", "codex", "cursor", "devin", "dsh", "factory", "grok", "kimi", "opencode", "pi", "qoder", "qwen"]);
+  expect(taking.map((runtime) => runtime.id).toSorted()).toEqual(["antigravity", "claude", "codebuddy", "codex", "cursor", "devin", "dsh", "factory", "grok", "kimi", "muse", "opencode", "pi", "qoder", "qwen"]);
   for (const runtime of taking) {
     // oxlint-disable-next-line no-await-in-loop -- one open at a time keeps the failure attributable.
     await expect(runtime.session(nowhere(runtime.id), { cwd: "/tmp", mcpServers: [{ name, command: "/nonexistent/oar-probe" }] }), runtime.id).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "mcpServers", message: `mcpServers name ${JSON.stringify(name)} is reserved: some runtimes drop a server so named without a word` });
@@ -190,9 +191,9 @@ test("declared user configuration refusals apply to category lists", () => {
   }
 });
 
-test("claude, codex and opencode can take fork, and they refuse one without resume or with a blank anchor before anything starts", async () => {
+test("claude, codex, muse and opencode can take fork, and they refuse one without resume or with a blank anchor before anything starts", async () => {
   const taking = allRuntimes.list().filter((runtime) => runtime.refusedSessionOptions?.fork === undefined);
-  expect(taking.map((runtime) => runtime.id).toSorted()).toEqual(["claude", "codex", "opencode"]);
+  expect(taking.map((runtime) => runtime.id).toSorted()).toEqual(["claude", "codex", "muse", "opencode"]);
   for (const runtime of taking) {
     // oxlint-disable-next-line no-await-in-loop -- one open at a time keeps the failure attributable.
     await expect(runtime.session(nowhere(runtime.id), { cwd: "/tmp", fork: {} }), runtime.id).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "fork", message: "fork copies the saved session resume names; give resume with the source session id" });

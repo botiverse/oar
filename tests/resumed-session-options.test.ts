@@ -29,6 +29,7 @@ test("the complete resume declaration inventory is measured and never declares a
       factory: null,
       grok: null,
       kimi: null,
+      muse: null,
       opencode: null,
       pi: ["appendSystemPrompt", "systemPrompt"],
       "pi-rpc": ["appendSystemPrompt", "systemPrompt"],
