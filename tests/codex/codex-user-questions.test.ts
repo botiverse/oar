@@ -158,19 +158,27 @@ const rawOutput = (child: FakeLineProcess, callId: string, output: unknown): voi
   child.emit(`${JSON.stringify({ method: "rawResponseItem/completed", params: { threadId: "thread", turnId: "turn", item: { type: "function_call_output", call_id: callId, output } } })}\n`);
 };
 
+const stringifyWithoutReceivedAt = (value: unknown): string =>
+  JSON.stringify(value, (key, field: unknown) => (key === "receivedAt" ? undefined : field));
+
 test("secret short PIN (< 8 chars) and mixed public answer are scrubbed in rawResponseItem/completed without globally redacting short PINs", async () => {
-  const { session, child, ask } = await open();
-  ask(0);
-  await session.answerQuestion?.("0", { kind: "answered", answers: { color: { selected: ["Blue"] }, key: { text: "4829" } } });
-  rawOutput(child, "call", JSON.stringify({ answers: { color: { answers: ["Blue"] }, key: { answers: ["user_note: 4829"] } } }));
-  child.emit(`${JSON.stringify({ method: "item/agentMessage/delta", params: { threadId: "thread", turnId: "turn", itemId: "m1", delta: "port 4829" } })}\n`);
-  const frame = session.records().find((record) => record.kind === "frame" && record.body.type === "rawResponseItem/completed");
-  const native = frame?.kind === "frame" ? asRecord(frame.body.native) : null;
-  expect(asRecord(native?.item)?.output).toBe(JSON.stringify({ answers: { color: { answers: ["Blue"] }, key: { answers: ["[redacted]"] } } }));
-  expect(JSON.stringify(frame)).not.toContain("4829");
-  // Short PINs stay scrubbed structurally, without global substring redaction on unrelated frames.
-  expect(JSON.stringify(session.records())).toContain("port 4829");
-  await session.dispose();
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_796_700_448_293);
+  try {
+    const { session, child, ask } = await open();
+    ask(0);
+    await session.answerQuestion?.("0", { kind: "answered", answers: { color: { selected: ["Blue"] }, key: { text: "4829" } } });
+    rawOutput(child, "call", JSON.stringify({ answers: { color: { answers: ["Blue"] }, key: { answers: ["user_note: 4829"] } } }));
+    child.emit(`${JSON.stringify({ method: "item/agentMessage/delta", params: { threadId: "thread", turnId: "turn", itemId: "m1", delta: "port 4829" } })}\n`);
+    const frame = session.records().find((record) => record.kind === "frame" && record.body.type === "rawResponseItem/completed");
+    const native = frame?.kind === "frame" ? asRecord(frame.body.native) : null;
+    expect(asRecord(native?.item)?.output).toBe(JSON.stringify({ answers: { color: { answers: ["Blue"] }, key: { answers: ["[redacted]"] } } }));
+    expect(stringifyWithoutReceivedAt(frame)).not.toContain("4829");
+    // Short PINs stay scrubbed structurally, without global substring redaction on unrelated frames.
+    expect(stringifyWithoutReceivedAt(session.records())).toContain("port 4829");
+    await session.dispose();
+  } finally {
+    now.mockRestore();
+  }
 });
 
 test("long secret free text is scrubbed in rawResponseItem/completed and redacted if echoed in later frames", async () => {
@@ -241,5 +249,5 @@ test("short PIN flushed in rawResponseItem/completed during dispose() before chi
   const frame = session.records().find((record) => record.kind === "frame" && record.body.type === "rawResponseItem/completed");
   expect(asRecord(asRecord(frame?.kind === "frame" ? frame.body.native : null)?.item)?.output)
     .toBe(JSON.stringify({ answers: { color: { answers: ["Blue"] }, key: { answers: ["[redacted]"] } } }));
-  expect(JSON.stringify(session.records())).not.toContain("4829");
+  expect(stringifyWithoutReceivedAt(session.records())).not.toContain("4829");
 });
