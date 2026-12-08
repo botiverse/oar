@@ -3,6 +3,7 @@ import type { ChildProcess } from "node:child_process";
 import spawn from "cross-spawn";
 import { killGraceMs, killProcessTree, OWN_PROCESS_GROUP, signalProcessGroup, trackOwnedProcess } from "./process.js";
 import { windowsSpawnTarget } from "./windows-shim.js";
+import { assertPositiveTimerMs } from "../timer.js";
 
 export interface IsolatedResult {
   readonly exitCode: number | null;
@@ -48,6 +49,7 @@ function stopTree(child: ChildProcess): void {
  * is cut off midway without the caller seeing a timeout or left running after it.
  */
 export async function runIsolated(command: string, args: readonly string[], options: IsolatedRunOptions): Promise<IsolatedResult> {
+  assertPositiveTimerMs(options.timeoutMs);
   const target = windowsSpawnTarget(command, args, options);
   const child = spawnChecked(() => spawn(target.command, [...target.args], {
     env: options.env,

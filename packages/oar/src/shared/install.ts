@@ -13,6 +13,7 @@ import type {
 import type { AvailableInstallation, InstallationProbe, InstallationSnapshot } from "../contracts/installation.js";
 import { isolatedOutput, resolveExecutable, runIsolated } from "./executable/index.js";
 import { appendStepOutput, parseScriptInstallLine, runScriptStep, type ScriptRunOutcome, type ScriptStepSpec } from "./install-script.js";
+import { assertPositiveTimerMs } from "./timer.js";
 import { updaterEnv } from "./update.js";
 import { clearInstallationCache } from "./installation.js";
 
@@ -260,6 +261,9 @@ function withLine(installation: AvailableInstallation, lineOf: InstallLineOf | u
  */
 export function planInstaller(probe: InstallationProbe, plan: InstallPlanner, lineOf?: InstallLineOf): Installer {
   return async (options: InstallOptions = {}): Promise<InstallResult> => {
+    if (options.timeoutMs !== undefined) {
+      assertPositiveTimerMs(options.timeoutMs);
+    }
     const before = await probe();
     if (before.kind === "available") {
       return { kind: "already_installed", ...withLine(before, lineOf) };

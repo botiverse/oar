@@ -6,6 +6,7 @@ import type { LoadedImage } from "../../shared/input-images.js";
 import { asNumber, asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
 import { checkManagedLaunchArgs } from "../../shared/launch-args.js";
 import { checkMcpServerNames, isHttpMcpServer } from "../../shared/mcp-servers.js";
+import { assertPositiveTimerMs } from "../../shared/timer.js";
 
 /** Flags owned by OAR when launching `kimi web --json`; collides with `--json`, bind/port, or remote-control options. */
 export const KIMI_KAP_MANAGED_FLAGS: ReadonlySet<string> = new Set([
@@ -166,6 +167,9 @@ export async function kapRequest(
     readonly signal?: AbortSignal;
   } = {},
 ): Promise<JsonRecord> {
+  if (options.timeoutMs !== undefined) {
+    assertPositiveTimerMs(options.timeoutMs);
+  }
   const timeoutSignal = options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs);
   const signal = options.signal !== undefined && timeoutSignal !== undefined
     ? AbortSignal.any([options.signal, timeoutSignal])

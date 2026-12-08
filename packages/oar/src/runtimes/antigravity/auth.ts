@@ -7,6 +7,7 @@ import { clearAntigravityPlanCache } from "./account.js";
 import { readAntigravityAuthStatus } from "./auth-status.js";
 import { antigravityEnvironment } from "./environment.js";
 import { errorMessage, LoginSecrets, loginBounds, loginExecutable, spawnLoginProcess, stoppedResult, type LoginProcess, type LoginProcessExit, type LoginStop } from "../../shared/login.js";
+import { assertPositiveTimerMs } from "../../shared/timer.js";
 
 export { antigravityAuthStatus, readAntigravityAuthStatus } from "./auth-status.js";
 
@@ -57,6 +58,7 @@ async function confirmed(installation: AvailableInstallation, signal: AbortSigna
 
 // oxlint-disable-next-line eslint/max-lines-per-function, eslint/max-statements -- One native flow: relay, ask, write, then settle every ending.
 async function runAntigravityLogin(installation: AvailableInstallation, command: string, interaction: ProviderLoginInteraction, timeoutMs: number, options: LoginOptions, env: NodeJS.ProcessEnv): Promise<LoginResult> {
+  assertPositiveTimerMs(timeoutMs);
   const secrets = new LoginSecrets();
   const interactionFailure = Promise.withResolvers<Ending>();
   const flow: { urlSent: boolean; asked: boolean; settled: boolean; lastLine: string | undefined } = { urlSent: false, asked: false, settled: false, lastLine: undefined };

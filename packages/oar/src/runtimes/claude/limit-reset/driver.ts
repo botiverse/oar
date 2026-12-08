@@ -1,6 +1,7 @@
 /* oxlint-disable eslint/max-lines -- One driver: the session, its key rules and both flows read together. */
 import { readClaudeConfigField } from "../global-config.js";
 import { privateTempDir } from "../../../shared/private-temp.js";
+import { MAX_TIMER_MS } from "../../../shared/timer.js";
 
 import type {
   AccountUsageSnapshot,
@@ -987,6 +988,9 @@ export function createClaudeLimitResetDriver(deps: ClaudeLimitResetDeps = {}): C
     // oxlint-disable-next-line typescript/promise-function-async -- A retry with the same key gets the first attempt's very promise.
     redeem: (input) => {
       const timeoutMs = input.timeoutMs ?? defaultTimeoutMs;
+      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS) {
+        return Promise.reject(new RangeError(`timeoutMs must be finite, positive, and at most ${String(MAX_TIMER_MS)} ms`));
+      }
       const deadlineAt = Date.now() + timeoutMs;
       const earlier = attempts.get(input.idempotencyKey);
       if (earlier) {
@@ -1016,6 +1020,9 @@ export function createClaudeLimitResetDriver(deps: ClaudeLimitResetDeps = {}): C
     // oxlint-disable-next-line typescript/promise-function-async -- Answers with the queued run's own promise, as redeem does.
     read: (input) => {
       const timeoutMs = input.timeoutMs ?? defaultTimeoutMs;
+      if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS) {
+        return Promise.reject(new RangeError(`timeoutMs must be finite, positive, and at most ${String(MAX_TIMER_MS)} ms`));
+      }
       const deadlineAt = Date.now() + timeoutMs;
       // Refused before anything runs; see ClaudeLimitResetsReadInput. A caller that does not say counts as at the limit.
       // oxlint-disable-next-line typescript/no-unnecessary-boolean-literal-compare -- JavaScript callers can omit it; only an explicit false goes on.

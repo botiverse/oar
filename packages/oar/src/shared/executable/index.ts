@@ -17,3 +17,4 @@ export {
 } from "./process.js";
 export { closeLineProcess } from "./close.js";
 export { spawnChecked } from "./diagnostics.js";
+export { assertPositiveTimerMs } from "../timer.js";

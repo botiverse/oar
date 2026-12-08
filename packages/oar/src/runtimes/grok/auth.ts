@@ -5,6 +5,7 @@ import { sessionEnvironment } from "../../shared/environment.js";
 import { runExecutable } from "../../shared/executable/index.js";
 import { withQueryDeadline } from "../../shared/executable/query.js";
 import { errorMessage, LoginSecrets, loginBounds, loginExecutable, spawnLoginProcess, stoppedResult, type LoginProcess, type LoginProcessExit, type LoginStop } from "../../shared/login.js";
+import { assertPositiveTimerMs } from "../../shared/timer.js";
 import { commandLogout, confirmedLogout, runLogoutCommand, statusAfterLogout } from "../../shared/logout.js";
 
 /*
@@ -76,6 +77,7 @@ function deviceCode(url: string): { readonly kind: "device_code"; readonly userC
 
 async function runGrokLogin(installation: AvailableInstallation, command: string, interaction: ProviderLoginInteraction, options: LoginOptions, env: NodeJS.ProcessEnv): Promise<LoginResult> {
   const timeoutMs = options.timeoutMs ?? LOGIN_TIMEOUT_MS;
+  assertPositiveTimerMs(timeoutMs);
   const secrets = new LoginSecrets();
   const interactionFailure = Promise.withResolvers<Ending>();
   const flow: { sent: boolean; lastLine: string | undefined } = { sent: false, lastLine: undefined };

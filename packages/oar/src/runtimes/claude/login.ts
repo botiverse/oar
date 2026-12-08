@@ -13,6 +13,7 @@ import {
   type LoginProcessExit,
   type LoginStop,
 } from "../../shared/login.js";
+import { assertPositiveTimerMs } from "../../shared/timer.js";
 import { readClaudeAuthStatus } from "./auth-status.js";
 import { claudeEnv } from "./environment.js";
 import { claudeSignInUrl } from "./login-url.js";
@@ -117,6 +118,7 @@ async function runClaudeLogin(
   openBrowser: boolean,
   overlay: LoginOptions["env"],
 ): Promise<LoginResult> {
+  assertPositiveTimerMs(timeoutMs);
   const secrets = new LoginSecrets();
   const handoffFailure = Promise.withResolvers<Ending>();
   const flow: FlowState = {

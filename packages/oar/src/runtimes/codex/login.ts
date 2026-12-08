@@ -5,7 +5,7 @@ import type { AuthStatus, AuthStatusOptions, AuthStatusReader, LoginAccount, Log
 import type { ProviderLoginInteraction } from "../../contracts/provider-auth.js";
 import { runExecutable } from "../../shared/executable/index.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
-import { errorMessage, LoginSecrets, loginBounds, loginExecutable, stoppedResult, type LoginStop } from "../../shared/login.js";
+import { assertPositiveTimerMs, errorMessage, LoginSecrets, loginBounds, loginExecutable, stoppedResult, type LoginStop } from "../../shared/login.js";
 import { attachCodexAccountId, attachCodexStatusAccountId } from "./account-id.js";
 import { startAppServerClient, type AppServerClient } from "./app-server-client.js";
 
@@ -152,6 +152,7 @@ function exitDetail(code: number | null | undefined): string {
 }
 
 async function runCodexLogin(command: string, interaction: ProviderLoginInteraction, timeoutMs: number, env: LoginOptions["env"]): Promise<LoginResult> {
+  assertPositiveTimerMs(timeoutMs);
   const secrets = new LoginSecrets();
   let client: AppServerClient | null = null;
   try {
