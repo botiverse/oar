@@ -3,7 +3,7 @@ import { UnsupportedOptionError } from "../../contracts/errors.js";
 import type { AuthStatus, AuthStatusReader, LoginAccount } from "../../contracts/login.js";
 import { utcInstantFromDate } from "../../shared/instant.js";
 import { asNumber, asRecord } from "../../shared/json.js";
-import { errorMessage, LoginSecrets } from "../../shared/login.js";
+import { assertPositiveTimerMs, errorMessage, LoginSecrets } from "../../shared/login.js";
 import { environmentValue } from "../../shared/environment.js";
 import { callRedaction, cursorSdkAccess, IN_PROCESS_ENV, withLease, type CursorSdkSource } from "./access.js";
 import type { CursorAuth } from "./sdk.js";
@@ -46,6 +46,7 @@ export function projectCursorAuthStatus(status: unknown): AuthStatus {
 
 /** `Cursor.auth.status()` within `timeoutMs`; a failure, or no answer in time, is `unknown`. */
 export async function readCursorAuthStatus(auth: CursorAuth, timeoutMs = STATUS_TIMEOUT_MS): Promise<AuthStatus> {
+  assertPositiveTimerMs(timeoutMs);
   const deadline = Promise.withResolvers<never>();
   const timer = setTimeout(() => {
     deadline.reject(new Error(`Cursor.auth.status did not answer within ${String(timeoutMs)} ms`));

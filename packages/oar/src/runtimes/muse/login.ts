@@ -4,6 +4,7 @@ import type { ProviderLoginInteraction } from "../../contracts/provider-auth.js"
 import { sessionEnvironment } from "../../shared/environment.js";
 import type { JsonRecord } from "../../shared/json.js";
 import { errorMessage, LoginSecrets, loginBounds, loginExecutable, stoppedResult, type LoginStop } from "../../shared/login.js";
+import { assertPositiveTimerMs } from "../../shared/timer.js";
 import { projectMuseAccountState } from "./auth.js";
 import { initializeMspClient, startMspClient, type MspClient } from "./msp-client.js";
 
@@ -87,6 +88,7 @@ export async function museLogin(
     return target.result;
   }
   const timeoutMs = options.timeoutMs ?? LOGIN_TIMEOUT_MS;
+  assertPositiveTimerMs(timeoutMs);
   const secrets = new LoginSecrets();
   let startedClient: MspClient | null = null;
   try {

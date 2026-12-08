@@ -1,5 +1,6 @@
 import type { AuthStatus, LogoutResult } from "../contracts/login.js";
 import { errorMessage, LoginSecrets, loginBounds, spawnLoginProcess, type LoginProcess, type LoginProcessExit } from "./login.js";
+import { assertPositiveTimerMs } from "./timer.js";
 
 /*
  * Mechanisms every logout driver shares: running the runtime's own logout
@@ -64,6 +65,7 @@ export async function runLogoutCommand(
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
 ): Promise<LogoutCommandEnd> {
+  assertPositiveTimerMs(timeoutMs);
   const stderr: string[] = [];
   const child = spawned(command, args, env, (line) => {
     stderr.push(line);
