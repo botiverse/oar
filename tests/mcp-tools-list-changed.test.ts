@@ -16,6 +16,7 @@ test("the declarations say how a running session takes a change to an MCP server
     factory: null,
     grok: "none",
     kimi: "none",
+    muse: null,
     opencode: "full",
     pi: "full",
     qoder: null,

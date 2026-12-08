@@ -2,6 +2,7 @@ import type { UserQuestionItem, UserQuestionPrompt } from "../contracts/user-que
 import { asRecord, asRecordList, type JsonRecord } from "./json.js";
 
 const CODEX_QUESTION = "item/tool/requestUserInput";
+const MUSE_QUESTIONS = new Set(["userInput/request", "userInput/requested"]);
 
 /** claude asks through its permission request: the tool call is the question. */
 export function claudeQuestion(type: string, body: unknown): JsonRecord | null {
@@ -36,11 +37,19 @@ function questionItem(question: JsonRecord, id: unknown, own: Pick<UserQuestionI
  */
 export function userQuestionOf(type: string, body: unknown): UserQuestionPrompt | null {
   const claude = claudeQuestion(type, body);
-  const asked = claude ?? (type === CODEX_QUESTION ? asRecord(body) : null);
+  const muse = MUSE_QUESTIONS.has(type) ? asRecord(body) : null;
+  const asked = claude ?? muse ?? (type === CODEX_QUESTION ? asRecord(body) : null);
   if (asked === null) { return null; }
-  const questions = asRecordList(asked.questions).map((question) => claude === null
-    ? questionItem(question, question.id, { multiSelect: false, allowOther: question.isOther === true || asRecordList(question.options).length === 0, secret: question.isSecret === true })
-    : questionItem(question, question.question, { multiSelect: question.multiSelect === true, allowOther: true, secret: false }));
+  const questions = asRecordList(asked.questions).map((question) => {
+    if (claude !== null) {
+      return questionItem(question, question.question, { multiSelect: question.multiSelect === true, allowOther: true, secret: false });
+    }
+    if (muse !== null) {
+      const selection = asRecord(question.selection);
+      return questionItem(question, question.id, { multiSelect: selection?.mode === "multiple", allowOther: true, secret: false });
+    }
+    return questionItem(question, question.id, { multiSelect: false, allowOther: question.isOther === true || asRecordList(question.options).length === 0, secret: question.isSecret === true });
+  });
   const read = questions.filter((question) => question !== null);
   const ids = new Set(read.map((question) => question.id));
   return read.length === 0 || read.length !== questions.length || ids.size !== read.length ? null : { questions: read };

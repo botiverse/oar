@@ -22,6 +22,12 @@ export interface LoginAccount {
    * key), after which it is logged out until the next login.
    */
   readonly expiresAt?: UtcInstant;
+  /**
+   * Whether the runtime's local or account settings opt submitted content
+   * into vendor model training (for example Muse Code's Contributor mode).
+   * Omitted when the runtime does not expose or cannot establish this state.
+   */
+  readonly trainingOptIn?: boolean;
 }
 
 /** Identity the runtime still remembers from a previous sign-in. It grants no access. */

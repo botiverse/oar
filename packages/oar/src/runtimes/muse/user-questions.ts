@@ -1,0 +1,91 @@
+import type { UserQuestionAnswer, UserQuestionPrompt } from "../../contracts/user-questions.js";
+import type { JsonRecord } from "../../shared/json.js";
+import type { SessionKernel } from "../../shared/session-kernel.js";
+import { userQuestionOf } from "../../shared/user-question-prompt.js";
+import type { UserQuestions } from "../../shared/user-questions.js";
+import type { MspClient } from "./msp-client.js";
+import { fireMspRequest } from "./rpc-control.js";
+import { uuidv7 } from "./uuidv7.js";
+
+/** Parse MSP `userInput/requested` params into an OAR `UserQuestionPrompt`. */
+export function parseMuseUserQuestionPrompt(params: JsonRecord): UserQuestionPrompt | null {
+  return userQuestionOf("userInput/requested", params);
+}
+
+function buildMuseAnswers(prompt: UserQuestionPrompt, answer: Extract<UserQuestionAnswer, { kind: "answered" }>): JsonRecord[] {
+  const result: JsonRecord[] = [];
+  for (const item of prompt.questions) {
+    const given = answer.answers[item.id];
+    const selected = given?.selected ?? [];
+    const note = given?.text !== undefined && given.text.length > 0 ? given.text : undefined;
+    if (item.multiSelect && selected.length > 0) {
+      result.push({ questionId: item.id, selectedLabels: [...selected], ...(note === undefined ? {} : { note }) });
+    } else if (!item.multiSelect && selected.length > 0) {
+      result.push({ questionId: item.id, selectedLabel: selected[0], ...(note === undefined ? {} : { note }) });
+    } else {
+      result.push({ questionId: item.id, freeText: given?.text ?? "" });
+    }
+  }
+  return result;
+}
+
+export interface MuseUserInputHandler {
+  onRequested(params: JsonRecord, nativeType?: "userInput/request" | "userInput/requested"): void;
+  onSettled(params: JsonRecord): boolean;
+}
+
+/** Coordinate MSP `userInput/request`, `userInput/requested`, and `userInput/settled` with OAR `UserQuestions`. */
+export function createMuseUserInputHandler(
+  kernel: SessionKernel,
+  client: MspClient,
+  sessionId: string,
+  questions: UserQuestions | undefined,
+): MuseUserInputHandler {
+  const pending = new Map<string, string>();
+  const seen = new Set<string>();
+  return {
+    onRequested(params, nativeType = "userInput/requested") {
+      const userInputId = typeof params.userInputId === "string" ? params.userInputId : undefined;
+      if (userInputId === undefined || seen.has(userInputId)) { return; }
+      seen.add(userInputId);
+      const request = kernel.request("toApp", { kind: "native", type: nativeType, native: params });
+      if (questions === undefined) {
+        fireMspRequest(client, "userInput/cancel", { commandId: uuidv7(), sessionId, userInputId });
+        kernel.respond(request.id, { kind: "answered", native: { cancelled: true } });
+        return;
+      }
+      const prompt = parseMuseUserQuestionPrompt(params);
+      if (prompt === null) {
+        fireMspRequest(client, "userInput/cancel", { commandId: uuidv7(), sessionId, userInputId });
+        kernel.respond(request.id, { kind: "answered", native: { cancelled: true } });
+        return;
+      }
+      pending.set(userInputId, request.id);
+      questions.hold(request.id, prompt, (answer) => {
+        if (answer.kind === "declined") {
+          const payload = { commandId: uuidv7(), sessionId, userInputId };
+          return {
+            send: (): void => { fireMspRequest(client, "userInput/cancel", payload); },
+            recorded: { cancelled: true },
+          };
+        }
+        const answers = buildMuseAnswers(prompt, answer);
+        const payload = { commandId: uuidv7(), sessionId, userInputId, answers };
+        return {
+          send: (): void => { fireMspRequest(client, "userInput/answer", payload); },
+          recorded: { answers },
+        };
+      });
+    },
+    onSettled(params) {
+      const userInputId = typeof params.userInputId === "string" ? params.userInputId : undefined;
+      const requestId = userInputId === undefined ? undefined : pending.get(userInputId);
+      if (userInputId !== undefined) { pending.delete(userInputId); }
+      if (requestId !== undefined && questions?.withdraw(requestId) === true) {
+        kernel.frame({ type: "userInput/settled", native: params, events: [{ kind: "app_request_cancelled", requestId }] });
+        return true;
+      }
+      return false;
+    },
+  };
+}

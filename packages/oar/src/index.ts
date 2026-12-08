@@ -10,6 +10,7 @@ import { dshRuntime } from "./runtimes/dsh/index.js";
 import { factoryRuntime } from "./runtimes/factory/index.js";
 import { grokRuntime } from "./runtimes/grok/index.js";
 import { kimiRuntime } from "./runtimes/kimi/index.js";
+import { museRuntime } from "./runtimes/muse/index.js";
 import { opencodeRuntime } from "./runtimes/opencode/index.js";
 import { piRuntime } from "./runtimes/pi/index.js";
 import { qoderRuntime } from "./runtimes/qoder/index.js";
@@ -60,6 +61,7 @@ export const defaultRuntimes = new RuntimeRegistry([
   factoryRuntime,
   grokRuntime,
   kimiRuntime,
+  museRuntime,
   opencodeRuntime,
   piRuntime,
   qwenRuntime,
@@ -87,3 +89,4 @@ export { dshRuntime } from "./runtimes/dsh/index.js";
 export { bottegaRuntime, createBottegaRuntime, type BottegaChildProcess, type BottegaRuntime, type BottegaRuntimeOptions } from "./runtimes/bottega/index.js";
 export { codebuddyRuntime } from "./runtimes/codebuddy/index.js";
 export { devinRuntime } from "./runtimes/devin/index.js";
+export { museRuntime } from "./runtimes/muse/index.js";
