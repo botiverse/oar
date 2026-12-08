@@ -9,6 +9,8 @@ import {
 } from "@botiverse/oar";
 import { createDimRuntime, createMorphRuntime } from "@botiverse/oar/community";
 
+const CURSOR_SDK_MODULE = "@cursor/sdk";
+
 export interface CliCursorRuntimeOptions {
   readonly execution?: string;
   readonly resolveSdk?: () => string | null;
@@ -38,8 +40,32 @@ function resolveCursorSdk(): string | null {
   }
 }
 
+function isObjectOrFunction(value: unknown): value is object {
+  return (typeof value === "object" || typeof value === "function") && value !== null;
+}
+
+function isCursorSdk(value: unknown): value is CursorSdk {
+  if (!isObjectOrFunction(value) || !("Agent" in value) || !("Cursor" in value)) {
+    return false;
+  }
+  const agent = value.Agent;
+  const cursor = value.Cursor;
+  if (!isObjectOrFunction(cursor) || !("models" in cursor)) {
+    return false;
+  }
+  const models = cursor.models;
+  return isObjectOrFunction(agent) &&
+    "create" in agent && typeof agent.create === "function" &&
+    "resume" in agent && typeof agent.resume === "function" &&
+    "listRuns" in agent && typeof agent.listRuns === "function" &&
+    isObjectOrFunction(models) && "list" in models && typeof models.list === "function";
+}
+
 async function loadCursorSdk(): Promise<CursorSdk> {
-  const sdk = await import("@cursor/sdk");
+  const sdk: unknown = await import(CURSOR_SDK_MODULE);
+  if (!isCursorSdk(sdk)) {
+    throw new TypeError("@cursor/sdk must export Agent (create, resume, listRuns) and Cursor.models.list");
+  }
   return sdk;
 }
 
@@ -47,8 +73,9 @@ async function loadCursorSdk(): Promise<CursorSdk> {
  * Cursor on the optional `@cursor/sdk` peer dependency: when installed by the
  * user, runs in process by default, or with `OAR_CURSOR_EXECUTION=subprocess`
  * in a Node child per session and call (`docs/runtimes/cursor.md#execution-modes`).
- * The in-process loader stays written out, so this compile still checks the
- * SDK against `CursorSdk`. When `@cursor/sdk` is absent, discovery reports
+ * Dynamic loading lets `@botiverse/oar-cli` compile without `@cursor/sdk`.
+ * The workspace `sea-trial` typecheck checks the installed SDK against
+ * `CursorSdk`. When `@cursor/sdk` is absent, discovery reports
  * `unsupported` (`dependency_missing`) instead of failing CLI startup.
  */
 export function createCliCursorRuntime(options?: CliCursorRuntimeOptions): CursorRuntime {
