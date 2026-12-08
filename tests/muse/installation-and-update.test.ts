@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
-import { museInstallPlan } from "../../packages/oar/src/runtimes/muse/install.js";
+import { createMuseInstallPlan } from "../../packages/oar/src/runtimes/muse/install.js";
 import { museInstallation } from "../../packages/oar/src/runtimes/muse/installation.js";
 import { museCheckUpdate } from "../../packages/oar/src/runtimes/muse/update.js";
 import { uuidv7 } from "../../packages/oar/src/runtimes/muse/uuidv7.js";
@@ -26,12 +26,13 @@ test("discovers executable via OAR_MUSE_BIN and parses Muse Code semver", async 
   }
 });
 
-test("installPlan returns official installer and refuses missing OAR_MUSE_BIN override", async () => {
-  const plan = await museInstallPlan({});
-  expect(plan.kind).toBe("plan");
+test("installPlan returns official installer on POSIX, refuses missing OAR_MUSE_BIN, and documents PowerShell on Windows", async () => {
+  const linuxPlan = createMuseInstallPlan({ platform: "linux", arch: "x64", locate: (tool) => `/usr/bin/${tool}`, unwritable: () => null });
+  expect(await linuxPlan({})).toMatchObject({ kind: "plan" });
   vi.stubEnv("OAR_MUSE_BIN", "/nonexistent/custom/muse");
-  const overridden = await museInstallPlan({});
-  expect(overridden).toMatchObject({ kind: "unsupported", reason: "configuration" });
+  expect(await linuxPlan({})).toMatchObject({ kind: "unsupported", reason: "configuration" });
+  const winPlan = createMuseInstallPlan({ platform: "win32", arch: "x64", locate: () => null, unwritable: () => null });
+  expect(await winPlan({})).toMatchObject({ kind: "unsupported", reason: "platform" });
 });
 
 test("checkUpdate parses Muse stable channel version and compares semver", async () => {
