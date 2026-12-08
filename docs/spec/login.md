@@ -364,7 +364,12 @@ status without parsing `detail`. Readers omit the field rather than return
 an empty list.
 
 `LoginAccount.credential` optionally reports account versus API-key form;
-`metering` independently reports plan versus usage billing; `accountId`
+`metering` independently reports plan versus usage billing; `trainingOptIn`
+optionally reports an explicit local data-training opt-in or opt-out setting
+when the runtime exposes one (for example Muse Code's local Contributor mode
+setting in `$XDG_CONFIG_HOME/muse/settings.json` or `MUSE_CONTRIBUTOR_MODE`),
+omitted when unset locally so OAR never guesses remote policy and never mutates
+user settings; `accountId`
 optionally reports a stable native account identifier (Claude's matched
 `.claude.json` `oauthAccount.accountUuid` and Codex's `$CODEX_HOME/auth.json`
 `tokens.account_id` when Codex is in file-store mode and, when email is known,
@@ -389,6 +394,7 @@ declares no network, refresh or key-command execution. The
 | devin | none: pipe `devin auth login` requires a TTY; `--force-manual-token-flow` exits `0` with `already logged in` when `credentials.toml` exists and `openScriptTerminal` is Linux-only; ACP `authenticate` (`devin-browser`) invokes the system browser without emitting a URL | `devin auth status` (exit 0 across states; `Not logged in.` and server-rejected keys logged out; corrupt credentials or unreachable server checks `unknown`; non-empty `WINDSURF_API_KEY` yields `unknown` with `configured: ["environment: WINDSURF_API_KEY"]`) | 3000.12.57 verified | status: 30 s |
 | grok | `grok login --device-auth` over pipes: relays the device code from its `accounts.x.ai` URL; Grok waits for the browser confirmation ([login](../runtimes/grok.md#login)) | `grok models` (`You are logged in with <method>.` logged in, with that method; `You are not authenticated.` logged out; neither `unknown`) | 1.0.77 verified | 15 min |
 | factory | droid's own ACP entry `droid exec --output-format acp`: `initialize` declaring `elicitation.url`, then `authenticate {methodId: "device-pairing"}`; relays the URL from `elicitation/create` as `auth_url`, accepts it, and droid polls until the person confirms ([login](../runtimes/factory.md#login)) | the same entry's `auth/status` (`unauthenticated` logged out; `authenticated` logged in; a `FACTORY_API_KEY` droid reports without checking it is `unknown` with that configured label) | 1.12.1 verified up to the URL; 1.17.2 verified live OAuth `device-pairing` login (`auth.v2.file` + `auth.v2.key`), `auth/status` email readback, and OAuth logout | 15 min |
+| muse | MSP `account/loginStart { type: "deviceCode" }` over `muse serve`: relays `{ verificationUrl, userCode }` as `device_code`, waits for `account/loginCompleted`, confirms with `account/read`, and sends `account/loginCancel` on abort ([login](../runtimes/muse.md#login-logout-contributor-mode-and-account-usage)) | MSP `account/read` (`loggedOut`, `envKey`, `apiKey`, `accountLogin`); for `accountLogin`, also reads local Contributor mode (`MUSE_CONTRIBUTOR_MODE` / `settings.json` `contributor_mode_enabled`) read-only into `trainingOptIn` when explicitly set | 1.4.25 binary verified for `loggedOut` and `envKey`, plus fake-MSP device-code login and Contributor mode tests; live Meta OAuth sign-in unverified | 16 min |
 | opencode | none: OpenCode 2's per-provider sign-in is on `createOpencodeProviderAuth` | none | | |
 | pi | not yet | not yet | | |
 | dsh | none | none | | |

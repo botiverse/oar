@@ -31,6 +31,7 @@ calls, resume semantics, and what each adapter still does not carry.
 | devin (ACP) | `opaque` | standard ACP updates are retained; no verified child identity mapping is inferred ([mapping](../runtimes/devin.md)) |
 | kimi (KAP, `>= 2.7.2-botiverse.1` / `>= 2.7.3`) | `attributed` | subscribes dynamically to child agents on WebSocket and resolves `agent_id` to `agentPath` via `item.agent_refs` or `task.child_agent_id` + `parent_tool_call_id` ([mapping](../runtimes/kimi.md)) |
 | kimi (ACP fallback) | `opaque` | `kimi acp` subscribes to the main agent only; the adapter records what arrives and fabricates nothing |
+| muse (MSP) | `nested` | notifications for other session ids are child-session records (`sessionId`); `item/started` (`kind: "subagent"`) naming `childSessionId` adds the `tool_call` edge (schema and mock-verified; live multi-agent turns unverified, [mapping](../runtimes/muse.md)) |
 | opencode v1 (ACP) | `opaque` | `opencode acp` forwards only its own sessions' parts; a `task` subagent runs in a child session whose frames never reach the transport, so only the parent's tool call shows ([src] opencode 1.18.34 `acp/event.ts`) |
 | opencode v2 (ACP) | `nested` | through 2.2.x, forwarded child updates carry `_meta["opencode/child-session"]`; OAR uses its `id` and `parentID` for the child session and graph edge, retaining the original envelope in `native`. From 2.3.0, OAR declares `opencode/child-session-updates` and reads background children from `opencode/session/child_update`; the edge needs the parent's `subagent` output to name the child ([mapping](../runtimes/opencode.md#v2-session-behavior)) |
 
@@ -52,6 +53,7 @@ calls, resume semantics, and what each adapter still does not carry.
 | devin (ACP) | child identity mapping unverified | nothing inferred | no usage ledger mapped | no inferred child edges | ACP `sessionId`; saved cwd required | [mapping](../runtimes/devin.md) |
 | kimi (KAP) | native agent graph (#2) over WebSocket (`agent_id`, dynamic child subscription) | `item.agent_refs`, `task.child_agent_id` + `parent_tool_call_id` | per-`agent_id` totals from `turn.updated` `step.usage` and `turn.ended` `turn.usage` | `agentPath` (not in graph) | HTTP `GET /sessions/{id}` + `POST /sessions/{id}:resume` | [native/current mapping](../runtimes/kimi.md) |
 | kimi (ACP fallback) | opaque (#1): default subscribes main agent only | root `Agent` tool card only | no typed child usage exposed | nothing fabricated from display text | ACP `sessionId` | [native/current mapping](../runtimes/kimi.md) |
+| muse (MSP) | native child sessions (#3) on the `muse serve` connection | `subagent` item `childSessionId` adds parent-to-child `tool_call` edge | root `session/tokenUsage` summed since open plus `session/contextUsage` occupancy | native parent/child session edges | MSP `sessionId`; `fork.through` uses `cutPoint.lastTurnId` | [MSP mapping](../runtimes/muse.md) |
 | opencode v1 (ACP) | opaque (#1): child sessions not forwarded | root `task` tool card only | no child usage exposed | nothing fabricated | ACP `sessionId` (opencode `ses_` id) | [native/current mapping](../runtimes/opencode.md) |
 | opencode v2 (ACP) | child updates forwarded on the parent envelope (2.2.x); background children on `opencode/session/child_update` (2.3.0) | native child `id` / `parentID` metadata; on 2.3.0 also the `subagent` call's `rawOutput.metadata.sessionID` | from 2.0.22 the root prompt sums its own steps; child updates report context only, so `withChildren` stays absent | native parent/child session edges | native ACP session id | [v2 mapping](../runtimes/opencode.md#opencode-v2) |
 | kimi-cli (native wire) | wrapper records (#2): `SubagentEvent`, one stream | `parent_tool_call_id` + `agent_id` + `subagent_type` | child events self-attribute | `agentPath`, recursive (not in graph) | session / agent_id | [src] |
@@ -87,7 +89,7 @@ refer to files elsewhere. Host options retain their existing refusals, so
 | Cursor SDK | Explicit empty `local.settingSources` and `local.sandboxOptions.enabled: false`; SDK login and native store remain. Project layers are also absent under exclusion. |
 | Codex | Refused: the temporary-home workaround leaves shared history indexes pointing at paths deleted during cleanup. |
 | Kimi | Refused: native atomic writes replace the workspace-index symlink and split the workspace catalog. |
-| Pi, Pi Durable, Bottega, Grok, OpenCode v1/v2, Qwen, Qoder, Antigravity, CodeBuddy, Devin, Factory | Refused: no verified separation preserving login and history. |
+| Pi, Pi Durable, Bottega, Grok, Muse, OpenCode v1/v2, Qwen, Qoder, Antigravity, CodeBuddy, Devin, Factory | Refused: no verified separation preserving login and history. |
 | DSH | Refused: no verified exclusion that keeps its provider routes. |
 
 A refusal is `UnsupportedOptionError("userConfiguration", reason)` before

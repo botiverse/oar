@@ -33,6 +33,7 @@ Pi Durable SDKs before selecting live probes.
 | [Grok](grok.md) | `grok agent stdio`, ACP plus vendor extensions | Shared-placement refusal, independent child sessions, client execution, context versus billing |
 | [Kimi](kimi.md) | `kimi web --json` (KAP) on `>= 2.7.2-botiverse.1` / `>= 2.7.3` candidates with `kimi acp` fallback | Session/agent/turn distinctions, native KAP versus ACP visibility, completion and compaction |
 | [Mister Morph](morph.md) | **Community runtime** (`@botiverse/oar/community`); Console Runtime API over loopback HTTP + WebSocket | Topic as session, snapshot stream versus authoritative task query, steer by submission, attached versus started Console |
+| [Muse Code](muse.md) | `muse serve`, native Muse Session Protocol (MSP) JSON-RPC 2.0 over stdio | UUIDv7 idempotent commands, native queue/withdraw/steer/fork, `sessionMcp` capability negotiation, read-only Contributor mode disclosure |
 | [OpenCode](opencode.md) | `opencode acp`, ACP | Installed v1/v2 line selection, native steering differences, child attribution, model queries and prompt-option limits |
 | [Pi](pi.md) | Embedded `@earendil-works/pi-coding-agent` SDK, or its optional native RPC process | Agent run versus internal turns, history tree, session replacement, extension-dependent capabilities |
 | [Pi Durable](pi-durable.md) | Host-owned `@earendil-works/pi-durable` Harness and `observeConversation` | Durable submissions, adopted runs, ordered view revisions, controller-only disposal and browser use |

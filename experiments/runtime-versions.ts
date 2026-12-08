@@ -81,6 +81,7 @@ import { findPackageJSON } from "node:module";
 import path from "node:path";
 import { BOTTEGA_PACKAGE } from "../packages/oar/src/runtimes/bottega/installation.js";
 import { devinReleaseSource, readDevinDistribution } from "../packages/oar/src/runtimes/devin/update.js";
+import { MUSE_STABLE_CHANNEL_URL } from "../packages/oar/src/runtimes/muse/update.js";
 import { versionAtLeast } from "../packages/oar/src/shared/update.js";
 import { allRuntimes } from "../sea-trial/harness/runtimes.js";
 
@@ -104,6 +105,7 @@ const sources: readonly { id: string; url: string; major?: number }[] = [
   // The stable pointer used by the official https://x.ai/cli/install.sh.
   { id: "grok", url: "https://x.ai/cli/stable" },
   { id: "kimi", url: "https://registry.npmjs.org/@moonshot-ai/kimi-code/latest" },
+  { id: "muse", url: MUSE_STABLE_CHANNEL_URL },
   { id: "opencode", major: 1, url: "https://registry.npmjs.org/opencode-ai/latest" },
   { id: "opencode", major: 2, url: "https://registry.npmjs.org/@opencode/cli/latest" },
   { id: "codebuddy", url: "https://registry.npmjs.org/@tencent-ai/codebuddy-code/latest" },

@@ -23,6 +23,7 @@ test("built-in registry exposes concrete ACP runtimes, not a generic ACP identit
     "factory",
     "grok",
     "kimi",
+    "muse",
     "opencode",
     "pi",
     "qwen",
