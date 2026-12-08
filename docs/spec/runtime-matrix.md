@@ -580,6 +580,7 @@ The message retains its runtime-specific explanation.
 | Factory | `initialize_session`, or on resume the `settings_updated` after `update_session_settings`, reports a `modelId` other than the request (droid runs its default in place of an unknown model) | Absent; opening reads no catalog |
 | Kimi (KAP) | `POST /sessions` (`mapCreateKapError`) or agent options verification rejects the requested model | Absent |
 | Dim (community) | `session/set_config_option` leaves `model` different from the requested catalog selector | Absent; opening reads no catalog |
+| Bub (community) | The `session/set_config_option` answer leaves `model` different from the requested `provider:model` id | Absent; opening reads no catalog |
 
 The error class imposes no shared confirmation policy: Codex and DSH still
 open when the readback is missing. Explicit native model-unavailable errors and

@@ -379,7 +379,7 @@ stdio entries with `env` and HTTP entries with `headers` through bridge stdin.
 
 The `bottega`, `pi-durable`, `morph` and `cybion` runtimes refuse `mcpServers`.
 OAR keeps entry `env` and `headers` values out of records and errors.
-Antigravity, Devin, Cybion and Dim declare `mcpServerCredentials` when
+Antigravity, Devin, Cybion, Dim and Bub declare `mcpServerCredentials` when
 refusing entries that carry these values. Every runtime refuses the
 names `__proto__`, `__defineGetter__`, `__defineSetter__`, `__lookupGetter__`
 and `__lookupSetter__` (`option: "mcpServers"`), which some runtimes drop
@@ -484,7 +484,7 @@ judges the result by the version the same executable reports afterwards,
 never by its exit code. oar never upgrades on its own. Claude, Codex, Factory, Grok, Kimi,
 Antigravity, and standalone Pi (`createPiRuntime({ execution: "subprocess", command: "pi" })`) have both; Bottega and Devin have only `checkUpdate`; OpenCode has only `upgrade`
 (v2); CodeBuddy, DSH, Qwen, Qoder, bundled/SDK Pi, Cursor, Pi Durable,
-Mister Morph, Cybion and Dim have neither (Pi's SDK is an optional dependency and
+Mister Morph, Cybion, Dim and Bub have neither (Pi's SDK is an optional dependency and
 Cursor's an exact peer dependency).
 See [runtime updates](https://github.com/botiverse/oar/blob/main/docs/spec/update.md).
 
@@ -630,7 +630,7 @@ SDK user/project skill directories with `view: "discovered"`, without loading
 hooks or MCP servers; malformed/unreadable metadata makes the result partial.
 Antigravity, Devin, DSH, Factory and Qwen expose `skills` (`commands`,
 `mcpServers` and `tools` unsupported); Bottega, CodeBuddy, Qoder, Cybion, Pi Durable,
-Mister Morph and Dim inventory queries are all unsupported.
+Mister Morph, Dim and Bub inventory queries are all unsupported.
 
 ```ts
 const catalog = await runtime.commands(installation, { cwd: "/my/project" });

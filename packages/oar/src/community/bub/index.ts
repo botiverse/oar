@@ -1,5 +1,6 @@
 import type { RuntimeBrand } from "../../contracts/brand.js";
-import { defineRuntime, type Runtime } from "../../contracts/runtime.js";
+import type { Runtime } from "../../contracts/runtime.js";
+import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { bubInstall, bubInstallPlan } from "./install.js";
 import { bubInstallation } from "./installation.js";
@@ -24,7 +25,7 @@ export type BubRuntime = Runtime & Required<Pick<Runtime, "installation" | "inst
  * it with `createRuntimeRegistry([...defaultRuntimes.list(), createBubRuntime()])`.
  */
 export function createBubRuntime(): BubRuntime {
-  return defineRuntime({
+  return defineRedactedRuntime({
     id: "bub",
     sessionCapabilities: () => ({ taskEventTypes: [], steer: false, stopTask: false }),
     manualCompaction: { kind: "unsupported", reason: "Bub compacts with its tape.handoff tool; OAR has no verified command that starts it." },
