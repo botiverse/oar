@@ -147,10 +147,12 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     dispatching = true;
     void (async (): Promise<void> => {
       const { inputId: _inputId, ...body } = next.body;
+      let requestId = "";
       try {
         const result = await kernel.control({ ...body, kind: "prompt", admission: "native", carries: [next.inputId ?? next.request.id] }, async request => { const response = kernel.unreachable() ?? await start(request, next.body.input, next.images, true); return response; });
-        queueBarrier.responded(result.request.id);
+        requestId = result.request.id;
       } finally { dispatching = false; }
+      queueBarrier.responded(requestId);
     })();
   }
 
