@@ -54,7 +54,7 @@ export interface KapProjectionState {
   readonly stepUsageByTurn: Map<string, Map<number, TokenTotals>>;
   readonly cumulativeTokensByAgent: Map<string, TokenTotals>;
   readonly lastModelByAgent: Map<string, string>;
-  readonly lastEffortByAgent: Map<string, string>;
+  readonly lastEffortByAgent: Map<string, string | null>;
   readonly emittedUserMessageIds: Set<string>;
   readonly itemTypes: Map<string, string>;
   readonly emittedTextLength: Map<string, number>;

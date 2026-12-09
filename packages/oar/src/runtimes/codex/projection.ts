@@ -124,16 +124,12 @@ function toolViews(method: string, item: JsonRecord | null): RuntimeEventBody[] 
   return [codexToolEnd(item, itemId)];
 }
 
-/** Effective selection from thread/started or thread/settings/updated. A null effort means the model default. */
-function modelAndEffort(model: unknown, effort: unknown): RuntimeEventBody[] {
-  const events: RuntimeEventBody[] = [];
-  if (typeof model === "string" && model.length > 0) {
-    events.push({ kind: "model", model });
-  }
-  if (typeof effort === "string" && effort.length > 0) {
-    events.push({ kind: "effort", effort });
-  }
-  return events;
+/** Effective selection from thread/started or thread/settings/updated. On settings updates, explicit null clears any earlier effort. */
+function modelAndEffort(model: unknown, effort: unknown, clearOnNull: boolean): RuntimeEventBody[] {
+  return [
+    ...(typeof model === "string" && model.length > 0 ? [{ kind: "model" as const, model }] : []),
+    ...(typeof effort === "string" && effort.length > 0 ? [{ kind: "effort" as const, effort }] : (clearOnNull && effort === null ? [{ kind: "effort" as const, effort: null }] : [])),
+  ];
 }
 
 /** Edges a collaboration item establishes: the sender thread (the reporting thread unless the item names one) spawned or addressed the named threads. */
@@ -190,7 +186,7 @@ function viewsFor(state: CodexProjectionState, reporter: string, method: string,
     case "thread/started": {
       const thread = asRecord(params.thread);
       if (reporter === state.rootThreadId || thread?.id !== reporter) { return []; }
-      return modelAndEffort(thread.model, thread.reasoningEffort);
+      return modelAndEffort(thread.model, thread.reasoningEffort, false);
     }
     case "thread/goal/updated":
     case "thread/goal/cleared":
@@ -243,7 +239,7 @@ function viewsFor(state: CodexProjectionState, reporter: string, method: string,
       return codexUsageViews(params, reporter === state.rootThreadId ? baselineTokens(state.tokenBaseline) : noTokens);
     case "thread/settings/updated": {
       const settings = asRecord(params.threadSettings);
-      return [...codexServiceTierEvents(settings), ...modelAndEffort(settings?.model, settings?.effort)];
+      return [...codexServiceTierEvents(settings), ...modelAndEffort(settings?.model, settings?.effort, true)];
     }
     default:
       return [];

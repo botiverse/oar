@@ -825,7 +825,7 @@ interface FrameBody {
 //   tool_call_ended {callId, content?: ToolOutputPart[], result?: "ok" | "failed", exitCode?: number | null, fileChanges?: FileChange[]} |
 //   turn_ended {outcome, inputId?, inputIds?, forkAnchor?} | usage {usage: {context?, tokens?: {input, output, reasoning?, cacheRead?, cacheWrite?}, total?: <same>}} | model {model} |
 //   goal_changed {goal: GoalSnapshot | null} |
-//   effort {effort} | service_tier {serviceTier} | app_request_cancelled {requestId} |
+//   effort {effort: string | null} | service_tier {serviceTier} | app_request_cancelled {requestId} |
 //   compaction_started {compactionId?, trigger?} |
 //   compaction_ended {outcome: completed | aborted | failed, compactionId?, requestId?, trigger?, reason?} |
 //   retry {attempt, maxAttempts?, delayMs?, reason?} |
@@ -1309,23 +1309,29 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   folds them into one row per task, including endings inferred from runtime
   exit as described below.
 - `effort`: the reasoning-effort level the runtime reports in effect, in its
-  own spelling. codex: the `thread/start` / `thread/resume` reply's
-  `reasoningEffort` and `thread/settings/updated`; factory: `reasoningEffort`
-  in droid's `settings_updated`; Kimi KAP: `agent` frame `thinking`; ACP (grok,
-  kimi ACP fallback, devin; opencode and antigravity CLI 1.5.0 where the model
-  has the option): the
-  current value of the config option in ACP's `thought_level` category, in
-  a handshake answer or a `config_option_update`; pi: `thinkingLevel` on
-  `pi/session_opened` and pi's `thinking_level_changed`; cursor: the
-  reasoning parameter in the SDK's model selection at open and in each
-  run's answer, which the SDK passes through unchecked (codex's case: OAR
-  checks the level against the model's menu first); DSH: `reasoningEffort`
-  in its request header and model configuration; Bottega: `thinking` on
-  `bottega/opened`; Cybion: `thread.effort` on `thread/opened`. claude never: its
-  stream names no level, and its one report (`get_settings`) is read at open
-  but not recorded, since it also dumps the user's merged settings. A
-  requested `SessionOptions.effort` is never an event of its own: what the
-  runtime says back is.
+  own spelling, or `null` when an authoritative runtime report explicitly
+  clears or omits effort. codex: the `thread/start` / `thread/resume` reply's
+  `reasoningEffort` and `thread/settings/updated` (explicit `null` in
+  `thread/settings/updated` clears); factory: `reasoningEffort` in droid's open
+  settings and `settings_updated` (explicit `null` in `settings_updated`
+  clears); muse: `session/reasoningEffortChanged` (explicit `null` clears); Kimi KAP: `agent` frame `thinking` (explicit `null` clears a
+  prior level); ACP (grok, kimi ACP fallback, devin; opencode and antigravity
+  CLI 1.5.0 where the model has the option): the current value of the config
+  option in ACP's `thought_level` category in a handshake answer or a
+  `config_option_update`, or `null` when a non-empty `configOptions` snapshot
+  contains no `thought_level` option (frames without `configOptions` emit no
+  effort event); pi: `thinkingLevel` on `pi/session_opened` and pi's
+  `thinking_level_changed`; pi-durable: `thinkingLevel` changes (dropping to
+  absent clears); cursor: the reasoning parameter in the SDK's model selection
+  at open and in each run's answer, which the SDK passes through unchecked
+  (codex's case: OAR checks the level against the model's menu first); DSH:
+  `reasoningEffort` in its request header and model configuration (explicit
+  `null` clears a prior level); Bottega: `thinking` on `bottega/opened`;
+  Cybion: `thread.effort` on `thread/opened`. claude emits `effort` only when
+  its open-time `get_settings` read-back runs (`effort` or `modelRequests`
+  set) and reports a string `applied.effort`. A requested `SessionOptions.effort`
+  is never an event of its own: what the runtime says back is, and silence
+  never clears an earlier report.
 - `service_tier`: the tier reported by the runtime, never the requested option
   echoed. Codex reads `serviceTier` from open replies and settings updates;
   native null means `default` (no special tier), a missing field means no

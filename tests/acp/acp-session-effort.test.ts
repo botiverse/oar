@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { expect, test } from "vitest";
-import { acpReportedEffort, acpThoughtLevelOption } from "../../packages/oar/src/shared/acp/model.js";
+import { acpEffortEvents, acpReportedEffort, acpThoughtLevelOption } from "../../packages/oar/src/shared/acp/model.js";
 import { describe, fixture, start } from "../fixtures/acp-session-support.js";
 
 // The effort channel on ACP is the agent's `thought_level` config option,
@@ -54,4 +54,9 @@ test("acpThoughtLevelOption finds the effort selector by category, whatever its 
   expect(acpReportedEffort({ configOptions })).toBe("high");
   expect(acpReportedEffort({ configOptions: [{ id: "thinking", currentValue: "high" }] })).toBeNull();
   expect(acpReportedEffort(null)).toBeNull();
+  expect(acpEffortEvents({ configOptions })).toEqual([{ kind: "effort", effort: "high" }]);
+  expect(acpEffortEvents({ configOptions: [{ id: "model", category: "model", currentValue: "m" }] })).toEqual([{ kind: "effort", effort: null }]);
+  expect(acpEffortEvents({ configOptions: [] })).toEqual([]);
+  expect(acpEffortEvents({ _meta: { model: "grok-applied" } })).toEqual([]);
+  expect(acpEffortEvents(null)).toEqual([]);
 });

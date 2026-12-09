@@ -313,10 +313,20 @@ test("compaction reports come from the native log", () => {
 });
 
 test("model and effort are read from the native request header, never from what was asked", () => {
-  expect(eventsOf([durable("request/header", { header: { config: { provider: "p", model: "m", reasoningEffort: "high" } } }), durable("request/header", { header: { config: {} } })])).toEqual([
+  expect(eventsOf([
+    durable("request/header", { header: { config: { provider: "p", model: "m", reasoningEffort: "high" } } }),
+    durable("request/header", { header: { config: {} } }),
+    durable("request/header", { header: { config: { reasoningEffort: null } } }),
+  ])).toEqual([
     { kind: "model", model: "p/m" },
     { kind: "effort", effort: "high" },
+    { kind: "effort", effort: null },
   ]);
+  // Explicit null also clears open-time effort before any header reported a string, without duplicating repeated nulls.
+  expect(eventsOf([
+    durable("request/header", { header: { config: { reasoningEffort: null } } }),
+    durable("request/header", { header: { config: { reasoningEffort: null } } }),
+  ])).toEqual([{ kind: "effort", effort: null }]);
   expect(dshOpenedFrame({ sessionId: "s" }).events).toEqual([]);
   expect(dshOpenedFrame({ model: { provider: "p", model: "m", reasoningEffort: "low" } }).events).toEqual([{ kind: "model", model: "p/m" }, { kind: "effort", effort: "low" }]);
 });

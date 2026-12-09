@@ -18,7 +18,7 @@ import { factoryOpenRequest, openFactory, serverReply } from "./open.js";
 import { confirmSettings } from "./settings.js";
 import { factoryCompaction } from "./compaction.js";
 import { createFrameQueue, droidImages, type FactorySessionTimings, type Held } from "./session-state.js";
-import { foldFactoryNotification, initialFactoryProjection, type FactoryProjection } from "./projection.js";
+import { factorySettingsEvents, foldFactoryNotification, initialFactoryProjection, type FactoryProjection } from "./projection.js";
 
 /*
  * Factory droid over its native stream-jsonrpc (docs/runtimes/factory.md):
@@ -54,10 +54,7 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
     const sessionId = options.resume ?? opened.sessionId;
     if (typeof sessionId !== "string") { throw new TypeError("droid initialize_session returned no sessionId"); }
     const settings = asRecord(opened.settings);
-    const openEvents: RuntimeEventBody[] = [
-      ...(typeof settings?.modelId === "string" ? [{ kind: "model" as const, model: settings.modelId }] : []),
-      ...(typeof settings?.reasoningEffort === "string" ? [{ kind: "effort" as const, effort: settings.reasoningEffort }] : []),
-    ];
+    const openEvents: RuntimeEventBody[] = factorySettingsEvents(settings);
     const kernel = credentials.kernel(sessionId);
     recordOpen = (): void => { kernel.frame({ type: method, native: opened, events: openEvents }); };
 

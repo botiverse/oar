@@ -19,7 +19,7 @@ const subject = backend === undefined ? undefined : forkSubjects[backend];
 function settings(records: readonly RawEvent[]): string[] {
   return [...new Set(records.flatMap((record) => record.kind === "frame" ? record.body.events.flatMap((event) => {
     if (event.kind === "model") { return [`model ${event.model}`]; }
-    return event.kind === "effort" ? [`effort ${event.effort}`] : [];
+    return event.kind === "effort" ? [`effort ${String(event.effort)}`] : [];
   }) : []))];
 }
 
