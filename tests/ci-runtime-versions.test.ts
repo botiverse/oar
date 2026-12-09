@@ -31,7 +31,7 @@ const pin = (entry: unknown) => ({ schemaVersion: 1, runtimes: { fixture: entry 
 test.each([
   ["claude-aimock", "@anthropic-ai/claude-code@2.1.336"],
   ["codex-aimock", "@openai/codex@0.174.0"],
-  ["qwen-aimock", "@qwen-code/qwen-code@0.29.6"],
+  ["qwen-aimock", "@qwen-code/qwen-code@0.29.7"],
 ])("reads the accepted %s package independently of cwd", (backend, spec) => {
   const result = run(reader, [backend], os.tmpdir());
   expect(result.status, result.stderr).toBe(0);

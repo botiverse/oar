@@ -1,7 +1,7 @@
 /* oxlint-disable eslint/max-statements -- Keep the deadline, late outcome and next-fixture sequence in one regression. */
 import { performance } from "node:perf_hooks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { removeFixtureDirectory } from "../sea-trial/harness/fixture-directory-cleanup.js";
+import { removeFixtureDirectory, stopFixtureWithDirectory } from "../sea-trial/harness/fixture-directory-cleanup.js";
 
 const mocks = vi.hoisted(() => ({
   rm: vi.fn<() => Promise<void>>(),
@@ -89,4 +89,35 @@ test.each(purposes)("late cleanup retains its own home while the next fixture fi
   await vi.advanceTimersByTimeAsync(0);
   expect(mocks.record.mock.calls.map(call => call[0].directory)).toEqual(["home-A", "home-A"]);
   expect(mocks.rm).toHaveBeenCalledTimes(2);
+});
+
+test("a fork workspace and its provider home share one cleanup window", async () => {
+  const deletion = Promise.withResolvers<void>();
+  mocks.rm.mockReturnValue(deletion.promise);
+  const fixture = { stop: async () => { await removeFixtureDirectory("home", "codex-home"); } };
+  const returned = vi.fn();
+  const cleanup = (async () => {
+    await stopFixtureWithDirectory(fixture, "workspace", "session-fork");
+    returned();
+  })();
+  await vi.advanceTimersByTimeAsync(4999);
+  expect(returned).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(returned).toHaveBeenCalledOnce();
+  await cleanup;
+  expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ directory: "workspace", outcome: "pending" }));
+  expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ directory: "home", outcome: "pending" }));
+  deletion.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+});
+
+test("fork teardown waits for provider shutdown and propagates its failure", async () => {
+  mocks.rm.mockResolvedValue(undefined);
+  const provider = Promise.withResolvers<void>();
+  const failure = new Error("provider stop failed");
+  const cleanup = stopFixtureWithDirectory({ stop: async () => { await provider.promise; } }, "workspace", "session-fork");
+  const observed = expect(cleanup).rejects.toBe(failure);
+  await vi.advanceTimersByTimeAsync(5000);
+  provider.reject(failure);
+  await observed;
 });

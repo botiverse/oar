@@ -26,6 +26,7 @@ test("every declared refusal rejects an open that gives the option", () => {
     nativePermissions: { cwd: "/work", nativePermissions: "inherit" },
     userQuestions: { cwd: "/work", userQuestions: "host" },
     endTurnProcessesOnAbort: { cwd: "/work", endTurnProcessesOnAbort: true },
+    ephemeral: { cwd: "/work", ephemeral: true },
   };
   expect(Object.keys(vibeRefusedSessionOptions).toSorted()).toEqual(Object.keys(given).toSorted());
   for (const [option, options] of Object.entries(given)) {

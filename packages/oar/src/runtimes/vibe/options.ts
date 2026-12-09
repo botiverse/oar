@@ -16,6 +16,7 @@ export const vibeRefusedSessionOptions: RefusedSessionOptions = {
   name: "Vibe's session/set_title extension is unverified, so OAR cannot name a session",
   outputSchema: "Vibe ACP exposes no final-output schema channel",
   serviceTier: "Vibe exposes no verified per-session service-tier setting and readback",
+  ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
   effortFallback: "This adapter does not support effort fallback: Vibe echoes any thinking value it is given, so a level outside the advertised menu is refused before the switch",
   userConfiguration: "Vibe has no verified separation of user configuration from its native login and config.toml",
   nativeMemoryDefault: "Vibe exposes no verified below-user default layer for background auto-memory",

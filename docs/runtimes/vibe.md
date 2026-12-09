@@ -171,6 +171,8 @@ and it rewrites the machine.
 - **User questions**: the agent disables `ask_user_question` unless the ACP
   client declares `elicitation.form`, which OAR does not, so the tool never
   reaches the model (`userQuestions` refused).
+- **Ephemeral sessions**: `ephemeral: true` is refused; Vibe exposes no
+  verified switch to open a session without writing it to `VIBE_HOME`.
 - **Tool denials, extra directories, system-prompt channels, service tiers,
   output schemas, `max_tokens`, goals, session names**: no verified channel
   (`additionalDirectories` is not advertised by 3.2.1). Each refusal names the
