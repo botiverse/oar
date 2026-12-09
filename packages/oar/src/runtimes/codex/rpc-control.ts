@@ -42,12 +42,12 @@ export interface RpcControlPlan {
  */
 export async function rpcControl(
   kernel: SessionKernel,
-  client: AppServerClient,
+  client: Pick<AppServerClient, "request">,
   plan: RpcControlPlan,
 ): Promise<ControlResult> {
   const blocked = kernel.unreachable() ?? carriesRefusal(plan.body, kernel.records(), kernel.sessionId, []);
   const request = kernel.request("toRuntime", plan.body);
-  const refused = blocked ?? emptyInputRefusal(plan.body) ?? plan.gate(request);
+  const refused = blocked ?? kernel.unreachable() ?? emptyInputRefusal(plan.body) ?? plan.gate(request);
   if (refused !== null) {
     return { request, response: kernel.respond(request.id, refused) };
   }
@@ -63,7 +63,8 @@ export async function rpcControl(
   // the RPC: a late native reply remains a frame, never a second response.
   const send = async (): Promise<void> => {
     const late = plan.prepare === undefined ? null : await plan.prepare();
-    if (late !== null) { record(late); return; }
+    const afterPrepare = late ?? kernel.unreachable();
+    if (afterPrepare !== null) { record(afterPrepare); return; }
     plan.onPending?.(() => { record({ kind: "accepted" }); });
     try {
       await client.request(plan.method, plan.params(), (outcome) => {

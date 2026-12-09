@@ -28,15 +28,12 @@ export interface MuseRpcPlan {
 /** Run one MSP control RPC and record its response synchronously at wire order. */
 export async function mspRpcControl(
   kernel: SessionKernel,
-  client: MspClient,
+  client: Pick<MspClient, "request">,
   plan: MuseRpcPlan,
 ): Promise<ControlResult> {
-  const blocked = kernel.unreachable();
+  const blocked = kernel.unreachable() ?? carriesRefusal(plan.body, kernel.records(), kernel.sessionId, []);
   const request = kernel.request("toRuntime", plan.body);
-  const refused = blocked
-    ?? emptyInputRefusal(plan.body)
-    ?? carriesRefusal(plan.body, kernel.records(), kernel.sessionId, [])
-    ?? plan.gate(request);
+  const refused = blocked ?? kernel.unreachable() ?? emptyInputRefusal(plan.body) ?? plan.gate(request);
   if (refused !== null) {
     return { request, response: kernel.respond(request.id, refused) };
   }

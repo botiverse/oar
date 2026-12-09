@@ -209,7 +209,7 @@ export function createSessionKernel(sessionId: string = globalThis.crypto.random
     async control(body, decide, at) {
       const blocked = unreachable() ?? carriesRefusal(body, log, at?.sessionId ?? sessionId, at?.agentPath ?? []);
       const issued = request("toRuntime", body, at);
-      const decided = blocked ?? emptyInputRefusal(body) ?? await settle(decide, { ...issued, body });
+      const decided = blocked ?? unreachable() ?? emptyInputRefusal(body) ?? await settle(decide, { ...issued, body });
       return { request: issued, response: respond(issued.id, decided, at) };
     },
     async dispose(release, afterExit) {
