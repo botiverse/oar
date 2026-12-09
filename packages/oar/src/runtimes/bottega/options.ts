@@ -19,6 +19,7 @@ export const bottegaRefusedSessionOptions: RefusedSessionOptions = {
   fork: "bottega serve has no fork: a copy of a saved session under a new id, cut after a chosen turn, is not built",
   nativeMemoryDefault: "bottega has no background auto-memory and no below-user default layer for one",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
+  ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "bottega asks no approvals and has no permission or sandbox settings for a session to inherit",
   modelRequests: "bottega serve reports no provider request; this adapter has none to keep",

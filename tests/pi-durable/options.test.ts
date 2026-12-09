@@ -18,6 +18,16 @@ async function setup() {
   return { harness, models, runtime: createPiDurableRuntime({ harness, models }) };
 }
 
+test("an ephemeral open is refused before creating a durable conversation", async () => {
+  const { harness, runtime } = await setup();
+  const installation = { kind: "available", via: "bundled" } as const;
+  const reason = runtime.sessionCapabilities?.(installation).refusedSessionOptions?.ephemeral;
+  expect(reason).toBeTypeOf("string");
+  const create = vi.spyOn(harness, "createConversation");
+  await expect(runtime.session(installation, { cwd: "/virtual", ephemeral: true })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "ephemeral", message: reason });
+  expect(create).not.toHaveBeenCalled();
+});
+
 test("a missing native conversation has a typed refusal and never creates a replacement", async () => {
   const { harness, runtime } = await setup();
   const installation = { kind: "available", via: "bundled" } as const;
