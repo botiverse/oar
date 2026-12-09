@@ -1,6 +1,6 @@
 import type { AdapterSession, InputImage, InputOptions, InputOrigin, ResponseBody, SessionCapabilities } from "../../contracts/session.js";
 import type { createAbortFallback } from "../../shared/abort-fallback.js";
-import { enqueueHeld, withdrawControl, type HeldInput } from "../../shared/held-input.js";
+import { enqueueHeld, recordHeldRefusal, withdrawControl, type HeldInput } from "../../shared/held-input.js";
 import { inputImagesRefusal, withInputImages } from "../../shared/input-images.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import { isNoActiveTurnKapError, mapAbortControlError, mapPromptControlError, mapSteerControlError, type KapEndpoint } from "./kap-errors.js";
@@ -143,14 +143,18 @@ export async function drainHeldInput(state: KapRuntimeState): Promise<void> {
     state.kernel.respond(request.id, unreachable);
     return;
   }
+  const finish = (decision: ResponseBody): void => {
+    recordHeldRefusal(state.kernel, "kimi/held_refused", request, entry.inputId, decision);
+    state.kernel.respond(request.id, decision);
+  };
   try {
     const delivered = await withInputImages(KAP_SESSION_CAPABILITIES, entry.images, async (loaded) => {
       const response = await postKapPrompt(state, inputId, buildKapContent(entry.input, loaded));
       return response;
     });
-    state.kernel.respond(request.id, state.kernel.unreachable() ?? delivered);
+    finish(state.kernel.unreachable() ?? delivered);
   } catch (error) {
-    state.kernel.respond(request.id, state.kernel.unreachable() ?? mapPromptControlError(error));
+    finish(state.kernel.unreachable() ?? mapPromptControlError(error));
   } finally {
     state.dispatching = false;
     maybeScheduleDrain(state);

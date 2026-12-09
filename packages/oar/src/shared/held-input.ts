@@ -1,4 +1,4 @@
-import type { ControlResult, ResponseBody } from "../contracts/session.js";
+import type { ControlResult, RequestRecord, ResponseBody } from "../contracts/session.js";
 import type { SessionKernel } from "./session-kernel.js";
 
 /** An input an adapter holds for a later turn, found again by the `inputId` its queue request carried. */
@@ -47,4 +47,38 @@ export function withdrawControl(kernel: SessionKernel, held: HeldInput[]): (inpu
     const result = await kernel.control({ kind: "withdraw", inputId }, () => withdrawHeld(held, inputId));
     return result;
   };
+}
+
+/**
+ * Hand a runtime-refused adapter-held dispatch back before recording its
+ * rejected prompt response so status, `awaitIdle`, and conversation views
+ * release the queued input as dropped (`runtime_refused`).
+ */
+export function recordHeldRefusal(
+  kernel: SessionKernel,
+  type: string,
+  request: Pick<RequestRecord, "id">,
+  inputId: string | undefined,
+  decision: ResponseBody,
+): void {
+  if (decision.kind !== "rejected" || decision.code === "disposed" || decision.code === "runtime_exited"
+    || decision.code === "session_released" || kernel.unreachable() !== null) {
+    return;
+  }
+  const native = "native" in decision && decision.native !== undefined
+    ? decision.native
+    : { code: decision.code, reason: decision.reason };
+  kernel.frame({
+    type,
+    native,
+    responseTo: request.id,
+    events: [{
+      kind: "input_dropped",
+      reason: "runtime_refused",
+      requestId: request.id,
+      ...(inputId === undefined ? {} : { inputId }),
+      ...(decision.failure === undefined ? {} : { failure: decision.failure }),
+      message: decision.reason,
+    }],
+  });
 }
