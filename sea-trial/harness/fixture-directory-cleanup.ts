@@ -39,3 +39,11 @@ export async function removeFixtureDirectory(directory: string, purpose: string)
   try { await Promise.race([removal, deadline]); }
   finally { clearTimeout(timer); }
 }
+
+/** Stop a provider fixture and remove the separate workspace used by its sessions. */
+export async function stopFixtureWithDirectory(fixture: { stop(): Promise<void> } | null, directory: string, purpose: string): Promise<void> {
+  // The provider may also remove its own temporary home when it stops.
+  const removal = directory === "" ? undefined : removeFixtureDirectory(directory, purpose);
+  try { await fixture?.stop(); }
+  finally { await removal; }
+}
