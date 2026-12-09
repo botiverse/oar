@@ -6,8 +6,8 @@ import type { RefusedSessionOptions } from "../../contracts/runtime.js";
 export const vibeRefusedSessionOptions: RefusedSessionOptions = {
   launchArgs: "vibe-acp takes no launch arguments: ACP mode is its only mode and --setup is the sign-in wizard",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
+  fork: "Vibe forks only a session loaded in the same agent process: a closed or never-opened id answers -32602 Session not found, and loading the source first would replay its history into the copy's stream",
   mcpServerCredentials: "OAR has not verified that a credential in an MCP entry stays out of Vibe's own logs and MCP descriptor cache",
-  fork: "OAR has not verified that Vibe's session/fork copies a saved session's history under the new id",
   additionalDirectories: "Vibe 3.2.1 advertises no sessionCapabilities.additionalDirectories, so OAR cannot tell whether primary cwd and tool scope honor it",
   appendSystemPrompt: "Vibe ACP exposes no verified system-prompt append channel",
   systemPrompt: "Vibe ACP exposes no system-prompt replacement channel (--system-prompt-file exists only in -p mode)",

@@ -82,7 +82,8 @@ only decides whether a 401 is reported as `Invalid API key (from env var …)`.
 | `session/load` another cwd | Accepted (no cwd check); which directory the tools then use was **not** verified, so the adapter keeps the known-cwd guard. |
 | `session/resume` | Works (`{}`) even though `sessionCapabilities.resume` is not advertised; OAR follows the advertisement and uses `session/load`. |
 | `session/close` | `{}`, and a later `session/load` of the same id still succeeds: close does not delete the saved session. |
-| `session/fork` | Returns a new `sessionId` with `modes`/`configOptions`. |
+| `session/fork`, source loaded | Returns a new `sessionId` with `modes`/`configOptions`, and the copy's next prompt carries the source turn: 4 messages (`system`, user, assistant, user) against the source request's 2. |
+| `session/fork`, source closed | `-32602` `Session not found: <id>` with `data {session_id}` after `session/close`; forking an id this process never opened answers the same. A `session/load` of the source first makes the fork work again, which is why OAR still refuses: the load replays the source history into the copy's stream. |
 | `session/delete` | `{}`; the id disappears from `session/list` and a later load of it was not retried in this probe. |
 | MCP over stdio | `session/new.mcpServers [{name, command, args, env: [{name, value}]}]` attaches: the server is discovered (`$VIBE_HOME/logs/mcp-descriptors/…` names the entry) and the tool is reachable as `mcp_stdio_echo.echo` through the agent's own `search_tool_functions` tool. `env` as an object (schema-invalid for ACP) silently attaches nothing. An explicit `type: "stdio"` is accepted too. |
 | MCP over http | `[{type: "http", name, url, headers: [{name, value}]}]` attaches the same way (`mcp_http_echo.echo`, connector `connected`). |

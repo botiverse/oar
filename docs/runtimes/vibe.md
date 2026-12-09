@@ -162,8 +162,12 @@ and it rewrites the machine.
   answers `{stopReason: "end_turn"}` in ~0.3 s with no `session/update` frame
   and no `usage`, so nothing proves completion.
 - **Steering and queues**: none natively (`-32603 A turn is already running`).
-- **Fork**: `session/fork` answers a new id, but OAR has not verified that the
-  copy holds the source history, so `fork` is refused.
+- **Fork**: `session/fork` copied the conversation under a new id when the
+  source was loaded in the same agent process (the copy's first request carried
+  the source turn), but a closed or never-opened id answers `-32602 Session not
+  found`: the source has to be loaded first, and that load replays its history
+  into the copy's stream. `fork` stays refused until the adapter can open the
+  source without that replay.
 - **User questions**: the agent disables `ask_user_question` unless the ACP
   client declares `elicitation.form`, which OAR does not, so the tool never
   reaches the model (`userQuestions` refused).
@@ -184,8 +188,8 @@ and it rewrites the machine.
   [`experiments/vibe-acp/README.md`](../../experiments/vibe-acp/README.md): the
   handshake, config recipe, turn frames, permission shapes, cancel and overlap
   answers, MCP discovery, provider failure classes, `/compact`, env delivery,
-  `session/list`/`load`/`fork`/`close`/`delete`, and the process tree, each with
-  the frame that shows it.
+  `session/list`/`load`/`fork`/`close`/`delete`, the fork's dependence on a loaded
+  source, and the process tree, each with the frame that shows it.
 - `OAR_TEST=vibe-aimock pnpm sea-trial`: the shared behavior suite passes
   (17 passed; `accountUsage` and the two steer cases skip because the runtime
   does not offer them, not because of its name).
@@ -194,3 +198,11 @@ and it rewrites the machine.
   cancel, stdio and http MCP attachment, provider failure classes, and a resume.
 - `tests/vibe/*`: version reading, installation identity, declared refusals,
   the effort menu check, model projection and the local credential presence.
+- The CLI contract, run by hand against 3.2.1 with an isolated `HOME`/
+  `VIBE_HOME` and an aimock provider: `oar installation vibe` reports 3.2.1 and
+  the shadowed `~/.local/bin/vibe-acp`; `oar models vibe` lists the configured
+  model with `[off*,low,medium,high,max]`; `oar account status vibe` answers
+  `logged in (<key variable>)` from the environment or `config.toml`, and
+  `status unknown` with the keyring note when none is configured; `oar run
+  vibe` completes a turn (`[turn completed]`, `[runtime exited: 0]`) and
+  `--resume <id>` continues the saved session.
