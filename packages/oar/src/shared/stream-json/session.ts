@@ -38,7 +38,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
   const heldQueue: HeldStreamJsonInput[] = [];
   let dispatching = false;
   const nativeBusy = (): boolean => !messages.settling() && (state.active !== null || state.projection.nativeTurnActive);
-  const compaction = streamJsonCompaction(kernel, profile, state, drainHeld, () => heldQueue.length > 0);
+  const compaction = streamJsonCompaction(kernel, profile, state, drainHeld, () => dispatching || heldQueue.length > 0);
   const busy = (): boolean => dispatching || messages.settling() || nativeBusy() || compaction?.busy() === true;
   let canCancelQueued = false;
   const abortFallback = createAbortFallback(() => { child.kill(); });

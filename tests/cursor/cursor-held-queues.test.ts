@@ -77,3 +77,27 @@ test("Cursor immediate run ends do not leave a queue reservation behind", async 
     expect(await session.prompt("three")).toMatchObject({ kind: "accepted" });
   } finally { await session.dispose(); }
 });
+
+test("Cursor failed prompt drains queued input instead of deadlocking the session", async () => {
+  const { session, agent } = await openFakeCursor();
+  const gate = Promise.withResolvers<void>();
+  agent.gate = gate.promise;
+  agent.refuse = new Error("first prompt refused");
+  try {
+    const failed = session.prompt("first");
+    await settle();
+    const queued = await session.queue("second");
+    gate.resolve();
+    const first = await failed;
+    expect([queued.response.body, first.response.body]).toEqual([
+      { kind: "accepted", queued: "adapter" },
+      expect.objectContaining({ kind: "rejected", code: "runtime_refused" }),
+    ]);
+    await settle();
+    expect(agent.runs.map(run => run.message)).toEqual(["second"]);
+    agent.latest().end("finished"); await settle();
+    const idleStatus = session.status().value.kind;
+    const third = await session.prompt("third");
+    expect([idleStatus, third.kind]).toEqual(["idle", "accepted"]);
+  } finally { gate.resolve(); await session.dispose(); }
+});

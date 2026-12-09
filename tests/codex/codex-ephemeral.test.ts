@@ -15,26 +15,41 @@ interface ServerHandle {
   readonly requests: JsonRecord[];
   readonly emit: (notification: JsonRecord) => void;
   readonly finishTurn: (turnId: string, status?: string) => void;
+  readonly rejectNextTurnStart: (error: JsonRecord) => () => void;
 }
 
 function sendJson(child: FakeLineProcess, payload: JsonRecord): void {
   child.emit(`${JSON.stringify(payload)}\n`);
 }
 
-function handleMessage(
-  child: FakeLineProcess,
-  message: JsonRecord,
-  context: { readonly threadReply: JsonRecord; readonly threadId: string; readonly userAgent?: string | undefined; turns: number },
-): void {
+interface ServerContext {
+  readonly threadReply: JsonRecord;
+  readonly threadId: string;
+  readonly userAgent?: string | undefined;
+  turns: number;
+  pendingReject: { error: JsonRecord; reply: (() => void) | null } | null;
+}
+
+function handleTurnStart(child: FakeLineProcess, message: JsonRecord, context: ServerContext): void {
+  if (context.pendingReject !== null) {
+    const pending = context.pendingReject;
+    context.pendingReject = null;
+    pending.reply = () => { sendJson(child, { id: message.id, error: pending.error }); };
+    return;
+  }
+  context.turns += 1;
+  const turnId = `turn-${String(context.turns)}`;
+  sendJson(child, { id: message.id, result: { turn: { id: turnId } } });
+  sendJson(child, { method: "turn/started", params: { threadId: context.threadId, turn: { id: turnId } } });
+}
+
+function handleMessage(child: FakeLineProcess, message: JsonRecord, context: ServerContext): void {
   if (message.method === "initialize") {
     sendJson(child, { id: message.id, result: context.userAgent === undefined ? {} : { userAgent: context.userAgent } });
   } else if (message.method === "thread/start" || message.method === "thread/fork") {
     sendJson(child, { id: message.id, result: { thread: context.threadReply } });
   } else if (message.method === "turn/start") {
-    context.turns += 1;
-    const turnId = `turn-${String(context.turns)}`;
-    sendJson(child, { id: message.id, result: { turn: { id: turnId } } });
-    sendJson(child, { method: "turn/started", params: { threadId: context.threadId, turn: { id: turnId } } });
+    handleTurnStart(child, message, context);
   } else {
     sendJson(child, { id: message.id, result: {} });
   }
@@ -44,7 +59,9 @@ function server(threadReply: JsonRecord, userAgent?: string): ServerHandle {
   const requests: JsonRecord[] = [];
   let processHandle: FakeLineProcess | null = null;
   const threadId = typeof threadReply.id === "string" ? threadReply.id : "ephem-1";
-  const context = { threadReply, threadId, userAgent, turns: 0 };
+  const context: { readonly threadReply: JsonRecord; readonly threadId: string; readonly userAgent?: string | undefined; turns: number; pendingReject: { error: JsonRecord; reply: (() => void) | null } | null } = {
+    threadReply, threadId, userAgent, turns: 0, pendingReject: null,
+  };
   spawnLineProcess.mockReturnValue(fakeLineProcess((line, child) => {
     processHandle = child;
     const message = asRecord(parseJson(line));
@@ -57,6 +74,11 @@ function server(threadReply: JsonRecord, userAgent?: string): ServerHandle {
     emit: (notification) => { if (processHandle !== null) { sendJson(processHandle, notification); } },
     finishTurn: (turnId, status = "completed") => {
       if (processHandle !== null) { sendJson(processHandle, { method: "turn/completed", params: { threadId, turn: { id: turnId, status } } }); }
+    },
+    rejectNextTurnStart: (error) => {
+      const pending: { error: JsonRecord; reply: (() => void) | null } = { error, reply: null };
+      context.pendingReject = pending;
+      return () => { pending.reply?.(); };
     },
   };
 }
@@ -193,4 +215,40 @@ test("codexSession refuses to open when codex does not confirm ephemeral on read
   expect(omitted.refusal).toContain("did not confirm ephemeral");
   expect(codexOpenReadback("thread/start", { cwd: "/work", ephemeral: true }, { thread: { id: "ok", ephemeral: true } }).refusal).toBeNull();
   expect(() => codexThreadOpen({ cwd: "/work", resume: "saved", ephemeral: true })).toThrow(UnsupportedOptionError);
+});
+
+test("ephemeral failed prompt drains held queue instead of deadlocking the session", async () => {
+  await withEphemeralSession("ephem-fail-drain", async (srv, session) => {
+    const releaseReject = srv.rejectNextTurnStart({ code: -32_602, message: "input too large", data: { input_error_code: "input_too_large" } });
+    const failing = session.prompt("too big");
+    const queued = await session.queue("must drain", { inputId: RUN_ID });
+    releaseReject();
+    const failed = await failing;
+    expect([queued.response.body, failed.response.body]).toEqual([
+      { kind: "accepted", queued: "adapter" },
+      expect.objectContaining({ kind: "rejected", code: "runtime_refused", failure: "input_too_large" }),
+    ]);
+    await expect.poll(() => turnStarts(srv).length).toBe(2);
+    srv.finishTurn("turn-1");
+    expect([await awaitTurnEnd(session, queued.request.seq, RUN_ID), session.status().value.kind]).toEqual([{ kind: "completed" }, "idle"]);
+  });
+});
+
+test.each(["prompt", "compact"] as const)("ephemeral drain blocks synchronous observer %s overtake", async (action) => {
+  await withEphemeralSession(`ephem-overtake-${action}`, async (srv, session) => {
+    const overtake: { value?: Promise<unknown> | undefined } = {};
+    session.rawEvents((record) => {
+      if (overtake.value === undefined && record.kind === "request" && record.body.kind === "prompt" && record.body.carries !== undefined) {
+        overtake.value = action === "prompt" ? session.prompt("intruder") : session.compact?.();
+      }
+    });
+    await Promise.all([session.prompt("first"), session.queue("must run", { inputId: RUN_ID })]);
+    srv.finishTurn("turn-1");
+    await expect.poll(() => turnStarts(srv).length).toBe(2);
+    srv.finishTurn("turn-2");
+    expect([await overtake.value, await awaitTurnEnd(session, 0, RUN_ID)]).toEqual([
+      expect.objectContaining({ kind: "rejected", code: "busy" }),
+      { kind: "completed" },
+    ]);
+  });
 });
