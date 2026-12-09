@@ -2,7 +2,7 @@ import type { RuntimeEventBody } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../json.js";
 import type { SessionKernel } from "../session-kernel.js";
 import { newSessionLinks } from "../session-links.js";
-import { acpReportedEffort, acpReportedModel } from "./model.js";
+import { acpEffortEvents, acpReportedModel } from "./model.js";
 import { methods, type SessionNotification } from "./process.js";
 import { createAcpProjectionState, projectAcpUpdate, type AcpProjectionState } from "./projection.js";
 import type { AcpSessionProfile, UsageUpdateGate } from "./profile.js";
@@ -184,10 +184,9 @@ export function createAcpRecorder(usageGate: UsageUpdateGate, attributeUpdate?: 
       const receivedAt = Date.now();
       write((kernel) => {
         const model = acpReportedModel(response);
-        const effort = acpReportedEffort(response);
         kernel.frame({ type: method, native: response, events: [
           ...(model === null ? [] : [{ kind: "model" as const, model }]),
-          ...(effort === null ? [] : [{ kind: "effort" as const, effort }]),
+          ...acpEffortEvents(response),
         ] }, { receivedAt });
       });
     },

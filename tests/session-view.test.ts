@@ -206,6 +206,7 @@ test("model, effort, context and token usage fold into view fields", () => {
   ]);
   expect(view.model).toBe("test-model");
   expect(view.effort).toBe("high");
+  expect(fold([frame(0, [{ kind: "effort", effort: "high" }]), frame(1, [{ kind: "effort", effort: null }])]).effort).toBeNull();
   expect(view.context).toEqual({ tokens: 1000, contextWindow: 2000, percent: 50 });
   // A cache part sums over the agents that reported it (#161); the child reported none.
   expect(view.usage).toEqual({

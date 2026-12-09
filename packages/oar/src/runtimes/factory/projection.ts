@@ -105,6 +105,17 @@ export interface FactoryFold {
   readonly body: FrameBody;
 }
 
+/** Effective model and reasoning effort from droid's open settings or `settings_updated` notification. */
+export function factorySettingsEvents(settings: JsonRecord | null, clearOnNull = false): RuntimeEventBody[] {
+  const effort = typeof settings?.reasoningEffort === "string" && settings.reasoningEffort.length > 0
+    ? settings.reasoningEffort
+    : (clearOnNull && settings?.reasoningEffort === null ? null : undefined);
+  return [
+    ...(typeof settings?.modelId === "string" ? [{ kind: "model" as const, model: settings.modelId }] : []),
+    ...(effort === undefined ? [] : [{ kind: "effort" as const, effort }]),
+  ];
+}
+
 /** One droid notification line → its frame and the next state. */
 export function foldFactoryNotification(state: FactoryProjection, message: JsonRecord): FactoryFold {
   const method = typeof message.method === "string" ? message.method : "notification";
@@ -116,11 +127,7 @@ export function foldFactoryNotification(state: FactoryProjection, message: JsonR
   if (notification === null) { return frame([]); }
   switch (notification.type) {
     case "settings_updated": {
-      const settings = asRecord(notification.settings);
-      return frame([
-        ...(typeof settings?.modelId === "string" ? [{ kind: "model" as const, model: settings.modelId }] : []),
-        ...(typeof settings?.reasoningEffort === "string" ? [{ kind: "effort" as const, effort: settings.reasoningEffort }] : []),
-      ]);
+      return frame(factorySettingsEvents(asRecord(notification.settings), true));
     }
     case "assistant_text_delta":
       return typeof notification.textDelta === "string" && notification.textDelta !== ""

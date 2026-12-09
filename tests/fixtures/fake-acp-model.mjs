@@ -92,7 +92,8 @@ function setModelOption(value, mode) {
   if (MODEL_IDS.includes(value) !== true) {
     return { error: { code: -32_602, message: "Invalid params", data: `unknown model ${String(value)}` } };
   }
-  const effort = mode === "antigravity" || (mode === "opencode" && value === "requested-y") ? [effortOption("medium", mode, value)] : [];
+  const hasEffort = (mode === "antigravity" && EFFORT_MENUS[value] !== null) || (mode === "opencode" && value === "requested-y");
+  const effort = hasEffort ? [effortOption("medium", mode, value)] : [];
   const response = { configOptions: [modelOption(value), ...effort] };
   if (mode === "antigravity") { selectedAgyModel = value; }
   return { response, ...(mode === "antigravity" ? { delayedUpdate: { sessionUpdate: "config_option_update", ...response } } : {}) };

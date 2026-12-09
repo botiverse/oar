@@ -68,6 +68,7 @@ function settingsEvents(previous: DurableProjection, view: ConversationView, ini
   return [
     ...(agent.model !== undefined && (initial || JSON.stringify(agent.model) !== JSON.stringify(before.model)) ? [{ kind: "model" as const, model: `${agent.model.provider}/${agent.model.modelId}` }] : []),
     ...(agent.thinkingLevel !== undefined && (initial || agent.thinkingLevel !== before.thinkingLevel) ? [{ kind: "effort" as const, effort: agent.thinkingLevel }] : []),
+    ...(!initial && agent.thinkingLevel === undefined && before.thinkingLevel !== undefined ? [{ kind: "effort" as const, effort: null }] : []),
     ...(initial || changed ? [{ kind: "usage" as const, usage: { tokens: subtractTokens(total, previous.baseline) } }] : []),
   ];
 }

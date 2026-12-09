@@ -46,6 +46,9 @@ function projectAgentMetaFrame(
   if (thinking !== undefined && thinking.length > 0 && state.lastEffortByAgent.get(agentId) !== thinking) {
     state.lastEffortByAgent.set(agentId, thinking);
     events.push({ kind: "effort", effort: thinking });
+  } else if (rawFrame.thinking === null && typeof state.lastEffortByAgent.get(agentId) === "string") {
+    state.lastEffortByAgent.set(agentId, null);
+    events.push({ kind: "effort", effort: null });
   }
 }
 

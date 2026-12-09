@@ -181,7 +181,7 @@ export interface SessionView {
   /** Status checkpoint when it needs additional correlation. Preserve it with the entire SessionView when resuming a fold; `status` alone cannot replace it. */
   readonly statusState?: StatusState;
   readonly model: string | null;
-  /** The latest reasoning-effort level the runtime reported (`effort` events); null before any. */
+  /** The latest reasoning-effort level the runtime reported (`effort` events); null before any report or after an authoritative clear. */
   readonly effort: string | null;
   /** Latest native service-tier report, null before any. */
   readonly serviceTier: string | null;
