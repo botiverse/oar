@@ -17,15 +17,16 @@ afterEach(() => { while (cleanups.length > 0) { cleanups.pop()?.(); } });
 
 function writeScript(prefix: string, name: string, source: string): { readonly dir: string; readonly bin: string } {
   const dir = mkdtempSync(path.join(tmpdir(), prefix));
-  const bin = path.join(dir, name);
-  writeFileSync(bin, source, "utf8");
-  chmodSync(bin, 0o755);
-  cleanups.push(() => { rmSync(dir, { recursive: true, force: true }); });
+  const script = path.join(dir, name);
+  writeFileSync(script, process.platform === "win32" ? source : `#!${process.execPath}\n${source}`, "utf8");
+  const bin = process.platform === "win32" ? path.join(dir, `${path.basename(name, path.extname(name))}.cmd`) : script;
+  if (process.platform === "win32") { writeFileSync(bin, `@"${process.execPath}" "${script}" %*\r\n`, "utf8"); }
+  else { chmodSync(script, 0o755); }
+  cleanups.push(() => { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   return { dir, bin };
 }
 
-const FAKE_CODEX = `#!/usr/bin/env node
-import readline from "node:readline";
+const FAKE_CODEX = `import readline from "node:readline";
 const rl = readline.createInterface({ input: process.stdin });
 let turn = 0;
 const send = (obj) => { process.stdout.write(JSON.stringify(obj) + "\\n"); };
@@ -52,8 +53,7 @@ rl.on("line", (line) => {
 });
 `;
 
-const FAKE_DROID = `#!/usr/bin/env node
-import readline from "node:readline";
+const FAKE_DROID = `import readline from "node:readline";
 const rl = readline.createInterface({ input: process.stdin });
 const env = { jsonrpc: "2.0", factoryApiVersion: "1.0.0", factoryProtocolVersion: "1.340.0" };
 const send = (obj) => { process.stdout.write(JSON.stringify({ ...env, ...obj }) + "\\n"); };
