@@ -116,3 +116,13 @@ test("classifies structured MSP TurnError quota, auth, context, retry, and gener
   });
   expect(retryCmds[0]).toMatchObject({ body: { events: [{ kind: "retry", attempt: 2, maxAttempts: 5, delayMs: 1500, reason: "transient" }] } });
 });
+
+test("projects reasoningEffortChanged set, explicit null clear, and omitted field", () => {
+  const initial = initialMuseProjection("root-1");
+  expect(foldMuseNotification(initial, "session/reasoningEffortChanged", { sessionId: "root-1", reasoningEffort: "high" }).commands[0])
+    .toMatchObject({ body: { events: [{ kind: "effort", effort: "high" }] } });
+  expect(foldMuseNotification(initial, "session/reasoningEffortChanged", { sessionId: "root-1", reasoningEffort: null }).commands[0])
+    .toMatchObject({ body: { events: [{ kind: "effort", effort: null }] } });
+  expect(foldMuseNotification(initial, "session/reasoningEffortChanged", { sessionId: "root-1" }).commands[0])
+    .toMatchObject({ body: { events: [] } });
+});

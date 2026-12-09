@@ -1,3 +1,4 @@
+import type { RuntimeEventBody } from "../../contracts/records.js";
 import { asRecord, asRecordList, type JsonRecord } from "../json.js";
 
 /**
@@ -64,4 +65,24 @@ export function acpThoughtLevelOption(frame: JsonRecord | null): JsonRecord | nu
 export function acpReportedEffort(frame: JsonRecord | null): string | null {
   const current = acpThoughtLevelOption(frame)?.currentValue;
   return typeof current === "string" && current.length > 0 ? current : null;
+}
+
+/**
+ * Effort event(s) for an ACP frame. A `thought_level` option reports its
+ * `currentValue`; a non-empty `configOptions` snapshot ("the full set of
+ * configuration options and their current values") with no `thought_level`
+ * option explicitly reports `{ kind: "effort", effort: null }`, clearing any
+ * earlier effort (for example after switching to a model without an effort
+ * menu). Frames without `configOptions` (such as `session/set_model -> {}` or
+ * `{ _meta: { model } }`) emit no effort event.
+ */
+export function acpEffortEvents(frame: JsonRecord | null): RuntimeEventBody[] {
+  if (frame === null) {
+    return [];
+  }
+  const effort = acpReportedEffort(frame);
+  if (effort !== null) {
+    return [{ kind: "effort", effort }];
+  }
+  return asRecordList(frame.configOptions).length > 0 ? [{ kind: "effort", effort: null }] : [];
 }

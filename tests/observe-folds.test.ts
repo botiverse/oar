@@ -113,6 +113,18 @@ test("effort folds the latest root effort report and ignores a child session's",
   assert.equal(effortOf(session.records(), CHILD).value, "xhigh", "the child's own report is in its own records");
 });
 
+test("an explicit null effort report clears only its own session's fold", () => {
+  const kernel = createSessionKernel(ROOT);
+  const session = sealSession(sessionOver(kernel));
+  kernel.frame({ type: "session/new", native: {}, events: [{ kind: "effort", effort: "high" }] });
+  kernel.frame({ type: "session/new", native: {}, events: [{ kind: "effort", effort: "xhigh" }] }, { sessionId: CHILD });
+  kernel.frame({ type: "config_option_update", native: {}, events: [{ kind: "effort", effort: null }] }, { sessionId: CHILD });
+  assert.deepEqual(session.effort(), { value: "high", seq: 0 }, "a child clear does not clear the root");
+  kernel.frame({ type: "config_option_update", native: {}, events: [{ kind: "effort", effort: null }] });
+  assert.deepEqual(session.effort(), { value: null, seq: 3 }, "an explicit null effort report clears the root fold");
+  assert.equal(effortOf(session.records(), CHILD).value, null, "the child's own clear applies to its own records");
+});
+
 test("model, usage and contextUsage fold only the root session's records", () => {
   const kernel = createSessionKernel(ROOT);
   const session = sealSession(sessionOver(kernel));

@@ -60,7 +60,7 @@ export function describe(record: RawEvent): string {
           case "model":
             return `model:${view.model}`;
           case "effort":
-            return `effort:${view.effort}`;
+            return `effort:${String(view.effort)}`;
           case "reasoning":
           case "turn_active":
           case "input_queued":

@@ -45,7 +45,7 @@ export function modelOf(records: readonly RawEvent[], sessionId?: string): Query
   return { value, seq };
 }
 
-/** The latest reasoning-effort level the runtime reported for the root agent; null before any. */
+/** The latest reasoning-effort level the runtime reported for the root agent; null before any report or after an authoritative clear. */
 export function effortOf(records: readonly RawEvent[], sessionId?: string): QueryResult<string | null> {
   let value: string | null = null;
   let seq = -1;

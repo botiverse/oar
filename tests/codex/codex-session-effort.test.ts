@@ -164,6 +164,10 @@ test("thread/settings/updated is codex's own report of the model and effort a se
   }]);
   const cleared = { threadId, threadSettings: { model: "gpt-5.5", effort: null } };
   expect(foldCodexNotification(initialCodexProjection(threadId), "thread/settings/updated", cleared).commands[0]).toMatchObject({
+    body: { events: [{ kind: "model", model: "gpt-5.5" }, { kind: "effort", effort: null }] },
+  });
+  const omitted = { threadId, threadSettings: { model: "gpt-5.5" } };
+  expect(foldCodexNotification(initialCodexProjection(threadId), "thread/settings/updated", omitted).commands[0]).toMatchObject({
     body: { events: [{ kind: "model", model: "gpt-5.5" }] },
   });
 });

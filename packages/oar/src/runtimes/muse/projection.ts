@@ -219,7 +219,7 @@ export function foldMuseNotification(
   }
 
   if (method === "session/reasoningEffortChanged") {
-    const effort = nonEmptyString(params.reasoningEffort);
+    const effort = params.reasoningEffort === null ? null : nonEmptyString(params.reasoningEffort);
     const events: RuntimeEventBody[] = effort === undefined ? [] : [{ kind: "effort", effort }];
     return { state, commands: [frameCommand(method, params, events, sessionId, state.rootSessionId, spanId)] };
   }
