@@ -199,7 +199,7 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 | qoder | yes: stdin user message with `priority: next`, joining at a tool boundary or following a text-only turn | yes, while held | no |
 | qwen | no: native busy writes queue | yes, while held | no |
 | claude | yes: a user message written to stdin mid-turn | yes | no |
-| codex | yes: `turn/steer` with `expectedTurnId` | no: the queue is codex's own (`thread/queue/add`; [why](record-stream.md#withdrawing-held-input)) | yes |
+| codex | yes: `turn/steer` with `expectedTurnId` | no on persistent threads (the queue is codex's own, `thread/queue/add`; [why](record-stream.md#withdrawing-held-input)); yes on `ephemeral: true` sessions (`thread/queue/add` rejects ephemeral threads, so OAR holds the queue in the adapter) | yes on persistent threads; no on `ephemeral: true` sessions |
 | pi-durable | yes: native `submit`, `whenBusy: steer` | yes: `submission.abort()` | yes |
 | pi | yes: the SDK session's `steer` | yes | no |
 | bottega | yes: `steer`, the person's line on the running turn's next step; one sent as a turn is aborted starts the next turn ([mapping](../runtimes/bottega.md#where-bottega-differs-from-the-contract)) | yes, while held | no |
@@ -1030,8 +1030,8 @@ the 0.118.0 schema), but forks were run on 0.169.0 and 0.169.1 only.
 A missing source is `SessionNotFoundError` on both, read with the resume's
 words. Claude keeps rejecting `--fork-session` in `launchArgs` (use this
 option), and with a fork also `--resume-session-at`. Codex forks carry no
-`experimentalRawEvents` and are ordinary threads (not `ephemeral`, not
-`attachToSource`). They do not send `deferGoalContinuation`: with
+`experimentalRawEvents` and are ordinary threads (not `attachToSource`;
+`ephemeral: true` is forwarded when requested on `>= 0.169.0`). They do not send `deferGoalContinuation`: with
 `goals: true` and an active goal on the source, codex may start the goal's
 automatic continuation turn as the fork opens (untested). A codex fork
 reports no token totals for its whole Session, not only before its first
@@ -1069,7 +1069,7 @@ reading the message.
 
 `Runtime.refusedSessionOptions` declares, before any session opens, the
 `SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer), each with that reason. The adapter checks the same map, so
+non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer), each with that reason. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even
@@ -1087,6 +1087,15 @@ file is permitted if it is removed after native initialization and before
 the first turn can run. A runtime that cannot meet this rule or whose
 isolation is unverified declares `mcpServerCredentials`. Every
 `serveMcpTools` entry carries a bearer token, so the same rule applies to it.
+
+Every non-Codex adapter, including Bottega, Muse, Pi Durable and the community adapters Bub, Cybion, Dim and Morph, refuses `ephemeral: true` before launch.
+Codex requires version `0.169.0` or later. Older or unknown versions declare
+`refusedSessionOptions.ephemeral` in `sessionCapabilities` and reject the open
+before sending `thread/start` or `thread/fork`. Supported versions send
+`ephemeral: true` on either call and require `thread.ephemeral === true` on readback.
+The adapter holds queued inputs, exposes `Session.withdraw`, reports
+`capabilities.queue.durable: false` and omits `Session.nativeSessionFile`.
+It refuses `name`, `goals: true` and `resume` without `fork` on ephemeral sessions.
 
 `goals: true` is refused everywhere except Codex and DSH ([native goals](#native-goals)),
 `endTurnProcessesOnAbort: true` everywhere except Codex in an isolated
@@ -1114,7 +1123,7 @@ on Claude's ordered scale `low < medium < high < xhigh < max` when
 `SessionOptions.effort` is given, and reporting the applied level through
 `Session.effort()`) and refused by all
 other core runtimes and `pi-durable` via `refusedSessionOptions.effortFallback`.
-The table omits all ten, apart
+The table omits these options, apart
 from Codex's shared-placement refusal and Claude's row below (and Cursor's `serviceTierFallback` refusal is noted in its row).
 These refusals have one reason wherever the table lists them: `serviceTier`,
 no verified per-session tier setting and readback; `outputSchema`, no
