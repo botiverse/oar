@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { awaitTurnEnd, type RawEvent, type Session, type SessionOptions } from "../../packages/oar/src/index.js";
 
 import { asRecord } from "../../packages/oar/src/shared/json.js";
-import { removeFixtureDirectory } from "../harness/fixture-directory-cleanup.js";
+import { stopFixtureWithDirectory } from "../harness/fixture-directory-cleanup.js";
 import type { AimockEnv } from "../harness/aimock.js";
 import { expectAvailable, runTurn } from "./support/asserts.js";
 import { anchors, endedTurns, forkSubjects, historyOf, requestWith, type Turn } from "./support/session-fork.js";
@@ -106,10 +106,7 @@ describe.skipIf(subject === undefined)("session fork", () => {
     await ask("source", { resume: run.sourceId }, "which words? FORK-Q-SOURCE");
   }, 300_000);
 
-  afterAll(async () => {
-    if (run.cwd !== "") { await removeFixtureDirectory(run.cwd, "session-fork"); }
-    await env?.stop();
-  });
+  afterAll(async () => { await stopFixtureWithDirectory(env, run.cwd, "session-fork"); });
 
   test("check 1: each fork runs under a new id that the runtime itself reports", () => {
     const forks = [opened.first, opened.last, opened.whole];

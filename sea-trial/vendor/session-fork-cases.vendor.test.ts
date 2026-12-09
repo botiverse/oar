@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { Session, SessionOptions } from "../../packages/oar/src/index.js";
 
 import { asRecord } from "../../packages/oar/src/shared/json.js";
-import { removeFixtureDirectory } from "../harness/fixture-directory-cleanup.js";
+import { stopFixtureWithDirectory } from "../harness/fixture-directory-cleanup.js";
 import type { AimockEnv } from "../harness/aimock.js";
 import { expectAvailable, runTurn } from "./support/asserts.js";
 import { codexTurnIds, endedTurns, forkOutputSchema, forkSubjects, historyOf, requestWith, setForkGoalActive, titles, tokenReports } from "./support/session-fork.js";
@@ -36,10 +36,7 @@ describe.skipIf(subject === undefined)("session fork cases", () => {
     reopen = async (extra) => subject.runtime.session(installation, { ...options, ...extra });
   }, 60_000);
 
-  afterAll(async () => {
-    if (cwd !== "") { await removeFixtureDirectory(cwd, "session-fork-cases"); }
-    await env?.stop();
-  });
+  afterAll(async () => { await stopFixtureWithDirectory(env, cwd, "session-fork-cases"); });
 
   test("a fork of a source still open in another live Session copies its saved turns, and both go on", async () => {
     if (env === null || reopen === null) { return; }
