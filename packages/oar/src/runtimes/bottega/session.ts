@@ -138,6 +138,7 @@ async function open(installation: AvailableInstallation, options: SessionOptions
   let pending: Pending | null = null;
   /** Count of turn settlements observed from bottega; distinguishes an in-flight busy race from a turn that already ended. */
   let settledTurns = 0;
+  let dispatching = false;
 
   const send = async (method: string, payload: JsonRecord): Promise<ResponseBody> => {
     try { return { kind: "accepted", native: await control.request(method, payload) }; }
@@ -147,9 +148,10 @@ async function open(installation: AvailableInstallation, options: SessionOptions
   const isPending = (requestId: string): boolean => pending?.request.id === requestId;
   // A held input's prompt carries its id rather than holding it: the id goes with it to bottega all the same.
   const start = async (request: RequestRecord, text: string, inputOptions: InputOptions | undefined, inputId = inputIdOf(request)): Promise<ResponseBody> => {
-    if (busy()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
+    if (busy()) { dispatching = false; return { kind: "rejected", code: "busy", reason: "busy" }; }
     // Taken before bottega answers: its turn can begin before the answer is read.
     taken = true;
+    dispatching = false;
     pending = { request, inputId };
     const answer = await send("prompt", inputFields(text, inputId, inputOptions));
     if (answer.kind !== "accepted" && !projection.turnOpen && isPending(request.id)) {
@@ -160,29 +162,33 @@ async function open(installation: AvailableInstallation, options: SessionOptions
     return answer;
   };
   function drain(): void {
-    if (busy() || kernel.unreachable() !== null) { return; }
+    if (dispatching || busy() || kernel.unreachable() !== null) { return; }
     if (held[0]?.accepted !== true) { return; }
     const next = held.shift();
     if (next === undefined) { return; }
+    dispatching = true;
     void (async (): Promise<void> => {
       const { inputId: _inputId, ...body } = next.body;
       const turnsBefore = settledTurns;
-      const outcome = await kernel.control({ ...body, kind: "prompt", carries: [next.inputId ?? next.request.id] }, async (request): Promise<ResponseBody> => {
-        const answer = kernel.unreachable() ?? await start(request, next.body.input, next.body, next.inputId);
-        if (answer.kind === "rejected" && answer.code === "busy" && kernel.unreachable() === null) {
-          // A pre-abort steer can already be starting the next turn in bottega; keep this input queued until that turn settles.
-          held.unshift(next);
+      let deferred = false;
+      try {
+        const outcome = await kernel.control({ ...body, kind: "prompt", carries: [next.inputId ?? next.request.id] }, async (request): Promise<ResponseBody> => {
+          const answer = kernel.unreachable() ?? await start(request, next.body.input, next.body, next.inputId);
+          if (answer.kind === "rejected" && answer.code === "busy" && kernel.unreachable() === null) {
+            // A pre-abort steer can already be starting the next turn in bottega; keep this input queued until that turn settles.
+            held.unshift(next);
+            return answer;
+          }
+          // A held input bottega refused is handed back: the queue accepted it, and nothing else would say what became of it.
+          if (answer.kind === "rejected" && kernel.unreachable() === null) {
+            const dropped: RuntimeEventBody = { kind: "input_dropped", reason: "runtime_refused", message: answer.reason, requestId: request.id, ...(next.inputId === undefined ? {} : { inputId: next.inputId }) };
+            const native = "native" in answer && answer.native !== undefined ? answer.native : { code: answer.code, reason: answer.reason };
+            kernel.frame({ type: "bottega/held_refused", native, events: [dropped] });
+          }
           return answer;
-        }
-        // A held input bottega refused is handed back: the queue accepted it, and nothing else would say what became of it.
-        if (answer.kind === "rejected" && kernel.unreachable() === null) {
-          const dropped: RuntimeEventBody = { kind: "input_dropped", reason: "runtime_refused", message: answer.reason, requestId: request.id, ...(next.inputId === undefined ? {} : { inputId: next.inputId }) };
-          const native = "native" in answer && answer.native !== undefined ? answer.native : { code: answer.code, reason: answer.reason };
-          kernel.frame({ type: "bottega/held_refused", native, events: [dropped] });
-        }
-        return answer;
-      });
-      const deferred = outcome.response.body.kind === "rejected" && outcome.response.body.code === "busy";
+        });
+        deferred = outcome.response.body.kind === "rejected" && outcome.response.body.code === "busy";
+      } finally { dispatching = false; }
       if (!deferred || settledTurns > turnsBefore) { drain(); }
     })();
   }
@@ -224,7 +230,7 @@ async function open(installation: AvailableInstallation, options: SessionOptions
     id: sessionId, capabilities, resources: child.resources,
     prompt: async (text, inputOptions) => {
       const result = await kernel.control({ kind: "prompt", input: text, ...inputOptions }, async (request) =>
-        held.length > 0 ? { kind: "rejected", code: "busy", reason: "busy" } : withInputImages(capabilities, inputOptions?.images, async () => start(request, text, inputOptions)));
+        dispatching || held.length > 0 ? { kind: "rejected", code: "busy", reason: "busy" } : withInputImages(capabilities, inputOptions?.images, async () => start(request, text, inputOptions)));
       drain();
       return result;
     },
