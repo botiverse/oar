@@ -15,7 +15,7 @@ import { noTokens } from "../../shared/token-totals.js";
 import { codexItemInput, codexToolEnd } from "./item-detail.js";
 import { codexServiceTierEvents, type CodexOpenMethod } from "./open.js";
 import { codexReasoningContent } from "./reasoning.js";
-import { aboutOwnChild, codexTaskViews, withStartedChild, type SubagentThreads } from "./tasks.js";
+import { aboutOwnChild, codexReopenedTaskViews, codexTaskViews, nextSubagents, type SubagentThreads } from "./tasks.js";
 import { baselineTokens, codexUsageViews, initialTokenBaseline, nextTokenBaseline, type CodexTokenBaseline } from "./token-usage.js";
 
 /**
@@ -67,7 +67,7 @@ export interface CodexProjectionState {
    * flag lets the second report close nothing instead of ending twice.
    */
   readonly compacting: boolean;
-  /** Subagent threads the stream reported starting: who started each, and its path. */
+  /** Tracked subagent threads: parent thread, canonical path, and whether the child task ended. */
   readonly subagents: SubagentThreads;
   /** Where the root thread's token totals count from: this Session's opening (token-usage.ts). */
   readonly tokenBaseline: CodexTokenBaseline;
@@ -196,7 +196,7 @@ function viewsFor(state: CodexProjectionState, reporter: string, method: string,
     case "thread/goal/cleared":
       return codexGoalEvents(method, params);
     case "turn/started":
-      return [{ kind: "turn_active" }];
+      return [{ kind: "turn_active" }, ...codexReopenedTaskViews(state.subagents, state.rootThreadId, reporter)];
     case "item/commandExecution/outputDelta":
       // Streamed stdout of a running command item; `itemId` is the tool call.
       return typeof params.itemId === "string"
@@ -292,7 +292,7 @@ export function foldCodexNotification(
   } else if (method === "thread/compacted" && threadId === state.rootThreadId) {
     next = { ...next, compacting: false };
   }
-  const subagents = withStartedChild(next.subagents, threadId, asRecord(params.item));
+  const subagents = nextSubagents(next.subagents, state.rootThreadId, threadId, method, asRecord(params.item));
   if (subagents !== next.subagents) {
     next = { ...next, subagents };
   }

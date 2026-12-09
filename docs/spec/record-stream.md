@@ -1263,9 +1263,13 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   spend. `TaskType` is shell | agent | tool | workflow | other.
   codex `subAgentActivity` items on the parent thread [env 0.158.0]:
   started → `task_started` (the child thread is `taskId` and
-  `childSessionId`, its `/root/name` path the description), interacted →
-  `task_updated` running, completed → `task_ended` completed, interrupted →
-  `task_ended` stopped. A codex command the model detached itself
+  `childSessionId`, its `/root/name` path the description), completed →
+  `task_ended` completed, interrupted → `task_ended` stopped. `interacted`
+  emits no task event because MultiAgentV2 `send_message` (`QueueOnly`) and
+  `followup_task` (`TriggerTurn`) share the exact same wire item; a previously
+  ended child task reopens with `task_updated` (`status: "running"`) on the
+  child thread's `turn/started` frame (retaining the parent `sessionId` in
+  `tasksOf` / `reduceTaskState`). A codex command the model detached itself
   (`nohup … &`) leaves no task. Child `turn/completed`, including an
   interrupted turn, is not a parent task completion: that child can take
   another native follow-up. `stop_task` acceptance is not a task event

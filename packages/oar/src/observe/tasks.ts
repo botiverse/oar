@@ -66,8 +66,14 @@ function apply(previous: TaskView | undefined, event: TaskEvent): TaskView {
       return { ...(again ? reopened(base) : base), ...patch };
     }
     case "task_ended": {
-      const { kind: _kind, receivedAt, taskId: _taskId, sessionId: _sessionId, agentPath: _agentPath, ...fields } = event;
-      return { ...(previous ?? placeholder(event)), ...fields, endedAt: receivedAt };
+      const { kind: _kind, receivedAt, taskId: _taskId, sessionId, agentPath, ...fields } = event;
+      const base = previous ?? placeholder(event);
+      // A placeholder made from a child thread's reopening update (post-resume without task_started)
+      // initially carries the child as sessionId; adopt the reporting parent once task_ended arrives.
+      const owner = previous !== undefined && previous.startedAt === undefined && previous.sessionId === event.taskId && sessionId !== event.taskId
+        ? { sessionId, agentPath }
+        : {};
+      return { ...base, ...owner, ...fields, endedAt: receivedAt };
     }
   }
   return previous ?? placeholder(event);
