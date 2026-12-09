@@ -175,14 +175,15 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     /** Turn a plan builder into a Session control member. */
     const via = <Args extends unknown[]>(plan: (...args: Args) => RpcControlPlan) => async (...args: Args): Promise<ControlResult> => { const result = await rpcControl(kernel, client, plan(...args)); return result; };
     const capabilities = { queue: { durable: options.ephemeral !== true }, attribution: "nested", images: true } as const;
-    const promptPlan = (input: string, inputOptions?: PromptOptions, internal?: { readonly allowHeld?: boolean; readonly wireInputId?: string | undefined }): RpcControlPlan => ({
+    const promptPlan = (input: string, inputOptions?: PromptOptions, internal?: { readonly allowHeld?: boolean; readonly wireInputId?: string | undefined; readonly onGate?: () => void }): RpcControlPlan => ({
       body: { kind: "prompt", input, ...inputOptions },
       gate: (request) => {
         const refused = busy() || (internal?.allowHeld !== true && ephemeralQueue?.hasHeld() === true)
           ? { kind: "rejected", code: "busy", reason: "busy" } as const
           : inputImagesRefusal(capabilities, inputOptions?.images);
-        if (refused !== null) { return refused; }
+        if (refused !== null) { internal?.onGate?.(); return refused; }
         state.active = request;
+        internal?.onGate?.();
         return null;
       },
       method: "turn/start",
@@ -203,7 +204,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     });
     const promptDispatch = via(turnProcesses.prompting(promptPlan));
     ephemeralQueue = options.ephemeral === true
-      ? createCodexEphemeralQueue({ kernel, capabilities, busy, dispatch: async (input, promptOptions, wireInputId) => { const result = await promptDispatch(input, promptOptions, { allowHeld: true, wireInputId }); return result; } })
+      ? createCodexEphemeralQueue({ kernel, capabilities, busy, dispatch: async (input, promptOptions, wireInputId, onGate) => { const result = await promptDispatch(input, promptOptions, { allowHeld: true, wireInputId, onGate }); return result; } })
       : null;
     const steerPlan = (input: string, inputOptions?: InputOptions): RpcControlPlan => {
       const expectedTurnId = state.codexTurnId;
@@ -261,7 +262,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       ...(options.goals === true ? { goal: codexGoalControl(kernel, client, threadId) } : {}),
       capabilities,
       compact: compaction.compact,
-      prompt: async (input, inputOptions) => { const result = await promptDispatch(input, inputOptions); return result; },
+      prompt: async (input, inputOptions) => { const result = await promptDispatch(input, inputOptions); if (result.response.body.kind !== "accepted") { ephemeralQueue?.drain(); } return result; },
       steer: via(steerPlan),
       queue: ephemeralQueue === null ? via(queuePlan) : ephemeralQueue.queue,
       ...(ephemeralQueue === null ? {} : { withdraw: ephemeralQueue.withdraw }),

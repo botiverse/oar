@@ -221,6 +221,7 @@ export function cursorSessionWith(source: CursorSdkSource, timings: { readonly a
           });
           return decided;
         });
+        if (result.response.body.kind !== "accepted") { drainHeld(); }
         return result;
       },
       steer: async (input, inputOptions?: InputOptions): Promise<ControlResult> => {

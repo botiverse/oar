@@ -66,9 +66,10 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
   let nextOwner: Admission | null = null;
   let nativeOwner: Admission | null = null;
   const held: PiHeldInput[] = [];
+  let dispatching = false;
   const queueBarrier = piQueueBarrier(piAgentSession, drainHeld);
   const busy = (): boolean => nativeActive || admissions.size > 0;
-  const compaction = piManualCompaction(kernel, () => busy() || held.length > 0,
+  const compaction = piManualCompaction(kernel, () => busy() || dispatching || held.length > 0,
     async () => { await piAgentSession.compact(); }, () => { queueMicrotask(drainHeld); });
 
   // pi is authoritative on context fullness: getContextUsage() returns
@@ -86,6 +87,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
   const start = async (request: RequestRecord, input: string, images: readonly LoadedImage[], queued = false): Promise<ResponseBody> => {
     const admission: Admission = { request, abort: false };
     admissions.set(request.id, admission);
+    dispatching = false;
     queueBarrier.begin(request.id);
     const decision = { ...Promise.withResolvers<ResponseBody>(), settled: false };
     const run = piAgentSession.prompt(input, {
@@ -138,16 +140,19 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     return kernel.unreachable() ?? response;
   };
   function drainHeld(): void {
-    if (queueBarrier.pending() || busy() || compaction.busy() || kernel.unreachable() !== null) { return; }
+    if (dispatching || queueBarrier.pending() || busy() || compaction.busy() || kernel.unreachable() !== null) { return; }
     if (held[0]?.accepted !== true) { return; }
     const next = held.shift();
     if (next === undefined) { return; }
+    dispatching = true;
     void (async (): Promise<void> => {
       const { inputId: _inputId, ...body } = next.body;
-      const result = await kernel.control({ ...body, kind: "prompt", admission: "native", carries: [next.inputId ?? next.request.id] },
-         async request => { const response = kernel.unreachable() ?? await start(request, next.body.input, next.images, true); return response; });
-      // Handled inputs and preflight refusals drain after their response.
-      queueBarrier.responded(result.request.id);
+      let requestId = "";
+      try {
+        const result = await kernel.control({ ...body, kind: "prompt", admission: "native", carries: [next.inputId ?? next.request.id] }, async request => { const response = kernel.unreachable() ?? await start(request, next.body.input, next.images, true); return response; });
+        requestId = result.request.id;
+      } finally { dispatching = false; }
+      queueBarrier.responded(requestId);
     })();
   }
 
@@ -216,13 +221,8 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     prompt: async (input, inputOptions?: InputOptions): Promise<ControlResult> => {
       const body = { kind: "prompt" as const, input, ...inputOptions, admission: "native" as const };
       const result = await kernel.control(body, async (request) => {
-        if (busy() || held.length > 0 || compaction.busy()) {
-          return { kind: "rejected", code: "busy", reason: "busy" };
-        }
-        const decided = await withInputImages(capabilities, inputOptions?.images, async (images) => {
-          const started = await start(request, input, images);
-          return started;
-        });
+        if (busy() || dispatching || held.length > 0 || compaction.busy()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
+        const decided = await withInputImages(capabilities, inputOptions?.images, async (images) => { const started = await start(request, input, images); return started; });
         return decided;
       });
       // A pre-start refusal has no settlement; publish before draining.
