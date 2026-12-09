@@ -4,7 +4,7 @@ import type { ControlResult, InputOptions, RequestRecord, ResponseBody, RuntimeE
 import { createAbortFallback } from "../../shared/abort-fallback.js";
 import { appendCleanupFailure } from "../../shared/executable/process-cleanup.js";
 import { sessionEnvironment } from "../../shared/environment.js";
-import { enqueueHeld, withdrawControl } from "../../shared/held-input.js";
+import { enqueueHeld, recordHeldRefusal, withdrawControl } from "../../shared/held-input.js";
 import { manualCompaction } from "../../shared/manual-compaction.js";
 import { withInputImages, type LoadedImage } from "../../shared/input-images.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
@@ -198,8 +198,11 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
       const unreachable = kernel.unreachable();
       if (unreachable !== null) { dispatching = false; kernel.respond(request.id, unreachable); return; }
       void (async (): Promise<void> => {
-        try { kernel.respond(request.id, await send(request, next.input, next.inputId ?? randomUUID(), next.loaded, true)); }
-        finally { dispatching = false; released(); }
+        try {
+          const decision = await send(request, next.input, next.inputId ?? randomUUID(), next.loaded, true);
+          recordHeldRefusal(kernel, "factory/held_refused", request, next.inputId, decision);
+          kernel.respond(request.id, decision);
+        } finally { dispatching = false; released(); }
       })();
     };
 
