@@ -113,6 +113,8 @@ const sources: readonly { id: string; url: string; major?: number }[] = [
   { id: "qwen", url: "https://registry.npmjs.org/@qwen-code/qwen-code/latest" },
   { id: "pi", url: `https://registry.npmjs.org/${PI_PACKAGE}/latest` },
   { id: "pi-durable", url: `https://registry.npmjs.org/${PI_DURABLE_PACKAGE}/latest` },
+  // The PyPI project the official installer's `uv tool install mistral-vibe` resolves.
+  { id: "vibe", url: "https://pypi.org/pypi/mistral-vibe/json" },
 ];
 const trackedIds = new Set(sources.map(({ id }) => id));
 for (const runtime of allRuntimes.list()) {
@@ -160,6 +162,12 @@ const results = await Promise.all(sources.map(async ({ id, url, major }) => {
     let latest = "";
     if (id === "grok") {
       latest = versionOf(await response.text());
+    } else if (id === "vibe") {
+      // PyPI's JSON keeps the project version under `info.version`.
+      const data: unknown = await response.json();
+      const info = typeof data === "object" && data !== null && "info" in data ? data.info : undefined;
+      assert.ok(typeof info === "object" && info !== null && "version" in info && typeof info.version === "string");
+      latest = versionOf(info.version);
     } else {
       const data: unknown = await response.json();
       assert.ok(typeof data === "object" && data !== null && "version" in data && typeof data.version === "string");

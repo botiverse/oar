@@ -21,6 +21,7 @@ test("the declarations say how a running session takes a change to an MCP server
     pi: "full",
     qoder: null,
     qwen: null,
+    vibe: null,
   });
   // A runtime that takes no mcpServers declares nothing.
   for (const runtime of allRuntimes.list().filter((candidate) => candidate.refusedSessionOptions?.mcpServers !== undefined)) {

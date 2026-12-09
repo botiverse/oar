@@ -48,7 +48,7 @@ test("every built-in runtime declares complete, disjoint credential metadata", a
   await withAllRuntimes((runtimes) => {
     expect(runtimes.map(r => r.id).toSorted()).toEqual([
       "antigravity", "bottega", "claude", "codebuddy", "codex", "cursor", "devin", "dsh",
-      "factory", "grok", "kimi", "muse", "opencode", "pi", "pi-durable", "qoder", "qwen",
+      "factory", "grok", "kimi", "muse", "opencode", "pi", "pi-durable", "qoder", "qwen", "vibe",
     ]);
     for (const runtime of runtimes) {
       assertRuntimeCredentials(runtime);

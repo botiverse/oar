@@ -174,7 +174,7 @@ consistent. Login and logout confirmation queries receive that map too.
 OAR-owned overrides still win, including browser suppression and Claude's
 `CLAUDECODE` removal.
 
-Antigravity, Claude, Codex, CodeBuddy, Devin, Factory, Grok, Kimi and Qoder apply the overlay to their authentication processes.
+Antigravity, Claude, Codex, CodeBuddy, Devin, Factory, Grok, Kimi, Qoder and Mistral Vibe apply the overlay to their authentication processes.
 Cursor's SDK runs in the host process by default: its three authentication
 methods then reject any nonempty `env` with `UnsupportedOptionError`
 (`option: "env"`) before loading the SDK, as its sessions do. An empty map is
@@ -391,6 +391,7 @@ declares no network, refresh or key-command execution. The
 | antigravity | `agy acp --login` over pipes: relays the Google URL, prompts `manual_code` for the code or landing URL ([login](../runtimes/antigravity.md#login)) | `agy models` (exit 0 logged in; exit 1 with `Please sign in` logged out; a remote call) | 1.5.5 verified | 15 min |
 | kimi | `kimi login [--region mainland-cn\|global]`: relays the device code; Kimi polls and provisions models | ACP `initialize` then `authenticate {methodId: "login"}`, no session; readiness, not proof of remote credential validity | 2.3.3 verified | 16 min |
 | qwen | none: native `qwen auth` removed; configure a provider externally | local user/system credential presence; configured means `unknown`, absent in scope means `logged_out` with a workspace caveat | 0.26.2 source verified | status: 20 s |
+| vibe | none: `vibe-acp` answers no status query (`auth/status` is `-32601` in 3.2.1) and `authenticate` opens the system browser | local credential presence only, declared `localOnly`: `MISTRAL_API_KEY` in the environment or `$VIBE_HOME/.env`, or a key variable a `config.toml` provider names; a keyring sign-in stays `unknown` | 3.2.1 verified | none (no process) |
 | devin | none: pipe `devin auth login` requires a TTY; `--force-manual-token-flow` exits `0` with `already logged in` when `credentials.toml` exists and `openScriptTerminal` is Linux-only; ACP `authenticate` (`devin-browser`) invokes the system browser without emitting a URL | `devin auth status` (exit 0 across states; `Not logged in.` and server-rejected keys logged out; corrupt credentials or unreachable server checks `unknown`; non-empty `WINDSURF_API_KEY` yields `unknown` with `configured: ["environment: WINDSURF_API_KEY"]`) | 3000.12.57 verified | status: 30 s |
 | grok | `grok login --device-auth` over pipes: relays the device code from its `accounts.x.ai` URL; Grok waits for the browser confirmation ([login](../runtimes/grok.md#login)) | `grok models` (`You are logged in with <method>.` logged in, with that method; `You are not authenticated.` logged out; neither `unknown`) | 1.0.77 verified | 15 min |
 | factory | droid's own ACP entry `droid exec --output-format acp`: `initialize` declaring `elicitation.url`, then `authenticate {methodId: "device-pairing"}`; relays the URL from `elicitation/create` as `auth_url`, accepts it, and droid polls until the person confirms ([login](../runtimes/factory.md#login)) | the same entry's `auth/status` (`unauthenticated` logged out; `authenticated` logged in; a `FACTORY_API_KEY` droid reports without checking it is `unknown` with that configured label) | 1.12.1 verified up to the URL; 1.17.2 verified live OAuth `device-pairing` login (`auth.v2.file` + `auth.v2.key`), `auth/status` email readback, and OAuth logout | 15 min |
@@ -503,7 +504,7 @@ runtime oar does not sign in.
 | grok | `grok logout`, stdin closed; reads `grok models` afterward | clears its cached sign-in; server-side revocation not observed | 1.0.77 verified | 60 s |
 | factory | ACP `initialize` then `logout`; reads `auth/status` afterward; a set `FACTORY_API_KEY` is `still_logged_in` | clears droid's stored sign-in; server-side revocation not observed | 1.12.1 verified (signed out) | 30 s |
 | codebuddy | stream-json control request `{subtype: "logout"}`; reads `initialize.account` afterward | clears the local sign-in; no server-side revocation | 2.183.0 verified | 60 s |
-| bottega, devin, dsh, opencode, pi, qoder, qwen | no `logout` (pi's provider logouts are on `createPiProviderAuth`, OpenCode 2's on `createOpencodeProviderAuth`; qoder signs out only in its interactive UI) | | | |
+| bottega, devin, dsh, opencode, pi, qoder, qwen, vibe | no `logout` (pi's provider logouts are on `createPiProviderAuth`, OpenCode 2's on `createOpencodeProviderAuth`; qoder signs out only in its interactive UI) | | | |
 
 ## CLI
 

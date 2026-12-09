@@ -35,7 +35,7 @@ installer behaved when run.
   installers put them (claude's `~/.local/bin`, codex's `~/.local/bin`, grok's
   `~/.grok/bin`, kimi's `~/.kimi-code/bin`, opencode's `~/.opencode/bin`,
   antigravity's `~/.local/bin/agy`, factory's `~/.local/bin/droid`, devin's
-  `~/.local/bin/devin`, standalone `pi`'s `~/.local/bin/pi` and `<agentDir>/install`),
+  `~/.local/bin/devin`, Mistral Vibe's `~/.local/bin/vibe-acp`, standalone `pi`'s `~/.local/bin/pi` and `<agentDir>/install`),
   which a GUI or service process's PATH can miss. Bottega, CodeBuddy and standalone `pi` also query npm's
   configured global prefix when ordinary discovery finds nothing.
 - **`installPlan` does not change installations or user configuration.** It
@@ -183,6 +183,7 @@ method and stays on the line.
 | claude | `curl -fsSL https://claude.ai/install.sh \| bash` | [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup) | `~/.local/bin/claude` → `~/.local/share/claude/versions/<v>` (native) |
 | codex | `curl -fsSL https://chatgpt.com/codex/install.sh \| CODEX_NON_INTERACTIVE=1 sh` | [github.com/openai/codex](https://github.com/openai/codex#installing-and-running-codex-cli) | `$CODEX_INSTALL_DIR/codex` (default `~/.local/bin/codex`) → `$CODEX_HOME/packages/standalone/current` |
 | codebuddy | `npm install -g @tencent-ai/codebuddy-code` | [codebuddy.ai/docs/cli/installation](https://www.codebuddy.ai/docs/cli/installation) | npm's configured global prefix: `bin/codebuddy` on POSIX, `codebuddy.cmd` on Windows |
+| vibe | `curl -fsSL https://mistral.ai/vibe/install.sh \| bash` | [mistral.ai/vibe](https://mistral.ai/vibe) | uv's tool bin directory (`$XDG_BIN_HOME`, default `~/.local/bin`) for `vibe` and `vibe-acp`, and under `$XDG_DATA_HOME/uv` the `tools/mistral-vibe` tree plus the managed `python` the script seeds; the script installs `uv` first when missing. macOS/Linux only: on Windows Mistral documents `uv tool install --python 3.14 mistral-vibe` |
 | devin | `curl -fsSL https://cli.devin.ai/install.sh \| bash` | [docs.devin.ai/cli](https://docs.devin.ai/cli) | `~/.local/bin/devin` → `$XDG_DATA_HOME/devin` (default `~/.local/share/devin`); on Windows the vendor's PowerShell command is returned for manual installation |
 | dsh | `npm install -g @deepseek-ai/dsh` | [npmjs.com/package/@deepseek-ai/dsh](https://www.npmjs.com/package/@deepseek-ai/dsh) | npm's configured global prefix: `bin/dsh` on POSIX; found through `OAR_DSH_BIN`, PATH, or DeepSeek Harness Desktop's bundled launcher on macOS and Windows, and judged against the version floor |
 | factory | `curl -fsSL https://app.factory.ai/cli \| sh` | [docs.factory.ai/cli/getting-started/quickstart](https://docs.factory.ai/cli/getting-started/quickstart) | `~/.local/bin/droid`, the release binary checked against its published SHA-256 |

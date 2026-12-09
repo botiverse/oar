@@ -15,6 +15,7 @@ import { opencodeRuntime } from "./runtimes/opencode/index.js";
 import { piRuntime } from "./runtimes/pi/index.js";
 import { qoderRuntime } from "./runtimes/qoder/index.js";
 import { qwenRuntime } from "./runtimes/qwen/index.js";
+import { vibeRuntime } from "./runtimes/vibe/index.js";
 
 export * from "./contracts/index.js";
 export { utcInstantFromDate } from "./shared/instant.js";
@@ -66,6 +67,7 @@ export const defaultRuntimes = new RuntimeRegistry([
   piRuntime,
   qwenRuntime,
   qoderRuntime,
+  vibeRuntime,
 ]);
 export { runtimeBrands, runtimeBrandIcon } from "./brands.js";
 export type { RuntimeBrand } from "./brands.js";
@@ -90,3 +92,4 @@ export { bottegaRuntime, createBottegaRuntime, type BottegaChildProcess, type Bo
 export { codebuddyRuntime } from "./runtimes/codebuddy/index.js";
 export { devinRuntime } from "./runtimes/devin/index.js";
 export { museRuntime } from "./runtimes/muse/index.js";
+export { vibeRuntime } from "./runtimes/vibe/index.js";

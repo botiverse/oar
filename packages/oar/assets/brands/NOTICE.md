@@ -1,8 +1,8 @@
 # Runtime icons
 
-Claude Code, Codex, Kimi, Grok, Cursor, OpenCode, Qoder, CodeBuddy, DeepSeek Harness, Antigravity, Devin and Muse Code SVGs are from LobeHub lobe-icons, commit a94750e3f5f8fc33757b839d85030e742284e43a, packages/static-svg/icons.
+Claude Code, Codex, Kimi, Grok, Cursor, OpenCode, Qoder, CodeBuddy, DeepSeek Harness, Antigravity, Devin, Muse Code and Mistral Vibe SVGs are from LobeHub lobe-icons, commit a94750e3f5f8fc33757b839d85030e742284e43a, packages/static-svg/icons.
 Source: https://github.com/lobehub/lobe-icons/tree/a94750e3f5f8fc33757b839d85030e742284e43a/packages/static-svg/icons
-Files: claudecode-color.svg, codex.svg, kimi-color.svg, grok.svg, cursor.svg, opencode.svg, antigravity-color.svg, qoder.svg, codebuddy.svg, deepseek.svg (as dsh.svg), devin-color.svg (as devin.svg), meta.svg (as muse.svg).
+Files: claudecode-color.svg, codex.svg, kimi-color.svg, grok.svg, cursor.svg, opencode.svg, antigravity-color.svg, qoder.svg, codebuddy.svg, deepseek.svg (as dsh.svg), devin-color.svg (as devin.svg), meta.svg (as muse.svg), mistral.svg (as vibe.svg).
 Brand names and marks belong to their respective owners.
 
 Mister Morph: `app_logo_dark.svg` from the Mister Morph website (quailyquaily/mistermorph-website, `public/`), contributed directly by the Mister Morph maintainer (`@lyricat`, `quailyquaily/mistermorph`, Apache-2.0) in OAR PR #114 under OAR's Apache-2.0 license. `morph-on-dark.svg` swaps its two colors (#1F1F1F and white) for dark backgrounds. Mister Morph branding belongs to its owner; the LobeHub MIT license below does not cover this asset.

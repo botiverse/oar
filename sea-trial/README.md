@@ -176,6 +176,14 @@ drops, permissions, MCP, provider failures and model/effort refusals. It runs in
 Linux and macOS pull-request CI, pinned to droid 1.12.1; Windows is not yet
 verified. See [its page](../docs/runtimes/factory.md).
 
+Mistral Vibe uses `OAR_TEST=vibe-aimock`: the real `vibe-acp` with a fresh HOME
+and VIBE_HOME whose `config.toml` names one generic OpenAI-compatible provider
+served by aimock, so whole turns run with no Mistral login. Native vendor tests
+pin the request content, model and effort (an unlisted level is refused because
+the agent echoes any value), cancel, stdio and http MCP attachment, provider
+failure classes and a resume. No CI job installs `vibe-acp` yet, so it runs
+locally only; see [its page](../docs/runtimes/vibe.md).
+
 `OAR_TEST=opencode-shared` runs the session behavior suite through the real
 experimental OpenCode 2.2.5 adapter with a local provider; public production
 admission remains closed. Each fresh session
