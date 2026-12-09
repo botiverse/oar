@@ -11,8 +11,8 @@ export const vibeAcpArgs = (): readonly string[] => [];
 
 /**
  * Vibe answers a `session/load` of an id it cannot find with -32602
- * "Session not found: <id>" and `data.session_id` (probed 3.2.1). Anything
- * else is not a missing session.
+ * "Session not found: <id>" and `data.session_id` (probed 3.2.1). Either
+ * spelling is that answer; anything else is not a missing session.
  */
 export function isVibeSessionNotFound(native: JsonRecord): boolean {
   if (native.code !== -32_602) {
@@ -30,7 +30,7 @@ export const vibeAcpProfile: AcpSessionProfile = {
   // Subagent tool calls are not forwarded on this connection, so attribution
   // stops at opaque.
   capabilities: { queue: { durable: false }, attribution: "opaque" },
-  // session/new and session/load answered in ~0.5 s, initialize in 2.5–3.3 s.
+  // session/new and session/load answered in ~0.5 s, initialize in 2.5 to 3.3 s.
   requestTimeoutMs: 30_000,
   // A session keeps its own directory: session/list lists each session's cwd,
   // and a load naming another directory is accepted without saying which one

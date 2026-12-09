@@ -1,21 +1,20 @@
 /*
  * What does Mistral Vibe's ACP server (`vibe-acp`) say on the wire?
  *
- * Default: starts a scripted OpenAI chat provider (aimock), gives Vibe an
- * isolated `VIBE_HOME` whose `config.toml` declares that provider as the
- * active model, then drives `initialize`, `session/new` (with and without a
+ * Starts a scripted OpenAI chat provider (aimock), gives Vibe an isolated
+ * `VIBE_HOME` whose `config.toml` declares that provider as the active
+ * model, then drives `initialize`, `session/new` (with and without a
  * usable provider), turns with and without tool calls and permission
- * requests, `session/set_config_option` with listed and unlisted values, a
- * cancelled turn, a prompt sent while one runs, MCP over stdio and http,
- * scripted provider failures, `/compact`, `session/list`, `session/load`
- * (known id, unknown id, another cwd), `session/resume`, `session/fork`,
- * `session/close`, `session/delete`, and the child process tree, printing
- * every frame as one JSON line. No account, no tokens.
+ * requests, `session/set_config_option` with listed and unlisted values and
+ * several models, a cancelled turn (idle, and with a tool command running),
+ * a prompt sent while one runs, MCP over stdio and http, scripted provider
+ * failures, `/compact`, `session/list`, `session/load` (known id, unknown
+ * id, another cwd), `session/resume`, `session/fork`, `session/close`,
+ * `session/delete`, the child process tree, and the `vibe` CLI's help,
+ * printing every frame as one JSON line. No account, no tokens.
  *
- * With OAR_VIBE_PROBE_REAL=1 the probe keeps the caller's own Vibe
- * configuration (and a VIBE_HOME, if one is set) instead of aimock, so the
- * same frames come from a logged-in install; the aimock-only scenarios
- * (provider failures, `/compact`, permission answers) are skipped.
+ * It never reads the caller's own Vibe configuration: every `vibe-acp` runs
+ * with its own `HOME`, `VIBE_HOME` and `XDG_*`, keyring reads switched off.
  *
  *   OAR_VIBE_BIN=/path/to/vibe-acp pnpm tsx experiments/vibe-acp-probe.ts [out.jsonl]
  *
@@ -37,7 +36,6 @@ import { LLMock } from "@copilotkit/aimock";
 const bin = process.env.OAR_VIBE_BIN ?? "vibe-acp";
 const out = process.argv.at(2);
 const sink = out === undefined ? null : createWriteStream(out);
-const real = process.env.OAR_VIBE_PROBE_REAL === "1";
 const echoServer = path.join(import.meta.dirname, "..", "tests", "fixtures", "echo-mcp-server.mjs");
 
 type Message = Record<string, unknown>;
@@ -63,12 +61,12 @@ async function step(name: string, body: () => Promise<void>): Promise<void> {
   }
 }
 
-const mock = real ? null : new LLMock({ port: 0 });
+const mock = new LLMock({ port: 0 });
 
 /** Markers the scripted provider keys on; each one is its own round shape. */
 const toolRounds = new Map<string, number>();
 function scriptedTurn(marker: string, call: (tools: readonly string[]) => { readonly name: string; readonly args: Message } | null): void {
-  mock?.on({ userMessage: new RegExp(marker, "u") }, (request) => {
+  mock.on({ userMessage: new RegExp(marker, "u") }, (request) => {
     const tools = (request.tools ?? []).map((tool) => tool.function.name);
     const rounds = toolRounds.get(marker) ?? 0;
     toolRounds.set(marker, rounds + 1);
@@ -84,26 +82,27 @@ interface ErrorReply {
   readonly error: { readonly type: string; readonly code: string; readonly message: string };
 }
 function scriptedFailure(marker: string, reply: ErrorReply): void {
-  mock?.on({ userMessage: new RegExp(marker, "u") }, reply);
+  mock.on({ userMessage: new RegExp(marker, "u") }, reply);
 }
 
-if (mock !== null) {
-  mock.onMessage(/PROBE_CANCEL_SLOW|PROBE_OVERLAP_SLOW/u, { content: "slow ok" }, { latency: 4000 });
+mock.onMessage(/PROBE_CANCEL_SLOW|PROBE_OVERLAP_SLOW/u, { content: "slow ok" }, { latency: 4000 });
   scriptedTurn("PROBE_TOOL", (tools) => tools.includes("bash") ? { name: "bash", args: { command: "printf PROBE_TOOL_OUTPUT" } } : null);
-  scriptedTurn("PROBE_PERMISSION", (tools) => tools.includes("bash") ? { name: "bash", args: { command: "printf PROBE_PERMISSION_OUTPUT" } } : null);
-  scriptedTurn("PROBE_TERMINAL", (tools) => tools.includes("bash") ? { name: "bash", args: { command: "printf PROBE_TERMINAL_OUTPUT" } } : null);
-  scriptedTurn("PROBE_ENV", (tools) => tools.includes("bash") ? { name: "bash", args: { command: "printenv OAR_VIBE_PROBE_ENV" } } : null);
-  scriptedTurn("PROBE_MCP", (tools) => tools.includes("search_tool_functions")
-    ? { name: "search_tool_functions", args: { query: "echo mcp server" } }
-    : null);
-  scriptedFailure("PROBE_401", { status: 401, error: { type: "invalid_request_error", code: "invalid_api_key", message: "Incorrect API key provided: aimock." } });
-  scriptedFailure("PROBE_429", { status: 429, error: { type: "requests", code: "rate_limit_exceeded", message: "Rate limit reached for aimock-model." } });
-  scriptedFailure("PROBE_QUOTA", { status: 429, error: { type: "insufficient_quota", code: "insufficient_quota", message: "You exceeded your current quota." } });
-  scriptedFailure("PROBE_500", { status: 500, error: { type: "server_error", code: "internal_error", message: "The server had an error." } });
-  scriptedFailure("PROBE_529", { status: 529, error: { type: "overloaded_error", code: "overloaded", message: "Overloaded." } });
-  mock.onMessage(/^(?![^]*PROBE_)/u, { content: "ok" }, { latency: 80 });
-  await mock.start();
-}
+  // Two markers, one per scenario: a marker's tool call is scripted for its first round only.
+scriptedTurn("PROBE_PERMISSION_GRANTED", (tools) => tools.includes("bash") ? { name: "bash", args: { command: "printf PROBE_PERMISSION_OUTPUT" } } : null);
+scriptedTurn("PROBE_PERMISSION_DENIED", (tools) => tools.includes("bash") ? { name: "bash", args: { command: "printf PROBE_PERMISSION_OUTPUT" } } : null);
+scriptedTurn("PROBE_CANCEL_TOOL", (tools) => tools.includes("bash") ? { name: "bash", args: { command: "sleep 25" } } : null);
+scriptedTurn("PROBE_TERMINAL", (tools) => tools.includes("bash") ? { name: "bash", args: { command: "printf PROBE_TERMINAL_OUTPUT" } } : null);
+scriptedTurn("PROBE_ENV", (tools) => tools.includes("bash") ? { name: "bash", args: { command: "printenv OAR_VIBE_PROBE_ENV" } } : null);
+scriptedTurn("PROBE_MCP", (tools) => tools.includes("search_tool_functions")
+  ? { name: "search_tool_functions", args: { query: "echo mcp server" } }
+  : null);
+scriptedFailure("PROBE_401", { status: 401, error: { type: "invalid_request_error", code: "invalid_api_key", message: "Incorrect API key provided: aimock." } });
+scriptedFailure("PROBE_429", { status: 429, error: { type: "requests", code: "rate_limit_exceeded", message: "Rate limit reached for aimock-model." } });
+scriptedFailure("PROBE_QUOTA", { status: 429, error: { type: "insufficient_quota", code: "insufficient_quota", message: "You exceeded your current quota." } });
+scriptedFailure("PROBE_500", { status: 500, error: { type: "server_error", code: "internal_error", message: "The server had an error." } });
+scriptedFailure("PROBE_529", { status: 529, error: { type: "overloaded_error", code: "overloaded", message: "Overloaded." } });
+mock.onMessage(/^(?![^]*PROBE_)/u, { content: "ok" }, { latency: 80 });
+await mock.start();
 
 const root = await mkdtemp(path.join(tmpdir(), "oar-vibe-probe-"));
 const work = path.join(root, "work");
@@ -112,8 +111,7 @@ await mkdir(work, { recursive: true });
 await mkdir(other, { recursive: true });
 
 /** A `config.toml` naming one generic OpenAI-compatible provider. */
-function configText(options: { readonly apiKeyEnvVar?: string | null; readonly approvalPolicy?: string } = {}): string {
-  if (mock === null) { throw new Error("the aimock recipes need a mock server"); }
+function configText(options: { readonly apiKeyEnvVar?: string | null; readonly approvalPolicy?: string; readonly models?: "several" } = {}): string {
   const apiKey = options.apiKeyEnvVar === null ? [] : [`api_key_env_var = "${options.apiKeyEnvVar ?? "AIMOCK_API_KEY"}"`];
   return [
     'active_model = "aimock-model"',
@@ -140,6 +138,18 @@ function configText(options: { readonly apiKeyEnvVar?: string | null; readonly a
     'provider = "aimock"',
     'alias = "aimock-model"',
     'display_name = "aimock"',
+    ...(options.models === "several" ? [
+      "",
+      "[models.aimock-small]",
+      'name = "aimock-small"',
+      'provider = "aimock"',
+      'thinking_levels = ["off", "low"]',
+      "",
+      "[models.aimock-plain]",
+      'name = "aimock-plain"',
+      'provider = "aimock"',
+      "thinking_levels = []",
+    ] : []),
     "",
   ].join("\n");
 }
@@ -171,6 +181,8 @@ async function sandbox(name: string, config: string | null, extraEnv: Readonly<R
     XDG_CACHE_HOME: path.join(home, ".cache"),
     XDG_STATE_HOME: path.join(home, ".local", "state"),
     NO_COLOR: "1",
+    // Vibe's own switch (utils/keyring.py): the agent then never reads the OS keyring.
+    VIBE_TEST_DISABLE_KEYRING: "1",
     ...extraEnv,
   };
   delete env.MISTRAL_API_KEY;
@@ -191,6 +203,8 @@ interface Connection {
   readonly notify: (method: string, params: unknown) => void;
   /** Child pids from `/proc/<pid>/task/<pid>/children` (Linux), or `[]`. */
   readonly children: () => Promise<readonly number[]>;
+  /** How many `session/request_permission` the agent has sent so far. */
+  readonly permissionRequests: () => number;
   readonly close: () => Promise<number | null>;
 }
 
@@ -200,6 +214,7 @@ function connect(label: string, sandboxed: Sandbox, options: ConnectionOptions =
   child.stderr.on("data", (chunk: Buffer) => { log(`${label} stderr`, chunk.toString().trim()); });
   child.on("exit", (code, signal) => { log(`${label} exit`, { code, signal }); });
   let nextId = 1;
+  let permissions = 0;
   const pending = new Map<number, (message: Message) => void>();
   const send = (message: Message): void => {
     log(`${label} out`, message);
@@ -221,6 +236,7 @@ function connect(label: string, sandboxed: Sandbox, options: ConnectionOptions =
     if (typeof message.method !== "string" || message.id === undefined) { return; }
     const params = asRecord(message.params) ?? {};
     if (message.method === "session/request_permission") {
+      permissions += 1;
       const offered = Array.isArray(params.options) ? params.options.map(asRecord).filter((entry): entry is Message => entry !== null) : [];
       const widest = offered.find((entry) => entry.kind === "allow_always") ?? offered.find((entry) => entry.kind === "allow_once");
       reply(message.id, options.permission === "cancel" || widest === undefined
@@ -261,7 +277,7 @@ function connect(label: string, sandboxed: Sandbox, options: ConnectionOptions =
     if (code === null) { child.kill("SIGKILL"); }
     return code;
   };
-  return { label, pid: child.pid, request, notify: (method, params) => { send({ jsonrpc: "2.0", method, params }); }, children, close };
+  return { label, pid: child.pid, request, notify: (method, params) => { send({ jsonrpc: "2.0", method, params }); }, children, permissionRequests: () => permissions, close };
 }
 
 const initializeParams = (options: ConnectionOptions): Message => ({
@@ -274,9 +290,9 @@ const initializeParams = (options: ConnectionOptions): Message => ({
 
 const text = (value: string): readonly Message[] => [{ type: "text", text: value }];
 
-/** Byte-for-byte `--version` / `--help`, which the installation probe reads. */
-async function capture(args: readonly string[]): Promise<{ readonly code: number | null; readonly stdout: string; readonly stderr: string }> {
-  const child = spawn(bin, [...args], { stdio: ["ignore", "pipe", "pipe"] });
+/** Byte-for-byte `--version` / `--help`, which the installation probe reads, run with the probe's isolation. */
+async function capture(args: readonly string[], command: string = bin, env: NodeJS.ProcessEnv = process.env): Promise<{ readonly code: number | null; readonly stdout: string; readonly stderr: string }> {
+  const child = spawn(command, [...args], { stdio: ["ignore", "pipe", "pipe"], env });
   const stdout: Buffer[] = [];
   const stderr: Buffer[] = [];
   child.stdout.on("data", (chunk: Buffer) => { stdout.push(chunk); });
@@ -306,7 +322,7 @@ async function open(label: string, sandboxed: Sandbox, options: ConnectionOption
 
 /** The tool results the runtime fed back to the model, from aimock's journal. */
 function toolResults(): readonly string[] {
-  return (mock?.getRequests() ?? []).flatMap((entry) => (entry.body?.messages ?? [])
+  return mock.getRequests().flatMap((entry) => (entry.body?.messages ?? [])
     .filter((message) => message.role === "tool")
     .map((message) => typeof message.content === "string" ? message.content : JSON.stringify(message.content ?? null)));
 }
@@ -321,11 +337,57 @@ async function prompt(connection: Connection, sessionId: string, value: string):
   return answer;
 }
 
+/** The `configOptions` of a handshake or switch answer, each one a record. */
+function configOptionsOf(answer: Message | null | undefined): readonly Message[] {
+  return answer !== null && answer !== undefined && Array.isArray(answer.configOptions)
+    ? answer.configOptions.map(asRecord).filter((entry): entry is Message => entry !== null)
+    : [];
+}
+
+/** What a `session/new` or switch answer says about models and thinking: each choice's own level list, and the menu in effect. */
+function modelMenus(answer: Message | null | undefined): unknown {
+  const options = configOptionsOf(answer);
+  const choices = options.find((option) => option.id === "model")?.options;
+  const thinking = options.find((option) => option.category === "thought_level");
+  return {
+    advertised: (Array.isArray(choices) ? choices : []).map((value) => {
+      const entry = asRecord(value);
+      // oxlint-disable-next-line eslint/no-underscore-dangle -- Native ACP metadata envelope.
+      return { value: entry?.value, thinking_levels: asRecord(entry?._meta)?.thinking_levels };
+    }),
+    menu: {
+      current: thinking?.currentValue,
+      options: Array.isArray(thinking?.options) ? thinking.options.map((level) => asRecord(level)?.value) : [],
+    },
+  };
+}
+
+/** Whether a process still exists (Linux `/proc`). */
+async function processExists(pid: number): Promise<boolean> {
+  try {
+    await readFile(`/proc/${String(pid)}/stat`, "utf8");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 await step("binaries", async () => {
   const version = await capture(["--version"]);
   log("note", { binary: "--version", ...version });
   const help = await capture(["--help"]);
   log("note", { binary: "--help", ...help });
+  // The `vibe` CLI beside `vibe-acp`: its help names the update commands. Neither is
+  // run: `vibe update` checks and then prompts to install.
+  const cli = path.join(path.dirname(bin), "vibe");
+  const isolated = await sandbox("cli", configText());
+  const cliVersion = await capture(["--version"], cli, isolated.env);
+  const cliHelp = await capture(["--help"], cli, isolated.env);
+  log("note", {
+    "vibe --version": cliVersion,
+    "vibe --help exit": cliHelp.code,
+    "vibe --help update lines": cliHelp.stdout.split("\n").filter((line) => /update|check-upgrade/u.test(line)),
+  });
 });
 
 await step("state-directory", async () => {
@@ -405,14 +467,36 @@ await step("model-and-thinking", async () => {
   }
 });
 
+await step("model-menus", async () => {
+  // Several models with narrowed thinking levels: is the list on a choice the
+  // menu the agent reports once that model is in effect?
+  const sandboxed = await sandbox("menus", configText({ models: "several" }), { AIMOCK_API_KEY: "aimock" });
+  const opened = await open("menus", sandboxed);
+  const { connection, sessionId } = opened;
+  try {
+    log("note", { "session/new": modelMenus(opened.response) });
+    for (const model of ["aimock-small", "aimock-plain", "aimock-model"]) {
+      // oxlint-disable-next-line no-await-in-loop -- One switch at a time: each answer is evidence for the model just switched to.
+      const switched = await connection.request("session/set_config_option", { sessionId, configId: "model", value: model });
+      log("note", { switched: model, answer: switched.error ?? modelMenus(asRecord(switched.result)) });
+    }
+    for (const value of ["aimock-small", "aimock small", "not-a-model"]) {
+      // oxlint-disable-next-line no-await-in-loop -- Asked in order, so no answer can be read as another's.
+      log("note", { requested: value, answer: await connection.request("session/set_config_option", { sessionId, configId: "model", value }) });
+    }
+  } finally {
+    await connection.close();
+  }
+});
+
 await step("tool-turn", async () => {
   const sandboxed = await sandbox("tool", configText(), { AIMOCK_API_KEY: "aimock" });
   const opened = await open("tool", sandboxed);
   try {
-    mock?.clearRequests();
+    mock.clearRequests();
     await prompt(opened.connection, opened.sessionId, "PROBE_TOOL run it");
     log("note", {
-      "provider tools": (mock?.getRequests()[0]?.body?.tools ?? []).map((tool) => tool.function.name),
+      "provider tools": (mock.getRequests()[0]?.body?.tools ?? []).map((tool) => tool.function.name),
       "tool results": toolResults(),
     });
   } finally {
@@ -424,16 +508,18 @@ await step("permission", async () => {
   const ask = await sandbox("permission", configText({ approvalPolicy: "ask" }), { AIMOCK_API_KEY: "aimock" });
   const opened = await open("permission", ask);
   try {
-    await prompt(opened.connection, opened.sessionId, "PROBE_PERMISSION run it");
-    log("note", { "permission granted tool results": toolResults() });
+    mock.clearRequests();
+    await prompt(opened.connection, opened.sessionId, "PROBE_PERMISSION_GRANTED run it");
+    log("note", { "permission requests answered": opened.connection.permissionRequests(), "permission granted tool results": toolResults() });
   } finally {
     await opened.connection.close();
   }
   const denied = await sandbox("permission-cancel", configText({ approvalPolicy: "ask" }), { AIMOCK_API_KEY: "aimock" });
   const cancelled = await open("permission-cancel", denied, { permission: "cancel" });
   try {
-    await prompt(cancelled.connection, cancelled.sessionId, "PROBE_PERMISSION run it");
-    log("note", { "permission cancelled tool results": toolResults() });
+    mock.clearRequests();
+    await prompt(cancelled.connection, cancelled.sessionId, "PROBE_PERMISSION_DENIED run it");
+    log("note", { "permission requests answered": cancelled.connection.permissionRequests(), "permission cancelled tool results": toolResults() });
   } finally {
     await cancelled.connection.close();
   }
@@ -466,6 +552,33 @@ await step("cancel-and-overlap", async () => {
     await sleep(400);
     log("note", { "overlapping prompt": await connection.request("session/prompt", { sessionId, prompt: text("overlap") }, 30_000) });
     log("note", { "running answer": await second });
+  } finally {
+    await connection.close();
+  }
+});
+
+await step("cancel-during-tool", async () => {
+  // A `bash` tool call is a child of `vibe-acp`. Does a cancel end it?
+  const sandboxed = await sandbox("cancel-tool", configText(), { AIMOCK_API_KEY: "aimock" });
+  const opened = await open("cancel-tool", sandboxed);
+  const { connection, sessionId } = opened;
+  try {
+    const running = prompt(connection, sessionId, "PROBE_CANCEL_TOOL run it");
+    await sleep(2500);
+    const shells = await connection.children();
+    // `bash -c` may run the command in a child of its own.
+    const nested = await Promise.all(shells.map(async (pid) => {
+      const listed = await readFile(`/proc/${String(pid)}/task/${String(pid)}/children`, "utf8").catch(() => "");
+      return listed.trim().split(/\s+/u).filter((entry) => entry !== "").map(Number);
+    }));
+    const during = [...shells, ...nested.flat()];
+    const at = performance.now();
+    connection.notify("session/cancel", { sessionId });
+    const answer = await running;
+    await sleep(1000);
+    const living = await Promise.all(during.map(async (pid) => (await processExists(pid)) ? pid : null));
+    const survivors = living.filter((pid): pid is number => pid !== null);
+    log("note", { "tool process pids during": during, "cancel settle ms": Math.round(performance.now() - at), "cancel answer": answer.result ?? answer.error, "tool processes alive 1 s after the cancel": survivors });
   } finally {
     await connection.close();
   }
@@ -523,7 +636,7 @@ await step("mcp", async () => {
     log("note", { "session/new with mcp": created.result ?? created.error });
     const sessionId = asRecord(created.result)?.sessionId;
     if (typeof sessionId === "string") {
-      mock?.clearRequests();
+      mock.clearRequests();
       await prompt(connection, sessionId, "PROBE_MCP use the echo tool");
       log("note", { "mcp tool search": toolResults() });
     }
@@ -592,7 +705,7 @@ await step("topology", async () => {
   }
 });
 
-await mock?.stop();
+await mock.stop();
 sink?.end();
 try {
   await rm(root, { recursive: true, force: true });

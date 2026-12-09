@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { UnsupportedOptionError } from "../../packages/oar/src/contracts/errors.js";
-import { refuseSessionOptions } from "../../packages/oar/src/shared/session-options.js";
-import { vibeRefusedSessionOptions } from "../../packages/oar/src/runtimes/vibe/options.js";
-import { vibeAcpProfile } from "../../packages/oar/src/runtimes/vibe/session.js";
+import { UnsupportedOptionError } from "../../../packages/oar/src/contracts/errors.js";
+import { refuseSessionOptions } from "../../../packages/oar/src/shared/session-options.js";
+import { vibeRefusedSessionOptions } from "../../../packages/oar/src/community/vibe/options.js";
+import { vibeAcpProfile } from "../../../packages/oar/src/community/vibe/session.js";
 
 test("every declared refusal rejects an open that gives the option", () => {
   const given: Readonly<Record<string, Parameters<typeof refuseSessionOptions>[1]>> = {

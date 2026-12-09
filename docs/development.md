@@ -165,7 +165,7 @@ runtimes may legitimately differ.
   example, `OAR_CODEBUDDY_BIN=/absolute/path/to/2.190.0/codebuddy`): an old
   installation found on PATH is not evidence about the pinned version.
 - `OAR_TEST=<real id>` (`antigravity`, `bottega`, `claude`, `codebuddy`, `codex`, `cursor`, `devin`, `dsh`,
-  `factory`, `grok`, `kimi`, `opencode`, `pi`, `qoder`, `qwen`, `vibe`): your local installation and login. The final word when
+  `factory`, `grok`, `kimi`, `opencode`, `pi`, `qoder`, `qwen`): your local installation and login. The final word when
   vendor reality is in doubt; it costs quota, so never run it by default.
 
 ### Long runs: does it hold up under real use?

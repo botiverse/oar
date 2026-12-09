@@ -28,7 +28,6 @@ test("built-in registry exposes concrete ACP runtimes, not a generic ACP identit
     "pi",
     "qwen",
     "qoder",
-    "vibe",
   ]);
   assert.equal(defaultRuntimes.get("acp"), undefined);
 });

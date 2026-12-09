@@ -1,12 +1,19 @@
 # Mistral Vibe
 
-Verified against the real `vibe-acp` with a scripted model provider (raw ACP
-probe, the shared behavior suite and a vendor suite), 2026-12-09, on Linux
-x64. No Mistral account, key or paid inference was used.
+**Community runtime**, maintained by [@zzy7517](https://github.com/zzy7517).
+Verified against the real `vibe-acp` with a scripted model provider (a raw
+ACP probe, the shared behavior suite and a vendor suite), and against a
+scripted `vibe-acp` stand-in for the session wire (the unit tests),
+2026-12-09, on Linux x64. No Mistral account, key or paid inference was
+used, and neither was Vibe's model catalog: every model here is one a
+`config.toml` declares.
 
-It lives in `packages/oar/src/runtimes/vibe/` and is exported from
-`@botiverse/oar/runtimes/vibe` and `defaultRuntimes`. Unit tests are in
-`tests/vibe/`; the behavior backend is `OAR_TEST=vibe-aimock`.
+It lives in `packages/oar/src/community/vibe/` and is exported from
+`@botiverse/oar/community`, not `defaultRuntimes`; a host adds it with
+`createRuntimeRegistry([...defaultRuntimes.list(), createVibeRuntime()])`.
+The `oar` CLI includes it. The scripted unit tests are in
+`tests/community/vibe/`; set `OAR_COMMUNITY_TESTS=1` to include them in a
+local unit run.
 
 Evidence baseline: `vibe-acp 3.2.1`, the version PyPI and the official
 installer (`uv tool install mistral-vibe`) resolve today. Versions are
@@ -26,24 +33,32 @@ and exits).
   state directory itself**: `config.toml` sits directly inside it, and a
   config one level deeper is ignored.
 - `config.toml` declares `[[providers]]` (`api_base`, `api_style`, `backend`,
-  `api_key_env_var`, `credential_command`), a `models` **map** keyed by alias,
-  `active_model`, `default_approval_policy` and session logging.
-- Credentials: `MISTRAL_API_KEY` (or a provider's own `api_key_env_var`), then
-  `$VIBE_HOME/.env`, then the OS keyring written by `vibe --setup`.
+  `api_key_env_var`, `credential_command`), a `models` **map** keyed by alias
+  with each model's `thinking_levels`, `active_model`, `default_approval_policy`
+  and session logging.
+- Credentials, in Vibe's order of precedence (read from its 3.2.1 source): a
+  provider's key variable (`MISTRAL_API_KEY` for the built-in Mistral provider)
+  in the process environment, then the same variable in `$VIBE_HOME/.env`,
+  then the OS keyring. A key entered at `vibe --setup` goes to the keyring
+  (service `ai.mistral.vibe`) and falls back to `.env`; a browser sign-in and
+  an OIDC session keep theirs in the keyring too (`ai.mistral.vibe.oidc`, or
+  `$VIBE_HOME/oidc_tokens.json` on a machine without one). A provider may
+  instead name a `credential_command` that prints its credential.
 - The agent runs its own tools (`bash`, `read_file`, `edit`, MCP tools through
-  code mode) inside its process. It does not forward terminal commands to the
-  client, even when the client advertises ACP's `terminal` capability.
+  code mode), each command in a child process of its own. It does not forward
+  terminal commands to the client, even when the client advertises ACP's
+  `terminal` capability.
 
 ## High-level mapping to OAR
 
 | Native concept or owner | Current OAR mapping |
 | --- | --- |
 | `VIBE_HOME`, `config.toml`, provider keys | `SessionOptions.env` (`VIBE_HOME`, `MISTRAL_API_KEY`, a provider's `api_key_env_var`, ...) or the environment OAR runs in. OAR writes nothing there. |
-| `vibe-acp` process | The session's process; it starts no child of its own, and ending it detaches the session. |
+| `vibe-acp` process | The session's process. Its tool commands are children of it; OAR reads none of them, and ending it detaches the session. |
 | Session | `Session.id` is the ACP session id; `resume` is ACP `session/load` (3.2.1 advertises `loadSession`, not `session/resume`), confirmed against `session/list` first. |
 | Prompt | One ACP `session/prompt`, one turn. |
-| Model | `SessionOptions.model` through the `model` config option (3.2.1 has no `session/set_model`), confirmed by the answer. |
-| Effort | `SessionOptions.effort` through the `thinking` config option (category `thought_level`), validated against the levels that model advertises. |
+| Model | `SessionOptions.model` through the `model` config option (3.2.1 has no `session/set_model`); the answer must report it back (`ModelConfirmationError` otherwise). |
+| Effort | `SessionOptions.effort` through the `thinking` config option (category `thought_level`), checked against the levels the target model advertises. |
 | Usage | The prompt answer's `usage` (this turn's input/output tokens); context usage from `usage_update`'s `used`/`size`. |
 | MCP servers | `SessionOptions.mcpServers` as ACP's `session/new.mcpServers`; stdio and http entries both attach. Their tools reach the model through the agent's own code mode, not as flat tools. |
 | Permissions | OAR answers `session/request_permission` with the widest allow on offer. |
@@ -58,7 +73,7 @@ images follow the advertised prompt capability (accepted). The session has no
 ### Open, resume and dispose
 
 `session()` checks the declared refusals, then runs the shared ACP opening:
-`initialize` (2.5–3.3 s cold), `session/new` (~0.5 s) and the model and effort
+`initialize` (2.5 to 3.3 s cold), `session/new` (~0.5 s) and the model and effort
 switches. `requestTimeoutMs` is 30 s; the load bound stays at the shared 60 s.
 
 A resume is `session/load`, because 3.2.1 advertises `sessionCapabilities
@@ -66,9 +81,10 @@ A resume is `session/load`, because 3.2.1 advertises `sessionCapabilities
 `session/resume`. `session/list` reports each session's `cwd`, so
 `resumeKeepsSessionCwd` is declared: a resume naming another directory is
 refused instead of guessing which directory the tools then use (3.2.1 accepts
-the load without saying). A load of an unknown id answers `-32602` `Session
-not found: <id>` with `data.session_id`, which is the adapter's
-`isResumeNotFound`.
+the load without saying), and an id the completed list does not hold is
+refused too (`ResumeCwdError`, reason `not_listed`), before `session/load` is
+asked. A load that still answers `-32602` `Session not found: <id>` with
+`data.session_id` is the adapter's `isResumeNotFound` (`SessionNotFoundError`).
 
 `dispose` closes the session with the advertised `session/close` and then ends
 the process. Close does not delete the saved session: a later load of the same
@@ -81,25 +97,38 @@ One prompt is one turn. A second `session/prompt` while one runs is answered
 `-32603 A turn is already running`: Vibe has no prompt queue and no steer
 channel, so the session declares `steer: false` and OAR holds its own queue.
 
-`session/cancel` ends the running turn with `stopReason: "cancelled"` and a
-zeroed `usage`, measured at 19 ms; OAR reports it as the runtime's own
-interruption. Abort does not end commands the agent's tools are still running:
-`endTurnProcessesOnAbort` is refused.
+`session/cancel` ends the running turn with `stopReason: "cancelled"`;
+measured at 18 to 19 ms while the agent waits on the model, and at ~1 s with a
+`bash` command running, which the agent ended too (the process was gone a
+second later, probed 3.2.1). OAR reports the turn as aborted by the host.
+What Vibe does with a command that outlives its tool call was not measured,
+and OAR reads no per-turn process tree, so `endTurnProcessesOnAbort` is
+refused.
 
 ### Models and effort
 
 `session/new` carries a `model` config option whose options are the configured
 model aliases, each with `_meta.thinking_levels`, and a `thinking` option in
-ACP's `thought_level` category for the model in effect. `listModels` opens one
-session and projects that menu: the model in effect is the default entry and
-carries its effort levels and default effort.
+ACP's `thought_level` category for the model in effect. For models a
+`config.toml` defines, the list on each choice was the `thinking` menu Vibe
+reported after switching to that model (probed with four narrowed sets,
+including an empty one, which Vibe reads as `[off]`); models from Vibe's model
+catalog were not switched to.
 
-An unlisted model is refused by the agent with `-32602` `Unknown model: …`.
-Effort is the adapter's own check: **3.2.1 accepts any `thinking` value**, echo
-and all, and even adds it to the model's advertised levels, so the shared echo
-confirmation cannot catch a level Vibe never offered. The adapter compares the
-requested level with the new model's menu before switching and refuses an
-unlisted one (`UnsupportedOptionError` on `effort`).
+`listModels` opens one session and projects that menu: every entry reports its
+own effort levels, and the model in effect is the default entry with the
+`thinking` option's current value as its default effort.
+
+Only an alias is accepted as `model`: an unlisted alias, a display name and a
+model id all answer `-32602` `Unknown model: …`, which OAR reports as
+`model_unavailable`.
+
+**3.2.1 accepts any `thinking` value**, echoing it back and even adding it to
+the model's advertised levels, so the shared echo confirmation cannot catch a
+level Vibe never offered. The adapter therefore refuses an effort outside the
+levels the *target* model advertises **before anything is switched**
+(`UnsupportedOptionError` on `effort`), and again if the switch answer's menu
+does not offer it. A model that advertises no level refuses every effort.
 
 ### Session MCP servers
 
@@ -109,7 +138,7 @@ turn, and the model sees it through the agent's own `search_tool_functions` as
 `mcp_<server>.tool`. An http entry (`{type: "http", name, url, headers}`) needs
 the agent's advertised `mcpCapabilities.http` (it is) and is discovered
 likewise. `env` spelled as an object instead of ACP's name/value pairs attaches
-nothing, silently — which is why the adapter only ever sends ACP's shape.
+nothing, silently, which is why the adapter only ever sends ACP's shape.
 
 Credentials inside an entry (`env` or `headers`) are refused
 (`mcpServerCredentials`), because Vibe keeps its own MCP descriptor cache and
@@ -120,41 +149,65 @@ them.
 
 3.2.1 has **no auth status query**: ACP `auth/status` answers `-32601`, and
 `initialize` offers `browser-auth` only when no key is configured. `authStatus`
-is therefore a local, offline presence check (`localOnly`): a non-empty
-`MISTRAL_API_KEY` in the environment or `$VIBE_HOME/.env`, or a key variable
-that a `config.toml` provider names. A browser sign-in lives in the OS keyring,
-which OAR does not read, so nothing found stays `unknown` rather than
+is therefore a local read (`localOnly`), and it never says `logged_in`: a
+present key says nothing about whether the provider accepts it. It answers
+`unknown` always, with a `configured` label for each key variable it finds set
+(`environment: MISTRAL_API_KEY`, `$VIBE_HOME/.env MISTRAL_API_KEY`, a
+provider's own `api_key_env_var` likewise, or a provider's
+`credential_command`), and a `detail` naming what is not set. A sign-in in the
+OS keyring is invisible to OAR, so nothing found is `unknown` as well, never
 `logged_out`.
 
 `login` and `logout` are not implemented: `authenticate` would open the system
 browser, and 3.2.1 advertises `agentCapabilities.auth.logout` without exposing
 a status query to confirm the result.
 
-`SessionOptions.env` reaches the agent and its tool subprocesses: an isolated
-`HOME`, `VIBE_HOME` and `XDG_*` are enough to run a whole session with no
-access to the user's own state.
+`SessionOptions.env` reaches the agent and its tool subprocesses. An isolated
+`HOME`, `VIBE_HOME` and `XDG_*` keep Vibe's own state and logs out of the
+user's directories, which is what the scripted suites run with; nothing
+sandboxes a tool command from reading them.
 
 ### Installation
 
 `OAR_VIBE_BIN` pins a binary; otherwise `vibe-acp` is resolved on `PATH`, then
-`~/.local/bin/vibe-acp` (uv's tool bin directory). The identity check reads
-`--help` (`Run Mistral Vibe in ACP mode`) and `--version` (`vibe-acp 3.2.1`).
+in uv's tool bin directories, in the order uv itself picks one (uv 0.11.26,
+the release Vibe's installer pins): `UV_TOOL_BIN_DIR`, `XDG_BIN_HOME`,
+`$XDG_DATA_HOME/../bin`, then `~/.local/bin`, which stays a last candidate for
+an older uv. The identity check reads `--help` (`Run Mistral Vibe in ACP mode`)
+and `--version` (`vibe-acp 3.2.1`). The `vibe` command sits in the same
+directory.
 
 `install` runs the vendor's script, `curl -fsSL https://mistral.ai/vibe/install.sh
-| bash`, which installs `uv` when missing and then `uv tool install --force
-mistral-vibe` on a GIL Python 3.14. What it writes (read from the script):
-uv's tool bin directory (`~/.local/bin`, or `$XDG_BIN_HOME`) and, under
-`$XDG_DATA_HOME/uv`, `tools/mistral-vibe` and the managed `python` it seeds.
-The installer is macOS/Linux only; on Windows Mistral documents the `uv tool
-install` command instead.
+| bash`: macOS and Linux only. When uv or Homebrew already holds
+`mistral-vibe` it upgrades that; otherwise it installs `uv` when missing and
+runs `uv tool install --force mistral-vibe` on a GIL Python 3.14. What it
+writes (read from the script): uv's tool bin directory, `~/.local/bin` for uv
+itself, and under `$XDG_DATA_HOME/uv` the `tools/mistral-vibe` tree plus the
+managed `python` it seeds. On Windows Mistral documents the `uv tool install`
+command instead.
 
 ### Updates
 
-No `checkUpdate`. `vibe --check-upgrade` answers from a local decision — it
-makes no HTTP request with a proxy forced in front of it, and 3.2.1 has no
-`update` subcommand — so OAR cannot name the release source the vendor reads.
-`upgrade` is left out for the same reason: the installer is the upgrade route
-and it rewrites the machine.
+No `checkUpdate` and no `upgrade`. `vibe update` exists in 3.2.1, like
+`--check-upgrade` ("Check for a Vibe update now, prompt to install it, and
+exit"), but the release source it reads and its behaviour without a terminal
+were not verified, so OAR names neither.
+
+### Failures
+
+A failed prompt is a JSON-RPC error, classified as follows (probed 3.2.1):
+
+| Vibe's answer | OAR's failure |
+| --- | --- |
+| `-32000` `Missing API key for <provider> provider.` or `Invalid API key (from env var …)` | `auth` |
+| `-31001` `Rate limit exceeded for <provider> (model: <model>).` | `rate_limited` |
+| `-32603` `Server error '<status> …' for url … : <provider message>` | by the shared status rules: `provider` for a 500, `overloaded` for a 503 or 529 |
+
+Vibe reports an `insufficient_quota` 429 with the same `-31001` as a
+throttle, so OAR reports quota exhaustion as `rate_limited` (advice: retry
+now) rather than inventing a class Vibe never sends. After one 401 the same
+session reports every later failure as `The <provider> credential was
+rejected. Update the API key and retry.` (`-32000`, still `auth`).
 
 ## Known gaps
 
@@ -168,6 +221,11 @@ and it rewrites the machine.
   found`: the source has to be loaded first, and that load replays its history
   into the copy's stream. `fork` stays refused until the adapter can open the
   source without that replay.
+- **Tool activity**: Vibe's tool calls arrive as ACP `tool_call` updates titled
+  `bash: <command>` with `_meta.tool_name`. OAR's shared ACP projection keeps
+  them, but `classifyTool` has no Vibe table, so each reports `kind: "other"`
+  with the command as its detail; the update carries stdout and stderr and no
+  exit code (that is only in the result the model sees).
 - **User questions**: the agent disables `ask_user_question` unless the ACP
   client declares `elicitation.form`, which OAR does not, so the tool never
   reaches the model (`userQuestions` refused).
@@ -179,7 +237,8 @@ and it rewrites the machine.
   reason in `refusedSessionOptions`.
 - **Browser authentication**: not driven by OAR. `vibe --setup` (or a
   `MISTRAL_API_KEY`) is the supported route.
-- **Update checks**: not implemented; see above.
+- **Account usage, skills, commands, tools**: no reader; OAR answers
+  `unsupported`.
 - **Subagent attribution**: opaque; child tool calls are not forwarded.
 - **Windows**: the installer path, the executable name and the whole adapter
   are unverified there.
@@ -188,23 +247,31 @@ and it rewrites the machine.
 
 - [`experiments/vibe-acp-probe.ts`](../../experiments/vibe-acp-probe.ts) and
   [`experiments/vibe-acp/README.md`](../../experiments/vibe-acp/README.md): the
-  handshake, config recipe, turn frames, permission shapes, cancel and overlap
-  answers, MCP discovery, provider failure classes, `/compact`, env delivery,
-  `session/list`/`load`/`fork`/`close`/`delete`, the fork's dependence on a loaded
-  source, and the process tree, each with the frame that shows it.
+  handshake, config recipe, turn frames, each model's levels against its menu,
+  permission requests answered and cancelled, cancel with and without a tool
+  command running, overlap answers, MCP discovery, provider failure classes,
+  `/compact`, env delivery, `session/list`/`load`/`fork`/`close`/`delete`, the
+  process tree and the `vibe` CLI's update commands, each with the frame that
+  shows it. The probe only ever runs against the scripted provider, in its own
+  `HOME` and `VIBE_HOME`.
 - `OAR_TEST=vibe-aimock pnpm sea-trial`: the shared behavior suite passes
   (17 passed; `accountUsage` and the two steer cases skip because the runtime
   does not offer them, not because of its name).
 - `OAR_TEST=vibe-aimock pnpm vitest run sea-trial/vendor/vibe.vendor.test.ts`:
-  request content, model and effort (including an unlisted level refused),
-  cancel, stdio and http MCP attachment, provider failure classes, and a resume.
-- `tests/vibe/*`: version reading, installation identity, declared refusals,
-  the effort menu check, model projection and the local credential presence.
+  request content, model and the reasoning effort the provider receives, every
+  model's levels and a switch to a second one, an unlisted level refused and an
+  unknown model, cancel, stdio and http MCP attachment, provider failure
+  classes, and a resume with both refusals.
+- `OAR_COMMUNITY_TESTS=1 pnpm vitest run tests/community/vibe`: version
+  reading, uv's tool bin directories and the install plan, declared refusals,
+  failure readers, the effort check and model projection, the local credential
+  read, and the session wire over a scripted `vibe-acp` (config options,
+  refusals before any switch, a cancel, resume rules, `listModels` with
+  redacted env secrets, the brand and the credential metadata).
 - The CLI contract, run by hand against 3.2.1 with an isolated `HOME`/
-  `VIBE_HOME` and an aimock provider: `oar installation vibe` reports 3.2.1 and
-  the shadowed `~/.local/bin/vibe-acp`; `oar models vibe` lists the configured
-  model with `[off*,low,medium,high,max]`; `oar account status vibe` answers
-  `logged in (<key variable>)` from the environment or `config.toml`, and
-  `status unknown` with the keyring note when none is configured; `oar run
-  vibe` completes a turn (`[turn completed]`, `[runtime exited: 0]`) and
-  `--resume <id>` continues the saved session.
+  `VIBE_HOME` and an aimock provider: `oar installation vibe` reports 3.2.1;
+  `oar models vibe` lists the configured model with `[off*,low,medium,high,max]`;
+  `oar account status vibe` answers `status unknown` (`--json` adds the
+  `configured` labels); `oar run vibe` completes a turn (`[turn completed]`,
+  `[runtime exited: 0]`), `--resume <id>` continues the saved session, and
+  `--effort bogus` is refused with the model's levels.

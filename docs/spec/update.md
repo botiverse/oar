@@ -86,7 +86,7 @@ Package-manager-owned or unrecognized Claude installations return
 | factory | `droid update --check` (exits 0 either way: "Update available: X" or "Already up to date!" decides) | `droid update` |
 | grok | `grok update --check --json` (exit is always 0; `error` decides) | `grok update` |
 | kimi | `code.kimi.com/kimi-code/latest`, or `code.kimi.ai` for the `global` region; only a newer release counts | `kimi upgrade -y` (from 0.43.0) |
-| codebuddy, dsh, qwen, qoder, vibe | none: OAR exposes no `checkUpdate` for them (`vibe --check-upgrade` makes no HTTP request with a proxy forced in front of it, and 3.2.1 has no `update` subcommand, so the vendor release source is unverified) | none |
+| codebuddy, dsh, qwen, qoder | none: OAR exposes no `checkUpdate` for them | none |
 | pi-durable | none: `@earendil-works/pi-durable` is the host's to install | none |
 | antigravity | The native CLI platform manifest; only a newer version counts | `agy update` |
 | bottega | `https://registry.npmjs.org/@botiverse/bottega/latest` (`version` field) | none: `install` reinstalls the global npm package; a bundled copy moves with OAR |

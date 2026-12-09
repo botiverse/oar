@@ -36,7 +36,6 @@ test("the complete resume declaration inventory is measured and never declares a
       "pi-durable": ["appendSystemPrompt"],
       qoder: null,
       qwen: ["appendSystemPrompt", "systemPrompt"],
-      vibe: null,
     });
     for (const { name, runtime } of runtimes) {
       for (const key of Object.keys(runtime.resumedSessionOptions ?? {})) {

@@ -24,9 +24,10 @@ function text(value: unknown): string | undefined {
 
 /**
  * Project a `session/new` answer's `model` config option into catalog
- * entries. Each model option carries its own `_meta.thinking_levels`, but
- * only the model in effect reports them for the session, so effort menus are
- * attached to that model alone (probed 3.2.1).
+ * entries. Every choice carries its own `_meta.thinking_levels` (probed
+ * 3.2.1), so each entry reports its own effort levels; the model in effect
+ * is the default entry, with the `thought_level` option's current value as
+ * its default effort.
  */
 export function projectVibeModels(response: unknown): ModelEntry[] | undefined {
   const root = asRecord(response);
@@ -35,7 +36,7 @@ export function projectVibeModels(response: unknown): ModelEntry[] | undefined {
     return undefined;
   }
   const current = text(modelOption.currentValue);
-  const thinking = asRecordList(root?.configOptions).find((option) => option.category === "thought_level");
+  const inEffect = text(asRecordList(root?.configOptions).find((option) => option.category === "thought_level")?.currentValue);
   const entries: ModelEntry[] = [];
   for (const model of asRecordList(modelOption.options)) {
     const id = text(model.value);
@@ -43,14 +44,14 @@ export function projectVibeModels(response: unknown): ModelEntry[] | undefined {
       continue;
     }
     const displayName = text(model.name);
-    const levels = id === current ? vibeThinkingLevels(root ?? {}, id) : [];
-    const defaultEffort = id === current ? text(thinking?.currentValue) : undefined;
+    const effortLevels = vibeThinkingLevels(root ?? {}, id);
+    const defaultEffort = id === current ? inEffect : undefined;
     entries.push({
       id,
       ...(displayName === undefined || displayName === id ? {} : { displayName }),
       ...(id === current ? { default: true as const } : {}),
-      ...(levels.length > 0 ? { effortLevels: levels } : {}),
-      ...(defaultEffort === undefined ? {} : { defaultEffort }),
+      ...(effortLevels.length > 0 ? { effortLevels } : {}),
+      ...(defaultEffort !== undefined && effortLevels.includes(defaultEffort) ? { defaultEffort } : {}),
     });
   }
   return entries;

@@ -6,12 +6,13 @@ import { expect, test } from "vitest";
 import type { ChatCompletionRequest, ChatMessage, LLMock } from "@copilotkit/aimock";
 import type { Session } from "../../packages/oar/src/contracts/session.js";
 import { promptAndWait } from "../../packages/oar/src/observe/turns.js";
-import { vibeRuntime } from "../../packages/oar/src/runtimes/vibe/index.js";
+import { createVibeRuntime } from "../../packages/oar/src/community/vibe/index.js";
 import { startVibeAimock } from "../harness/vibe-aimock.js";
 import { expectAvailable } from "./support/asserts.js";
 import { startHttpEcho, stdioEcho } from "./support/echo-mcp.js";
 
 const enabled = process.env.OAR_TEST === "vibe-aimock";
+const vibe = createVibeRuntime();
 
 /** The user text of one provider request, which is what these fixtures key on. */
 function userText(request: ChatCompletionRequest): string {
@@ -67,20 +68,51 @@ test.skipIf(!enabled)("Vibe sends the prompt, applies the model and effort, and 
   const provider = await startVibeAimock();
   let session: Session | undefined = undefined;
   try {
-    const installation = await vibeRuntime.installation();
+    const installation = await vibe.installation();
     expectAvailable(installation, "Mistral Vibe");
     const options = { cwd: provider.cwd, env: provider.env, model: "aimock-model", effort: "high" };
-    const catalog = await vibeRuntime.listModels(installation, options);
+    const catalog = await vibe.listModels(installation, options);
     expect(catalog).toMatchObject({ kind: "ok", models: [{ id: "aimock-model", default: true, effortLevels: ["off", "low", "medium", "high", "max"] }] });
-    session = await vibeRuntime.session(installation, options);
+    session = await vibe.session(installation, options);
     expect(await promptAndWait(session, "hello there", { timeoutMs: 60_000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
     const usage = session.usage();
     expect(session.model().value).toBe("aimock-model");
+    expect(session.effort().value).toBe("high");
     expect(usage.value.total?.output ?? 0).toBeGreaterThan(0);
     expect(JSON.stringify(conversation(provider.mock))).toContain("hello there");
-    expect(provider.mock.getRequests()[0]?.body?.model).toBe("aimock-model");
+    // The provider is asked for that model at that reasoning effort.
+    expect(provider.mock.getRequests()[0]?.body).toMatchObject({ model: "aimock-model", reasoning_effort: "high" });
     // 3.2.1 accepts any thinking value, so an unlisted one must be refused before the switch.
-    await expect(vibeRuntime.session(installation, { ...options, effort: "bogus" })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "effort" });
+    const unlisted = vibe.session(installation, { ...options, effort: "bogus" });
+    await expect(unlisted).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "effort" });
+  } finally {
+    await session?.dispose();
+    await provider.stop();
+  }
+}, 180_000);
+
+test.skipIf(!enabled)("every model reports its own effort levels, and a switch applies that model at a level of its own", async () => {
+  const provider = await startVibeAimock(undefined, [{ alias: "aimock-model" }, { alias: "aimock-small", thinkingLevels: ["off", "low"] }]);
+  let session: Session | undefined = undefined;
+  try {
+    const installation = await vibe.installation();
+    expectAvailable(installation, "Mistral Vibe");
+    const options = { cwd: provider.cwd, env: provider.env };
+    expect(await vibe.listModels(installation, options)).toMatchObject({ kind: "ok", models: [
+      { id: "aimock-model", default: true, effortLevels: ["off", "low", "medium", "high", "max"] },
+      { id: "aimock-small", effortLevels: ["off", "low"] },
+    ] });
+    session = await vibe.session(installation, { ...options, model: "aimock-small", effort: "low" });
+    expect(session.model().value).toBe("aimock-small");
+    expect(session.effort().value).toBe("low");
+    expect(await promptAndWait(session, "a small model please", { timeoutMs: 60_000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
+    expect(provider.mock.getRequests()[0]?.body).toMatchObject({ model: "aimock-small" });
+    // `high` is the other model's level: 3.2.1 would echo it on this model too, so OAR refuses it first.
+    const foreign = vibe.session(installation, { ...options, model: "aimock-small", effort: "high" });
+    await expect(foreign).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "effort" });
+    // A model the agent does not offer is model_unavailable.
+    const unknown = vibe.session(installation, { ...options, model: "not-a-model" });
+    await expect(unknown).rejects.toMatchObject({ name: "RuntimeFailureError", failure: "model_unavailable" });
   } finally {
     await session?.dispose();
     await provider.stop();
@@ -94,20 +126,15 @@ test.skipIf(!enabled)("a cancel ends the running turn without a failure", async 
   });
   let session: Session | undefined = undefined;
   try {
-    const installation = await vibeRuntime.installation();
+    const installation = await vibe.installation();
     expectAvailable(installation, "Mistral Vibe");
-    session = await vibeRuntime.session(installation, { cwd: provider.cwd, env: provider.env });
-    const running = session.prompt("slow please");
+    session = await vibe.session(installation, { cwd: provider.cwd, env: provider.env });
+    const running = promptAndWait(session, "slow please", { timeoutMs: 60_000 });
     await new Promise((resolve) => { setTimeout(resolve, 700); });
+    expect(session.status().value.kind).toBe("running");
     await session.abort();
-    const settled = await promptAndWait(session, "MORE", { timeoutMs: 100 }).catch(() => null);
-    expect(settled === null || settled.kind !== "ended" || settled.outcome.kind !== "failed").toBe(true);
-    const outcome = await running;
-    expect(outcome.response.body).toMatchObject({ kind: "accepted" });
-    for (let attempt = 0; attempt < 40 && session.status().value.kind !== "idle"; attempt += 1) {
-      // oxlint-disable-next-line no-await-in-loop -- polling the runtime's own status.
-      await new Promise((resolve) => { setTimeout(resolve, 250); });
-    }
+    // The cancelled turn ends as the runtime's own interruption, not as a failure.
+    expect(await running).toMatchObject({ kind: "ended", outcome: { kind: "aborted" } });
     expect(session.status().value.kind).toBe("idle");
     expect(await promptAndWait(session, "after the cancel", { timeoutMs: 60_000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
   } finally {
@@ -125,9 +152,9 @@ test.skipIf(!enabled)("stdio and http MCP entries attach as the agent discovers 
     });
     let stdioSession: Session | undefined = undefined;
     try {
-      const installation = await vibeRuntime.installation();
+      const installation = await vibe.installation();
       expectAvailable(installation, "Mistral Vibe");
-      stdioSession = await vibeRuntime.session(installation, { cwd: stdioProvider.cwd, env: stdioProvider.env, mcpServers: [stdioEcho("stdio-echo")] });
+      stdioSession = await vibe.session(installation, { cwd: stdioProvider.cwd, env: stdioProvider.env, mcpServers: [stdioEcho("stdio-echo")] });
       expect(await promptAndWait(stdioSession, "MCP_PROBE list the echo tools", { timeoutMs: 90_000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
       const toolResults = conversation(stdioProvider.mock)
         .filter((message) => message.role === "tool")
@@ -145,9 +172,9 @@ test.skipIf(!enabled)("stdio and http MCP entries attach as the agent discovers 
     });
     let httpSession: Session | undefined = undefined;
     try {
-      const installation = await vibeRuntime.installation();
+      const installation = await vibe.installation();
       expectAvailable(installation, "Mistral Vibe");
-      httpSession = await vibeRuntime.session(installation, { cwd: httpProvider.cwd, env: httpProvider.env, mcpServers: [{ type: "http", name: "http-echo", url: http.url }] });
+      httpSession = await vibe.session(installation, { cwd: httpProvider.cwd, env: httpProvider.env, mcpServers: [{ type: "http", name: "http-echo", url: http.url }] });
       expect(await promptAndWait(httpSession, "MCP_PROBE list the echo tools", { timeoutMs: 90_000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
       const namesConnector = conversation(httpProvider.mock).some((message) => JSON.stringify(message.content ?? "").includes("mcp_http_echo"));
       // The model sees the connector, and the agent keeps the descriptor it discovered.
@@ -168,6 +195,8 @@ test.skipIf(!enabled)("provider failures keep their classes", async () => {
     { marker: "RATE_429", reply: { status: 429, error: { type: "requests", code: "rate_limit_exceeded", message: "Rate limit reached for aimock-model." } }, failure: "rate_limited" },
     { marker: "QUOTA_429", reply: { status: 429, error: { type: "insufficient_quota", code: "insufficient_quota", message: "You exceeded your current quota." } }, failure: "rate_limited" },
     { marker: "SERVER_500", reply: { status: 500, error: { type: "server_error", code: "internal_error", message: "The server had an error." } }, failure: "provider" },
+    { marker: "UNAVAILABLE_503", reply: { status: 503, error: { type: "server_error", code: "service_unavailable", message: "The engine is currently overloaded." } }, failure: "overloaded" },
+    { marker: "OVERLOADED_529", reply: { status: 529, error: { type: "overloaded_error", code: "overloaded", message: "Overloaded." } }, failure: "overloaded" },
   ];
   for (const cell of cells) {
     const provider = await startVibeAimock((mock) => {
@@ -176,9 +205,9 @@ test.skipIf(!enabled)("provider failures keep their classes", async () => {
     });
     let session: Session | undefined = undefined;
     try {
-      const installation = await vibeRuntime.installation();
+      const installation = await vibe.installation();
       expectAvailable(installation, "Mistral Vibe");
-      session = await vibeRuntime.session(installation, { cwd: provider.cwd, env: provider.env });
+      session = await vibe.session(installation, { cwd: provider.cwd, env: provider.env });
       // oxlint-disable-next-line no-await-in-loop -- one session per failure class keeps the shape attributable.
       const run = await promptAndWait(session, `${cell.marker} please`, { timeoutMs: 90_000 });
       expect(run).toMatchObject({ kind: "ended", outcome: { kind: "failed", failure: cell.failure } });
@@ -194,21 +223,25 @@ test.skipIf(!enabled)("a resume continues the saved conversation", async () => {
   let session: Session | undefined = undefined;
   const home = await mkdtemp(path.join(tmpdir(), "oar-vibe-vendor-resume-"));
   try {
-    const installation = await vibeRuntime.installation();
+    const installation = await vibe.installation();
     expectAvailable(installation, "Mistral Vibe");
     await mkdir(provider.cwd, { recursive: true });
-    session = await vibeRuntime.session(installation, { cwd: provider.cwd, env: provider.env });
+    session = await vibe.session(installation, { cwd: provider.cwd, env: provider.env });
     expect(await promptAndWait(session, "REMEMBER_THIS_MARKER", { timeoutMs: 60_000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
     const id = session.id;
     await session.dispose();
-    session = await vibeRuntime.session(installation, { cwd: provider.cwd, env: provider.env, resume: id });
+    session = await vibe.session(installation, { cwd: provider.cwd, env: provider.env, resume: id });
     expect(session.id).toBe(id);
     expect(await promptAndWait(session, "AFTER_RESUME_MARKER", { timeoutMs: 60_000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
     const replayed = provider.mock.getRequests().map((entry) => entry.body);
     expect(JSON.stringify(replayed.at(-1)?.messages)).toContain("REMEMBER_THIS_MARKER");
     expect(JSON.stringify(replayed.at(-1)?.messages)).toContain("AFTER_RESUME_MARKER");
-    // A resume in another directory is refused rather than guessed: session/list names the saved cwd.
-    await expect(vibeRuntime.session(installation, { cwd: home, env: provider.env, resume: id })).rejects.toThrow();
+    // Another directory is refused rather than guessed: session/list names the saved cwd.
+    const elsewhere = vibe.session(installation, { cwd: home, env: provider.env, resume: id });
+    await expect(elsewhere).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "cwd", reason: "other_cwd" });
+    // An id the list does not hold is refused before session/load; `not_listed` does not say the history is gone.
+    const unlisted = vibe.session(installation, { cwd: provider.cwd, env: provider.env, resume: "never-saved" });
+    await expect(unlisted).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "cwd", reason: "not_listed" });
   } finally {
     await session?.dispose();
     await provider.stop();

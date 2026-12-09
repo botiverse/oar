@@ -49,12 +49,19 @@ async function makeRemovable(directory: string): Promise<void> {
   }));
 }
 
+/** One model of the aimock provider, as a `[models.<alias>]` table declares it. */
+export interface VibeAimockModel {
+  readonly alias: string;
+  /** `thinking_levels`, the model's own menu; Vibe's five default levels when omitted. */
+  readonly thinkingLevels?: readonly string[];
+}
+
 /**
  * `config.toml` naming one generic OpenAI-compatible provider. `models` is a
  * map keyed by alias, not an array of tables, and `api_key_env_var` is
  * optional (experiments/vibe-acp/README.md).
  */
-function configText(url: string): string {
+function configText(url: string, models: readonly VibeAimockModel[]): string {
   return [
     `active_model = ${JSON.stringify(VIBE_AIMOCK_MODEL)}`,
     "enable_telemetry = false",
@@ -76,12 +83,15 @@ function configText(url: string): string {
     'backend = "generic"',
     'api_key_env_var = "AIMOCK_API_KEY"',
     "",
-    `[models.${VIBE_AIMOCK_MODEL}]`,
-    `name = ${JSON.stringify(VIBE_AIMOCK_MODEL)}`,
-    'provider = "aimock"',
-    `alias = ${JSON.stringify(VIBE_AIMOCK_MODEL)}`,
-    'display_name = "aimock"',
-    "",
+    ...models.flatMap((model) => [
+      `[models.${model.alias}]`,
+      `name = ${JSON.stringify(model.alias)}`,
+      'provider = "aimock"',
+      `alias = ${JSON.stringify(model.alias)}`,
+      `display_name = ${JSON.stringify(model.alias)}`,
+      ...(model.thinkingLevels === undefined ? [] : [`thinking_levels = [${model.thinkingLevels.map((level) => JSON.stringify(level)).join(", ")}]`]),
+      "",
+    ]),
   ].join("\n");
 }
 
@@ -90,7 +100,10 @@ function configText(url: string): string {
  * `HOME`, `VIBE_HOME` and `XDG_*` tree (no config, sessions or logs of the
  * user's), and Vibe's `aimock` provider pointed at it with a dummy key.
  */
-export async function startVibeAimock(configure: (mock: LLMock) => void = baseFixtures): Promise<VibeAimockEnv> {
+export async function startVibeAimock(
+  configure: (mock: LLMock) => void = baseFixtures,
+  models: readonly VibeAimockModel[] = [{ alias: VIBE_AIMOCK_MODEL }],
+): Promise<VibeAimockEnv> {
   const mock = new LLMock({ port: 0 });
   configure(mock);
   await mock.start();
@@ -99,7 +112,7 @@ export async function startVibeAimock(configure: (mock: LLMock) => void = baseFi
   const vibeHome = path.join(root, "vibe");
   const cwd = path.join(root, "project");
   await Promise.all([home, vibeHome, cwd].map(async (directory) => { await mkdir(directory, { recursive: true }); }));
-  await writeFile(path.join(vibeHome, "config.toml"), configText(mock.url));
+  await writeFile(path.join(vibeHome, "config.toml"), configText(mock.url, models));
   return {
     cwd,
     vibeHome,
@@ -114,6 +127,9 @@ export async function startVibeAimock(configure: (mock: LLMock) => void = baseFi
       XDG_STATE_HOME: path.join(home, ".local", "state"),
       AIMOCK_API_KEY: "aimock",
       NO_COLOR: "1",
+      // Vibe's own switch for a keyring-less run (utils/keyring.py, 3.2.1): the agent
+      // then never reaches for the OS keyring, where the person's sign-in may live.
+      VIBE_TEST_DISABLE_KEYRING: "1",
     },
     stop: async () => {
       await mock.stop();

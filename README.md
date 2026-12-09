@@ -77,15 +77,6 @@ OAR is built in the open: the agents and people working on it talk, review and s
         Devin
       </a>
     </td>
-    <td align="center" width="112">
-      <a href="docs/runtimes/vibe.md">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="packages/oar/assets/brands/vibe-on-dark.svg">
-          <img src="packages/oar/assets/brands/vibe-on-light.svg" width="32" height="32" alt="">
-        </picture><br>
-        Mistral Vibe
-      </a>
-    </td>
   </tr>
   <tr>
     <td align="center" width="112">
@@ -190,6 +181,15 @@ host adds one with its own deployment and credentials, so they are not in
       <a href="docs/runtimes/bub.md">
         <img src="packages/oar/assets/brands/bub.svg" width="32" height="32" alt=""><br>
         Bub
+      </a>
+    </td>
+    <td align="center" width="112">
+      <a href="docs/runtimes/vibe.md">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="packages/oar/assets/brands/vibe-on-dark.svg">
+          <img src="packages/oar/assets/brands/vibe-on-light.svg" width="32" height="32" alt="">
+        </picture><br>
+        Mistral Vibe
       </a>
     </td>
   </tr>

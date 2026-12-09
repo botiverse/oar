@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { RuntimeFailureError } from "../../packages/oar/src/contracts/runtime-failure-error.js";
-import { isVibeSessionNotFound } from "../../packages/oar/src/runtimes/vibe/session.js";
-import { vibeFailureOutcome, vibeOpenFailure } from "../../packages/oar/src/runtimes/vibe/failure.js";
+import { RuntimeFailureError } from "../../../packages/oar/src/contracts/runtime-failure-error.js";
+import { isVibeSessionNotFound } from "../../../packages/oar/src/community/vibe/session.js";
+import { vibeFailureOutcome, vibeOpenFailure } from "../../../packages/oar/src/community/vibe/failure.js";
 
 /** A JSON-RPC rejection the way the SDK shapes it: `code`, `message` and `data`. */
 function rpcError(code: number, message: string, data?: unknown): Error {
@@ -12,6 +12,9 @@ test("a load of an unknown id is a missing session", () => {
   // verbatim from the probe: -32602 "Session not found: does-not-exist", data.session_id
   expect(isVibeSessionNotFound({ code: -32_602, message: "Session not found: does-not-exist", data: { session_id: "does-not-exist" } })).toBe(true);
   expect(isVibeSessionNotFound({ code: -32_602, message: "Session not found: abc" })).toBe(true);
+  // Either spelling on its own is that answer.
+  expect(isVibeSessionNotFound({ code: -32_602, message: "Invalid params", data: { session_id: "abc" } })).toBe(true);
+  expect(isVibeSessionNotFound({ code: -32_602, message: "Invalid params", data: { session_id: 7 } })).toBe(false);
   expect(isVibeSessionNotFound({ code: -32_602, message: "Invalid params" })).toBe(false);
   expect(isVibeSessionNotFound({ code: -32_000, message: "Session not found: abc" })).toBe(false);
   expect(isVibeSessionNotFound({ message: "Session not found: abc" })).toBe(false);

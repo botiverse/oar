@@ -1,6 +1,6 @@
 # @botiverse/oar
 
-Provider-independent TypeScript contracts and adapters for controlling and observing Antigravity, Bottega, Claude, Codex, CodeBuddy, DeepSeek Harness, Devin, Factory Droid, Grok, Kimi, Mistral Vibe, OpenCode, Pi, Qwen Code, and Qoder (plus optional-peer Cursor and Pi Durable, and community Mister Morph, Cybion, Dim and Bub).
+Provider-independent TypeScript contracts and adapters for controlling and observing Antigravity, Bottega, Claude, Codex, CodeBuddy, DeepSeek Harness, Devin, Factory Droid, Grok, Kimi, OpenCode, Pi, Qwen Code, and Qoder (plus optional-peer Cursor and Pi Durable, and community Mister Morph, Cybion, Dim, Bub and Mistral Vibe).
 
 ```ts
 import { defaultRuntimes, promptAndWait } from "@botiverse/oar";
@@ -158,7 +158,7 @@ The package has these public entry points, plus `@botiverse/oar/pi-durable` ([be
 - `@botiverse/oar/browser`: portable contracts, registry, session kernel, observe helpers, agent report formatting, suggested-versions manifest and helpers, and branding. No Node adapters, process helpers or local image-file loaders.
 - `@botiverse/oar/brands`: browser-safe runtime names and SVG icons.
 - `@botiverse/oar/suggested-versions`: browser-safe per-runtime suggested minimum versions manifest and helpers (`SUGGESTED_VERSIONS_URL`, `suggestedVersions`, `parseSuggestedVersions`, `checkSuggestedVersion`; see [suggested minimum versions](https://github.com/botiverse/oar/blob/main/docs/spec/update.md#suggested-minimum-versions)). The underlying JSON manifest is also exported as `@botiverse/oar/assets/suggested-versions.json`.
-- `@botiverse/oar/runtimes/<id>` (`claude`, `codex`, `codebuddy`, `devin`, `dsh`, `factory`, `pi`, `cursor`, `opencode`, `kimi`, `grok`, `antigravity`, `qwen`, `qoder`, `bottega`, `vibe`): one built-in runtime (`claudeRuntime`, …; cursor's is `createCursorRuntime`) without the others, for a host that needs only some of them (plus `@botiverse/oar/runtimes/codex/installation-candidates` for Codex executable candidate probing, and experimental Codex-only WebRTC realtime helpers `experimentalCodexRealtime` / `experimentalCodexReadVoiceSettings` / `experimentalCodexWriteVoiceSettings` / `experimentalCodexListRealtimeVoices` on `@botiverse/oar/runtimes/codex`; `./runtimes/pi-durable` is blocked in favor of `@botiverse/oar/pi-durable`). Each entry stays at about 1 to 2.5 MB of heap where the root entry takes about 50 MB (Node 26, [#405](https://github.com/botiverse/oar/pull/405)): the ACP SDK (about 20 MB) loads only on the first call that speaks ACP (a session, a model list, a usage, sign-in or status read on an ACP entry, the Qwen provider facade), and the pi and cursor SDKs when theirs first run. Node-only.
+- `@botiverse/oar/runtimes/<id>` (`claude`, `codex`, `codebuddy`, `devin`, `dsh`, `factory`, `pi`, `cursor`, `opencode`, `kimi`, `grok`, `antigravity`, `qwen`, `qoder`, `bottega`): one built-in runtime (`claudeRuntime`, …; cursor's is `createCursorRuntime`) without the others, for a host that needs only some of them (plus `@botiverse/oar/runtimes/codex/installation-candidates` for Codex executable candidate probing, and experimental Codex-only WebRTC realtime helpers `experimentalCodexRealtime` / `experimentalCodexReadVoiceSettings` / `experimentalCodexWriteVoiceSettings` / `experimentalCodexListRealtimeVoices` on `@botiverse/oar/runtimes/codex`; `./runtimes/pi-durable` is blocked in favor of `@botiverse/oar/pi-durable`). Each entry stays at about 1 to 2.5 MB of heap where the root entry takes about 50 MB (Node 26, [#405](https://github.com/botiverse/oar/pull/405)): the ACP SDK (about 20 MB) loads only on the first call that speaks ACP (a session, a model list, a usage, sign-in or status read on an ACP entry, the Qwen provider facade), and the pi and cursor SDKs when theirs first run. Node-only.
 - `@botiverse/oar/observe`: the browser-safe pure derivations over `RawEvent`s and `Event`s (`eventsOf`, `graphOf`, `usageOf`, `observeAgent`, `reduceStatus`, `tasksOf`, `observeStalls`, `classifyTool`, `reduceConversation`, `reduceSessionView`, …) with no Node or adapter imports, so a browser or Electron-renderer bundle can import it directly. The root export re-exports all of them.
   It also supplies `failureAdvice` (recovery timing per `FailureClass`) and `noticeText`, `noticeTone`, `phaseLabel`, `failureText` and `taskStatusLabel`, alongside `toolActionLabel` and `toolGroupSummary`: English display wording for OAR types, usable in JavaScriptCore too. Wording may change in a minor release; hosts must use the typed values for decisions, not parse the text ([display wording](https://github.com/botiverse/oar/blob/main/docs/spec/conversation.md#display-wording)).
 - `@botiverse/oar/kernel`: the runtime-author SPI. `createSessionKernel` is the record stream every built-in adapter is built on (dense `seq`, cursor replay, control recording, the reachability rule) and `sealSession` derives the `Session` API face over an adapter. Pair with `defineRuntime` to ship a custom runtime (a scripted runtime for a host's tests, an in-process agent) without re-implementing the stream contract. `inputImagesRefusal` and `withInputImages` apply the image rules every built-in runtime keeps, so a custom runtime refuses the inputs they refuse. `withdrawHeld` applies `Session.withdraw` to an adapter-held queue; its `HeldInput` type is public too.
@@ -173,7 +173,7 @@ Brand SVGs (`<runtime-id>.svg`, plus themed `*-on-light.svg`/`*-on-dark.svg` var
 
 Antigravity, CodeBuddy, Devin, Grok, Kimi (ACP fallback), and OpenCode share an internal ACP v1 transport and session kernel, but only their concrete runtime identities are public. The registry deliberately does not expose a generic `acp` runtime. The pi SDK (`@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai`, also direct `dependencies` of `@botiverse/oar-cli`) and bottega's command line (`@botiverse/bottega`) are declared under `optionalDependencies` of `@botiverse/oar`: all three install by default, and hosts that want a slim install without them can opt out with `npm install --omit=optional` (`pnpm install --no-optional`; note that this omits every optional dependency in the dependency tree, not only these). Without those packages, Pi remains in `defaultRuntimes` and its `installation()` reports `unsupported` with `code: "dependency_missing"`; bottega remains too, and runs a `bottega` on PATH or `OAR_BOTTEGA_BIN` instead, or reports `not_found`. `@cursor/sdk` is an optional peer dependency, and cursor is not in `defaultRuntimes`: install the SDK (`npm install @cursor/sdk@1.5.3`) and hand it over, `createRuntimeRegistry([...defaultRuntimes.list(), createCursorRuntime({ sdk: () => import("@cursor/sdk") })])`. Written in your code, that import fails your compile if the package is missing. It is Cursor's own package under Cursor's terms, and it signs in with `CURSOR_API_KEY` or its own `Cursor.auth.login()`. `createCursorRuntime({ execution: "subprocess", sdkModule: import.meta.resolve("@cursor/sdk") })` instead runs the SDK in a Node child per session, which takes `SessionOptions.env` and whose crash is recorded as `exited` ([execution modes](https://github.com/botiverse/oar/blob/main/docs/runtimes/cursor.md#execution-modes)).
 
-Community runtimes are contributed and maintained outside the core team (each maintainer is named on its runtime page). They ship in this package from a separate entry point, `@botiverse/oar/community`, and are not in `defaultRuntimes`: `createRuntimeRegistry([...defaultRuntimes.list(), createMorphRuntime()])` adds [Mister Morph](https://github.com/botiverse/oar/blob/main/docs/runtimes/morph.md), driven through its Console Runtime API, and `createCybionRuntime({ baseUrl, apiKey })` adds [Cybion](https://github.com/botiverse/oar/blob/main/docs/runtimes/cybion.md), which drives a server-side Thread through its Agent API, and `createDimRuntime()` adds [Dim](https://github.com/botiverse/oar/blob/main/docs/runtimes/dim.md), driven through its ACP gateway, and `createBubRuntime()` adds [Bub](https://github.com/botiverse/oar/blob/main/docs/runtimes/bub.md), driven through its ACP server plugin. The `oar` CLI adds Mister Morph, Dim and Bub; it leaves Cybion out, because a Cybion runtime needs a deployment URL and an API key that only the embedding host has.
+Community runtimes are contributed and maintained outside the core team (each maintainer is named on its runtime page). They ship in this package from a separate entry point, `@botiverse/oar/community`, and are not in `defaultRuntimes`: `createRuntimeRegistry([...defaultRuntimes.list(), createMorphRuntime()])` adds [Mister Morph](https://github.com/botiverse/oar/blob/main/docs/runtimes/morph.md), driven through its Console Runtime API, and `createCybionRuntime({ baseUrl, apiKey })` adds [Cybion](https://github.com/botiverse/oar/blob/main/docs/runtimes/cybion.md), which drives a server-side Thread through its Agent API, and `createDimRuntime()` adds [Dim](https://github.com/botiverse/oar/blob/main/docs/runtimes/dim.md), driven through its ACP gateway, and `createBubRuntime()` adds [Bub](https://github.com/botiverse/oar/blob/main/docs/runtimes/bub.md), driven through its ACP server plugin, and `createVibeRuntime()` adds [Mistral Vibe](https://github.com/botiverse/oar/blob/main/docs/runtimes/vibe.md), driven through its ACP server `vibe-acp`. The `oar` CLI adds Mister Morph, Dim and Bub; it leaves Cybion out, because a Cybion runtime needs a deployment URL and an API key that only the embedding host has.
 
 **Pi Azure provider (since Pi 1.0.3):** the provider is `azure`, not
 `azure-openai-responses`; use that prefix in native provider configuration and
@@ -216,13 +216,6 @@ refused until probed ([mapping](https://github.com/botiverse/oar/blob/main/docs/
 attaches stdio/HTTP session MCP entries, switches model and effort synchronously
 via `session/set_config_option`, and enforces the saved directory via `session/list`
 ([mapping](https://github.com/botiverse/oar/blob/main/docs/runtimes/devin.md)).
-`vibeRuntime` (Mistral Vibe's `vibe-acp`, isolated process per session) is in
-`defaultRuntimes`: ACP `session/new` over stdio, the model and thinking config
-options with an effort menu check the agent's own echo cannot make, stdio and
-HTTP session MCP entries the agent reaches through its code mode, usage from the
-prompt answer, a local-only credential presence check, and the vendor installer
-([mapping](https://github.com/botiverse/oar/blob/main/docs/runtimes/vibe.md)).
-
 `factoryRuntime` (Factory's `droid exec` stream-jsonrpc, one process per session) is
 too: droid's own steering, an OAR-held queue, models and effort read back from droid,
 and sign-in, status and logout through droid's ACP entry. Install `droid` separately
@@ -385,7 +378,7 @@ stdio entries with `env` and HTTP entries with `headers` through bridge stdin.
 
 The `bottega`, `pi-durable`, `morph` and `cybion` runtimes refuse `mcpServers`.
 OAR keeps entry `env` and `headers` values out of records and errors.
-Antigravity, Devin, Cybion, Dim and Bub declare `mcpServerCredentials` when
+Antigravity, Devin, Cybion, Dim, Bub and Mistral Vibe declare `mcpServerCredentials` when
 refusing entries that carry these values. Every runtime refuses the
 names `__proto__`, `__defineGetter__`, `__defineSetter__`, `__lookupGetter__`
 and `__lookupSetter__` (`option: "mcpServers"`), which some runtimes drop
@@ -490,7 +483,7 @@ judges the result by the version the same executable reports afterwards,
 never by its exit code. oar never upgrades on its own. Claude, Codex, Factory, Grok, Kimi,
 Antigravity, and standalone Pi (`createPiRuntime({ execution: "subprocess", command: "pi" })`) have both; Bottega and Devin have only `checkUpdate`; OpenCode has only `upgrade`
 (v2); CodeBuddy, DSH, Qwen, Qoder, bundled/SDK Pi, Cursor, Pi Durable,
-Mister Morph, Cybion, Dim and Bub have neither (Pi's SDK is an optional dependency and
+Mister Morph, Cybion, Dim, Bub and Mistral Vibe have neither (Pi's SDK is an optional dependency and
 Cursor's an exact peer dependency).
 See [runtime updates](https://github.com/botiverse/oar/blob/main/docs/spec/update.md).
 
@@ -636,7 +629,7 @@ SDK user/project skill directories with `view: "discovered"`, without loading
 hooks or MCP servers; malformed/unreadable metadata makes the result partial.
 Antigravity, Devin, DSH, Factory and Qwen expose `skills` (`commands`,
 `mcpServers` and `tools` unsupported); Bottega, CodeBuddy, Qoder, Cybion, Pi Durable,
-Mister Morph, Dim and Bub inventory queries are all unsupported.
+Mister Morph, Dim, Bub and Mistral Vibe inventory queries are all unsupported.
 
 ```ts
 const catalog = await runtime.commands(installation, { cwd: "/my/project" });

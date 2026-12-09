@@ -31,7 +31,7 @@ The website SVG files below were retrieved for runtime identification without an
 `light` and `dark` refer to the destination background. Claude Code, Antigravity
 and Devin retain their single color assets and use the default fallback on both
 backgrounds.
-Codex, Grok, Cursor, OpenCode, CodeBuddy, DeepSeek Harness, Qoder and Muse Code variants replace the upstream `currentColor` with explicit black or dark-gray (`#111111` for Qoder) on light backgrounds and white on dark backgrounds
+Codex, Grok, Cursor, OpenCode, CodeBuddy, DeepSeek Harness, Qoder, Muse Code and Mistral Vibe variants replace the upstream `currentColor` with explicit black or dark-gray (`#111111` for Qoder) on light backgrounds and white on dark backgrounds
 so they work in external `<img>` elements. Kimi's light variant changes
 its white foreground to black; its dark variant is unchanged. These are local
 color adaptations of the MIT-licensed LobeHub (and Qoder) paths, not separately sourced
