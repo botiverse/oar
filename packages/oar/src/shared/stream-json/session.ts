@@ -235,8 +235,9 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
       const blocked = kernel.unreachable() ?? (compaction?.busy() === true && !compaction.admitted()
         ? { kind: "rejected", code: "busy", reason: "Claude has not yet dispatched the compact command that abort would cancel" } as const : null);
       const request = kernel.request("toRuntime", { kind: "abort" }, { id: requestId });
-      if (blocked !== null || (!nativeBusy() && compaction?.busy() !== true && !(canCancelQueued && state.projection.unstartedInputs.size > 0))) {
-        return { request, response: kernel.respond(request.id, blocked ?? { kind: "rejected", code: "no_active_turn", reason: "no active turn" }) };
+      const refused = blocked ?? kernel.unreachable();
+      if (refused !== null || (!nativeBusy() && compaction?.busy() !== true && !(canCancelQueued && state.projection.unstartedInputs.size > 0))) {
+        return { request, response: kernel.respond(request.id, refused ?? { kind: "rejected", code: "no_active_turn", reason: "no active turn" }) };
       }
       const revision = turnRevision;
       observingCancellation ??= { revision, result: cancellation === null ? child.observeCancellation() : Promise.resolve(cancellation) };
