@@ -63,3 +63,22 @@ test("a synthetic informational message stays out of the reply and preserves a s
   ];
   expect(replay(frames).flatMap(body => body.events)).toEqual([{ kind: "turn_ended", outcome: { kind: "completed" } }]);
 });
+
+// #1329, claude 2.1.337: an unchecked auto-mode denial ends with is_error, subtype
+// "success", the model's closing text in result, and the reason in errors.
+test("an error result's errors are its reason even when result carries the model's closing text", () => {
+  const autoModeUnchecked = "Auto mode could not check some actions Claude tried, so they did not run: Bash. To run them, use another permission mode. [auto_mode_unchecked]";
+  const [body] = replay([{
+    type: "result", subtype: "success", is_error: true, terminal_reason: "completed", stop_reason: "end_turn", result: "finished",
+    permission_denials: [{ tool_name: "Bash", tool_use_id: "PERMISSION_PHASE_1", tool_input: { command: "true" }, auto_mode_unchecked: "no_check_in_session" }],
+    errors: [autoModeUnchecked],
+  }]);
+  expect(body?.events).toMatchObject([{ kind: "turn_ended", outcome: { kind: "failed", reason: autoModeUnchecked } }]);
+});
+
+test("an error result without errors text keeps result as its reason", () => {
+  for (const errors of [undefined, [], [""]]) {
+    const [body] = replay([{ type: "result", subtype: "success", is_error: true, result: "API Error: 400 boom", ...(errors === undefined ? {} : { errors }) }]);
+    expect(body?.events).toMatchObject([{ kind: "turn_ended", outcome: { kind: "failed", reason: "API Error: 400 boom" } }]);
+  }
+});

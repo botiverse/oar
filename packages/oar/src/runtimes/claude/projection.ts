@@ -76,14 +76,17 @@ function resultOutcome(state: ClaudeProjectionState, message: JsonRecord, assist
   }
   if (message.is_error === true || (synthetic && (assistant.is_api_error_message === true || typeof assistant.error === "string"))) {
     // Vendor quirk (pinned 2026-08-22): claude can report is_error=true with
-    // subtype "success" and put the actual error text in result.
+    // subtype "success" and put the actual error text in result. Since 2.1.337
+    // (#1329) result can instead hold the model's closing text while errors
+    // holds the reason, so non-empty errors text wins over result.
     const text = typeof message.result === "string" && message.result.length > 0
       ? message.result
       : undefined;
     const subtype = typeof message.subtype === "string" && message.subtype !== "success"
       ? message.subtype
       : undefined;
-    return claudeFailure(diagnostic || (text ?? claudeResultReason(subtype, message.errors)), {
+    const hasErrors = Array.isArray(message.errors) && message.errors.some(error => typeof error === "string" && error.length > 0);
+    return claudeFailure(diagnostic || (hasErrors || text === undefined ? claudeResultReason(subtype, message.errors) : text), {
       category: typeof assistant?.error === "string" ? assistant.error : null,
       apiError: assistant?.api_error,
       rateLimitInfo: asRecord(asRecord(assistant?.api_error_params)?.rate_limit_info),
