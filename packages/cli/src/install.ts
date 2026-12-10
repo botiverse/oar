@@ -1,5 +1,6 @@
 import type { Command } from "commander";
 import type { AvailableInstallation, InstallPlan, InstallResult, InstallStep, Runtime } from "@botiverse/oar";
+import { timeoutOption } from "./timeout-option.js";
 
 // Pure shape of one `oar install` row, so the action stays a print loop and
 // the mapping can be pinned by tests without running any installer.
@@ -112,10 +113,8 @@ export function registerInstallCommand(program: Command, require: (id: string) =
     .option("--json", "print the report as JSON")
     .option("--timeout <ms>", "installer timeout in milliseconds")
     .action(async (id: string, flags: { plan?: boolean; line?: string; json?: boolean; timeout?: string }) => {
-      const timeoutMs = flags.timeout === undefined ? undefined : Number(flags.timeout);
-      if (timeoutMs !== undefined && !(Number.isInteger(timeoutMs) && timeoutMs > 0)) {
-        process.stderr.write("--timeout must be a positive integer number of milliseconds\n");
-        process.exitCode = 1;
+      const timeoutMs = timeoutOption(flags.timeout);
+      if (timeoutMs === null) {
         return;
       }
       const runtime = require(id);

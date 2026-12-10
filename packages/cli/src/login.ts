@@ -8,6 +8,7 @@ import type {
   Runtime,
 } from "@botiverse/oar";
 import { terminalInteraction } from "./login-terminal.js";
+import { timeoutOption } from "./timeout-option.js";
 
 // Beside the login, so the CLI entry stays within its import limit.
 export { registerLogoutCommand } from "./logout.js";
@@ -139,15 +140,6 @@ export function loginExitCode(report: LoginReport): number {
   return report.result?.kind === "cancelled" ? 130 : 1;
 }
 
-function timeoutOption(timeout: string | undefined): number | undefined | null {
-  const timeoutMs = timeout === undefined ? undefined : Number(timeout);
-  if (timeoutMs !== undefined && !(Number.isInteger(timeoutMs) && timeoutMs > 0)) {
-    process.stderr.write("--timeout must be a positive integer number of milliseconds\n");
-    process.exitCode = 1;
-    return null;
-  }
-  return timeoutMs;
-}
 
 /** `oar account status [runtime]`: whether each runtime is logged in; changes nothing. */
 export function registerStatusCommand(account: Command, selected: (id: string | undefined) => readonly Runtime[]): void {
