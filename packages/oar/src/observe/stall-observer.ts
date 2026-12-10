@@ -50,16 +50,23 @@ export function observeStalls(
     }, delayMs);
   };
 
+  let replaying = true;
   const unsubscribe = session.rawEvents((record) => {
     status = reduceStatus(status, record, session.id);
     const lastEvent = record.kind === "frame" ? record.body.events.at(-1) : undefined;
     lastRecordKind = lastEvent === undefined ? record.kind : `frame:${lastEvent.kind}`;
+    if (replaying) { return; }
     if (status.kind === "running") {
       arm();
     } else {
       disarm();
     }
-  });
+  }, { sessionId: session.id, afterSeq: -1 });
+  replaying = false;
+  if (status.kind === "running") {
+    const remaining = options.stallAfterMs - (Date.now() - status.lastEventAt);
+    arm(Number.isFinite(remaining) ? Math.min(MAX_TIMER_MS, Math.max(0, remaining)) : options.stallAfterMs);
+  }
 
   return () => {
     disarm();
