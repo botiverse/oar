@@ -60,6 +60,12 @@ function proxyRun(channel: CursorChannel, key: number, value: unknown): CursorRu
     stream: () => proxyStream(channel, key),
     wait: async () => { const result = await channel.call("wait", [key]); return result; },
     cancel: async () => { await channel.call("cancel", [key]); },
+    release() {
+      channel.forget(key);
+      void (async (): Promise<void> => {
+        try { await channel.call("releaseRun", [key]); } catch { /* The child may already have exited. */ }
+      })();
+    },
   };
   if (described.steer !== true) { return run; }
   return {

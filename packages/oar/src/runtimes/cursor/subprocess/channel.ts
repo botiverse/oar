@@ -24,6 +24,8 @@ export interface CursorChannel {
   start(method: string, args: readonly unknown[], onEvent?: (value: unknown) => void): { readonly id: number; readonly reply: Promise<unknown> };
   /** `start`, awaiting the reply. */
   call(method: string, args: readonly unknown[], onEvent?: (value: unknown) => void): Promise<unknown>;
+  /** Drop a retained event listener once a long-lived call (e.g. `send`) no longer produces events. */
+  forget(id: number): void;
   /** Called once when the child exits, whether stopped or not. */
   onExit(listener: (exit: CursorChildExit) => void): void;
   /** True once `stop()` asked the child to end (after waiting for agent closes): an exit from then on was asked for. */
@@ -152,7 +154,14 @@ export async function openCursorChannel(
         try { await reply.promise; } catch { /* The caller sees it. */ } finally { closing.delete(reply.promise); }
       })();
     }
-    if (!EVENTS_UNTIL_REPLY.has(method)) { return { id, reply: reply.promise }; }
+    if (!EVENTS_UNTIL_REPLY.has(method)) {
+      if (onEvent !== undefined) {
+        void (async (): Promise<void> => {
+          try { await reply.promise; } catch { events.delete(id); }
+        })();
+      }
+      return { id, reply: reply.promise };
+    }
     return { id, reply: (async (): Promise<unknown> => {
       try { return await reply.promise; } finally { events.delete(id); }
     })() };
@@ -163,6 +172,9 @@ export async function openCursorChannel(
     async call(method, args, onEvent) {
       const value = await start(method, args, onEvent).reply;
       return value;
+    },
+    forget(id) {
+      events.delete(id);
     },
     onExit(listener) {
       if (exit === null) { exitListeners.push(listener); } else { listener(exit); }

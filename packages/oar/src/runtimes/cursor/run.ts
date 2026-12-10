@@ -104,11 +104,15 @@ export function stopOrphan(run: CursorRun, record: (frame: CursorFrame) => void)
   void (async (): Promise<void> => {
     const terminal = observeRun(run, record);
     try {
-      await run.cancel();
-    } catch {
-      // It may have ended on its own.
+      try {
+        await run.cancel();
+      } catch {
+        // It may have ended on its own.
+      }
+      record(await terminal);
+    } finally {
+      run.release?.();
     }
-    record(await terminal);
   })();
 }
 

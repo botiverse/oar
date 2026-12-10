@@ -64,6 +64,8 @@ export interface CursorRun {
   cancel(): Promise<void>;
   /** Present on runs that take mid-run input; settles once the agent took the text or handed it back. */
   steer?(text: string): Promise<SteerAckOutcome>;
+  /** Optional adapter-side cleanup after the run finishes (used by the subprocess proxy to free host/child run entries). */
+  release?(): void;
 }
 
 export interface CursorAgent {
