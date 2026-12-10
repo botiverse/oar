@@ -3,9 +3,10 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
-import { claudeInstallation, promptAndWait, type Session, type SessionOptions, claudeRuntime } from "../../packages/oar/src/index.js";
+import { claudeInstallation, promptAndWait, type Session, type SessionOptions, type TurnOutcome, claudeRuntime } from "../../packages/oar/src/index.js";
 
 import { asRecord } from "../../packages/oar/src/shared/json.js";
+import { releaseVersion, versionAtLeast } from "../../packages/oar/src/shared/update.js";
 import { startClaudeAimock } from "../harness/aimock.js";
 import { expectAvailable } from "./support/asserts.js";
 
@@ -66,8 +67,10 @@ async function fixture(tool: "Write" | "Bash" = "Write", severity = 90, autoMode
   };
 }
 
-async function phase(session: Session, marker: string, mode: string): Promise<string> {
-  expect(await promptAndWait(session, marker, { timeoutMs: 25_000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
+const COMPLETED: Partial<TurnOutcome> = { kind: "completed" };
+
+async function phase(session: Session, marker: string, mode: string, outcome = COMPLETED): Promise<string> {
+  expect(await promptAndWait(session, marker, { timeoutMs: 25_000 })).toMatchObject({ kind: "ended", outcome });
   const init = session.records().flatMap((record) => record.kind === "frame" && record.body.type === "system/init" ? [asRecord(record.body.native)] : []).at(-1);
   expect(init?.permissionMode).toBe(mode);
   expect(session.records().filter((record) => record.kind === "request" && record.direction === "toApp")).toEqual([]);
@@ -133,7 +136,17 @@ test.skipIf(process.env.OAR_TEST !== "claude-aimock").each([0, 90])("Claude plan
     const installation = await claudeInstallation();
     expectAvailable(installation, "Claude");
     session = await claudeSession(installation, { ...setup.options, launchArgs: [...setup.options.launchArgs ?? [], "--permission-mode=plan"] });
-    const results = await phase(session, "PERMISSION_PHASE_1", "plan");
+    // Since 2.1.337 the result frame marks a turn with an unchecked denial
+    // is_error (subtype success, errors [... "[auto_mode_unchecked]"]).
+    const version = installation.via === "executable" && installation.version !== undefined ? releaseVersion(installation.version) : undefined;
+    const unchecked = version !== undefined && versionAtLeast(version, "2.1.337");
+    const results = await phase(session, "PERMISSION_PHASE_1", "plan", unchecked ? { kind: "failed", failure: "unknown" } : COMPLETED);
+    if (unchecked) {
+      const ended = session.records().flatMap((record) => record.kind === "frame"
+        ? record.body.events.flatMap((event) => event.kind === "turn_ended" && event.outcome.kind === "failed" ? [event.outcome.reason] : []) : []);
+      expect(ended).toHaveLength(1);
+      expect(ended[0]).toContain("[auto_mode_unchecked]");
+    }
     expect(setup.classifierCalls()).toBe(0);
     expect(await setup.wrote("PERMISSION_PHASE_1"), results).toBe(false);
     const decisions = session.records().flatMap((record) => {
