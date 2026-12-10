@@ -57,9 +57,24 @@ function removeDirectory(directory: string): void {
   rmSync(directory, { recursive: true, force: true });
 }
 
+function isOwnedDirectory(directory: string): boolean {
+  try {
+    const stats = lstatSync(directory);
+    if (!stats.isDirectory()) { return false; }
+    const uid = process.getuid?.();
+    return uid === undefined || stats.uid === uid;
+  } catch {
+    return false;
+  }
+}
+
 function removeLive(): void {
   for (const directory of live) {
-    removeDirectory(directory);
+    try {
+      removeDirectory(directory);
+    } catch {
+      // Best-effort exit cleanup: one locked directory must not skip removing the rest.
+    }
   }
   live.clear();
 }
@@ -141,6 +156,9 @@ async function sweepRoot(root: string, prefix: string): Promise<void> {
       return;
     }
     const directory = path.join(root, name);
+    if (!isOwnedDirectory(directory)) {
+      return;
+    }
     releaseFifos(directory);
     await rm(directory, { recursive: true, force: true }).catch((): undefined => undefined);
   }));
