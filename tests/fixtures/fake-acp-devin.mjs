@@ -308,13 +308,49 @@ function routeTerminalPrompt(req, text) {
   return true;
 }
 
+function emitCompaction(status, sessionId = activeSessionId, extra = {}) {
+  send({
+    jsonrpc: "2.0",
+    method: "_cognition.ai/compaction",
+    params: { status, sessionId, ...extra },
+  });
+}
+
+function emitAsyncCompaction(req, finalStatus, extra = {}) {
+  // devin 3000.17.16 returns end_turn before emitting async _cognition.ai/compaction frames.
+  send({ jsonrpc: "2.0", id: req.id, result: { stopReason: "end_turn" } });
+  setTimeout(() => { emitCompaction("started"); }, 30);
+  setTimeout(() => { emitCompaction(finalStatus, activeSessionId, extra); }, 50);
+}
+
+const compactionPrompts = {
+  "compact-complete": (req) => { emitAsyncCompaction(req, "completed", { summary: "Summary text" }); },
+  "compact-fail": (req) => { emitAsyncCompaction(req, "failed"); },
+  "compact-midturn": (req) => {
+    emitCompaction("started");
+    setTimeout(() => { emitCompaction("completed", activeSessionId, { summary: "Mid-turn summary" }); finishPrompt(req, "after-compaction"); }, 30);
+  },
+  "compact-foreign": (req) => {
+    emitCompaction("started", "other-session");
+    emitCompaction("completed", "other-session", { summary: "Foreign summary" });
+    finishPrompt(req, "root-only");
+  },
+};
+
+function routeCompactionPrompt(req, text) {
+  const handler = compactionPrompts[text];
+  if (handler === undefined) { return false; }
+  handler(req);
+  return true;
+}
+
 function handleSessionPrompt(req) {
   if (process.env.FAKE_DEVIN_PROMPT_ERROR !== undefined) {
     refusePrompt(req);
     return;
   }
   const text = String(req.params?.prompt?.find((block) => block?.type === "text")?.text ?? "");
-  if (midTurnPrompt(req, text) || routeTerminalPrompt(req, text)) {
+  if (midTurnPrompt(req, text) || routeTerminalPrompt(req, text) || routeCompactionPrompt(req, text)) {
     return;
   }
   finishPrompt(req, `mode:${currentMode}`);
