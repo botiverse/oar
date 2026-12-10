@@ -7,7 +7,7 @@ import { handledInput, refusedInput, startedInput, type PiHeldInput } from "../i
 import type { AgentSessionEvent, SessionStats } from "@earendil-works/pi-coding-agent";
 import type { RequestRecord, ResponseBody, RuntimeEventBody, StartSession } from "../../../contracts/session.js";
 import { createAbortFallback } from "../../../shared/abort-fallback.js";
-import { enqueueHeld, withdrawControl } from "../../../shared/held-input.js";
+import { enqueueHeld, recordHeldRefusal, withdrawControl } from "../../../shared/held-input.js";
 import { withInputImages, type LoadedImage } from "../../../shared/input-images.js";
 import { withSessionCredentials } from "../../../shared/session-credentials.js";
 import { foldPiEvent, initialPiProjection, piPrompted } from "../projection.js";
@@ -36,6 +36,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
   let dispatching = false;
   const busy = (): boolean => nativeActive || admissions.size > 0;
   let pump = Promise.resolve();
+  let exitSettled: Promise<void> = Promise.resolve();
   const compaction = piManualCompaction(kernel, () => busy() || dispatching || held.length > 0, async () => {
     // A rejected transport promise is not a native compaction failure. The
     // process exit below settles the caller after its final stdout is folded.
@@ -55,15 +56,31 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       }
     } catch { /* Exit and the bounded fallback are observed separately. */ }
   };
-  const start = async (request: RequestRecord, input: string, images: readonly LoadedImage[], queued = false): Promise<ResponseBody> => {
-    admissions.set(request.id, { request, queued, abort: false });
+  const start = async (
+    request: RequestRecord,
+    input: string,
+    images: readonly LoadedImage[],
+    queued?: { readonly inputId: string | undefined },
+  ): Promise<ResponseBody> => {
+    admissions.set(request.id, { request, queued: queued !== undefined, abort: false });
     dispatching = false;
-    const response = await rpc.control.request({ type: "prompt", message: input, ...(images.length === 0 ? {} : { images: nativeImages(images) }) },
-      id => { commands.set(id, { request, queued }); });
-    // The raw response owns both disposition and gate release. Fold it before
-    // publishing the control decision, without inventing a second native frame.
-    await pump;
-    return response.success ? { kind: "accepted" } : { kind: "rejected", code: "runtime_refused", reason: response.error };
+    const issued: { id: string | undefined } = { id: undefined };
+    try {
+      const response = await rpc.control.request({ type: "prompt", message: input, ...(images.length === 0 ? {} : { images: nativeImages(images) }) },
+        id => { issued.id = id; commands.set(id, { request, queued: queued !== undefined }); });
+      // The raw response owns both disposition and gate release. Fold it before
+      // publishing the control decision, without inventing a second native frame.
+      await pump;
+      return response.success ? { kind: "accepted" } : { kind: "rejected", code: "runtime_refused", reason: response.error };
+    } catch (error) {
+      admissions.delete(request.id);
+      if (issued.id !== undefined) { commands.delete(issued.id); }
+      if (!busy()) { fallback.clear(); }
+      await exitSettled;
+      const decision: ResponseBody = kernel.unreachable() ?? { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
+      if (queued !== undefined) { recordHeldRefusal(kernel, "pi/held_refused", request, queued.inputId, decision); }
+      return decision;
+    }
   };
   function drain(): void {
     if (dispatching || busy() || compaction.busy() || kernel.unreachable() !== null) { return; }
@@ -75,7 +92,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       const { inputId: _inputId, ...body } = next.body;
       try {
         await kernel.control({ ...body, kind: "prompt", admission: "native", carries: [next.inputId ?? next.request.id] },
-          async request => { const response = kernel.unreachable() ?? await start(request, next.body.input, next.images, true); return response; });
+          async request => { const response = kernel.unreachable() ?? await start(request, next.body.input, next.images, { inputId: next.inputId }); return response; });
       } finally { dispatching = false; }
       drain();
     })();
@@ -165,7 +182,6 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     })();
   };
   for (const message of buffered) { receive(message); }
-  let exitSettled: Promise<void> = Promise.resolve();
   rpc.child.onExit((code, reason) => {
     fallback.clear();
     nativeActive = false;
@@ -196,10 +212,17 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "Manual compaction is still in progress" }; }
       if (!busy()) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
       return withInputImages(capabilities, inputOptions?.images, async (images): Promise<ResponseBody> => {
-        const response = await rpc.control.request({ type: "steer", message: input, ...(images.length === 0 ? {} : { images: nativeImages(images) }) },
-          id => { commands.set(id, { request, queued: false }); });
-        await pump;
-        return response.success ? { kind: "accepted" } : { kind: "rejected", code: "runtime_refused", reason: response.error };
+        const issued: { id: string | undefined } = { id: undefined };
+        try {
+          const response = await rpc.control.request({ type: "steer", message: input, ...(images.length === 0 ? {} : { images: nativeImages(images) }) },
+            id => { issued.id = id; commands.set(id, { request, queued: false }); });
+          await pump;
+          return response.success ? { kind: "accepted" } : { kind: "rejected", code: "runtime_refused", reason: response.error };
+        } catch (error) {
+          if (issued.id !== undefined) { commands.delete(issued.id); }
+          await exitSettled;
+          return kernel.unreachable() ?? { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
+        }
       });
     }),
     queue: async (input, inputOptions) => {
