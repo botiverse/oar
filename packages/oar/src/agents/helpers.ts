@@ -51,17 +51,36 @@ export function logName(id: string, sessionId: string): string {
 }
 
 export function attachLog(session: Session, file: string, header: Parameters<typeof openVoyage>[1]): string | null {
+  let recorder: ReturnType<typeof openVoyage> | undefined = undefined;
   try {
     mkdirSync(path.dirname(file), { recursive: true });
-    const recorder = openVoyage(file, header);
-    session.rawEvents((record) => {
-      recorder.record(record);
-      if (record.kind === "response" && record.body.kind === "exited") {
-        recorder.end("exited");
+    recorder = openVoyage(file, header);
+    const active = recorder;
+    const disposeRequests = new Set<string>();
+    const state = { finished: false };
+    let unsubscribe: (() => void) | undefined = undefined;
+    const finish = (reason: string): void => {
+      if (state.finished) { return; }
+      state.finished = true;
+      unsubscribe?.();
+      active.end(reason);
+    };
+    unsubscribe = session.rawEvents((record) => {
+      active.record(record);
+      if (record.sessionId !== session.id || record.agentPath.length > 0) { return; }
+      if (record.kind === "request" && record.direction === "toRuntime" && record.body.kind === "dispose") {
+        disposeRequests.add(record.id);
+      } else if (record.kind === "response") {
+        const wasDispose = disposeRequests.delete(record.requestId);
+        if (record.body.kind === "exited") { finish("exited"); }
+        else if (record.body.kind === "released") { finish("released"); }
+        else if (wasDispose && record.body.kind === "accepted") { finish("disposed"); }
       }
     }, { sessionId: session.id, afterSeq: -1 });
+    if (state.finished) { unsubscribe(); }
     return null;
   } catch (error) {
+    try { recorder?.end("attach_failed"); } catch { /* Best-effort close on attach failure. */ }
     return error instanceof Error ? error.message : String(error);
   }
 }
