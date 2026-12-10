@@ -54,12 +54,27 @@ export function attachLog(session: Session, file: string, header: Parameters<typ
   try {
     mkdirSync(path.dirname(file), { recursive: true });
     const recorder = openVoyage(file, header);
-    session.rawEvents((record) => {
+    const disposeRequests = new Set<string>();
+    const state = { finished: false };
+    let unsubscribe: (() => void) | undefined = undefined;
+    const finish = (reason: string): void => {
+      if (state.finished) { return; }
+      state.finished = true;
+      unsubscribe?.();
+      recorder.end(reason);
+    };
+    unsubscribe = session.rawEvents((record) => {
       recorder.record(record);
-      if (record.kind === "response" && record.body.kind === "exited") {
-        recorder.end("exited");
+      if (record.sessionId !== session.id || record.agentPath.length > 0) { return; }
+      if (record.kind === "request" && record.direction === "toRuntime" && record.body.kind === "dispose") {
+        disposeRequests.add(record.id);
+      } else if (record.kind === "response") {
+        if (record.body.kind === "exited") { finish("exited"); }
+        else if (record.body.kind === "released") { finish("released"); }
+        else if (disposeRequests.has(record.requestId)) { finish("disposed"); }
       }
     }, { sessionId: session.id, afterSeq: -1 });
+    if (state.finished) { unsubscribe(); }
     return null;
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
