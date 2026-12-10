@@ -28,6 +28,7 @@ let missed = null;
 let unsolicited = false;
 let contextReads = 0;
 let refusedInterruptOnce = false;
+let interruptCount = 0;
 
 function endTurn(reason = "completed") {
   if (running === null) { return; }
@@ -98,9 +99,22 @@ input.on("line", (line) => {
       note({ type: "create_message", requestId: message.id, message: { id: message.params.messageId, role: "user", content: [{ type: "text", text: message.params.text }] } });
       return;
     case "droid.interrupt_session":
+      interruptCount += 1;
       if (mode === "refuse-interrupt" && !refusedInterruptOnce) {
         refusedInterruptOnce = true;
         write({ type: "response", id: message.id, error: { code: -32_603, message: "interrupt refused" } });
+        return;
+      }
+      if (mode === "refuse-second-interrupt") {
+        if (interruptCount >= 2) {
+          write({ type: "response", id: message.id, error: { code: -32_603, message: "duplicate interrupt refused" } });
+          return;
+        }
+        reply({});
+        if (running !== null) {
+          clearTimeout(running.timer);
+          running.timer = setTimeout(() => { endTurn("cancelled"); }, 100);
+        }
         return;
       }
       reply({});
