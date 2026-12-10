@@ -210,8 +210,12 @@ class FakeAgent {
 
   async send(message, options) {
     this.#runs += 1;
-    const run = new FakeRun(`run-${String(this.#runs)}`, options.onDelta);
     const text = typeof message === "string" ? message : message.text;
+    if (text === "slow-fail-send") {
+      await delay(80);
+      throw new Error("send failed");
+    }
+    const run = new FakeRun(`run-${String(this.#runs)}`, options.onDelta);
     setImmediate(() => { act(run, text, this); });
     return run;
   }
