@@ -108,7 +108,7 @@ async function open(installation: AvailableInstallation, options: SessionOptions
   // Lines said before the session has its id wait for the stream that will hold them.
   const early: { readonly message: JsonRecord; readonly receivedAt: number }[] = [];
   let receive = (message: JsonRecord, receivedAt: number): void => { early.push({ message, receivedAt }); };
-  const control = bottegaControl(child, (message) => { receive(message, Date.now()); });
+  const control = bottegaControl(child, (message) => { receive(message, Date.now()); }, credentials.redact);
   let opened: JsonRecord = {};
   try {
     await control.ready;
