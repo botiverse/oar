@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { McpServer } from "../contracts/session-options.js";
 import { asRecord, parseJson, type JsonRecord } from "../shared/json.js";
 import { RESERVED_MCP_SERVER_NAMES } from "../shared/mcp-servers.js";
-import { acceptsEventStream, authorized, body, EventStreams, listen, localOrigin, messagesOf, rpcError } from "./http.js";
+import { acceptsEventStream, authorized, body, EventStreams, listen, localOrigin, messagesOf, rpcError, sessionIdHeader } from "./http.js";
 
 /*
  * Tools the host implements, served to any runtime that takes
@@ -228,8 +228,12 @@ async function respond(tools: ToolServer, request: IncomingMessage, response: Se
   }
   // A new MCP session per initialize, so each client's request ids are its own.
   const opened = messages.some((message) => message.method === "initialize") ? `oar-host-tools-${randomBytes(12).toString("hex")}` : undefined;
-  const header = request.headers["mcp-session-id"];
-  const session = opened ?? (typeof header === "string" ? header : "");
+  const header = sessionIdHeader(request);
+  if (!header.ok) {
+    rpcError(response, -32_600, "invalid mcp-session-id header");
+    return;
+  }
+  const session = opened ?? header.value ?? "";
   const dropped = new AbortController();
   response.once("close", () => { if (!response.writableEnded) { dropped.abort(); } });
   const answered = await Promise.all(messages.map(async (message) => {
@@ -270,8 +274,9 @@ export async function serveMcpTools(options: ServeMcpToolsOptions): Promise<Serv
     if (!localOrigin(request)) { response.writeHead(403).end(); return; }
     if (!authorized(request, expected)) { response.writeHead(401).end(); return; }
     if (request.method === "GET" && acceptsEventStream(request)) {
-      const session = request.headers["mcp-session-id"];
-      tools.streams.open(response, typeof session === "string" ? session : undefined);
+      const session = sessionIdHeader(request);
+      if (!session.ok) { response.writeHead(400).end(); return; }
+      tools.streams.open(response, session.value);
       return;
     }
     if (request.method !== "POST") { response.writeHead(405, { allow: "GET, POST" }).end(); return; }
