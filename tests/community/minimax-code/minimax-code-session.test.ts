@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { expect, test } from "vitest";
+import { UnsupportedOptionError } from "../../../packages/oar/src/contracts/errors.js";
+import { createMiniMaxCodeRuntime } from "../../../packages/oar/src/community/minimax-code/index.js";
+import { minimaxCodeInstallMethod } from "../../../packages/oar/src/community/minimax-code/install.js";
+import { minimaxCodeInstallation, readMinimaxCodeVersion } from "../../../packages/oar/src/community/minimax-code/installation.js";
+import { minimaxCodeAcpProfile } from "../../../packages/oar/src/community/minimax-code/session.js";
+import { npmInstallPlan } from "../../../packages/oar/src/shared/install-npm.js";
+import { vi, afterEach } from "vitest";
+
+const runExecutable = vi.hoisted(() => vi.fn());
+vi.mock("../../../packages/oar/src/shared/executable/index.js", async (importOriginal) => {
+  const actual = await importOriginal() as { runExecutable: (...args: unknown[]) => Promise<unknown> };
+  const run = runExecutable;
+  run.mockImplementation(async (command: unknown, ...rest: unknown[]) => {
+    if (command === "npm") {
+      return { ok: true, exitCode: null, stdout: "/usr/local/npm-prefix\n", stderr: "" };
+    }
+    return actual.runExecutable(command as string, ...(rest as []));
+  });
+  return { ...actual, runExecutable: run };
+});
+
+afterEach(() => { runExecutable.mockClear(); });
+
+// Shapes below are from mcode 0.8.5 with @agentclientprotocol/sdk 1.3.0
+// (MiniMax-AI/minimax-code, read-only).
+
+test("the version reader takes `mcode --version` output", () => {
+  assert.equal(readMinimaxCodeVersion("0.8.5\n"), "0.8.5");
+  assert.equal(readMinimaxCodeVersion("0.8.5-beta.1\n"), "0.8.5-beta.1");
+  assert.equal(readMinimaxCodeVersion("garbage\n"), undefined);
+});
+
+// A fake `mcode`: `acp --help` describes the ACP server unless `withAcp` is false.
+function fakeMcode(dir: string, withAcp = true): string {
+  const command = path.join(dir, "mcode");
+  writeFileSync(command, `#!${process.execPath}
+const args = process.argv.slice(2).join(" ");
+if (args === "--version") { console.log("0.8.5"); process.exit(0); }
+if (args === "acp --help" && ${withAcp}) { console.log(" Run MiniMax Code as an Agent Client Protocol server over stdio"); process.exit(0); }
+console.error("unknown command");
+process.exit(2);
+`);
+  chmodSync(command, 0o755);
+  return command;
+}
+
+test.skipIf(process.platform === "win32")("the installer's ~/.minimax-code/bin/mcode is found when that folder is not on PATH, and a build without the acp command is not usable", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "oar-minimax-home-"));
+  try {
+    const bin = path.join(home, ".minimax-code", "bin");
+    mkdirSync(bin, { recursive: true });
+    const command = fakeMcode(bin);
+    expect(await minimaxCodeInstallation({ env: { HOME: home, PATH: "", OAR_MINIMAX_CODE_BIN: null } })).toEqual({ kind: "available", via: "executable", command, version: "0.8.5" });
+    fakeMcode(bin, false);
+    expect(await minimaxCodeInstallation({ env: { HOME: home, PATH: "", OAR_MINIMAX_CODE_BIN: null } })).toMatchObject({ kind: "unsupported" });
+    expect(await minimaxCodeInstallation({ env: { HOME: path.join(home, "elsewhere"), PATH: "", OAR_MINIMAX_CODE_BIN: null } })).toEqual({ kind: "not_found" });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the install runs the documented npm line", async () => {
+  assert.equal(minimaxCodeInstallMethod.packageName, "@minimax-ai/code");
+  assert.equal(minimaxCodeInstallMethod.source, "https://agent.minimax.io/docs/cli/quick-start");
+  const plan = await npmInstallPlan(minimaxCodeInstallMethod, {
+    platform: "linux", arch: "x64", locate: (tool) => `/usr/bin/${tool}`, unwritable: () => null,
+  })();
+  assert.deepEqual(plan.kind === "plan" ? [plan.steps.map((step) => step.display), plan.source] : plan, [
+    ["npm install -g @minimax-ai/code"],
+    "https://agent.minimax.io/docs/cli/quick-start",
+  ]);
+});
+
+test("launchArgs are refused: mcode acp takes only transport and protocol flags", () => {
+  expect(() => { minimaxCodeAcpProfile.validateOptions?.({ cwd: "/w", launchArgs: ["--profile", "global"] }); }).toThrow(UnsupportedOptionError);
+  minimaxCodeAcpProfile.validateOptions?.({ cwd: "/w", env: { MINIMAX_PROFILE: "global" } });
+});
+
+test("the runtime is a community ACP runtime over a process", () => {
+  const rt = createMiniMaxCodeRuntime();
+  assert.equal(rt.id, "minimax-code");
+  assert.equal(rt.brand.name, "MiniMax Code");
+  assert.equal(typeof rt.refusedSessionOptions?.launchArgs, "string");
+  assert.equal(typeof rt.refusedSessionOptions?.systemPrompt, "string");
+  assert.equal(rt.refusedSessionOptions?.fork, undefined);
+  assert.equal(typeof rt.installation, "function");
+  assert.equal(typeof rt.install, "function");
+});
