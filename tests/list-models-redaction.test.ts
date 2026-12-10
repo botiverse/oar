@@ -6,7 +6,7 @@ import path from "node:path";
 import { inspect } from "node:util";
 import ts from "typescript";
 import { afterEach, expect, test, vi } from "vitest";
-import { createBubRuntime, createCybionRuntime, createDimRuntime, createMorphRuntime } from "../packages/oar/src/community/index.js";
+import { createBubRuntime, createCybionRuntime, createDimRuntime, createMiniMaxCodeRuntime, createMorphRuntime } from "../packages/oar/src/community/index.js";
 import { bottegaRuntime, createCursorRuntime, opencodeRuntime, qwenRuntime, RuntimeFailureError, type CursorSdk } from "../packages/oar/src/index.js";
 import { defineRedactedRuntime, redactEnvQuery } from "../packages/oar/src/shared/runtime.js";
 
@@ -283,4 +283,5 @@ test("cross-runtime invariant: every built-in and community runtime uses defineR
   expect(createCybionRuntime({ baseUrl: "http://127.0.0.1:1", apiKey: "cyb_test_placeholder" }).id).toBe("cybion");
   expect(createDimRuntime().id).toBe("dim");
   expect(createBubRuntime().id).toBe("bub");
+  expect(createMiniMaxCodeRuntime().id).toBe("minimax-code");
 });
