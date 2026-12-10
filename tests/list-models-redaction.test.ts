@@ -6,7 +6,7 @@ import path from "node:path";
 import { inspect } from "node:util";
 import ts from "typescript";
 import { afterEach, expect, test, vi } from "vitest";
-import { createBubRuntime, createCybionRuntime, createDimRuntime, createFxRuntime, createMiniMaxCodeRuntime, createMorphRuntime, createVibeRuntime } from "../packages/oar/src/community/index.js";
+import { createBubRuntime, createCybionRuntime, createDimRuntime, createFxRuntime, createMiniMaxCodeRuntime, createMorphRuntime, createOiRuntime, createVibeRuntime } from "../packages/oar/src/community/index.js";
 import { bottegaRuntime, createCursorRuntime, opencodeRuntime, qwenRuntime, RuntimeFailureError, type CursorSdk } from "../packages/oar/src/index.js";
 import { defineRedactedRuntime, redactEnvQuery } from "../packages/oar/src/shared/runtime.js";
 
@@ -286,4 +286,5 @@ test("cross-runtime invariant: every built-in and community runtime uses defineR
   expect(createMiniMaxCodeRuntime().id).toBe("minimax-code");
   expect(createFxRuntime().id).toBe("fx");
   expect(createVibeRuntime().id).toBe("vibe");
+  expect(createOiRuntime().id).toBe("oi");
 });
