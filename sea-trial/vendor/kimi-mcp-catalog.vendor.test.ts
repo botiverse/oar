@@ -18,7 +18,9 @@ for (const mode of ["prepared-native", "cold-oar"] as const) {
     await writeFile(path.join(output, `${mode}.json`), JSON.stringify({ version: installation.version, ...run }, null, 2));
     const why = JSON.stringify({ version: installation.version, log: run.log, marks: run.marks, turns: run.turns });
     expect(run.log, why).toContain("tools/list");
-    expect(run.relisted, why).toBe(false);
+    // From 2.9.0 Kimi lists the tools again right after the notification, yet
+    // its next model request still carries the opening set (turns below).
+    expect(run.relisted, why).toBe(versionAtLeast(installation.version, "2.9.0"));
     expect(kimiRuntime.mcpToolsListChanged).toBe("none");
     // Kimi 2.8.0 fixed the cold-start snapshot: https://github.com/MoonshotAI/kimi-code/pull/5240
     const omitted = mode === "cold-oar"
