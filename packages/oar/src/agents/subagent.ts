@@ -7,6 +7,8 @@ export interface SubagentHooks {
   readonly task: (event: TaskEventBody) => void;
   /** Whether one more turn may start now (the crew's running limit). */
   readonly mayRun: () => boolean;
+  /** Reserve a slot against the crew's running limit until the turn starts or fails; null when at limit. */
+  readonly reserveRun?: () => (() => void) | null;
   readonly closed: () => void;
 }
 
@@ -49,6 +51,12 @@ async function steerOrQueue(session: Session, message: string): Promise<SendResu
 export function createSubagent(identity: SubagentIdentity, session: Session, hooks: SubagentHooks): Subagent {
   let state: SubagentState = "idle";
   let closing = false;
+  let closingPromise: Promise<void> | null = null;
+  const runReservations = new Set<() => void>();
+  const releaseReservations = (): void => {
+    for (const release of runReservations) { release(); }
+    runReservations.clear();
+  };
   let unsubscribe: (() => void) | undefined = undefined;
   let turns = 0;
   let text = "";
@@ -94,6 +102,7 @@ export function createSubagent(identity: SubagentIdentity, session: Session, hoo
 
   const shut = (): void => {
     if (state === "closed") { return; }
+    releaseReservations();
     unsubscribe?.();
     state = "closed";
     settle(null);
@@ -134,6 +143,7 @@ export function createSubagent(identity: SubagentIdentity, session: Session, hoo
     } else {
       if (state === "idle" && !closing && session.status().value.kind === "running") {
         state = "running";
+        releaseReservations();
         hooks.task({ kind: "task_updated", taskId: identity.id, status: "running" });
       }
       if (event.kind === "text_delta") {
@@ -143,24 +153,31 @@ export function createSubagent(identity: SubagentIdentity, session: Session, hoo
   };
   unsubscribe = session.events(observe);
 
+  const withRunReservation = async <T>(run: () => Promise<T>): Promise<T | SendResult> => {
+    const release = hooks.reserveRun === undefined ? (hooks.mayRun() ? (): void => {} : null) : hooks.reserveRun();
+    if (release === null) { return RUNNING_LIMIT; }
+    runReservations.add(release);
+    try { return await run(); }
+    finally { runReservations.delete(release); release(); }
+  };
+
   const followup = async (message: string): Promise<SendResult> => {
     if (session.status().value.kind !== "idle") {
       const steered = await steerOrQueue(session, message);
       return steered;
     }
-    if (!hooks.mayRun()) {
-      return RUNNING_LIMIT;
-    }
-    const outcome = await session.prompt(message);
-    if (outcome.kind === "accepted") {
-      return { kind: "accepted", landed: "prompted" };
-    }
-    // A turn the runtime began by itself can open between the status read and the prompt.
-    if (outcome.code === "busy") {
-      const steered = await steerOrQueue(session, message);
-      return steered;
-    }
-    return rejected(outcome);
+    return withRunReservation(async () => {
+      const outcome = await session.prompt(message);
+      if (outcome.kind === "accepted") {
+        return { kind: "accepted", landed: "prompted" };
+      }
+      // A turn the runtime began by itself can open between the status read and the prompt.
+      if (outcome.code === "busy") {
+        const steered = await steerOrQueue(session, message);
+        return steered;
+      }
+      return rejected(outcome);
+    });
   };
 
   const control = async (message: string, mode: "steer" | "queue"): Promise<SendResult> => {
@@ -172,8 +189,11 @@ export function createSubagent(identity: SubagentIdentity, session: Session, hoo
       const steered = await session.steer(message);
       return steered.kind === "accepted" ? { kind: "accepted", landed: "steered" } : rejected(steered);
     }
-    if (session.status().value.kind === "idle" && !hooks.mayRun()) {
-      return RUNNING_LIMIT;
+    if (session.status().value.kind === "idle") {
+      return withRunReservation(async () => {
+        const queued = await session.queue(message);
+        return queued.kind === "accepted" ? { kind: "accepted", landed: "queued" } : rejected(queued);
+      });
     }
     const queued = await session.queue(message);
     return queued.kind === "accepted" ? { kind: "accepted", landed: "queued" } : rejected(queued);
@@ -214,17 +234,19 @@ export function createSubagent(identity: SubagentIdentity, session: Session, hoo
       return outcome;
     },
     close: async (): Promise<void> => {
-      if (closing) {
-        return;
+      if (closingPromise === null) {
+        closing = true;
+        closingPromise = (async (): Promise<void> => {
+          const open = state === "running" ? turns : null;
+          await session.dispose();
+          if (open !== null && turns === open) {
+            // Disposed mid-turn and the runtime reported no end for it.
+            ended({ kind: "aborted" }, Date.now());
+          }
+          shut();
+        })();
       }
-      closing = true;
-      const open = state === "running" ? turns : null;
-      await session.dispose();
-      if (open !== null && turns === open) {
-        // Disposed mid-turn and the runtime reported no end for it.
-        ended({ kind: "aborted" }, Date.now());
-      }
-      shut();
+      await closingPromise;
     },
   };
 }
