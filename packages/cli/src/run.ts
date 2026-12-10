@@ -1,9 +1,19 @@
 import path from "node:path";
 import type { Command } from "commander";
-import { openVoyage, promptAndWait, type EventObserver, type RawEventObserver } from "@botiverse/oar";
+import { openVoyage, promptAndWait, type EventObserver, type RawEventObserver, type Session } from "@botiverse/oar";
 import { exitWhenFinished } from "./exit.js";
 import { createProgressRenderer, renderOpened } from "./progress.js";
 import { runtimes } from "./runtimes.js";
+
+export interface RunCommandFlags {
+  readonly model?: string;
+  readonly effort?: string;
+  readonly serviceTier?: string;
+  readonly resume?: string;
+  readonly json?: boolean;
+  readonly record?: string;
+  readonly image?: string[];
+}
 
 const jsonObserver: RawEventObserver = (record) => {
   process.stdout.write(`${JSON.stringify(record)}\n`);
@@ -16,6 +26,105 @@ function progressObserver(runtimeId: string): EventObserver {
       process.stdout.write(`${line}\n`);
     }
   };
+}
+
+/** Run one prompt on an opened session with guaranteed disposal, signal teardown, and voyage close. */
+export async function runOpenedSession(
+  session: Session,
+  id: string,
+  prompt: string,
+  flags: RunCommandFlags,
+  version: string,
+  onFinished: () => void = exitWhenFinished,
+): Promise<void> {
+  // The runtime leads its own process group, so terminal Ctrl-C or SIGTERM
+  // reaches this process only. The first signal interrupts the turn (the
+  // session is then disposed as usual), a later one disposes at once; handlers
+  // stay until dispose settles, so the runtime and its tools are always stopped.
+  const interrupt = new AbortController();
+  let disposal: Promise<void> | null = null;
+  const dispose = async (): Promise<void> => {
+    disposal ??= session.dispose();
+    await disposal;
+  };
+  const signalState: { name: "SIGINT" | "SIGTERM" | null } = { name: null };
+  const onSignal = (signal: "SIGINT" | "SIGTERM"): void => {
+    signalState.name ??= signal;
+    if (interrupt.signal.aborted) {
+      void dispose();
+    } else {
+      interrupt.abort();
+    }
+  };
+  const onSigint = (): void => { onSignal("SIGINT"); };
+  const onSigterm = (): void => { onSignal("SIGTERM"); };
+  let recorder: ReturnType<typeof openVoyage> | undefined = undefined;
+  let run: Awaited<ReturnType<typeof promptAndWait>> | undefined = undefined;
+  try {
+    recorder = flags.record === undefined
+      ? undefined
+      : openVoyage(flags.record, {
+          runtime: id,
+          ...(flags.model === undefined ? {} : { model: flags.model }),
+          ...(flags.effort === undefined ? {} : { effort: flags.effort }),
+          ...(flags.serviceTier === undefined ? {} : { serviceTier: flags.serviceTier }),
+          cwd: process.cwd(),
+          sessionId: session.id,
+          startedAt: Date.now(),
+          recorder: `oar-cli/${version}`,
+        });
+    // Replay from the start so the log and the output carry the records the
+    // adapter stamped while opening (model, handshake frames), not only what
+    // arrives after this subscription.
+    const cursor = { sessionId: session.id, afterSeq: -1 };
+    session.rawEvents((record) => {
+      recorder?.record(record);
+      if (flags.json === true) {
+        jsonObserver(record);
+      }
+    }, cursor);
+    if (flags.json !== true) {
+      process.stdout.write(`${renderOpened({
+        sessionId: session.id,
+        resumed: flags.resume !== undefined,
+        model: session.model().value,
+        effort: session.effort().value,
+        serviceTier: session.serviceTier().value,
+      })}\n`);
+      session.events(progressObserver(id), { cursor, coalesceText: { maxHoldMs: 250 } });
+    }
+    process.on("SIGINT", onSigint);
+    process.on("SIGTERM", onSigterm);
+    const images = flags.image?.map((file) => ({ path: path.resolve(file) }));
+    run = await promptAndWait(session, prompt, { signal: interrupt.signal, ...(images === undefined ? {} : { images }) });
+  } finally {
+    try {
+      await dispose();
+    } finally {
+      process.off("SIGINT", onSigint);
+      process.off("SIGTERM", onSigterm);
+      recorder?.end("disposed");
+      onFinished();
+    }
+  }
+  if (run.kind === "rejected") {
+    process.stderr.write(`prompt not accepted (${run.code}): ${run.reason}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  if (run.kind === "handled") {
+    if (flags.json === true) { process.stdout.write(`${JSON.stringify({ disposition: run.disposition })}\n`); }
+    return;
+  }
+  const { outcome } = run;
+  if (flags.json === true) {
+    process.stdout.write(`${JSON.stringify({ outcome })}\n`);
+  }
+  if (run.kind === "interrupted" && run.by === "signal") {
+    process.exitCode = signalState.name === "SIGTERM" ? 143 : 130;
+    return;
+  }
+  process.exitCode = outcome.kind === "completed" ? 0 : 1;
 }
 
 /** `oar run`: one turn in a fresh (or resumed) session, its progress shown live. */
@@ -33,7 +142,7 @@ export function registerRunCommand(program: Command, version: string): void {
     .action(async (
       id: string,
       prompt: string,
-      flags: { model?: string; effort?: string; serviceTier?: string; resume?: string; json?: boolean; record?: string; image?: string[] },
+      flags: RunCommandFlags,
     ) => {
       const runtime = runtimes.require(id);
       if (runtime.installation === undefined) {
@@ -64,81 +173,6 @@ export function registerRunCommand(program: Command, version: string): void {
         process.exitCode = 1;
         return;
       }
-      const recorder = flags.record === undefined
-        ? undefined
-        : openVoyage(flags.record, {
-            runtime: id,
-            ...(flags.model === undefined ? {} : { model: flags.model }),
-            ...(flags.effort === undefined ? {} : { effort: flags.effort }),
-            ...(flags.serviceTier === undefined ? {} : { serviceTier: flags.serviceTier }),
-            cwd: process.cwd(),
-            sessionId: session.id,
-            startedAt: Date.now(),
-            recorder: `oar-cli/${version}`,
-          });
-      // Replay from the start so the log and the output carry the records the
-      // adapter stamped while opening (model, handshake frames), not only what
-      // arrives after this subscription.
-      const cursor = { sessionId: session.id, afterSeq: -1 };
-      session.rawEvents((record) => {
-        recorder?.record(record);
-        if (flags.json === true) {
-          jsonObserver(record);
-        }
-      }, cursor);
-      if (flags.json !== true) {
-        process.stdout.write(`${renderOpened({
-          sessionId: session.id,
-          resumed: flags.resume !== undefined,
-          model: session.model().value,
-          effort: session.effort().value,
-          serviceTier: session.serviceTier().value,
-        })}\n`);
-        session.events(progressObserver(id), { cursor, coalesceText: { maxHoldMs: 250 } });
-      }
-      // The runtime leads its own process group, so the terminal's Ctrl-C
-      // reaches this process only. The first one interrupts the turn (the
-      // session is then disposed as usual), a later one disposes at once; the
-      // handler stays until the dispose settles, so the runtime and everything
-      // it started are always taken down with the run.
-      const interrupt = new AbortController();
-      // A repeated dispose() returns at once; the run waits for the first one.
-      let disposal: Promise<void> | null = null;
-      const dispose = async (): Promise<void> => {
-        disposal ??= session.dispose();
-        await disposal;
-      };
-      const onInterrupt = (): void => {
-        if (interrupt.signal.aborted) {
-          void dispose();
-        } else {
-          interrupt.abort();
-        }
-      };
-      process.on("SIGINT", onInterrupt);
-      const images = flags.image?.map((file) => ({ path: path.resolve(file) }));
-      const run = await promptAndWait(session, prompt, { signal: interrupt.signal, ...(images === undefined ? {} : { images }) });
-      await dispose();
-      process.off("SIGINT", onInterrupt);
-      recorder?.end("disposed");
-      exitWhenFinished();
-      if (run.kind === "rejected") {
-        process.stderr.write(`prompt not accepted (${run.code}): ${run.reason}\n`);
-        process.exitCode = 1;
-        return;
-      }
-      if (run.kind === "handled") {
-        if (flags.json === true) { process.stdout.write(`${JSON.stringify({ disposition: run.disposition })}\n`); }
-        return;
-      }
-      const { outcome } = run;
-      if (flags.json === true) {
-        process.stdout.write(`${JSON.stringify({ outcome })}\n`);
-      }
-      if (run.kind === "interrupted" && run.by === "signal") {
-        process.exitCode = 130;
-        return;
-      }
-      process.exitCode = outcome.kind === "completed" ? 0 : 1;
+      await runOpenedSession(session, id, prompt, flags, version);
     });
 }
