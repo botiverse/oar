@@ -110,3 +110,16 @@ test("renderer prints compaction, retry and app requests bracketed, and nothing 
 test("renderOpened shows the runtime's actual tier", () => {
   assert.equal(renderOpened({ sessionId: "t", resumed: false, model: null, effort: null, serviceTier: "priority" }), "[session t · tier priority]");
 });
+
+// Claude marks housekeeping tasks (skip_transcript, live-update watchers)
+// `ambient` on both task_started and task_notification, for hosts to leave out
+// of activity views. The end must stay hidden with the start.
+test("renderer prints a task's start and end, and neither for an ambient task", () => {
+  const render = renderAll(createProgressRenderer("claude"));
+  assert.deepEqual(render(at(0, [{ kind: "task_started", taskId: "t1", taskType: "shell", description: "npm test" }])), ["[task shell started] npm test"]);
+  assert.deepEqual(render(at(1, [{ kind: "task_started", taskId: "w1", taskType: "other", description: "watch", ambient: true }])), []);
+  assert.deepEqual(render(at(2, [{ kind: "task_ended", taskId: "w1", status: "completed", summary: "watcher stopped" }])), []);
+  assert.deepEqual(render(at(3, [{ kind: "task_ended", taskId: "t1", status: "completed", summary: "tests passed" }])), ["[task completed] tests passed"]);
+  // A subagent's task with the same id is its own task.
+  assert.deepEqual(render(at(4, [{ kind: "task_ended", taskId: "w1", status: "failed" }], ["agent-1"])), ["[agent-1] [task failed]"]);
+});
