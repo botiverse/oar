@@ -157,6 +157,7 @@ export function cursorSessionWith(source: CursorSdkSource, timings: { readonly a
       const { current } = attempt;
       if (current === null) {
         gate.running = false;
+        abortFallback?.clear();
         return (queued ? kernel.unreachable() : null) ?? { kind: "rejected", code: "runtime_refused", reason: attempt.reason };
       }
       if (attempt.abortRequested) {

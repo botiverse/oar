@@ -4,7 +4,7 @@
  * that attempt; a turn end or process exit clears every attempt. The process
  * owner supplies its normal SIGTERM/SIGKILL teardown.
  */
-export function createAbortFallback(kill: () => void, timeoutMs = 10_000): { arm(onFallback?: () => void): () => void; clear(): void } {
+export function createAbortFallback(kill: () => void, timeoutMs = 10_000): { arm(onFallback?: () => void): () => void; clear(): void; armed(): boolean } {
   let timer: NodeJS.Timeout | null = null;
   let triggered = false;
   const attempts = new Map<symbol, (() => void) | undefined>();
@@ -33,5 +33,6 @@ export function createAbortFallback(kill: () => void, timeoutMs = 10_000): { arm
       };
     },
     clear,
+    armed: () => attempts.size > 0,
   };
 }
