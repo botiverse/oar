@@ -1067,6 +1067,12 @@ denied Bash without a classifier request and reported
 `tool_result_meta[].non_execution_kind: "automode-unavailable"`. Setting
 `SessionOptions.env.CLAUDE_CODE_AUTO_MODE_SERVER` to `"0"` explicitly
 selected the built-in classifier and restored those allow/deny controls.
+Since 2.1.337 a turn with such a denial ends `failed`: its result frame keeps
+`subtype: "success"` and the assistant's text, but sets `is_error: true`,
+`permission_denials[].auto_mode_unchecked: "no_check_in_session"` and an
+`errors` entry ending `[auto_mode_unchecked]`, which OAR reports as the
+failure reason (2.1.336 still completes; both checked with a local provider
+on 2026-12-10, the later on 2.1.341).
 OAR does not set this switch for the host. These checks do not exercise the
 server-side check or claim what a real model will classify as safe.
 Permission modes are not OS isolation. A host needing an enforcement
