@@ -134,7 +134,12 @@ export function startDroidClient(command: string, options: DroidClientOptions): 
       }
       const { promise, resolve, reject } = Promise.withResolvers<JsonRecord>();
       pending.set(id, { method, resolve, reject, settled });
-      write({ type: "request", id, method, params });
+      try {
+        write({ type: "request", id, method, params });
+      } catch (error) {
+        pending.delete(id);
+        throw error;
+      }
       const result = await promise;
       return result;
     },

@@ -46,8 +46,14 @@ export function piRpcControl(child: LineProcess, receive: (message: Record<strin
       pending.set(id, { resolve, reject, timer });
       // Associate the OAR attempt before the write: a response can arrive
       // synchronously in a transport implementation or fixture.
-      issued?.(id);
-      child.write(`${JSON.stringify({ ...command, id })}\n`);
+      try {
+        issued?.(id);
+        child.write(`${JSON.stringify({ ...command, id })}\n`);
+      } catch (error) {
+        pending.delete(id);
+        clearTimeout(timer);
+        throw error;
+      }
       const response = await promise;
       return response;
     },
