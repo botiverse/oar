@@ -221,7 +221,12 @@ function reader<T>(read: (request: NativeInventoryRequest, scope: InventoryScope
         const id = randomUUID();
         const { promise, resolve, reject } = Promise.withResolvers<JsonRecord>();
         pending = { id, resolve, reject };
-        child.write(`${JSON.stringify({ type: "control_request", request_id: id, request: { subtype: method, ...params } })  }\n`);
+        try {
+          child.write(`${JSON.stringify({ type: "control_request", request_id: id, request: { subtype: method, ...params } })}\n`);
+        } catch (error) {
+          pending = null;
+          throw error;
+        }
         const result = await promise;
         return result;
       };

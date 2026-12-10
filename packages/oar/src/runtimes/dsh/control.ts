@@ -102,7 +102,13 @@ export function dshControl(child: LineProcess, receive: (message: JsonRecord) =>
         child.kill();
       }, timeoutMs);
       pending.set(id, { resolve, reject, timer });
-      child.write(`${JSON.stringify({ ...fields, id, method })}\n`);
+      try {
+        child.write(`${JSON.stringify({ ...fields, id, method })}\n`);
+      } catch (error) {
+        pending.delete(id);
+        clearTimeout(timer);
+        throw error;
+      }
       const answer = await promise;
       return answer;
     },

@@ -156,7 +156,12 @@ export function startMspClient(
         const payload = params === undefined
           ? { jsonrpc: "2.0", id, method }
           : { jsonrpc: "2.0", id, method, params };
-        child.write(`${JSON.stringify(payload)}\n`);
+        try {
+          child.write(`${JSON.stringify(payload)}\n`);
+        } catch (error) {
+          pending.delete(id);
+          throw error;
+        }
       });
       return result;
     },
