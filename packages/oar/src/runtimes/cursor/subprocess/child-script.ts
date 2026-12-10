@@ -126,7 +126,8 @@ const closing = new Set();
 const closeAgent = (agent) => {
   const done = (async () => { if (typeof agent[Symbol.asyncDispose] === "function") { await agent[Symbol.asyncDispose](); } else { agent.close(); } })();
   closing.add(done);
-  void done.finally(() => { closing.delete(done); });
+  const cleanup = () => { closing.delete(done); };
+  void done.then(cleanup, cleanup);
   return done;
 };
 const shutdown = async (code) => {
