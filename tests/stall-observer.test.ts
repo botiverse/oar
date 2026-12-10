@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 import type { Session } from "../packages/oar/src/contracts/session.js";
+import { observeAgent, simpleStateOf } from "../packages/oar/src/observe/observe-agent.js";
 import { observeStalls } from "../packages/oar/src/observe/stall-observer.js";
 import { startMockSession } from "../sea-trial/fixtures/mock-session.js";
 
@@ -101,4 +102,37 @@ test("observeStalls does not poll when its remaining delay exceeds the timer lim
   expectStallsAfter(500, stalls, []);
   assert.equal(clock.mock.calls.length, 1, "overflowing the timer range must not create millisecond polling");
   assert.equal(vi.getTimerCount(), 1, "the long finite interval still has a future check");
+});
+
+async function runningHangSession(withIntervals = false): Promise<Session> {
+  vi.useFakeTimers({ toFake: withIntervals ? ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] : ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(1000);
+  const session = await startMockSession({ kind: "available", via: "bundled" }, { cwd: process.cwd() });
+  const started = await session.prompt("hang");
+  assert.equal(started.response.body.kind, "accepted");
+  return session;
+}
+
+test("observeStalls replays history when attached mid-turn and fires after the remaining silence", async () => {
+  const session = await runningHangSession();
+  vi.advanceTimersByTime(30);
+  const stalls: string[] = [];
+  const stop = observeStalls(session, { stallAfterMs: 50, onStall: info => { stalls.push(info.lastRecordKind); } });
+  cleanups.push(async () => { stop(); await session.dispose(); });
+  expectStallsAfter(19, stalls, []);
+  expectStallsAfter(1, stalls, ["response"]);
+  assert.equal(vi.getTimerCount(), 0);
+});
+
+test("observeAgent replays history when attached to an already-running session and detects stalls", async () => {
+  let clock = 1000;
+  const session = await runningHangSession(true);
+  const observer = observeAgent(session, { stallAfterMs: 50, tickMs: 10, now: () => clock });
+  cleanups.push(async () => { observer.dispose(); await session.dispose(); });
+  const states: string[] = [];
+  observer.subscribe(view => { states.push(simpleStateOf(view)); });
+  assert.deepEqual(states, ["busy"]);
+  clock = 1060;
+  vi.advanceTimersByTime(10);
+  assert.deepEqual(states, ["busy", "stuck"]);
 });
