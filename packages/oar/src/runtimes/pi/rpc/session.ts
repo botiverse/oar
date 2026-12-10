@@ -213,7 +213,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       drain();
       return result;
     },
-    withdraw: withdrawControl(kernel, held),
+    withdraw: withdrawControl(kernel, held, drain),
     abort: async () => kernel.control({ kind: "abort" }, () => {
       if (compaction.busy() && !compaction.admitted()) { return { kind: "rejected", code: "busy", reason: "Pi has not yet started the compaction that abort would cancel" }; }
       if (!busy() && !compaction.busy()) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
