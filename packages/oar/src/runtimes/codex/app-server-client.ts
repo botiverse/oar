@@ -202,7 +202,12 @@ function createAppServerClient(
       // oxlint-disable-next-line promise/avoid-new -- settlement is driven by the response pump
       const result = await new Promise<JsonRecord>((resolve, reject) => {
         pending.set(id, { method, resolve, reject, settled });
-        child.write(`${JSON.stringify(params === undefined ? { id, method } : { id, method, params })}\n`);
+        try {
+          child.write(`${JSON.stringify(params === undefined ? { id, method } : { id, method, params })}\n`);
+        } catch (error) {
+          pending.delete(id);
+          throw error;
+        }
       });
       return result;
     },
