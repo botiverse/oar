@@ -3,6 +3,7 @@ import type { Command } from "commander";
 import { openVoyage, promptAndWait, type EventObserver, type RawEventObserver } from "@botiverse/oar";
 import { exitWhenFinished } from "./exit.js";
 import { createProgressRenderer, renderOpened } from "./progress.js";
+import { runtimeNamed } from "./runtime-named.js";
 import { runtimes } from "./runtimes.js";
 
 const jsonObserver: RawEventObserver = (record) => {
@@ -35,7 +36,7 @@ export function registerRunCommand(program: Command, version: string): void {
       prompt: string,
       flags: { model?: string; effort?: string; serviceTier?: string; resume?: string; json?: boolean; record?: string; image?: string[] },
     ) => {
-      const runtime = runtimes.require(id);
+      const runtime = runtimeNamed(runtimes, id, (message) => program.error(message));
       if (runtime.installation === undefined) {
         process.stderr.write(`${id} has no installation capability\n`);
         process.exitCode = 1;
