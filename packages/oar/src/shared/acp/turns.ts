@@ -297,7 +297,11 @@ export function createAcpTurns(deps: {
         return { kind: "accepted", queued: "adapter" };
       });
     },
-    withdraw: (inputId) => withdrawHeld(held, inputId),
+    withdraw(inputId) {
+      const response = withdrawHeld(held, inputId);
+      if (response.kind === "accepted") { queueMicrotask(drainHeld); }
+      return response;
+    },
     onExit() {
       if (active !== null) {
         closeTurn(active);
