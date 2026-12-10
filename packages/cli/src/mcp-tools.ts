@@ -26,6 +26,25 @@ function text(args: Readonly<Record<string, unknown>>, key: string): string | un
   return value;
 }
 
+function strings(args: Readonly<Record<string, unknown>>, key: string): string[] | undefined {
+  const value = args[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(value) || !value.every((entry): entry is string => typeof entry === "string")) {
+    throw new ToolInputError(`${key} must be an array of strings`);
+  }
+  return value;
+}
+
+function number(args: Readonly<Record<string, unknown>>, key: string): number | undefined {
+  const value = args[key];
+  if (value !== undefined && (typeof value !== "number" || !Number.isFinite(value))) {
+    throw new ToolInputError(`${key} must be a number`);
+  }
+  return value;
+}
+
 function required(args: Readonly<Record<string, unknown>>, key: string): string {
   const value = text(args, key);
   if (value === undefined || value === "") {
@@ -140,8 +159,10 @@ export function subagentTools(crew: Subagents, runtimes: readonly Runtime[]): re
       },
       outputSchema: WAIT_OUTPUT_SCHEMA,
       call: async (args, signal) => {
-        const ids = Array.isArray(args.ids) ? args.ids.filter((id): id is string => typeof id === "string") : undefined;
-        const timeoutMs = typeof args.timeoutMs === "number" ? Math.min(Math.max(args.timeoutMs, 0), 600_000) : 30_000;
+        // A malformed ids is refused: ignoring it would take every subagent's reports.
+        const ids = strings(args, "ids");
+        const requested = number(args, "timeoutMs");
+        const timeoutMs = requested === undefined ? 30_000 : Math.min(Math.max(requested, 0), 600_000);
         const reports = await crew.wait({ ...(ids === undefined ? {} : { ids }), timeoutMs, signal });
         return { reports };
       },
