@@ -32,6 +32,7 @@ export class HarborAgent {
   private turns = 0;
   private turnStartedAt: number | null = null;
   private lastOutcome: string | null = null;
+  private reopenTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly budget: AgentBudget;
   /** Set by a recycle until a fresh session opens, so a retry after a failed open stays fresh and keeps the handoff. */
   private fresh: { readonly handoff: string | null } | null = null;
@@ -93,9 +94,9 @@ export class HarborAgent {
 
   async close(): Promise<void> {
     this.wanted = false;
-    await this.lifecycle.run(async () => {
-      await this.closeNow("down");
-    });
+    if (this.reopenTimer !== null) { clearTimeout(this.reopenTimer); this.reopenTimer = null; }
+    this.budget.close();
+    await this.lifecycle.run(async () => { await this.closeNow("down"); });
   }
 
   deliver(message: Message, fromPerson: boolean): void {
@@ -108,6 +109,7 @@ export class HarborAgent {
   }
 
   private async openNow(requested: boolean): Promise<void> {
+    if (this.reopenTimer !== null) { clearTimeout(this.reopenTimer); this.reopenTimer = null; }
     const fresh = requested || this.fresh !== null;
     if (this.session !== null || !this.wanted) {
       return;
@@ -230,9 +232,9 @@ export class HarborAgent {
       this.finding("gave_up", { note: "opening failed 5 times in a row; run harbor restart" });
       return;
     }
-    setTimeout(() => {
-      void this.reopen(fresh);
-    }, ms);
+    if (this.reopenTimer !== null) { clearTimeout(this.reopenTimer); }
+    this.reopenTimer = setTimeout(() => { this.reopenTimer = null; void this.reopen(fresh); }, ms);
+    this.reopenTimer.unref();
   }
 
   private async reopen(fresh: boolean): Promise<void> {
