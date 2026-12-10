@@ -196,12 +196,13 @@ function createCallHandlers(state: ChildRuntimeState, shutdown: (code: number) =
       if (agent !== undefined) {
         const done = runAgentClose(agent);
         state.closing.add(done);
-        await done;
+        try { await done; } finally { state.closing.delete(done); }
       }
     },
     shutdown: () => { void shutdown(0); },
     wait: async (_id, runKey) => { const v = await invokeMethod(requireEntry(state.runs, runKey, "run"), "wait", []); return v; },
     cancel: async (_id, runKey) => { const v = await invokeMethod(requireEntry(state.runs, runKey, "run"), "cancel", []); return v; },
+    releaseRun: (_id, runKey) => { state.runs.delete(runKey); },
     steer: async (_id, runKey, text) => {
       const ack = await invokeMethod(requireEntry(state.runs, runKey, "run"), "steer", [text]);
       // Do not iterate `ack` keys or access optional getters like `ack.run` (SDK 1.4.x queued cloud run).

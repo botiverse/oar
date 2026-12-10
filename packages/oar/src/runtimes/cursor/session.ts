@@ -91,6 +91,7 @@ export function cursorSessionWith(source: CursorSdkSource, timings: { readonly a
           finish(current, await observeRun(run, record));
         } finally {
           onEnded();
+          run.release?.();
         }
       })();
       return current;

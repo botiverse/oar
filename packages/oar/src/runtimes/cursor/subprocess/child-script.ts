@@ -126,6 +126,7 @@ const closing = new Set();
 const closeAgent = (agent) => {
   const done = (async () => { if (typeof agent[Symbol.asyncDispose] === "function") { await agent[Symbol.asyncDispose](); } else { agent.close(); } })();
   closing.add(done);
+  void done.finally(() => { closing.delete(done); });
   return done;
 };
 const shutdown = async (code) => {
@@ -196,6 +197,7 @@ const calls = {
   shutdown: () => { void shutdown(0); },
   wait: (id, run) => runs.get(run).wait(),
   cancel: (id, run) => runs.get(run).cancel(),
+  releaseRun: (id, run) => { runs.delete(run); },
   steer: async (id, run, text) => {
     const ack = await runs.get(run).steer(text);
     // Do not serialize or register the optional cloud run: OAR does not observe it.
