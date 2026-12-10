@@ -60,6 +60,8 @@ export function createProgressRenderer(
   runtimeId: string,
 ): (event: Event) => readonly string[] {
   const started = new Map<string, StartedCall>();
+  // Tasks the runtime marked ambient (not activity): their end stays hidden with their start.
+  const ambientTasks = new Set<string>();
   return (event) => {
     const agent = event.agentPath.length === 0 ? "" : `[${event.agentPath.join("/")}] `;
     switch (event.kind) {
@@ -121,8 +123,15 @@ export function createProgressRenderer(
       case "exited":
         return [`${agent}[runtime exited${event.code === null ? "" : `: ${String(event.code)}`}]`];
       case "task_started":
-        return event.ambient === true ? [] : [`${agent}[task ${event.taskType} started]${event.description === undefined ? "" : ` ${event.description}`}`];
+        if (event.ambient === true) {
+          ambientTasks.add(`${event.agentPath.join("/")}|${event.taskId}`);
+          return [];
+        }
+        return [`${agent}[task ${event.taskType} started]${event.description === undefined ? "" : ` ${event.description}`}`];
       case "task_ended":
+        if (ambientTasks.delete(`${event.agentPath.join("/")}|${event.taskId}`)) {
+          return [];
+        }
         return [`${agent}[task ${event.status}]${event.summary === undefined ? "" : ` ${event.summary}`}`];
       case "turn_active":
       case "input_queued":
