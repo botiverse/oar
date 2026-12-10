@@ -31,11 +31,12 @@ Versions are evidence baselines, not a support range; see the
 
 Later v1 releases were rechecked on Linux x64 without adapter changes; no
 recheck repeats the direct model-switching probes or the HTTP-server
-investigation. Latest: **1.19.5** (2026-10-28) passed 10 native vendor
+investigation. **1.19.5** (2026-10-28) passed 10 native vendor
 tests, 17 shared behavior cases (two skipped), the prompt-options probe and
 a nine-model catalog on the first run against local scripted providers,
 without an account
 ([October 28 report](../../experiments/runtime-version-checks/2026-10-28.md#opencode-1195)).
+On December 10, **1.19.6** passed the [v1 behavior and vendor suites on Linux, macOS and Windows](https://github.com/botiverse/oar/actions/runs/48489123895). On Linux, the cold catalog returned 12 models and the loopback prompt probe verified both an empty host overlay and a conflicting host prompt. CI now pins 1.19.6.
 Native startup failures on v1 are under
 [startup and compatibility](#startup-and-compatibility).
 
@@ -1549,7 +1550,7 @@ when querying that version's catalog. See
 
 `skills()` runs v1 `debug skill`, or starts an owned loopback HTTP service on supported v2 releases.
 V1 stdout goes to a private temporary file descriptor, which OAR reads after
-native exit and removes before returning. Both 1.18.30 and pinned 1.19.5 can
+native exit and removes before returning. Both 1.18.30 and 1.19.5 can
 exit successfully before a large piped catalog finishes writing. The file
 capture preserves those bytes; it does not replace native skill discovery.
 Tracked upstream in [#64635](https://github.com/anomalyco/opencode/issues/64635).
