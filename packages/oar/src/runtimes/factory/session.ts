@@ -163,14 +163,15 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
     const send = async (request: RequestRecord, input: string, inputId: string, images: readonly LoadedImage[], starts: boolean): Promise<ResponseBody> => {
       projection = { ...projection, sent: new Map([...projection.sent, [request.id, { requestId: request.id, inputId }]]) };
       if (starts) { active = { request, inputId, dropped: false }; projection = { ...projection, turnId: inputId }; }
+      const rollback = (): void => {
+        if (starts && active?.request === request) { active = null; projection = { ...projection, turnId: null }; }
+        const sent = new Map(projection.sent); sent.delete(request.id); projection = { ...projection, sent };
+      };
+      const outcomeState = { settled: false };
       // The reply line is a frame where it arrived; a refusal settles the input there too, before any later line (a turn end in the same chunk) is read.
       const settled = (outcome: DroidOutcome): void => {
-        if (outcome.kind === "error" || outcome.kind === "exited") {
-          if (starts && active?.request === request) { active = null; projection = { ...projection, turnId: null }; }
-          const sent = new Map(projection.sent);
-          sent.delete(request.id);
-          projection = { ...projection, sent };
-        }
+        outcomeState.settled = true;
+        if (outcome.kind === "error" || outcome.kind === "exited") { rollback(); }
         recordReply("droid.add_user_message", () => [], request.id)(outcome);
         if (starts && outcome.kind === "error") { released(); }
       };
@@ -178,6 +179,7 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
         await client.request("droid.add_user_message", { text: input, messageId: inputId, ...droidImages(images) }, settled, request.id);
         return kernel.unreachable() ?? { kind: "accepted" };
       } catch (error) {
+        if (!outcomeState.settled) { rollback(); if (starts) { released(); } }
         return kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
       }
     };
