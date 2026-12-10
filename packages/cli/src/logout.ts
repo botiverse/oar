@@ -1,5 +1,6 @@
 import type { Command } from "commander";
 import type { InstallationSnapshot, LogoutResult, Runtime } from "@botiverse/oar";
+import { timeoutOption } from "./timeout-option.js";
 
 // Pure shapes of `oar account logout` output, as for `oar account login`, so the mapping can
 // be pinned by tests without running any logout.
@@ -72,10 +73,8 @@ export function registerLogoutCommand(account: Command, selected: (id: string | 
     .option("--json", "print the result as JSON")
     .option("--timeout <ms>", "bound for the runtime's logout in milliseconds")
     .action(async (id: string, flags: { json?: boolean; timeout?: string }) => {
-      const timeoutMs = flags.timeout === undefined ? undefined : Number(flags.timeout);
-      if (timeoutMs !== undefined && !(Number.isInteger(timeoutMs) && timeoutMs > 0)) {
-        process.stderr.write("--timeout must be a positive integer number of milliseconds\n");
-        process.exitCode = 1;
+      const timeoutMs = timeoutOption(flags.timeout);
+      if (timeoutMs === null) {
         return;
       }
       const [runtime, ...others] = selected(id);
