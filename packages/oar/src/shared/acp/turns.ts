@@ -29,8 +29,9 @@ export interface ActiveTurn {
   /** Replies received before the SDK notification flush and final record publication. */
   readonly answered: Set<number>;
   abortRequested: boolean;
+  abortInFlight: Promise<ResponseBody> | null;
   fallback: NodeJS.Timeout | null;
-  cancellation?: CancellationObservation;
+  cancellation?: CancellationObservation | undefined;
 }
 
 export interface AcpTurns {
@@ -197,6 +198,7 @@ export function createAcpTurns(deps: {
       pending: new Set(),
       answered: new Set(),
       abortRequested: false,
+      abortInFlight: null,
       fallback: null,
     };
     active = state;
@@ -248,6 +250,7 @@ export function createAcpTurns(deps: {
       });
     },
     async abort(state, request) {
+      if (state.abortInFlight !== null) { return state.abortInFlight; }
       if (!state.abortRequested) {
         // Isolated user abort can orphan tools while leaving this process
         // reusable. Dispose already prepared its whole-process cleanup;
@@ -261,30 +264,43 @@ export function createAcpTurns(deps: {
           }
           if (active !== state || runtime.closed || kernel.unreachable() !== null) {
             state.cancellation.complete();
+            state.cancellation = undefined;
             return runtime.closed ? gone() : { kind: "rejected", code: "no_active_turn", reason: "turn ended before cancellation was sent" };
           }
         }
         // Another abort can dispatch while this one awaits the shared observation.
+        if (active?.abortInFlight !== null && active?.abortInFlight !== undefined) { return active.abortInFlight; }
         if (active?.abortRequested === true) { return { kind: "accepted" }; }
         state.abortRequested = true;
-        try {
-          state.cancellation?.commit();
-          await runtime.connection.agent.notify(methods.agent.session.cancel, { sessionId: rootId });
-        } catch (error) {
-          state.cancellation?.complete();
-          return { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
-        }
-        // A stalled shared prompt releases only this root; isolated fallback
-        // stops its own process and records the observed exit.
-        state.fallback = setTimeout(() => {
-          if (active === state) {
-            if (deps.fallback !== undefined && request !== undefined) {
-              closeTurn(state); held.splice(0);
-              void deps.fallback(request);
-            } else { runtime.kill(); }
+        const cancel = (async (): Promise<ResponseBody> => {
+          try {
+            state.cancellation?.commit();
+            await runtime.connection.agent.notify(methods.agent.session.cancel, { sessionId: rootId });
+          } catch (error) {
+            state.abortRequested = false;
+            state.cancellation?.complete();
+            state.cancellation = undefined;
+            return { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
+          } finally {
+            state.abortInFlight = null;
           }
-        }, profile.abortTimeoutMs ?? 10_000);
-        state.fallback.unref();
+          // A stalled shared prompt releases only this root; isolated fallback
+          // stops its own process and records the observed exit.
+          if (active === state) {
+            state.fallback = setTimeout(() => {
+              if (active === state) {
+                if (deps.fallback !== undefined && request !== undefined) {
+                  closeTurn(state); held.splice(0);
+                  void deps.fallback(request);
+                } else { runtime.kill(); }
+              }
+            }, profile.abortTimeoutMs ?? 10_000);
+            state.fallback.unref();
+          }
+          return { kind: "accepted" };
+        })();
+        state.abortInFlight = cancel;
+        return cancel;
       }
       return { kind: "accepted" };
     },
