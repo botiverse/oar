@@ -48,10 +48,15 @@ export function observeAgent(session: Session, options: ObserveAgentOptions): Ag
     }
   };
 
+  let replaying = true;
   const unsubscribe = session.rawEvents((record) => {
     status = reduceStatus(status, record, session.id);
-    push();
-  });
+    if (!replaying) {
+      push();
+    }
+  }, { sessionId: session.id, afterSeq: -1 });
+  replaying = false;
+  lastStalled = view().stall !== null;
   const ticker = setInterval(() => {
     // push only on the silence EDGES, not every tick
     const stalledNow = stallOf(status, now(), options.stallAfterMs) !== null;
