@@ -249,7 +249,7 @@ async function open(installation: AvailableInstallation, options: SessionOptions
       drain();
       return result;
     },
-    withdraw: withdrawControl(kernel, held),
+    withdraw: withdrawControl(kernel, held, drain),
     abort: async () => kernel.control({ kind: "abort" }, async () => {
       if (!busy()) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
       const disarm = fallback.arm();

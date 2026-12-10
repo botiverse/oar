@@ -42,9 +42,10 @@ export function withdrawHeld(held: HeldInput[], inputId: string): ResponseBody {
  * request is recorded through `kernel.control`, so a disposed or exited
  * session answers `disposed` / `runtime_exited` before `withdrawHeld` runs.
  */
-export function withdrawControl(kernel: SessionKernel, held: HeldInput[]): (inputId: string) => Promise<ControlResult> {
+export function withdrawControl(kernel: SessionKernel, held: HeldInput[], drain?: () => void): (inputId: string) => Promise<ControlResult> {
   return async (inputId) => {
     const result = await kernel.control({ kind: "withdraw", inputId }, () => withdrawHeld(held, inputId));
+    drain?.();
     return result;
   };
 }

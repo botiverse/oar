@@ -257,7 +257,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       drainHeld();
       return result;
     },
-    withdraw: withdrawControl(kernel, held),
+    withdraw: withdrawControl(kernel, held, drainHeld),
     abort: async (): Promise<ControlResult> => {
       const result = await kernel.control({ kind: "abort" }, () => {
         if (compaction.busy() && !compaction.admitted()) { return { kind: "rejected", code: "busy", reason: "Pi has not yet started the compaction that abort would cancel" }; }

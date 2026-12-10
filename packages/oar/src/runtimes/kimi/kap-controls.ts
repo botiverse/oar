@@ -247,7 +247,7 @@ export function createKapControls(state: KapRuntimeState): Pick<
       }
       return result;
     },
-    withdraw: withdrawControl(state.kernel, state.held),
+    withdraw: withdrawControl(state.kernel, state.held, () => { scheduleDrainHeld(state); }),
     stopTask: async (taskId) => {
       const result = await state.kernel.control({ kind: "stop_task", taskId }, async () => {
         if (state.socket.closed()) { return WS_CLOSED_REJECTION; }

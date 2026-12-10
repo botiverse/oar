@@ -250,7 +250,7 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
         drainHeld();
         return result;
       },
-      withdraw: withdrawControl(kernel, held),
+      withdraw: withdrawControl(kernel, held, drainHeld),
       abort: async (): Promise<ControlResult> => {
         const result = await kernel.control({ kind: "abort" }, async (request) => {
           if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "droid cannot interrupt a manual compaction" }; }

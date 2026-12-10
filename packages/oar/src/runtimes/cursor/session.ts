@@ -251,7 +251,7 @@ export function cursorSessionWith(source: CursorSdkSource, timings: { readonly a
         drainHeld();
         return result;
       },
-      withdraw: withdrawControl(kernel, held),
+      withdraw: withdrawControl(kernel, held, drainHeld),
       abort: async (): Promise<ControlResult> => {
         const result = await kernel.control({ kind: "abort" }, (): ResponseBody | Promise<ResponseBody> => {
           if (!gate.running) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
