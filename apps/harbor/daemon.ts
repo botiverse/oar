@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join, resolve as resolvePath } from "node:path";
@@ -10,6 +11,24 @@ import { directoryBytes, type AgentOptions } from "./support.js";
 const HERE = import.meta.dirname;
 const TSX = resolvePath(HERE, "../../node_modules/.bin/tsx");
 const CLI = join(HERE, "harbor.ts");
+const MAX_BODY_BYTES = 4 * 1024 * 1024;
+
+/** Single-quote a value for POSIX `/bin/sh` so `$()`, backticks, and `$VAR` are never expanded. */
+export function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", String.raw`'\''`)}'`;
+}
+
+function isLocalOrigin(request: IncomingMessage): boolean {
+  const { origin } = request.headers;
+  if (origin === undefined) { return true; }
+  try { return ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname); }
+  catch { return false; }
+}
+
+function isAuthorized(request: IncomingMessage, expected: Buffer): boolean {
+  const given = Buffer.from(request.headers.authorization ?? "");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
 
 type Body = Readonly<Record<string, unknown>>;
 type Routes = Readonly<Record<string, (body: Body) => unknown>>;
@@ -99,8 +118,9 @@ export async function up(dir: string, specs: readonly string[], upOptions: UpOpt
       }
     }
   }, 15_000);
+  const token = randomBytes(32).toString("base64url");
   const server = createServer((request, response) => {
-    void handle(routes, request, response);
+    void handleDaemonRequest(routes, token, request, response);
   });
   const down = async (): Promise<void> => {
     if (stopping) {
@@ -183,7 +203,7 @@ export async function up(dir: string, specs: readonly string[], upOptions: UpOpt
   });
   const address = server.address();
   const port = typeof address === "object" && address !== null ? address.port : 0;
-  writeFileSync(join(dir, "daemon.json"), `${JSON.stringify({ pid: process.pid, port, startedAt: Date.now() })}\n`);
+  writeFileSync(join(dir, "daemon.json"), `${JSON.stringify({ pid: process.pid, port, startedAt: Date.now(), token })}\n`, { mode: 0o600 });
   store.journal({ kind: "up", pid: process.pid, port, agents: states.map((state) => state.name) });
   console.log(`harbor up: ${dir} (port ${port}); agents ${states.map((state) => state.name).join(", ")}`);
   // Every agent is registered before the first save, so an interrupted start cannot drop one or its messages.
@@ -209,17 +229,23 @@ async function openReporting(agent: HarborAgent): Promise<void> {
   }
 }
 
-async function handle(routes: Routes, request: IncomingMessage, response: ServerResponse): Promise<void> {
-  const route = routes[request.url ?? ""];
+export async function handleDaemonRequest(routes: Routes, token: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  if (!isLocalOrigin(request)) { response.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ error: "forbidden origin" })); return; }
+  if (!isAuthorized(request, Buffer.from(`Bearer ${token}`))) { response.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: "unauthorized" })); return; }
+  if (request.method !== "POST") { response.writeHead(405, { allow: "POST", "content-type": "application/json" }).end(JSON.stringify({ error: "method not allowed" })); return; }
+  const url = request.url ?? "";
+  const route = Object.hasOwn(routes, url) ? routes[url] : undefined;
   try {
-    if (route === undefined) {
-      throw new Error(`no route ${request.url ?? ""}`);
-    }
-    request.setEncoding("utf8");
-    let text = "";
+    if (route === undefined) { throw new Error(`no route ${url}`); }
+    const chunks: Buffer[] = [];
+    let size = 0;
     for await (const chunk of request) {
-      text += String(chunk);
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+      size += buffer.length;
+      if (size <= MAX_BODY_BYTES) { chunks.push(buffer); }
     }
+    if (size > MAX_BODY_BYTES) { response.writeHead(413, { "content-type": "application/json", connection: "close" }).end(JSON.stringify({ error: "body too large" })); return; }
+    const text = Buffer.concat(chunks).toString("utf8");
     const parsed: unknown = text === "" ? {} : JSON.parse(text);
     const result: unknown = await route(asRecord(parsed));
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
@@ -229,11 +255,11 @@ async function handle(routes: Routes, request: IncomingMessage, response: Server
 }
 
 /** An agent's own `harbor`: this CLI under tsx with the run and the sender fixed, so it needs nothing from the session's environment. */
-function writeBin(dir: string, agent: string): string {
+export function writeBin(dir: string, agent: string): string {
   const binDir = join(dir, "bin", agent);
   mkdirSync(binDir, { recursive: true });
   const file = join(binDir, "harbor");
-  writeFileSync(file, `#!/bin/sh\nHARBOR_DIR=${JSON.stringify(dir)} HARBOR_AGENT=${JSON.stringify(agent)} exec ${JSON.stringify(TSX)} ${JSON.stringify(CLI)} "$@"\n`);
+  writeFileSync(file, `#!/bin/sh\nHARBOR_DIR=${shellQuote(dir)} HARBOR_AGENT=${shellQuote(agent)} exec ${shellQuote(TSX)} ${shellQuote(CLI)} "$@"\n`);
   chmodSync(file, 0o755);
   return file;
 }
@@ -255,7 +281,11 @@ export async function call(dir: string, path: string, body?: unknown): Promise<B
   if (info === null) {
     throw new Error(`no harbor daemon for ${dir}: run harbor up`);
   }
-  const response = await fetch(`http://127.0.0.1:${info.port}${path}`, { method: "POST", body: JSON.stringify(body ?? {}) });
+  const response = await fetch(`http://127.0.0.1:${info.port}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(info.token === undefined ? {} : { authorization: `Bearer ${info.token}` }) },
+    body: JSON.stringify(body ?? {}),
+  });
   const parsed: unknown = await response.json();
   const json = asRecord(parsed);
   if (!response.ok) {

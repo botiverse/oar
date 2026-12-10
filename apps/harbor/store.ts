@@ -69,6 +69,7 @@ export interface DaemonInfo {
   readonly pid: number;
   readonly port: number;
   readonly startedAt: number;
+  readonly token?: string;
 }
 
 /** Outside any repository, so agents do not pick up a checkout's instructions or git state by accident. */
