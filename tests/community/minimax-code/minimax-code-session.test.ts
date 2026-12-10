@@ -16,7 +16,7 @@ vi.mock("../../../packages/oar/src/shared/executable/index.js", async (importOri
   const actual = await importOriginal() as { runExecutable: (...args: unknown[]) => Promise<unknown> };
   const run = runExecutable;
   run.mockImplementation(async (command: unknown, ...rest: unknown[]) => {
-    if (command === "npm") {
+    if (rest.some((arg) => Array.isArray(arg) && arg.includes("prefix"))) {
       return { ok: true, exitCode: null, stdout: "/usr/local/npm-prefix\n", stderr: "" };
     }
     return actual.runExecutable(command as string, ...(rest as []));
@@ -90,4 +90,13 @@ test("the runtime is a community ACP runtime over a process", () => {
   assert.equal(rt.refusedSessionOptions?.fork, undefined);
   assert.equal(typeof rt.installation, "function");
   assert.equal(typeof rt.install, "function");
+});
+
+test("the brand is the distributed asset, inline", async () => {
+  const { readFileSync } = await import("node:fs");
+  const brand = createMiniMaxCodeRuntime().brand;
+  assert.ok(brand.icon?.startsWith("data:image/svg+xml,") === true);
+  const svg = decodeURIComponent(brand.icon.slice("data:image/svg+xml,".length));
+  assert.equal(svg, readFileSync(new URL("../../../packages/oar/assets/brands/minimax-code.svg", import.meta.url), "utf8"));
+  assert.doesNotMatch(svg, /currentColor|<script|<foreignObject|\son\w+=|(?:href|src)=/iu);
 });

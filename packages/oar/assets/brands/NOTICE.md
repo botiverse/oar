@@ -18,7 +18,7 @@ Bottega: the mark of bottega's desktop app (`bottega/desktop/build/icon.html` in
 
 Bub: `website/src/assets/bub-logo.png` from the bubbuild/bub repository (Apache License 2.0), retrieved 2026-11-27. The project publishes its mascot only as PNG, and this asset must be a self-contained SVG, so `bub.svg` is that artwork traced to paths with potrace, unchanged in shape, on a white tile so the black line art shows on both backgrounds. Bub branding belongs to its owner; the LobeHub MIT license below does not cover this asset.
 
-MiniMax Code: `minimax-code.svg` is original geometry drawn for OAR (a black diamond slash on a white tile), not the vendor's official mark. MiniMax Code branding belongs to its owner; the LobeHub MIT license below does not cover this asset.
+MiniMax Code: `minimax-code.svg` is original geometry drawn for OAR (a soft cloud outline on a white tile, following the spirit of the vendor's cloud symbol), not the vendor's official artwork or a trace of it. MiniMax Code branding belongs to its owner; the LobeHub MIT license below does not cover this asset.
 
 ## Assets pending open-source license confirmation
 
