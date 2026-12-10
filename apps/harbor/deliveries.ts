@@ -1,4 +1,4 @@
-import type { Event, Session } from "../../packages/oar/src/index.js";
+import type { DeliverResult, Event, Session } from "../../packages/oar/src/index.js";
 import type { Message, Store, Undelivered } from "./store.js";
 import { formatMessage, preamble, reminder } from "./support.js";
 
@@ -230,10 +230,14 @@ export class Deliveries {
     const started = Date.now();
     // Outstanding until it is accepted or put back, whatever runs while the call is pending.
     this.inFlight = batch;
-    const result = await session.deliver(text).catch((error: unknown) => {
+    let result: DeliverResult | undefined = undefined;
+    try {
+      result = await session.deliver(text);
+    } catch (error) {
       this.requeue(batch);
-      throw error;
-    });
+      this.host.finding("delivery_failed", { seqs, error: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
     if (this.host.current() !== session) {
       // Restarted or exited during the call: the next session gets it.
       this.requeue(batch);
@@ -274,9 +278,9 @@ export class Deliveries {
       this.host.finding("delivery_dropped", { seqs, note: `rejected ${MAX_ATTEMPTS} times` });
       return true;
     }
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 5000 * 2 ** (attempt - 1));
-    });
+    const retry = Promise.withResolvers<void>();
+    setTimeout(retry.resolve, 5000 * 2 ** (attempt - 1)).unref();
+    await retry.promise;
     return true;
   }
 }
