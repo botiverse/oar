@@ -147,9 +147,10 @@ runtimes may legitimately differ.
   vendor binary and adapter with only the model provider scripted, no login. Use it when you touched a runtime's adapter: it
   catches real-process integration mistakes the mock cannot. `bottega-aimock`
   runs the bundled `@botiverse/bottega` and, like pi, needs no install; it runs on
-  Linux CI only. The community `dim-aimock` and `bub-aimock` backends work the
-  same way but have no CI job and are not in `sea-trial/all.ts`'s default list;
-  run them with `dima`, or `bub` and its ACP plugin, installed.
+  Linux CI only. The community `dim-aimock`, `bub-aimock` and
+  `minimax-code-aimock` backends work the same way but have no CI job and are
+  not in `sea-trial/all.ts`'s default list; run them with `dima`, `bub` and its
+  ACP plugin, or `mcode` installed.
 - `OAR_TEST=scripted pnpm sea-trial`: the public `scriptedRuntime`
   (`@botiverse/oar/testing`) held to the same contract.
 - `pnpm tsx sea-trial/all.ts [backend...]`: several backends, by default

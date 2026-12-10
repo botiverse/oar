@@ -1,17 +1,17 @@
 # MiniMax Code
 
 **Community runtime**, maintained by [@wey-gu](https://github.com/wey-gu).
-Not yet verified against the real `mcode acp`: the adapter and these docs are
-read from the native source (`MiniMax-AI/minimax-code`) and its README, with no
-`mcode` process started. A live check comes before the first release (see
-[Known gaps](#known-gaps)).
+The adapter is read from the native source (`MiniMax-AI/minimax-code`) and its
+README, and checked against a real `mcode acp` 0.8.8 with the shared behavior
+suite (`minimax-code-aimock`, a loopback provider and no account); what that
+run does not cover is under [Known gaps](#known-gaps).
 
 It lives in `packages/oar/src/community/minimax-code/` and is exported from
 `@botiverse/oar/community`, not `defaultRuntimes`; a host adds it with
 `createRuntimeRegistry([...defaultRuntimes.list(), createMiniMaxCodeRuntime()])`.
 The `oar` CLI includes it.
 
-Evidence baseline: `mcode` 0.8.5 (`@minimax-ai/code`),
+Evidence baseline: `mcode` 0.8.5 (source) and 0.8.8 (live run, `@minimax-ai/code`),
 `@agentclientprotocol/sdk` 1.3.0, and native source
 [`MiniMax-AI/minimax-code`](https://github.com/MiniMax-AI/minimax-code) at
 `328e8f73de9a`. Versions are evidence baselines, not a support range.
@@ -34,7 +34,9 @@ server).
   session with `MINIMAX_PROFILE` in `SessionOptions.env`. One runtime serves
   both regions.
 - **Model** ids are `providerId/modelId`, with a `#variant` suffix when a
-  model has several variants; `session/set_model` also takes an unambiguous
+  model has several variants (for example `minimax/MiniMax-M4` and
+  `minimax/MiniMax-M3#thinking`); a custom provider's models read
+  `custom_provider:<name>/<model>`; `session/set_model` also takes an unambiguous
   bare model id (for example `MiniMax-M4`). The profile's config chooses the
   default model.
 - **Permission mode** is `default` (ask), `auto` or `bypassPermissions`, from
@@ -109,10 +111,10 @@ options.
 ### Permissions
 
 OAR passes no permission flag and does not set the `permissionMode` config
-option, so a session starts in the mode its profile's config selects. When a
-tool call asks for permission (`session/request_permission`), OAR's ACP client
-selects the request's allow option. Which mode a fresh profile starts in, and
-that tool calls then stay non-interactive, is part of the live check.
+option, so a session starts in the mode its profile's config selects; a fresh
+profile starts in `auto` (observed with mcode 0.8.8). When a tool call asks
+for permission (`session/request_permission`), OAR's ACP client selects the
+request's allow option. Tool calls under each mode are not yet exercised live.
 `nativePermissions: "inherit"` is refused.
 
 ### Session MCP servers
@@ -156,10 +158,11 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   `contextWindow` the server reports; there is no OAR-level override.
 - **No steer, login, account usage, model listing, update check, compaction
   or session listing** through OAR.
-- **No live run yet**: this adapter has not run against the real `mcode`
-  binary. Before the first release: `--version`, `acp --help`, `initialize`,
-  `session/new`, `session/prompt`, `session/resume` and `dispose` against a
-  real `mcode acp` with a loopback provider, plus the default permission mode.
+- **Not covered by the live run**: tool calls and their permission requests
+  (the loopback provider answers with text only), `fork`, a MiniMax account
+  (China or Global) rather than a custom provider, and Windows. Opening is slow
+  under load: run the suite with `OAR_TEST_CONCURRENCY=1` on a busy machine,
+  where concurrent `session/new` calls can pass the 30-second request timeout.
 
 ## Evidence and verification
 
@@ -173,6 +176,12 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   `runtime/data-dir.ts` (profiles and data directories), and `README.md`
   (install routes and launchers, regions).
 - Official quick-start docs: `https://agent.minimax.io/docs/cli/quick-start`.
+- Shared behavior suite against the real binary:
+  `OAR_TEST=minimax-code-aimock pnpm sea-trial` (a fresh `MINIMAX_DATA_DIR`
+  whose `config.yaml` holds one `openai-completions` custom provider pointed at
+  aimock, as `mcode provider add` writes it; needs `mcode` installed). On macOS
+  with mcode 0.8.8, run serially: 16 passed and 4 skipped (`steer` twice,
+  `listModels`, account usage: all declared unsupported).
 - Unit tests: [session](../../tests/community/minimax-code/minimax-code-session.test.ts)
   for the version reader, the installer launchers, the install package, the
   `launchArgs` and `fork` refusals, the resume and dispose rule and the brand.
