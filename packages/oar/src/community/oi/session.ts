@@ -26,9 +26,6 @@ function validateOiOptions(options: SessionOptions): void {
     // while the `effort` option still reads back the level that was asked for.
     throw new UnsupportedOptionError("effort", `oi fits effort "${options.effort}" to the levels the selected model accepts, without reporting the level it runs over ACP, so OAR cannot confirm it; set effort in oi's config instead`);
   }
-  if (options.ephemeral === true && options.resume !== undefined) {
-    throw new UnsupportedOptionError("ephemeral", "an ephemeral oi session lives in one oi process's memory and cannot be resumed");
-  }
 }
 
 export const oiAcpProfile: AcpSessionProfile = {
