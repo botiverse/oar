@@ -111,13 +111,13 @@
   },
   "optionalDependencies": {
     "@botiverse/bottega": "~0.3.0",
-    "@earendil-works/pi-ai": "~1.8.0",
-    "@earendil-works/pi-coding-agent": "~1.8.0"
+    "@earendil-works/pi-ai": "~1.9.0",
+    "@earendil-works/pi-coding-agent": "~1.9.0"
   },
   "peerDependencies": {
     "@cursor/sdk": "1.5.3",
-    "@earendil-works/pi-durable": "~1.8.0",
-    "@earendil-works/chord": "~1.8.0"
+    "@earendil-works/pi-durable": "~1.9.0",
+    "@earendil-works/chord": "~1.9.0"
   },
   "peerDependenciesMeta": {
     "@cursor/sdk": {
@@ -134,7 +134,7 @@
     "@types/cross-spawn": "^6.0.6",
     "@types/js-yaml": "3.12.10",
     "@types/which": "^2.0.2",
-    "@earendil-works/pi-durable": "1.8.0",
-    "@earendil-works/chord": "1.8.0"
+    "@earendil-works/pi-durable": "1.9.0",
+    "@earendil-works/chord": "1.9.0"
   }
 }
