@@ -13,6 +13,16 @@ export async function interruptInto(session: Session, input: string, options: In
   if (session.withdraw === undefined) {
     return { landed: "rejected", inputId: options.inputId, code: "unsupported", reason: "interrupt requires withdrawal of held inputs", undeliveredInputIds: [options.inputId] };
   }
+  for (;;) {
+    const existing = batches.get(session);
+    if (existing === undefined) {
+      break;
+    }
+    if (existing.accepting()) {
+      return existing.join(input, options);
+    }
+    await existing.done;
+  }
   const batch = new InterruptBatch(session, options);
   batches.set(session, batch);
   const result = await batch.join(input, options);
@@ -30,12 +40,13 @@ class InterruptBatch {
   readonly done = this.completion.promise;
   private readonly ended = Promise.withResolvers<void>();
   private readonly tools = new Set<string>();
-  private readonly queued: Promise<ControlOutcome>[] = [];
+  private readonly queued: Promise<void>[] = [];
   private readonly withdrawals = new Map<string, { readonly input: DeliverMergeInput; readonly result: Promise<ControlOutcome> }>();
   private readonly stop: () => void;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private deadline = Infinity;
   private collecting = false;
+  private finished = false;
   private nativeEnd = false;
   private exited = false;
   private released = false;
@@ -45,11 +56,16 @@ class InterruptBatch {
   private readonly since: number;
 
   constructor(private readonly session: Session, private readonly options: InterruptOptions) {
-    const status = session.status().value;
-    this.since = status.kind === "running" ? status.sinceSeq : -1;
-    for (const record of session.records()) { this.track(record); }
+    const status = session.status();
+    const running = status.value.kind === "running";
+    this.since = running ? status.value.sinceSeq : status.seq + 1;
+    for (const record of session.records()) {
+      this.trackLifecycle(record);
+      if (running) { this.trackTurn(record); }
+    }
     this.stop = session.rawEvents((record) => {
-      this.track(record);
+      this.trackLifecycle(record);
+      this.trackTurn(record);
       // Withdraw synchronously before the adapter can drain on natural end.
       if (this.nativeEnd || this.exited || this.released || this.disposed || (this.ready && this.tools.size === 0)) { this.collect(); }
     });
@@ -60,10 +76,23 @@ class InterruptBatch {
   async join(input: string, options: InterruptOptions): Promise<DeliverResult> {
     const { when: _when, maxWaitMs, merge: _merge, ...inputOptions } = options;
     this.deadline = Math.min(this.deadline, Date.now() + maxWaitMs);
-    const pending = this.session.queue(input, inputOptions);
-    this.queued.push(pending);
-    const queued = await pending;
+    // Register before invoking queue() so a synchronous collect() waits for this attempt,
+    // and never rejects Promise.all(this.queued) if this caller's queue() throws.
+    const queuedSlot = Promise.withResolvers<void>();
+    this.queued.push(queuedSlot.promise);
+    let queued: ControlOutcome | undefined = undefined;
+    try {
+      queued = await this.session.queue(input, inputOptions);
+    } catch (error) {
+      this.settled += 1;
+      queuedSlot.resolve();
+      if (!this.ready && this.settled === this.queued.length && !this.collecting) {
+        this.finish(this.failure("error", error instanceof Error ? error.message : String(error), [options.inputId]));
+      }
+      throw error;
+    }
     this.settled += 1;
+    queuedSlot.resolve();
     if (queued.kind === "rejected") {
       if (!this.ready && this.settled === this.queued.length && !this.collecting) { this.finish(this.failure(queued.code, queued.reason, [options.inputId], queued)); }
       return { ...this.failure(queued.code, queued.reason, [options.inputId], queued), inputId: options.inputId };
@@ -84,12 +113,15 @@ class InterruptBatch {
         ...(outcome.landed === "prompted" ? { mergedInputIds: outcome.mergedInputIds } : { undeliveredInputIds: outcome.undeliveredInputIds ?? [] }) };
   }
 
-  private track(record: RawEvent): void {
-    if (record.sessionId !== this.session.id || record.agentPath.length > 0 || record.seq < this.since) { return; }
+  private trackLifecycle(record: RawEvent): void {
+    if (record.sessionId !== this.session.id || record.agentPath.length > 0) { return; }
     if (record.kind === "response" && record.body.kind === "exited") { this.exited = true; this.ended.resolve(); }
     if (record.kind === "response" && record.body.kind === "released") { this.released = true; this.ended.resolve(); }
     if (record.kind === "request" && record.direction === "toRuntime" && record.body.kind === "dispose") { this.disposed = true; this.ended.resolve(); }
-    if (record.kind !== "frame") { return; }
+  }
+
+  private trackTurn(record: RawEvent): void {
+    if (record.sessionId !== this.session.id || record.agentPath.length > 0 || record.seq < this.since || record.kind !== "frame") { return; }
     for (const event of record.body.events) {
       if (event.kind === "tool_call_started") { this.tools.add(event.callId); }
       if (event.kind === "tool_call_ended") { this.tools.delete(event.callId); }
@@ -104,7 +136,7 @@ class InterruptBatch {
     for (const input of inputs) {
       const last = input.attempts.at(-1);
       if (input.inputId === undefined || this.withdrawals.has(input.inputId) || last?.request.body.kind !== "queue"
-        || last.state === "rejected" || last.request.sessionId !== this.session.id || last.request.agentPath.length > 0
+        || last.state !== "accepted" || last.request.sessionId !== this.session.id || last.request.agentPath.length > 0
         || input.state === "dropped") { continue; }
       const value: DeliverMergeInput = { inputId: input.inputId, input: input.input, ...(input.images === undefined ? {} : { images: input.images }), ...(input.origin === undefined ? {} : { origin: input.origin }) };
       // Each call removes its entry synchronously; never await between entries.
@@ -145,12 +177,19 @@ class InterruptBatch {
 
   private async afterWithdrawal(inputs: readonly DeliverMergeInput[]): Promise<BatchResult> {
     const ids = inputs.map((input) => input.inputId);
-    if (!this.nativeEnd && !this.exited && !this.released && !this.disposed) {
+    if (!this.nativeEnd && !this.isUnavailable()) {
       const aborted = await this.session.abort();
-      if (aborted.kind === "rejected" && !this.hasEnded()) { return this.failure(aborted.code, aborted.reason, ids, aborted); }
+      if (aborted.kind === "rejected" && !this.hasEnded()) {
+        if (aborted.code === "no_active_turn" && !this.isUnavailable() && this.session.status().value.kind === "idle") {
+          this.nativeEnd = true;
+          this.ended.resolve();
+        } else {
+          return this.failure(aborted.code, aborted.reason, ids, aborted);
+        }
+      }
     }
-    if (!this.nativeEnd && !this.exited && !this.released && !this.disposed) { await this.ended.promise; }
-    if (this.exited || this.released || this.disposed || !this.nativeEnd) {
+    if (!this.nativeEnd && !this.isUnavailable()) { await this.ended.promise; }
+    if (this.isUnavailable() || !this.nativeEnd) {
       return this.failure(this.disposed ? "disposed" : (this.released && !this.exited ? "session_released" : "runtime_exited"), "runtime did not remain available after its own turn end; inputs were not redelivered", ids);
     }
     const merged = (this.options.merge ?? mergeInputs)(inputs);
@@ -162,15 +201,21 @@ class InterruptBatch {
 
   private hasEnded(): boolean { return this.nativeEnd; }
 
+  private isUnavailable(): boolean { return this.exited || this.released || this.disposed; }
+
   private failure(code: RejectionCode, reason: string, ids: readonly string[], result?: ControlOutcome): Extract<BatchResult, { landed: "rejected" }> {
     const failure = result?.kind === "rejected" ? result.failure : undefined;
     return { landed: "rejected", code, reason, ...(failure === undefined ? {} : { failure }), undeliveredInputIds: ids, ...(result === undefined ? {} : { result }) };
   }
 
   private finish(result: BatchResult): void {
+    if (this.finished) { return; }
+    this.finished = true;
     clearTimeout(this.timer);
     this.stop();
-    batches.delete(this.session);
+    if (batches.get(this.session) === this) {
+      batches.delete(this.session);
+    }
     this.completion.resolve(result);
   }
 }
