@@ -22,15 +22,17 @@ export function streamJsonResultReadback(child: LineProcess, callbacks: {
     const rootResult = message.type === "result" && (typeof message.parent_tool_use_id !== "string" || message.parent_tool_use_id.length === 0);
     if (rootResult && !exited) {
       settling = true;
-      const waiting = callbacks.before();
+      let waiting: Promise<void> | void = undefined;
+      try { waiting = callbacks.before(); }
+      catch { waiting = undefined; }
       if (waiting !== undefined) {
         void (async (): Promise<void> => {
           try { await waiting; }
+          catch { /* Readback failure must not leave turn settlement or process exit unhandled. */ }
           finally {
             settling = false;
             callbacks.process(message, receivedAt);
-            drain();
-            if (deferredExit !== null) { callbacks.exited(deferredExit.code, deferredExit.reason); deferredExit = null; }
+            if (drain() && deferredExit !== null) { callbacks.exited(deferredExit.code, deferredExit.reason); deferredExit = null; }
           }
         })();
         return;
@@ -39,11 +41,11 @@ export function streamJsonResultReadback(child: LineProcess, callbacks: {
     }
     callbacks.process(message, receivedAt);
   };
-  function drain(): void {
+  function drain(): boolean {
     for (;;) {
-      if (settling) { return; }
+      if (settling) { return false; }
       const next = buffered.shift();
-      if (next === undefined) { return; }
+      if (next === undefined) { return true; }
       receive(next.message, next.receivedAt);
     }
   }
