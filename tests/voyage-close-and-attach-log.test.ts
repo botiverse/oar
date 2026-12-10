@@ -94,3 +94,38 @@ test.each(["disposed", "released", "exited"] as const)("attachLog closes the voy
   const lines = parseLines(file);
   expect(lines.at(-1)).toMatchObject({ kind: "end", reason: terminal });
 });
+
+test("attachLog keeps the voyage log open on a rejected dispose and closes on the later accepted dispose", async () => {
+  const file = tempFile("rejected-dispose.jsonl");
+  const kernel = createSessionKernel("root");
+  kernel.opened({ requested: "auto", placement: "in_process" });
+  let failOnce = true;
+  const session = sealSession({
+    id: kernel.sessionId,
+    capabilities: { queue: { durable: false }, images: false, attribution: "none" },
+    prompt: async () => kernel.control({ kind: "prompt", input: "hi" }, () => ({ kind: "accepted" })),
+    queue: async () => kernel.control({ kind: "queue", input: "hi" }, () => ({ kind: "accepted", queued: "adapter" })),
+    abort: async () => kernel.control({ kind: "abort" }, () => ({ kind: "accepted" })),
+    rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),
+    records: () => kernel.records(),
+    graph: () => kernel.graph(),
+    dispose: async () => {
+      await kernel.dispose((request) => {
+        if (failOnce) { failOnce = false; throw new Error("transient dispose failure"); }
+        kernel.respond(request.id, { kind: "accepted" });
+      });
+    },
+  });
+
+  expect(attachLog(session, file, { runtime: "fake", cwd: "/work", sessionId: session.id, startedAt: 1000, recorder: "test" })).toBeNull();
+  await expect(session.dispose()).rejects.toThrow("transient dispose failure");
+
+  // Session is still live: frames after the rejected dispose must still be recorded.
+  kernel.frame({ type: "still-alive", native: null, events: [] });
+  expect(parseLines(file).some((entry) => JSON.stringify(entry).includes("still-alive"))).toBe(true);
+  expect(parseLines(file).some((entry) => JSON.stringify(entry).includes("\"kind\":\"end\""))).toBe(false);
+
+  // Subsequent accepted dispose closes the log cleanly.
+  await session.dispose();
+  expect(parseLines(file).at(-1)).toMatchObject({ kind: "end", reason: "disposed" });
+});
