@@ -1,9 +1,30 @@
 import { RuntimeFailureError } from "../../contracts/runtime-failure-error.js";
+import type { RuntimeEventBody } from "../../contracts/session.js";
 import { acpErrorReason, rpcErrorCode, type AcpFailureReader, type AcpOpenFailureReader } from "../../shared/acp/failure.js";
 import { acpSession, type AcpSessionProfile } from "../../shared/acp/session.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { devinRefusedSessionOptions } from "./options.js";
+
+/** Cognition ACP extension notification emitted for Devin context compaction (`devin 3000.17.16`). */
+export const DEVIN_COMPACTION_NOTIFICATION = "_cognition.ai/compaction";
+
+/** Project Devin's `_cognition.ai/compaction` status notifications into OAR compaction lifecycle events. */
+export function devinCompactionEvents(method: string, params: JsonRecord): readonly RuntimeEventBody[] {
+  if (method !== DEVIN_COMPACTION_NOTIFICATION) {
+    return [];
+  }
+  switch (params.status) {
+    case "started":
+      return [{ kind: "compaction_started" }];
+    case "completed":
+      return [{ kind: "compaction_ended", outcome: "completed" }];
+    case "failed":
+      return [{ kind: "compaction_ended", outcome: "failed" }];
+    default:
+      return [];
+  }
+}
 
 // [env] Devin ACP: observed -32000 on logged-out session/prompt ("Please log in to use Devin.")
 // and -32603 on session/new with an invalid key; ConnectRPC prevents scripting other provider errors.
@@ -62,6 +83,8 @@ export const devinAcpProfile: AcpSessionProfile = {
   // Devin's terminal/create carries a whole command line in `command`, without `args` (3000.14.30821);
   // spawned as an executable, every command a turn runs fails ("spawn echo … ENOENT").
   terminalShellCommand: true,
+  extensionNotifications: [DEVIN_COMPACTION_NOTIFICATION],
+  projectExtension: devinCompactionEvents,
   openFailure: devinOpenFailure,
   failureOutcome: devinFailureOutcome,
   configureSession: async ({ request, sessionId, response }) => {

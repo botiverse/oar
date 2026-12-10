@@ -186,7 +186,7 @@ its unit regressions use a controlled SDK stand-in.
 | Qwen | Unsupported: stream-json lacks structural completion evidence and a user command can replace `/compress`. |
 | Antigravity | Unsupported: the `agy` CLI advertises `/compact`, but no structured completion and attribution contract is verified. |
 | CodeBuddy | Unsupported: the dedicated method in published types is refused by the CLI; slash-command completion/provenance is not established. |
-| Devin | Unsupported: `devin acp` lists `/compact` but exposes no verified manual compaction protocol or structured completion signal. |
+| Devin | Unsupported: on `3000.17.16`, `devin acp` answers `/compact` with `end_turn` before async `_cognition.ai/compaction` starts or emits prose `"Nothing to compact."`, leaving no RPC completion or refusal boundary. OAR still observes `_cognition.ai/compaction` notifications (`compaction_started` / `compaction_ended`). |
 | OpenCode v1 | No session member: a project command can replace `/compact` and structural completion is unverified. The installation declares manual compaction unsupported. |
 | OpenCode v2 | The installation declares support with active-turn rejection. `/compact` emits native start/end metadata; the same `messageId` and the RPC answer are both required. Ordinary success is not proof. |
 | Grok | Supported, idle only. Dedicated `_x.ai/compact_conversation` response proves completion, with structured failure/cancellation. No native start or inferred trigger. Empty history is a native successful no-op. |

@@ -11,7 +11,10 @@ export const devinRuntime = defineRedactedRuntime({
   id: "devin",
   // steer depends on `cognition.ai/midTurnPrompts`, which only `initialize` reports.
   sessionCapabilities: () => ({ taskEventTypes: [], stopTask: false }),
-  manualCompaction: { kind: "unsupported", reason: "Devin CLI ACP exposes no verified manual compaction protocol or structured completion signal." },
+  manualCompaction: {
+    kind: "unsupported",
+    reason: "Devin CLI ACP answers /compact with end_turn before async compaction starts or emits prose \"Nothing to compact.\", with no RPC completion boundary.",
+  },
   brand: runtimeBrands.devin,
   // Devin 3000.12.57: WINDSURF_API_KEY (DEVIN_API_KEY is ignored) and $XDG_DATA_HOME/devin/credentials.toml (experiments/devin-acp/README.md).
   credentials: {
