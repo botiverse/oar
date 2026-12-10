@@ -197,6 +197,21 @@ test("refusals and bad input come back as tool errors", async () => {
   await client.end();
 });
 
+// A malformed ids must not widen a scoped wait into one that takes every
+// subagent's reports (the wait tool's own warning), so it is refused like the
+// other tools' mistyped arguments.
+test("wait refuses a malformed ids or timeoutMs and takes no report", async () => {
+  const client = connect();
+  await client.tool("spawn", { runtime: "fake", task: "a", name: "alpha" });
+  await expect.poll(async () => { const result = await structuredTool(client, "list"); return result; }).toMatchObject({ unread: [{ id: "alpha", turn: 1 }] });
+  expect(await client.tool("wait", { ids: "beta", timeoutMs: 0 })).toMatchObject({ isError: true, text: "ids must be an array of strings" });
+  expect(await client.tool("wait", { ids: ["beta", 7], timeoutMs: 0 })).toMatchObject({ isError: true, text: "ids must be an array of strings" });
+  expect(await client.tool("wait", { ids: ["alpha"], timeoutMs: "0" })).toMatchObject({ isError: true, text: "timeoutMs must be a number" });
+  expect(await structuredTool(client, "list")).toMatchObject({ unread: [{ id: "alpha", turn: 1 }] });
+  expect(await structuredTool(client, "wait", { ids: ["alpha"], timeoutMs: 0 })).toMatchObject({ reports: [{ id: "alpha", turn: 1 }] });
+  await client.end();
+});
+
 async function answeredWithin(answer: Promise<unknown>, ms: number): Promise<boolean> {
   const answered = (async (): Promise<boolean> => {
     await answer;
