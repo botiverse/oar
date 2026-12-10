@@ -74,22 +74,28 @@ export async function runIsolated(command: string, args: readonly string[], opti
     stop.timedOut = true;
     stopTree(child);
   }, options.timeoutMs);
-  const exitCode = await new Promise<number | null>((resolve) => {
-    let code: number | null = null;
-    child.once("exit", (exit) => {
-      code = exit;
-      setTimeout(() => {
-        resolve(code);
-      }, PIPE_DRAIN_MS);
-    });
-    child.once("close", (exit: number | null) => {
-      resolve(exit ?? code);
-    });
-    child.once("error", (error) => {
-      stderr += error.message;
-      resolve(null);
-    });
+  let drainTimer: NodeJS.Timeout | undefined = undefined;
+  const { promise: exitPromise, resolve } = Promise.withResolvers<number | null>();
+  let code: number | null = null;
+  const finish = (value: number | null): void => {
+    clearTimeout(drainTimer);
+    resolve(value);
+  };
+  child.once("exit", (exit) => {
+    code = exit;
+    drainTimer = setTimeout(() => {
+      finish(code);
+    }, PIPE_DRAIN_MS);
+    drainTimer.unref();
   });
+  child.once("close", (exit: number | null) => {
+    finish(exit ?? code);
+  });
+  child.once("error", (error) => {
+    stderr += error.message;
+    finish(null);
+  });
+  const exitCode = await exitPromise;
   clearTimeout(timer);
   return { exitCode: stop.timedOut ? null : exitCode, timedOut: stop.timedOut, stdout, stderr };
 }
