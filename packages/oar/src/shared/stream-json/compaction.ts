@@ -23,10 +23,17 @@ export function streamJsonCompaction<S extends StreamJsonProjectionState>(
       const refusal = kernel.unreachable();
       if (refusal !== null) { return refusal; }
       if (busy()) { return { kind: "rejected", code: "busy", reason: control.busyReason }; }
+      const before = state.projection;
       state.active = request;
       state.projection = streamJsonPrompted(state.projection, request.id, true, profile.projection.commandLifecycle !== false);
-      state.child.write((profile.userMessage ?? streamJsonUserMessage)("/compact", request.id));
-      return { kind: "accepted" };
+      try {
+        state.child.write((profile.userMessage ?? streamJsonUserMessage)("/compact", request.id));
+        return { kind: "accepted" };
+      } catch (error) {
+        state.active = null;
+        state.projection = before;
+        return { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
+      }
     }),
   });
 }
