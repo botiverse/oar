@@ -482,6 +482,9 @@ with a structured error, but that file is kimi's storage, not an interface,
 and OAR reads only ACP. Upstream: [MoonshotAI/kimi-code#1865](https://github.com/MoonshotAI/kimi-code/issues/1865)
 (reported on 0.26.0; the ACP adapter logs a failed turn and answers
 `end_turn`, as ACP's `StopReason` has no failure value), still so on 2.2.0.
+The gap is ACP's: from 2.7.3 OAR opens over KAP, whose `turn.ended` carries
+the error, and the same scripted 429 ends the turn `rate_limited` (2.9.1,
+2026-12-10).
 
 Kimi's `Edit` names its file in the native `path` field; `classifyTool`
 reads recorded tools by the
