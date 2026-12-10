@@ -776,7 +776,10 @@ any http entry. kimi does not hand the server's `instructions` to the model
 `kimiRuntime.mcpToolsListChanged` is `"none"`. After
 `notifications/tools/list_changed`, Kimi keeps the opening set for its next
 model request. The vendor controls observed this on 2.2.0, on 2.6.3 with an
-already discovered catalog, and on 2.8.0 after cold startup.
+already discovered catalog, and on 2.8.0 after cold startup. From 2.9.0 Kimi
+answers the notification with a new `tools/list` within a second, yet the next
+model request, ten seconds later, still carries only the opening set (2.9.0
+and 2.9.1, both catalog modes, 2026-12-10).
 [Vendor controls](../../sea-trial/vendor/kimi-mcp-catalog.vendor.test.ts).
 
 Kimi 2.6.0 through 2.7.3 have a separate startup limitation. Tools from an MCP
