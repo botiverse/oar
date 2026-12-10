@@ -11,6 +11,7 @@ import { registerUpgradeCommand } from "./upgrade.js";
 import { registerLoginCommand, registerLogoutCommand, registerStatusCommand } from "./login.js";
 import { registerMcpCommand } from "./mcp-command.js";
 import { registerRunCommand } from "./run.js";
+import { runtimeNamed } from "./runtime-named.js";
 import { runtimes } from "./runtimes.js";
 
 // Read the version from this package's own manifest so `--version` can never
@@ -49,7 +50,7 @@ const program = new Command()
   ].join("\n"));
 
 function selected(id: string | undefined): readonly Runtime[] {
-  return id === undefined || id === "all" ? runtimes.list() : [runtimes.require(id)];
+  return id === undefined || id === "all" ? runtimes.list() : [runtimeNamed(runtimes, id, (message) => program.error(message))];
 }
 
 function renderFailure(report: RuntimeFailure): string[] {
@@ -68,7 +69,7 @@ function printEach(reports: readonly object[]): void {
   process.stdout.write(`${JSON.stringify(reports, null, 2)}\n`);
 }
 
-registerInstallCommand(program, (id) => runtimes.require(id));
+registerInstallCommand(program, (id) => runtimeNamed(runtimes, id, (message) => program.error(message)));
 registerUpgradeCommand(program, selected);
 
 function renderInstallation(report: { readonly runtimeId: string; readonly installation: InstallationSnapshot | null } | RuntimeFailure): string {
