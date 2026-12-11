@@ -163,7 +163,7 @@ runtimes may legitimately differ.
   local only (CI runs backends on separate VMs) and changes no product or
   individual test deadline ([local overload evidence](../experiments/codebuddy-probe-cost/README.md)).
   Pin local native binaries to the CI versions before comparing results (for
-  example, `OAR_CODEBUDDY_BIN=/absolute/path/to/2.190.0/codebuddy`): an old
+  example, `OAR_CODEBUDDY_BIN=/absolute/path/to/2.191.0/codebuddy`): an old
   installation found on PATH is not evidence about the pinned version.
 - `OAR_TEST=<real id>` (`antigravity`, `bottega`, `claude`, `codebuddy`, `codex`, `cursor`, `devin`, `dsh`,
   `factory`, `grok`, `kimi`, `opencode`, `pi`, `qoder`, `qwen`): your local installation and login. The final word when
