@@ -144,10 +144,13 @@ export interface NativeUpdater {
  * Read the executable's version, check, then run the runtime's own updater
  * on the same executable and judge the outcome by the version it reports
  * afterwards. The updater runs only when the check does not already say the
- * installation is current. The installation's own version is what its probe
- * read, and the runtime may have updated itself since (claude's native
- * install does in the background), so the check and the comparison start
- * from what the executable says now.
+ * installation is current or managed outside the runtime's own updater
+ * (`unsupported_installation`, `package_manager`, `unmanaged_installation`).
+ * Transient/disabled checks (`lookup_failed`, `version_unreadable`,
+ * `updates_disabled`) still fall through to the updater. The installation's
+ * own version is what its probe read, and the runtime may have updated itself
+ * since (claude's native install does in the background), so the check and the
+ * comparison start from what the executable says now.
  */
 export async function upgradeExecutable(
   installation: AvailableInstallation | VersionUnsupportedInstallation,
@@ -161,9 +164,16 @@ export async function upgradeExecutable(
   const now = await versionNow(installation.command, env);
   const current = now === undefined ? installation : (installation.kind === "available"
     ? { ...installation, version: now } : { ...installation, installedVersion: now });
-  const check = await updater.check(current, options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs });
+  const checkOptions = options.timeoutMs === undefined ? {} : { timeoutMs: Math.min(CHECK_TIMEOUT_MS, options.timeoutMs) };
+  const check = await updater.check(current, checkOptions);
   if (check.kind === "ok" && !check.updateAvailable) {
     return { kind: "current", version: check.installed, check };
+  }
+  if (
+    check.kind === "unavailable"
+    && (check.reason === "unsupported_installation" || check.reason === "package_manager" || check.reason === "unmanaged_installation")
+  ) {
+    return { kind: "unsupported", reason: "unsupported_installation", ...(check.detail === undefined ? {} : { detail: check.detail }) };
   }
   const before = now ?? (check.kind === "ok" ? check.installed : undefined);
   return runNativeUpgrade(installation.command, before, updater, options);
