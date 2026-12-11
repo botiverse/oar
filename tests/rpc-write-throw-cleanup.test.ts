@@ -1,4 +1,6 @@
 /* oxlint-disable import/max-dependencies -- Cross-runtime regression suite verifies all 7 affected RPC transports together. */
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { spawnLineProcess } from "../packages/oar/src/shared/executable/index.js";
@@ -7,6 +9,7 @@ import { claudeCommands } from "../packages/oar/src/runtimes/claude/inventory.js
 import { codebuddyAccountControl } from "../packages/oar/src/runtimes/codebuddy/account-control.js";
 import { startAppServerClient } from "../packages/oar/src/runtimes/codex/app-server-client.js";
 import { dshControl } from "../packages/oar/src/runtimes/dsh/control.js";
+import { factoryAuthStatus } from "../packages/oar/src/runtimes/factory/account.js";
 import { startDroidClient } from "../packages/oar/src/runtimes/factory/client.js";
 import { startMspClient } from "../packages/oar/src/runtimes/muse/msp-client.js";
 import { piRpcControl } from "../packages/oar/src/runtimes/pi/rpc/control.js";
@@ -145,4 +148,60 @@ test("claudeInventory clears pending entry on write throw without unhandledRejec
   expect(result.kind).toBe("unavailable");
   await delay(10);
   expect(unhandled).toEqual([]);
+});
+
+test("factoryAuthStatus clears pending entry on write throw without unhandledRejection during exit cleanup", async () => {
+  const child = failingChild();
+  mocks.nextLineProcess = child;
+  const result = await factoryAuthStatus({ kind: "available", via: "executable", command: "droid" }, { timeoutMs: 5000 });
+  expect(result.kind).toBe("unknown");
+  child.end(1);
+  await delay(10);
+  expect(unhandled).toEqual([]);
+});
+
+function listNonCommunityTsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== "community") { out.push(...listNonCommunityTsFiles(full)); }
+    } else if (entry.name.endsWith(".ts")) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+const COVERED_PENDING_WRITE_TRANSPORTS: readonly string[] = [
+  "runtimes/bottega/control.ts",
+  "runtimes/codebuddy/account-control.ts",
+  "runtimes/codex/app-server-client.ts",
+  "runtimes/dsh/control.ts",
+  "runtimes/factory/account.ts",
+  "runtimes/factory/client.ts",
+  "runtimes/kimi/kap-socket.ts",
+  "runtimes/muse/msp-client.ts",
+  "runtimes/pi/rpc/control.ts",
+  "runtimes/qoder/control.ts",
+  "runtimes/qwen/control.ts",
+  "shared/stream-json/task-control.ts",
+];
+
+const NON_RPC_PENDING_STATE_MAPS: readonly string[] = [
+  "runtimes/claude/model-requests.ts",
+  "runtimes/codex/user-questions.ts",
+  "runtimes/muse/user-questions.ts",
+  "shared/acp/turn-terminals.ts",
+  "shared/user-questions.ts",
+];
+
+test("coverage guard: every non-community pending.set site is accounted for in RPC write-throw cleanup inventory", () => {
+  const srcRoot = path.resolve("packages/oar/src");
+  const discovered = listNonCommunityTsFiles(srcRoot)
+    .filter((file) => /\bpending\.set\(/u.test(readFileSync(file, "utf8")))
+    .map((file) => path.relative(srcRoot, file).replaceAll("\\", "/"))
+    .toSorted();
+  const expected = [...COVERED_PENDING_WRITE_TRANSPORTS, ...NON_RPC_PENDING_STATE_MAPS].toSorted();
+  expect(discovered).toEqual(expected);
 });
