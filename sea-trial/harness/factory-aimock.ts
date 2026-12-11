@@ -31,7 +31,16 @@ export async function startFactoryAimock(configure?: (mock: LLMock) => void): Pr
   }));
   return {
     cwd, mock, raw: capture.requests,
-    env: { HOME: home, USERPROFILE: home, NO_PROXY: "*" },
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      FACTORY_API_KEY: "",
+      OPENAI_API_KEY: "",
+      ANTHROPIC_API_KEY: "",
+      GEMINI_API_KEY: "",
+      NO_PROXY: "*",
+      no_proxy: "*",
+    },
     stop: async () => {
       await capture.stop();
       await mock.stop();

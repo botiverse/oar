@@ -20,7 +20,19 @@ export async function startCodebuddyAimock(configure?: (mock: LLMock) => void): 
   await mkdir(cwd);
   return {
     cwd, mock, raw: capture.requests,
-    env: { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, "config"), CODEBUDDY_API_KEY: "aimock-codebuddy-synthetic", CODEBUDDY_BASE_URL: `${capture.url}/v1`, DISABLE_TELEMETRY: "1", NO_PROXY: "*" },
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      XDG_CONFIG_HOME: path.join(home, "config"),
+      CODEBUDDY_API_KEY: "aimock-codebuddy-synthetic",
+      CODEBUDDY_BASE_URL: `${capture.url}/v1`,
+      CODEBUDDY_AUTH_TOKEN: "",
+      OPENAI_API_KEY: "",
+      ANTHROPIC_API_KEY: "",
+      DISABLE_TELEMETRY: "1",
+      NO_PROXY: "*",
+      no_proxy: "*",
+    },
     stop: async () => { await capture.stop(); await mock.stop(); await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); },
   };
 }

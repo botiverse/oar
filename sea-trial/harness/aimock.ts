@@ -81,7 +81,18 @@ export async function startClaudeAimock(
   await mock.start();
   const { url, capture } = await providerUrl(mock, options);
   return {
-    env: { ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: "aimock" },
+    env: {
+      ANTHROPIC_BASE_URL: url,
+      ANTHROPIC_API_KEY: "aimock",
+      ANTHROPIC_AUTH_TOKEN: "",
+      ANTHROPIC_CUSTOM_HEADERS: "",
+      CLAUDE_CODE_OAUTH_TOKEN: "",
+      CLAUDE_CODE_USE_BEDROCK: "",
+      CLAUDE_CODE_USE_VERTEX: "",
+      CLAUDE_CODE_USE_FOUNDRY: "",
+      NO_PROXY: "*",
+      no_proxy: "*",
+    },
     mock,
     raw: capture?.requests ?? [],
     stop: async () => {
@@ -118,7 +129,14 @@ export async function startCodexAimock(
     'wire_api = "responses"',
     "",
   ].join("\n"));
-  const env = { CODEX_HOME: codexHome, OPENAI_API_KEY: "aimock" };
+  const env = {
+    CODEX_HOME: codexHome,
+    OPENAI_API_KEY: "aimock",
+    CODEX_API_KEY: "",
+    OPENAI_BASE_URL: "",
+    NO_PROXY: "*",
+    no_proxy: "*",
+  };
   // Warm the fresh home once: codex's first run initializes its sqlite state
   // and installs system skills, and those writers race when instances cycle
   // fast (observed: "failed to initialize sqlite state runtime"). One
