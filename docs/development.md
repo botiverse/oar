@@ -148,10 +148,10 @@ runtimes may legitimately differ.
   catches real-process integration mistakes the mock cannot. `bottega-aimock`
   runs the bundled `@botiverse/bottega` and, like pi, needs no install; it runs on
   Linux CI only. The community `dim-aimock`, `bub-aimock`,
-  `minimax-code-aimock` and `vibe-aimock` backends work the same way but have
-  no CI job and are not in `sea-trial/all.ts`'s default list; run them with
-  `dima`, `bub` and its ACP plugin, `mcode`, or `vibe-acp` (Mistral Vibe)
-  installed.
+  `minimax-code-aimock`, `fx-aimock` and `vibe-aimock` backends work the same
+  way but have no CI job and are not in `sea-trial/all.ts`'s default list; run
+  them with `dima`, `bub` and its ACP plugin, `mcode` or `fx` installed, or
+  `vibe-acp` (Mistral Vibe).
 - `OAR_TEST=scripted pnpm sea-trial`: the public `scriptedRuntime`
   (`@botiverse/oar/testing`) held to the same contract.
 - `pnpm tsx sea-trial/all.ts [backend...]`: several backends, by default
@@ -164,7 +164,7 @@ runtimes may legitimately differ.
   local only (CI runs backends on separate VMs) and changes no product or
   individual test deadline ([local overload evidence](../experiments/codebuddy-probe-cost/README.md)).
   Pin local native binaries to the CI versions before comparing results (for
-  example, `OAR_CODEBUDDY_BIN=/absolute/path/to/2.190.0/codebuddy`): an old
+  example, `OAR_CODEBUDDY_BIN=/absolute/path/to/2.191.0/codebuddy`): an old
   installation found on PATH is not evidence about the pinned version.
 - `OAR_TEST=<real id>` (`antigravity`, `bottega`, `claude`, `codebuddy`, `codex`, `cursor`, `devin`, `dsh`,
   `factory`, `grok`, `kimi`, `opencode`, `pi`, `qoder`, `qwen`): your local installation and login. The final word when

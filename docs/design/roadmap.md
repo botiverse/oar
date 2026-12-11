@@ -33,7 +33,7 @@ increments, not a promise to add every feature listed.
   (`createCursorRuntime`, plus `createPiDurableRuntime` under
   `@botiverse/oar/pi-durable`), community runtimes under
   `@botiverse/oar/community` (`createMorphRuntime`, `createCybionRuntime`,
-  `createDimRuntime`, `createBubRuntime`, `createMiniMaxCodeRuntime`,
+  `createDimRuntime`, `createBubRuntime`, `createMiniMaxCodeRuntime`, `createFxRuntime`,
   `createVibeRuntime`),
   optional Pi SDK and Bottega CLI packages in `@botiverse/oar`, one package entry per
   built-in runtime (`@botiverse/oar/runtimes/<id>`) so a host loads only what it uses,

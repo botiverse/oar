@@ -250,7 +250,7 @@ and the opened session stays authoritative.
 
 Every runtime built with `defineRuntime` has the member; one that declares
 neither field answers with its static declarations only. Community runtimes
-declare their own (morph: `taskEventTypes: []`, `steer: true`, `images: false`; cybion: `taskEventTypes: []`, `steer: true`, `images: true`; dim: `taskEventTypes: []`, `steer: false`, `stopTask: false`).
+declare their own (morph: `taskEventTypes: []`, `steer: true`, `images: false`; cybion: `taskEventTypes: []`, `steer: true`, `images: true`; dim: `taskEventTypes: []`, `steer: false`, `stopTask: false`; fx: `taskEventTypes: []`, `steer: true`, `stopTask: false`).
 
 The same answer carries what depends on the installed version. Its
 `refusedSessionOptions` is this installation's complete set: the static
@@ -1089,7 +1089,7 @@ the first turn can run. A runtime that cannot meet this rule or whose
 isolation is unverified declares `mcpServerCredentials`. Every
 `serveMcpTools` entry carries a bearer token, so the same rule applies to it.
 
-Every non-Codex adapter, including Bottega, Muse, Pi Durable and the community adapters Bub, Cybion, Dim, MiniMax Code, Mistral Vibe and Morph, refuses `ephemeral: true` before launch.
+Every non-Codex adapter, including Bottega, Muse, Pi Durable and the community adapters Bub, Cybion, Dim, fx, MiniMax Code, Mistral Vibe and Morph, refuses `ephemeral: true` before launch.
 Codex requires version `0.169.0` or later. Older or unknown versions declare
 `refusedSessionOptions.ephemeral` in `sessionCapabilities` and reject the open
 before sending `thread/start` or `thread/fork`. Supported versions send
@@ -1516,6 +1516,7 @@ existing types and causes; OAR never starts a replacement conversation.
 | kimi (KAP) | HTTP `404` or KAP code `40401` on `GET /sessions/{id}` or `POST /sessions/{id}:resume` | The active Kimi installation/workspace scope. |
 | cybion (community) | HTTP `404` on `GET /v1/threads/{id}` | The Cybion account scope for that thread id. |
 | dim (community) | `session/resume` JSON-RPC error `code === -32002` | Only after dim checks expected cwd (`-32001` on mismatch) ([mapping](../runtimes/dim.md#open-resume-and-dispose)). |
+| fx (community) | `session/resume` JSON-RPC error `-32602` with message `Session not found` | The active `FX_HOME`, across working directories (a resume elsewhere moves the session there). |
 | vibe (community) | `session/load` JSON-RPC error `-32602` whose message starts `Session not found: ` or whose `data.session_id` is a string | Only after `session/list` confirms the saved cwd; an unlisted id hits the prior `ResumeCwdError` with reason `not_listed` ([mapping](../runtimes/vibe.md#open-resume-and-dispose)). |
 
 Hosts should persist the cwd with the session id and reuse it on resume.

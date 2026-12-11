@@ -190,6 +190,12 @@ host adds one with its own deployment and credentials, so they are not in
       </a>
     </td>
     <td align="center" width="112">
+      <a href="docs/runtimes/fx.md">
+        <img src="packages/oar/assets/brands/fx.svg" width="32" height="32" alt=""><br>
+        fx
+      </a>
+    </td>
+    <td align="center" width="112">
       <a href="docs/runtimes/vibe.md">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="packages/oar/assets/brands/vibe-on-dark.svg">
