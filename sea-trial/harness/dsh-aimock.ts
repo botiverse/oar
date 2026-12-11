@@ -60,7 +60,18 @@ export async function startDshAimock(options: DshAimockOptions = {}): Promise<Ds
   ])}\n`);
   return {
     cwd, mock, home: dshHome, raw: capture.requests,
-    env: { HOME: home, USERPROFILE: home, DSH_HOME: dshHome, DSH_TELEMETRY_DISABLED: "1", OAR_DSH_AIMOCK_KEY: "aimock-dsh-synthetic", NO_PROXY: "*" },
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      DSH_HOME: dshHome,
+      DSH_TELEMETRY_DISABLED: "1",
+      OAR_DSH_AIMOCK_KEY: "aimock-dsh-synthetic",
+      DEEPSEEK_API_KEY: "",
+      OPENAI_API_KEY: "",
+      ANTHROPIC_API_KEY: "",
+      GEMINI_API_KEY: "",
+      NO_PROXY: "*",
+    },
     stop: async () => { await capture.stop(); await mock.stop(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); },
   };
 }

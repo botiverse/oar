@@ -28,7 +28,20 @@ export async function startQwenAimock(configure?: (mock: LLMock) => void, rewrit
   }));
   return {
     cwd, mock, raw: capture.requests,
-    env: { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, "config"), OPENAI_API_KEY: "aimock", OPENAI_BASE_URL: `${capture.url}/v1`, OPENAI_MODEL: "gpt-5.1", QWEN_CODE_SUPPRESS_YOLO_WARNING: "1", NO_PROXY: "*" },
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      XDG_CONFIG_HOME: path.join(home, "config"),
+      OPENAI_API_KEY: "aimock",
+      OPENAI_BASE_URL: `${capture.url}/v1`,
+      OPENAI_MODEL: "gpt-5.1",
+      QWEN_CODE_SUPPRESS_YOLO_WARNING: "1",
+      DASHSCOPE_API_KEY: "",
+      QWEN_API_KEY: "",
+      ANTHROPIC_API_KEY: "",
+      GEMINI_API_KEY: "",
+      NO_PROXY: "*",
+    },
     stop: async () => {
       await capture.stop(); await mock.stop();
       await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
