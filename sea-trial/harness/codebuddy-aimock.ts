@@ -31,7 +31,6 @@ export async function startCodebuddyAimock(configure?: (mock: LLMock) => void): 
       ANTHROPIC_API_KEY: "",
       DISABLE_TELEMETRY: "1",
       NO_PROXY: "*",
-      no_proxy: "*",
     },
     stop: async () => { await capture.stop(); await mock.stop(); await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); },
   };

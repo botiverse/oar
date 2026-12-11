@@ -39,7 +39,6 @@ export async function startFactoryAimock(configure?: (mock: LLMock) => void): Pr
       ANTHROPIC_API_KEY: "",
       GEMINI_API_KEY: "",
       NO_PROXY: "*",
-      no_proxy: "*",
     },
     stop: async () => {
       await capture.stop();

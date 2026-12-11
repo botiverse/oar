@@ -71,7 +71,6 @@ export async function startDshAimock(options: DshAimockOptions = {}): Promise<Ds
       ANTHROPIC_API_KEY: "",
       GEMINI_API_KEY: "",
       NO_PROXY: "*",
-      no_proxy: "*",
     },
     stop: async () => { await capture.stop(); await mock.stop(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); },
   };

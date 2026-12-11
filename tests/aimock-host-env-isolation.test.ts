@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { validateOpenCodePrompts } from "../packages/oar/src/runtimes/opencode/inline-prompt-config.js";
-import { sessionEnvironment } from "../packages/oar/src/shared/environment.js";
+import { environmentValue, sessionEnvironment } from "../packages/oar/src/shared/environment.js";
 import { startClaudeAimock, startCodexAimock } from "../sea-trial/harness/aimock.js";
 import { startAntigravityAimock, startGrokAimock, startKimiAimock, startOpencodeAimock } from "../sea-trial/harness/aimock-acp.js";
 import { startBottegaAimock } from "../sea-trial/harness/bottega-aimock.js";
@@ -134,9 +134,8 @@ function assertIsolatedOverlay(
     expect(merged[key], `${key} must be set by aimock`).toBeDefined();
     expect(merged[key], `${key} must not inherit host canary`).not.toBe(HOST_CANARY);
   }
-  expect({ NO_PROXY: merged.NO_PROXY, no_proxy: merged.no_proxy, hasPath: merged.PATH !== undefined }).toEqual({
-    NO_PROXY: "*",
-    no_proxy: "*",
+  expect({ noProxy: environmentValue(merged, "NO_PROXY"), hasPath: environmentValue(merged, "PATH") !== undefined }).toEqual({
+    noProxy: "*",
     hasPath: true,
   });
 }

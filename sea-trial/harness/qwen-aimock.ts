@@ -41,7 +41,6 @@ export async function startQwenAimock(configure?: (mock: LLMock) => void, rewrit
       ANTHROPIC_API_KEY: "",
       GEMINI_API_KEY: "",
       NO_PROXY: "*",
-      no_proxy: "*",
     },
     stop: async () => {
       await capture.stop(); await mock.stop();

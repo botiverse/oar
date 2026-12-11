@@ -91,7 +91,6 @@ export async function startClaudeAimock(
       CLAUDE_CODE_USE_VERTEX: "",
       CLAUDE_CODE_USE_FOUNDRY: "",
       NO_PROXY: "*",
-      no_proxy: "*",
     },
     mock,
     raw: capture?.requests ?? [],
@@ -135,7 +134,6 @@ export async function startCodexAimock(
     CODEX_API_KEY: "",
     OPENAI_BASE_URL: "",
     NO_PROXY: "*",
-    no_proxy: "*",
   };
   // Warm the fresh home once: codex's first run initializes its sqlite state
   // and installs system skills, and those writers race when instances cycle

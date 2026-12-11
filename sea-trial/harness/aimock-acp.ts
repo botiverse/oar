@@ -121,7 +121,6 @@ export async function startOpencodeAimock(configure: (mock: LLMock) => void, use
     ANTHROPIC_API_KEY: "",
     GEMINI_API_KEY: "",
     NO_PROXY: "*",
-    no_proxy: "*",
   });
 }
 
@@ -150,7 +149,6 @@ export async function startKimiAimock(configure: (mock: LLMock) => void, userMcp
     OPENAI_API_KEY: "",
     ANTHROPIC_API_KEY: "",
     NO_PROXY: "*",
-    no_proxy: "*",
   });
 }
 
@@ -179,7 +177,6 @@ export async function startGrokAimock(configure: (mock: LLMock) => void, userCon
     XAI_API_KEY: "aimock",
     XAI_BASE_URL: "",
     NO_PROXY: "*",
-    no_proxy: "*",
   });
 }
 
@@ -211,7 +208,6 @@ export async function startAntigravityAimock(configure: (mock: LLMock) => void, 
     OPENAI_API_KEY: "",
     ANTHROPIC_API_KEY: "",
     NO_PROXY: "*",
-    no_proxy: "*",
   });
 }
 
