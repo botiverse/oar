@@ -215,6 +215,7 @@ class FakeAgent {
       await delay(80);
       throw new Error("send failed");
     }
+    if (text === "busy-reply") { for (const end = Date.now() + 250; Date.now() < end;) { /* Block IPC EOF poll. */ } }
     const run = new FakeRun(`run-${String(this.#runs)}`, options.onDelta);
     setImmediate(() => { act(run, text, this); });
     return run;
