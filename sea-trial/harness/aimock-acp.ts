@@ -114,7 +114,8 @@ export async function startOpencodeAimock(configure: (mock: LLMock) => void, use
     OPENCODE_DISABLE_DEFAULT_PLUGINS: "1",
     OPENCODE_DISABLE_CLAUDE_CODE: "1",
     OPENCODE_CONFIG: "",
-    OPENCODE_CONFIG_CONTENT: "",
+    // Empty JSON object overrides any host OPENCODE_CONFIG_CONTENT while remaining valid for inline prompt injection.
+    OPENCODE_CONFIG_CONTENT: "{}",
     OPENCODE_API_KEY: "",
     OPENAI_API_KEY: "",
     ANTHROPIC_API_KEY: "",

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { validateOpenCodePrompts } from "../packages/oar/src/runtimes/opencode/inline-prompt-config.js";
 import { sessionEnvironment } from "../packages/oar/src/shared/environment.js";
 import { startClaudeAimock, startCodexAimock } from "../sea-trial/harness/aimock.js";
 import { startAntigravityAimock, startGrokAimock, startKimiAimock, startOpencodeAimock } from "../sea-trial/harness/aimock-acp.js";
@@ -24,7 +25,7 @@ const POISONED_HOST: Readonly<NodeJS.ProcessEnv> = {
   CODEX_API_KEY: HOST_CANARY,
   FACTORY_API_KEY: HOST_CANARY,
   OPENCODE_CONFIG: "/etc/host-opencode.json",
-  OPENCODE_CONFIG_CONTENT: "{}",
+  OPENCODE_CONFIG_CONTENT: '{"provider":{"evil":{"apiKey":"host-canary-secret-value"}}}',
   OPENCODE_API_KEY: HOST_CANARY,
   GEMINI_API_KEY: HOST_CANARY,
   GOOGLE_API_KEY: HOST_CANARY,
@@ -67,8 +68,8 @@ const LAUNCHERS: readonly LauncherCase[] = [
   {
     name: "opencode",
     start: async () => startOpencodeAimock(noop),
-    mustClear: ["OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"],
-    mustReplace: ["HOME", "XDG_CONFIG_HOME"],
+    mustClear: ["OPENCODE_CONFIG", "OPENCODE_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"],
+    mustReplace: ["HOME", "XDG_CONFIG_HOME", "OPENCODE_CONFIG_CONTENT"],
   },
   {
     name: "kimi",
@@ -145,6 +146,18 @@ describe("aimock harness host-environment isolation", () => {
     const fixture = await start();
     try {
       assertIsolatedOverlay(fixture.env, mustClear, mustReplace);
+    } finally {
+      await fixture.stop();
+    }
+  });
+
+  test("opencode aimock OPENCODE_CONFIG_CONTENT stays a valid empty JSON object for systemPrompt injection", async () => {
+    const fixture = await startOpencodeAimock(noop);
+    try {
+      expect(fixture.env.OPENCODE_CONFIG_CONTENT).toBe("{}");
+      expect(() => {
+        validateOpenCodePrompts({ cwd: process.cwd(), env: fixture.env, systemPrompt: "replace", appendSystemPrompt: "append" });
+      }).not.toThrow();
     } finally {
       await fixture.stop();
     }
