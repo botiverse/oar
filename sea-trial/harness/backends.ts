@@ -36,6 +36,8 @@ import { startFxAimock } from "./fx-aimock.js";
 import { opencodeSharedBackend } from "./opencode-shared.js";
 import { bottegaRuntime } from "../../packages/oar/src/runtimes/bottega/index.js";
 import { startBottegaAimock } from "./bottega-aimock.js";
+import { startVibeAimock } from "./vibe-aimock.js";
+import { createVibeRuntime } from "../../packages/oar/src/community/vibe/index.js";
 
 const claudeSession = claudeRuntime.session;
 const codexInstallation = codexRuntime.installation;
@@ -246,6 +248,15 @@ export async function selectBackend(target: string): Promise<Backend> {
         return session;
       };
       return { aimock, runtime: { ...fx, id: target, session: open } };
+    }
+    case "vibe-aimock": {
+      // Community runtime: the real vibe-acp against aimock in a fresh HOME and VIBE_HOME; run it locally, no CI job installs it.
+      // One line per wrapper, as pi-durable-aimock below, to keep the file under its lint line limit.
+      const vibe = createVibeRuntime();
+      const aimock = await startVibeAimock();
+      const open: Runtime["session"] = async (installation, options) => { const session = await vibe.session(installation, { ...options, cwd: aimock.cwd, env: { ...options.env, ...aimock.env } }); return session; };
+      const listModels: Runtime["listModels"] = async (installation, options) => { const listed = await vibe.listModels(installation, { ...options, cwd: aimock.cwd, env: { ...options?.env, ...aimock.env } }); return listed; };
+      return { aimock, runtime: { ...vibe, id: target, session: open, listModels } };
     }
     case "antigravity-aimock": return acpBackend("antigravity");
     case "kimi-aimock": return acpBackend("kimi");
