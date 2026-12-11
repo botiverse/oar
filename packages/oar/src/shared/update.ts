@@ -1,13 +1,20 @@
 import { realpathSync } from "node:fs";
 import type { AvailableInstallation, ExecutableInstallation, VersionUnsupportedInstallation } from "../contracts/installation.js";
-import type { UpdateCheck, UpdateChecker, UpgradeOptions, UpgradeResult } from "../contracts/update.js";
+import {
+  DEFAULT_UPDATE_CHECK_TIMEOUT_MS,
+  DEFAULT_UPGRADE_TIMEOUT_MS,
+  type UpdateCheck,
+  type UpdateChecker,
+  type UpgradeOptions,
+  type UpgradeResult,
+} from "../contracts/update.js";
 import { isolatedOutput, readExecutableVersion, runIsolated, type IsolatedResult } from "./executable/index.js";
 import { clearInstallationCache } from "./installation.js";
 import { parseJson } from "./json.js";
 import { assertPositiveTimerMs } from "./timer.js";
 
-export const CHECK_TIMEOUT_MS = 20_000;
-const UPGRADE_TIMEOUT_MS = 600_000;
+export const CHECK_TIMEOUT_MS = DEFAULT_UPDATE_CHECK_TIMEOUT_MS;
+const UPGRADE_TIMEOUT_MS = DEFAULT_UPGRADE_TIMEOUT_MS;
 /** The slowest installation probe (kimi) allows 30 s for `--version`; a kimi start after an upgrade also swaps the staged binary in. */
 const VERSION_TIMEOUT_MS = 30_000;
 
