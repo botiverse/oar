@@ -189,6 +189,12 @@ host adds one with its own deployment and credentials, so they are not in
         MiniMax Code
       </a>
     </td>
+    <td align="center" width="112">
+      <a href="docs/runtimes/fx.md">
+        <img src="packages/oar/assets/brands/fx.svg" width="32" height="32" alt=""><br>
+        fx
+      </a>
+    </td>
   </tr>
 </table>
 

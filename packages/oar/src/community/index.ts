@@ -9,3 +9,4 @@ export { createCybionRuntime, type CybionOptions, type CybionRuntime } from "./c
 export { createDimRuntime, type DimRuntime } from "./dim/index.js";
 export { createBubRuntime, type BubRuntime } from "./bub/index.js";
 export { createMiniMaxCodeRuntime, type MiniMaxCodeRuntime } from "./minimax-code/index.js";
+export { createFxRuntime, type FxRuntime } from "./fx/index.js";
