@@ -581,6 +581,7 @@ The message retains its runtime-specific explanation.
 | Kimi (KAP) | `POST /sessions` (`mapCreateKapError`) or agent options verification rejects the requested model | Absent |
 | Dim (community) | `session/set_config_option` leaves `model` different from the requested catalog selector | Absent; opening reads no catalog |
 | Bub (community) | The `session/set_config_option` answer leaves `model` different from the requested `provider:model` id | Absent; opening reads no catalog |
+| Vibe (community) | The `session/set_config_option` answer leaves `model` different from the requested alias | Absent; opening reads no catalog |
 
 The error class imposes no shared confirmation policy: Codex and DSH still
 open when the readback is missing. Explicit native model-unavailable errors and
@@ -1088,7 +1089,7 @@ the first turn can run. A runtime that cannot meet this rule or whose
 isolation is unverified declares `mcpServerCredentials`. Every
 `serveMcpTools` entry carries a bearer token, so the same rule applies to it.
 
-Every non-Codex adapter, including Bottega, Muse, Pi Durable and the community adapters Bub, Cybion, Dim, fx, MiniMax Code and Morph, refuses `ephemeral: true` before launch.
+Every non-Codex adapter, including Bottega, Muse, Pi Durable and the community adapters Bub, Cybion, Dim, fx, MiniMax Code, Mistral Vibe and Morph, refuses `ephemeral: true` before launch.
 Codex requires version `0.169.0` or later. Older or unknown versions declare
 `refusedSessionOptions.ephemeral` in `sessionCapabilities` and reject the open
 before sending `thread/start` or `thread/fork`. Supported versions send
@@ -1516,6 +1517,7 @@ existing types and causes; OAR never starts a replacement conversation.
 | cybion (community) | HTTP `404` on `GET /v1/threads/{id}` | The Cybion account scope for that thread id. |
 | dim (community) | `session/resume` JSON-RPC error `code === -32002` | Only after dim checks expected cwd (`-32001` on mismatch) ([mapping](../runtimes/dim.md#open-resume-and-dispose)). |
 | fx (community) | `session/resume` JSON-RPC error `-32602` with message `Session not found` | The active `FX_HOME`, across working directories (a resume elsewhere moves the session there). |
+| vibe (community) | `session/load` JSON-RPC error `-32602` whose message starts `Session not found: ` or whose `data.session_id` is a string | Only after `session/list` confirms the saved cwd; an unlisted id hits the prior `ResumeCwdError` with reason `not_listed` ([mapping](../runtimes/vibe.md#open-resume-and-dispose)). |
 
 Hosts should persist the cwd with the session id and reuse it on resume.
 Kimi (ACP fallback), OpenCode v1/v2, Antigravity and Devin require a list entry confirming the saved
