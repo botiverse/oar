@@ -113,6 +113,14 @@ export async function startOpencodeAimock(configure: (mock: LLMock) => void, use
     OPENCODE_DISABLE_LSP_DOWNLOAD: "1",
     OPENCODE_DISABLE_DEFAULT_PLUGINS: "1",
     OPENCODE_DISABLE_CLAUDE_CODE: "1",
+    OPENCODE_CONFIG: "",
+    // Empty JSON object overrides any host OPENCODE_CONFIG_CONTENT while remaining valid for inline prompt injection.
+    OPENCODE_CONFIG_CONTENT: "{}",
+    OPENCODE_API_KEY: "",
+    OPENAI_API_KEY: "",
+    ANTHROPIC_API_KEY: "",
+    GEMINI_API_KEY: "",
+    NO_PROXY: "*",
   });
 }
 
@@ -136,6 +144,11 @@ export async function startKimiAimock(configure: (mock: LLMock) => void, userMcp
     KIMI_MODEL_PROVIDER_TYPE: "openai",
     KIMI_MODEL_CAPABILITIES: "",
     KIMI_CODE_MODEL_CATALOG_REFRESH_ON_START: "0",
+    KIMI_API_KEY: "",
+    MOONSHOT_API_KEY: "",
+    OPENAI_API_KEY: "",
+    ANTHROPIC_API_KEY: "",
+    NO_PROXY: "*",
   });
 }
 
@@ -158,7 +171,13 @@ export async function startGrokAimock(configure: (mock: LLMock) => void, userCon
     'api_backend = "chat_completions"', "context_window = 128000", "max_completion_tokens = 1000",
     userConfig,
   ].join("\n"));
-  return environment(started, { GROK_HOME: grokHome, GROK_DISABLE_AUTOUPDATER: "1", XAI_API_KEY: "aimock" });
+  return environment(started, {
+    GROK_HOME: grokHome,
+    GROK_DISABLE_AUTOUPDATER: "1",
+    XAI_API_KEY: "aimock",
+    XAI_BASE_URL: "",
+    NO_PROXY: "*",
+  });
 }
 
 /** agy CLI ACP with its own isolated native settings and a local Gemini provider. */
@@ -176,7 +195,20 @@ export async function startAntigravityAimock(configure: (mock: LLMock) => void, 
   }
   // The Go CLI reads its settings below the OS home, USERPROFILE on Windows.
   // GEMINI_HOME alone only configures the retired standalone-service fixture.
-  return environment(started, { USERPROFILE: started.base.HOME, GEMINI_HOME: geminiHome, GEMINI_API_KEY: "aimock", GOOGLE_GEMINI_BASE_URL: started.url, AGY_CLI_DISABLE_AUTO_UPDATE: "true" });
+  return environment(started, {
+    USERPROFILE: started.base.HOME,
+    GEMINI_HOME: geminiHome,
+    GEMINI_API_KEY: "aimock",
+    GOOGLE_GEMINI_BASE_URL: started.url,
+    AGY_CLI_DISABLE_AUTO_UPDATE: "true",
+    GOOGLE_API_KEY: "",
+    GOOGLE_GENAI_USE_VERTEXAI: "",
+    GOOGLE_CLOUD_PROJECT: "",
+    GOOGLE_CLOUD_LOCATION: "",
+    OPENAI_API_KEY: "",
+    ANTHROPIC_API_KEY: "",
+    NO_PROXY: "*",
+  });
 }
 
 async function git(args: readonly string[]): Promise<void> {

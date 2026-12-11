@@ -53,7 +53,17 @@ export async function startBottegaAimock(configure: (mock: LLMock) => void = bas
   })}\n`);
   return {
     cwd, mock, home, raw: [],
-    env: { BOTTEGA_HOME: home, CODEX_HOME: codexHome, BOTTEGA_KEY_AIMOCK: "aimock-bottega-synthetic", NO_PROXY: "*", no_proxy: "*", PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` },
+    env: {
+      BOTTEGA_HOME: home,
+      CODEX_HOME: codexHome,
+      BOTTEGA_KEY_AIMOCK: "aimock-bottega-synthetic",
+      OPENAI_API_KEY: "",
+      ANTHROPIC_API_KEY: "",
+      GEMINI_API_KEY: "",
+      NO_PROXY: "*",
+      no_proxy: "*",
+      PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+    },
     stop: async () => { await mock.stop(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); },
   };
 }
