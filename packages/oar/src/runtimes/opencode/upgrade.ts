@@ -1,9 +1,10 @@
-import type { Upgrader } from "../../contracts/update.js";
-import { runNativeUpgrade } from "../../shared/update.js";
+import { DEFAULT_UPGRADE_TIMEOUT_MS, type Upgrader } from "../../contracts/update.js";
+import { resolveUpdateTimeoutMs, runNativeUpgrade } from "../../shared/update.js";
 import { opencodeRelease } from "./version.js";
 
 /** Pin the release line to what the selected executable reports just before mutation. */
 export const opencodeUpgrade: Upgrader = async (installation, options) => {
+  resolveUpdateTimeoutMs(options?.timeoutMs, DEFAULT_UPGRADE_TIMEOUT_MS);
   if (installation.via !== "executable") {
     return { kind: "unsupported", reason: "unsupported_installation", detail: "OpenCode upgrade requires an executable" };
   }
