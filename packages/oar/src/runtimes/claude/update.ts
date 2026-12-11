@@ -12,6 +12,7 @@ import {
   executableUpdate,
   installedPath,
   readReleaseSource,
+  resolveUpdateTimeoutMs,
   upgradeExecutable,
   versionAtLeast,
 } from "../../shared/update.js";
@@ -226,6 +227,7 @@ async function checkWithResolvedMethod(
 
 export function claudeUpdateCheck(from: ClaudeUpdateSources = sources): UpdateChecker {
   return async (installation: AvailableInstallation | VersionUnsupportedInstallation, options: UpdateCheckOptions = {}): Promise<UpdateCheck> => {
+    const budgetMs = resolveUpdateTimeoutMs(options.timeoutMs, CHECK_TIMEOUT_MS);
     if (installation.via === "executable" && DESKTOP_CACHE.test(installedPath(installation.command))) {
       return { kind: "unavailable", reason: "package_manager", detail: DESKTOP_OWNER };
     }
@@ -233,7 +235,7 @@ export function claudeUpdateCheck(from: ClaudeUpdateSources = sources): UpdateCh
     if (update.kind === "unavailable") {
       return update.check;
     }
-    const deadline = Date.now() + (options.timeoutMs ?? CHECK_TIMEOUT_MS);
+    const deadline = Date.now() + budgetMs;
     const resolved = await resolveClaudeInstallMethod(installedPath(update.installation.command), from, Math.max(deadline - Date.now(), 0));
     return checkWithResolvedMethod(update.installed, resolved, from, deadline);
   };

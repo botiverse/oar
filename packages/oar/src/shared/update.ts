@@ -18,6 +18,13 @@ const UPGRADE_TIMEOUT_MS = DEFAULT_UPGRADE_TIMEOUT_MS;
 /** The slowest installation probe (kimi) allows 30 s for `--version`; a kimi start after an upgrade also swaps the staged binary in. */
 const VERSION_TIMEOUT_MS = 30_000;
 
+/** Resolve and validate a caller-supplied update/upgrade `timeoutMs` against timer bounds before spawning or fetching. */
+export function resolveUpdateTimeoutMs(timeoutMs: number | undefined, fallback: number): number {
+  const value = timeoutMs ?? fallback;
+  assertPositiveTimerMs(value);
+  return value;
+}
+
 /** The release version inside a `--version` line or release pointer: a semver, after a `v` or not (`opencode v2.0.26`). */
 export function releaseVersion(text: string): string | undefined {
   return /\bv?(\d+\.\d+\.\d+(?:-[\w.]+)?)\b/u.exec(text)?.[1];
@@ -126,6 +133,7 @@ export async function runCheckCommand(
   args: readonly string[],
   timeoutMs: number,
 ): Promise<{ readonly result: IsolatedResult; readonly json: unknown }> {
+  assertPositiveTimerMs(timeoutMs);
   const result = await runIsolated(command, args, { env: updaterEnv(), timeoutMs });
   return { result, json: parseJson(result.stdout) };
 }
@@ -164,6 +172,9 @@ export async function upgradeExecutable(
   updater: NativeUpdater,
   options: UpgradeOptions = {},
 ): Promise<UpgradeResult> {
+  if (options.timeoutMs !== undefined) {
+    resolveUpdateTimeoutMs(options.timeoutMs, UPGRADE_TIMEOUT_MS);
+  }
   if (installation.via !== "executable") {
     return { kind: "unsupported", reason: "unsupported_installation", detail: "an in-process SDK; it moves with the package that carries it" };
   }
@@ -190,7 +201,7 @@ export async function upgradeExecutable(
 export async function runNativeUpgrade(
   command: string, before: string | undefined, updater: Pick<NativeUpdater, "args" | "env">, options: UpgradeOptions = {},
 ): Promise<UpgradeResult> {
-  const timeoutMs = options.timeoutMs ?? UPGRADE_TIMEOUT_MS;
+  const timeoutMs = resolveUpdateTimeoutMs(options.timeoutMs, UPGRADE_TIMEOUT_MS);
   const env = updaterEnv(updater.env?.() ?? process.env);
   const run = await runIsolated(command, updater.args, { env, timeoutMs });
   clearInstallationCache();

@@ -1,6 +1,6 @@
 import type { AvailableInstallation, VersionUnsupportedInstallation } from "../../contracts/installation.js";
 import type { UpdateCheck, UpdateCheckOptions, UpgradeOptions, UpgradeResult } from "../../contracts/update.js";
-import { CHECK_TIMEOUT_MS, comparedCheck, executableUpdate, updaterEnv, upgradeExecutable } from "../../shared/update.js";
+import { CHECK_TIMEOUT_MS, comparedCheck, executableUpdate, resolveUpdateTimeoutMs, updaterEnv, upgradeExecutable } from "../../shared/update.js";
 import { runExecutable } from "../../shared/executable/index.js";
 
 const SOURCE = "droid update --check";
@@ -18,9 +18,10 @@ export function projectFactoryUpdateCheck(installed: string, output: string): Up
 }
 
 export async function factoryCheckUpdate(installation: AvailableInstallation | VersionUnsupportedInstallation, options: UpdateCheckOptions = {}): Promise<UpdateCheck> {
+  const timeoutMs = resolveUpdateTimeoutMs(options.timeoutMs, CHECK_TIMEOUT_MS);
   const update = executableUpdate(installation);
   if (update.kind === "unavailable") { return update.check; }
-  const result = await runExecutable(update.installation.command, ["update", "--check"], { env: updaterEnv(), timeoutMs: options.timeoutMs ?? CHECK_TIMEOUT_MS });
+  const result = await runExecutable(update.installation.command, ["update", "--check"], { env: updaterEnv(), timeoutMs });
   if (!result.ok) { return { kind: "unavailable", reason: "lookup_failed", detail: "droid update --check failed", source: SOURCE }; }
   return projectFactoryUpdateCheck(update.installed, `${result.stdout}\n${result.stderr}`);
 }
