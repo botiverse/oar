@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
-import { createBubRuntime, createCybionRuntime, createDimRuntime, createMorphRuntime } from "../../packages/oar/src/community/index.js";
+import { createBubRuntime, createCybionRuntime, createDimRuntime, createMiniMaxCodeRuntime, createMorphRuntime } from "../../packages/oar/src/community/index.js";
 
 test.each([
   createBubRuntime(),
   createCybionRuntime({ baseUrl: "https://cybion.test", apiKey: "test" }),
   createDimRuntime(),
+  createMiniMaxCodeRuntime(),
   createMorphRuntime(),
 ])("$id refuses ephemeral before opening", async (runtime) => {
   const installation = runtime.id === "cybion" ? { kind: "available", via: "bundled" } as const : { kind: "available", via: "executable", command: "/nonexistent/oar-probe" } as const;
