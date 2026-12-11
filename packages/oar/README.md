@@ -498,7 +498,7 @@ location configuration); `runtime.install()` runs
 it, without a terminal and never with sudo, when `installation()` finds no
 copy, and judges the result by `installation()` afterwards, never by the
 installer's exit code. oar never installs on its own. Claude, Codex, Factory, Grok,
-Kimi, OpenCode, Qwen, Qoder, Antigravity, Devin and community fx install through their vendors' macOS and Linux scripts;
+Kimi, OpenCode, Qwen, Qoder, Antigravity, Devin and community fx and Mistral Vibe install through their vendors' macOS and Linux scripts;
 Bottega, CodeBuddy, DSH, standalone Pi (`command: "pi"`, passing `--ignore-scripts`) and community Dim and MiniMax Code use their official npm packages on Linux, macOS and Windows
 and check the configured global prefix; Bottega's, CodeBuddy's and standalone Pi's launchers are discovered even
 off PATH.
