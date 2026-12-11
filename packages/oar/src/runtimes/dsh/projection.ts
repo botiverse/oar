@@ -14,7 +14,7 @@ export interface DshSessionFold {
   readonly tokens: TokenTotals;
   readonly contextWindow: number | null;
   readonly model: string | undefined;
-  readonly effort: string | undefined;
+  readonly effort: string | null | undefined;
 }
 
 export interface DshProjection {
@@ -159,8 +159,9 @@ function selection(session: DshSessionFold, provider: unknown, id: unknown, reas
     if (model !== session.model) { events.push({ kind: "model", model }); }
   }
   if ((!initial || effort === undefined) && typeof reasoningEffort === "string" && reasoningEffort.length > 0) {
-    effort = reasoningEffort;
-    if (effort !== session.effort) { events.push({ kind: "effort", effort }); }
+    effort = reasoningEffort; if (effort !== session.effort) { events.push({ kind: "effort", effort }); }
+  } else if (!initial && reasoningEffort === null && session.effort !== null) {
+    effort = null; events.push({ kind: "effort", effort: null });
   }
   return { session: { ...session, model, effort }, events };
 }
@@ -294,6 +295,6 @@ export function dshOpenedFrame(result: JsonRecord): FrameBody {
   const model = asRecord(result.model);
   return { type: "dsh/opened", native: result, events: [
     ...(typeof model?.provider === "string" && typeof model.model === "string" ? [{ kind: "model" as const, model: `${model.provider}/${model.model}` }] : []),
-    ...(typeof model?.reasoningEffort === "string" ? [{ kind: "effort" as const, effort: model.reasoningEffort }] : []),
+    ...(typeof model?.reasoningEffort === "string" && model.reasoningEffort.length > 0 ? [{ kind: "effort" as const, effort: model.reasoningEffort }] : []),
   ] };
 }

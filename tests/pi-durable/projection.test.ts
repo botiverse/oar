@@ -155,3 +155,11 @@ test("whole-document replacement distinguishes a new run from a generation hando
   expect(runEnded(previous, { ...call(next), ops: [["s", ["docs", "pi.live"], next.docs["pi.live"] ?? {}]] })).toBe(true);
   expect(runEnded(previous, { ...call(next), ops: [["r", copyJson(next)]], retired: true })).toBe(true);
 });
+
+test("dropping thinkingLevel clears observed effort to null", () => {
+  const withEffort: ConversationView = { ...empty, docs: { ...empty.docs, "pi.agent": { thinkingLevel: "high" } } };
+  const initial = foldDurableView(initialDurableProjection(withEffort), call(withEffort), [], true);
+  expect(initial.frame.events).toContainEqual({ kind: "effort", effort: "high" });
+  const cleared = foldDurableView(initial.state, call(empty));
+  expect(cleared.frame.events).toContainEqual({ kind: "effort", effort: null });
+});

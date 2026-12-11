@@ -9,7 +9,7 @@ import { asNumber, asRecord, type JsonRecord } from "../json.js";
 import { addTokens } from "../token-totals.js";
 import { toolContent } from "../tool-output.js";
 import { AcpError } from "./errors.js";
-import { acpReportedEffort, acpReportedModel } from "./model.js";
+import { acpEffortEvents, acpReportedModel } from "./model.js";
 
 /** Vendor-specific tool result reading when closing `tool_call_update.content` is absent. */
 export type AcpRawToolOutputReader = (rawOutput: unknown, status: unknown) => readonly ToolOutputPart[] | undefined;
@@ -257,16 +257,14 @@ export function projectAcpUpdate(state: AcpProjectionState, update: JsonRecord, 
       break;
   }
   // Any frame that names the effective model (kimi's config_option_update,
-  // grok's `_meta.model`) is also a model report; one whose `thought_level`
-  // option names a current value (a `config_option_update`) is an effort one.
+  // grok's `_meta.model`) is also a model report; an authoritative
+  // `configOptions` snapshot reports either its `thought_level` value or
+  // explicit `null` when that option is absent.
   const model = acpReportedModel(update);
   if (model !== null) {
     events.push({ kind: "model", model });
   }
-  const effort = acpReportedEffort(update);
-  if (effort !== null) {
-    events.push({ kind: "effort", effort });
-  }
+  events.push(...acpEffortEvents(update));
   return events;
 }
 

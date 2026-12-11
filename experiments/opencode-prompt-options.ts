@@ -146,7 +146,11 @@ try {
   const build = await capture({ systemPrompt: REPLACE });
   assert.ok(build.system.includes(REPLACE) && !build.system.includes("OAR_CUSTOM_BUILD"));
   assert.deepEqual(build.tools, baseline.tools);
-  await assert.rejects(opencodeSession(installation, { cwd, env: { ...env, OPENCODE_CONFIG_CONTENT: "{}" }, systemPrompt: REPLACE }), (error: unknown) => error instanceof UnsupportedOptionError && error.option === "systemPrompt");
+  const merged = await capture({ env: { ...env, OPENCODE_CONFIG_CONTENT: "{}" }, systemPrompt: REPLACE });
+  assert.equal(merged.system, build.system);
+  assert.deepEqual(merged.tools, build.tools);
+  const conflict = JSON.stringify({ agent: { build: { prompt: "OAR_HOST_PROMPT" } } });
+  await assert.rejects(opencodeSession(installation, { cwd, env: { ...env, OPENCODE_CONFIG_CONTENT: conflict }, systemPrompt: REPLACE }), (error: unknown) => error instanceof UnsupportedOptionError && error.option === "systemPrompt" && error.message.includes("agent.build.prompt"));
   await writeFile(configFile, JSON.stringify({ ...config, agent: { build: config.agent.build } }));
   await assert.rejects(opencodeSession(installation, { cwd, env, resume: baseline.id, systemPrompt: REPLACE }), (error: unknown) => error instanceof UnsupportedOptionError && error.option === "systemPrompt");
   console.log("PASS removed-agent refusal, custom default/build overrides, append order, saved-agent resume, literal text, model/tool permissions, unchanged config, cleanup and conflict refusal");

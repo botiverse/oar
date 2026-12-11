@@ -38,7 +38,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
   const heldQueue: HeldStreamJsonInput[] = [];
   let dispatching = false;
   const nativeBusy = (): boolean => !messages.settling() && (state.active !== null || state.projection.nativeTurnActive);
-  const compaction = streamJsonCompaction(kernel, profile, state, drainHeld, () => heldQueue.length > 0);
+  const compaction = streamJsonCompaction(kernel, profile, state, drainHeld, () => dispatching || heldQueue.length > 0);
   const busy = (): boolean => dispatching || messages.settling() || nativeBusy() || compaction?.busy() === true;
   let canCancelQueued = false;
   const abortFallback = createAbortFallback(() => { child.kill(); });
@@ -193,11 +193,14 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
         if (messages.hasExited()) { return { kind: "rejected", code: "runtime_exited" as const, reason: "runtime exited" }; }
         if (busy() || heldQueue.length > 0) { return { kind: "rejected", code: "busy", reason: "busy" }; }
         return withInputImages(capabilities, inputOptions?.images, (images) => {
-          turnRevision += 1;
-          state.active = request;
+          const before = state.projection, prevRevision = turnRevision;
+          turnRevision += 1; state.active = request;
           state.projection = streamJsonPrompted(state.projection, inputOptions?.inputId, true, commandLifecycle);
-          child.write(userMessage(input, inputOptions?.inputId, images));
-          return { kind: "accepted" };
+          try { child.write(userMessage(input, inputOptions?.inputId, images)); return { kind: "accepted" }; }
+          catch (error) {
+            state.active = null; state.projection = before; turnRevision = prevRevision;
+            return { kind: "rejected" as const, code: "error" as const, reason: error instanceof Error ? error.message : String(error) };
+          }
         });
       });
     },
@@ -235,8 +238,9 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
       const blocked = kernel.unreachable() ?? (compaction?.busy() === true && !compaction.admitted()
         ? { kind: "rejected", code: "busy", reason: "Claude has not yet dispatched the compact command that abort would cancel" } as const : null);
       const request = kernel.request("toRuntime", { kind: "abort" }, { id: requestId });
-      if (blocked !== null || (!nativeBusy() && compaction?.busy() !== true && !(canCancelQueued && state.projection.unstartedInputs.size > 0))) {
-        return { request, response: kernel.respond(request.id, blocked ?? { kind: "rejected", code: "no_active_turn", reason: "no active turn" }) };
+      const refused = blocked ?? kernel.unreachable();
+      if (refused !== null || (!nativeBusy() && compaction?.busy() !== true && !(canCancelQueued && state.projection.unstartedInputs.size > 0))) {
+        return { request, response: kernel.respond(request.id, refused ?? { kind: "rejected", code: "no_active_turn", reason: "no active turn" }) };
       }
       const revision = turnRevision;
       observingCancellation ??= { revision, result: cancellation === null ? child.observeCancellation() : Promise.resolve(cancellation) };
@@ -255,28 +259,26 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
         observation.complete();
         return { request, response: kernel.respond(request.id, afterObservation ?? { kind: "rejected", code: "no_active_turn", reason: "turn ended before cancellation was sent" }) };
       }
-      cancellation = observation;
-      state.projection = streamJsonAbortRequested(state.projection);
+      const beforeAbort = state.projection.abortRequested;
+      cancellation = observation; state.projection = streamJsonAbortRequested(state.projection);
       const { promise, resolve } = Promise.withResolvers<ControlResult>();
       const unsubscribe = kernel.rawEvents((record) => {
-        if (record.kind === "response" && record.requestId === requestId) {
-          resolve({ request, response: record });
-        }
+        if (record.kind === "response" && record.requestId === requestId) { resolve({ request, response: record }); }
       });
       // A repeated abort during termination is taken over synchronously too.
       pendingInterrupts.set(requestId, () => {});
-      const refuse = abortFallback.arm(() => {
-        if (pendingInterrupts.delete(requestId)) {
-          kernel.respond(requestId, { kind: "accepted" });
-        }
-      });
+      const refuse = abortFallback.arm(() => { if (pendingInterrupts.delete(requestId)) { kernel.respond(requestId, { kind: "accepted" }); } });
       if (pendingInterrupts.has(requestId)) { pendingInterrupts.set(requestId, refuse); }
       observation.commit(); sentInterrupts.add(requestId);
       const interrupt = { subtype: "interrupt", ...(canCancelQueued && state.projection.unstartedInputs.size > 0 ? { cancel_queued: true } : {}) };
-      child.write(`${JSON.stringify({ type: "control_request", request_id: requestId, request: interrupt })}\n`);
+      try { child.write(`${JSON.stringify({ type: "control_request", request_id: requestId, request: interrupt })}\n`); }
+      catch (error) {
+        unsubscribe(); pendingInterrupts.delete(requestId); refuse(); refuseCancellation(requestId);
+        if (sentInterrupts.size === 0) { state.projection = { ...state.projection, abortRequested: beforeAbort }; }
+        return { request, response: kernel.respond(request.id, { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) }) };
+      }
       const result = await promise;
-      unsubscribe();
-      return result;
+      unsubscribe(); return result;
     },
     rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),
     records: () => kernel.records(),

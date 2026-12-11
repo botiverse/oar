@@ -106,6 +106,10 @@ it("maps droid's turn-end reasons, keeping its last error as the reason", () => 
 it("reads model and effort from droid's settings", () => {
   expect(fold([note({ type: "settings_updated", settings: { modelId: "claude-opus-5-5", reasoningEffort: "high" } })]).events)
     .toEqual([{ kind: "model", model: "claude-opus-5-5" }, { kind: "effort", effort: "high" }]);
+  expect(fold([note({ type: "settings_updated", settings: { modelId: "claude-opus-5-5", reasoningEffort: null } })]).events)
+    .toEqual([{ kind: "model", model: "claude-opus-5-5" }, { kind: "effort", effort: null }]);
+  expect(fold([note({ type: "settings_updated", settings: { modelId: "claude-opus-5-5" } })]).events)
+    .toEqual([{ kind: "model", model: "claude-opus-5-5" }]);
 });
 
 it("reads droid update --check, lists models with their effort menus, and guards launchArgs and droid's requests", () => {

@@ -11,7 +11,9 @@ import { registerUpgradeCommand } from "./upgrade.js";
 import { registerLoginCommand, registerLogoutCommand, registerStatusCommand } from "./login.js";
 import { registerMcpCommand } from "./mcp-command.js";
 import { registerRunCommand } from "./run.js";
+import { runtimeNamed } from "./runtime-named.js";
 import { runtimes } from "./runtimes.js";
+import { timeoutOption } from "./timeout-option.js";
 
 // Read the version from this package's own manifest so `--version` can never
 // drift from package.json. `../package.json` resolves to the package root in
@@ -49,7 +51,7 @@ const program = new Command()
   ].join("\n"));
 
 function selected(id: string | undefined): readonly Runtime[] {
-  return id === undefined || id === "all" ? runtimes.list() : [runtimes.require(id)];
+  return id === undefined || id === "all" ? runtimes.list() : [runtimeNamed(runtimes, id, (message) => program.error(message))];
 }
 
 function renderFailure(report: RuntimeFailure): string[] {
@@ -68,7 +70,7 @@ function printEach(reports: readonly object[]): void {
   process.stdout.write(`${JSON.stringify(reports, null, 2)}\n`);
 }
 
-registerInstallCommand(program, (id) => runtimes.require(id));
+registerInstallCommand(program, (id) => runtimeNamed(runtimes, id, (message) => program.error(message)));
 registerUpgradeCommand(program, selected);
 
 function renderInstallation(report: { readonly runtimeId: string; readonly installation: InstallationSnapshot | null } | RuntimeFailure): string {
@@ -141,9 +143,9 @@ program
   .option("--cwd <directory>", "working directory; defaults to process.cwd()")
   .option("--timeout <ms>", "per-runtime timeout in milliseconds")
   .action(async (kind: keyof typeof inventories, id: string | undefined, flags: { cwd?: string; timeout?: string }) => {
-    const timeoutMs = flags.timeout === undefined ? undefined : Number(flags.timeout);
-    if (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs <= 0)) {
-      program.error("--timeout must be a positive integer");
+    const timeoutMs = timeoutOption(flags.timeout);
+    if (timeoutMs === null) {
+      return;
     }
     const options = {
       ...(flags.cwd === undefined ? {} : { cwd: flags.cwd }),
@@ -166,10 +168,8 @@ program
   .option("--cwd <directory>", "directory a session would run in, whose project config can change the list; defaults to process.cwd()")
   .option("--timeout <ms>", "per-runtime listing timeout in milliseconds")
   .action(async (id: string | undefined, flags: { json?: boolean; cwd?: string; timeout?: string }) => {
-    const timeoutMs = flags.timeout === undefined ? undefined : Number(flags.timeout);
-    if (timeoutMs !== undefined && !(Number.isInteger(timeoutMs) && timeoutMs > 0)) {
-      process.stderr.write("--timeout must be a positive integer number of milliseconds\n");
-      process.exitCode = 1;
+    const timeoutMs = timeoutOption(flags.timeout);
+    if (timeoutMs === null) {
       return;
     }
     const options = {

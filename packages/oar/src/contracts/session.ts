@@ -238,7 +238,7 @@ export interface Session extends AdapterSession {
   events(observer: EventObserver, options?: EventsOptions): Unsubscribe;
   /** Latest `model` event; null until the runtime has said one. A fold, not an echo of the request. */
   model(): QueryResult<string | null>;
-  /** Latest `effort` event: the reasoning-effort level the runtime reports in effect; null until it has said one (claude never does). A fold, not an echo of `SessionOptions.effort`. */
+  /** Latest `effort` event: the reasoning-effort level the runtime reports in effect; null before any report or after an authoritative report clears effort (claude reports none without `get_settings`). A fold, not an echo of `SessionOptions.effort`. */
   effort(): QueryResult<string | null>;
   /** Latest native service tier for the root agent; null until reported, `default` when explicitly off. A fold, never an echo of the open option. */
   serviceTier(): QueryResult<string | null>;

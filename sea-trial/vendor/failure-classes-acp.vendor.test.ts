@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import { defineRuntime, ModelConfirmationError, RuntimeFailureError, type CredentialProblem, type FailureClass, type InstallationProbe, type StartSession, type TurnOutcome, antigravityRuntime, grokRuntime, kimiRuntime, opencodeRuntime } from "../../packages/oar/src/index.js";
 
+import { isKimiKapCandidate } from "../../packages/oar/src/runtimes/kimi/version.js";
 import { asRecord, parseJson } from "../../packages/oar/src/shared/json.js";
 import { startOpencodeGitFixture, startAntigravityAimock, startGrokAimock, startKimiAimock, type AcpAimockEnv } from "../harness/aimock-acp.js";
 import { runtimeUnderTest } from "../harness/subject.js";
@@ -23,7 +24,7 @@ const opencodeSession = opencodeRuntime.session;
  * against a scripted provider (harness/aimock-acp.ts), as
  * failure-classes.vendor.test.ts does for claude, codex and pi. CI runs Grok,
  * Kimi and OpenCode v1; Antigravity remains local. Pinned too: what kimi
- * and antigravity report as a completed turn (a known gap) and what opencode
+ * (over ACP) and antigravity report as a completed turn (a known gap) and what opencode
  * classes only by its words (its last resort).
  */
 
@@ -44,6 +45,8 @@ interface AcpCell {
   readonly model?: string;
   /** What the open rejects with, or what the turn ends as. */
   readonly expected: { readonly modelConfirmation: string } | { readonly open: Pick<RuntimeFailureError, "failure"> } | { readonly turn: Seen };
+  /** What the turn ends as instead when the installation opens over Kimi's KAP (2.7.3 and later), whose turn.ended carries the error ACP drops. */
+  readonly kap?: Seen;
 }
 
 interface AcpRuntime {
@@ -97,7 +100,7 @@ const runtimes: readonly AcpRuntime[] = [
     cells: [
       { name: "missing login", noLogin: true, expected: { open: { failure: "auth" } } },
       { name: "invalid key", reply: OPENAI_401, expected: { turn: { failure: "auth" } } },
-      { name: "rate limited (reported as completed: a known gap)", reply: openai429("rate_limit_exceeded", "Rate limit reached for aimock-model."), expected: { turn: { kind: "completed" } } },
+      { name: "rate limited (over ACP reported as completed: a known gap)", reply: openai429("rate_limit_exceeded", "Rate limit reached for aimock-model."), expected: { turn: { kind: "completed" } }, kap: { failure: "rate_limited" } },
     ],
   },
   {
@@ -156,7 +159,9 @@ for (const acp of runtimes) {
           return;
         }
         const session = await opening;
-        expect(seen(await runTurn(session, "Say hello."))).toEqual(cell.expected.turn);
+        const installation = await acp.installation();
+        const kap = cell.kap !== undefined && installation.kind === "available" && installation.via === "executable" && isKimiKapCandidate(installation.version);
+        expect(seen(await runTurn(session, "Say hello."))).toEqual(kap ? cell.kap : cell.expected.turn);
         await session.dispose();
       } finally {
         await env.stop();

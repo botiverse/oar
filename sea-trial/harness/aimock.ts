@@ -197,9 +197,13 @@ export async function startPiAimock(
       },
     },
   }));
-  if (piOptions.settings !== undefined) {
-    await writeFile(path.join(agentDir, "settings.json"), JSON.stringify(piOptions.settings));
-  }
+  // Pin aimock as defaultProvider/defaultModel so sessions opened without an
+  // explicit `model` never fall back to a real provider when host API keys exist.
+  await writeFile(path.join(agentDir, "settings.json"), JSON.stringify({
+    defaultProvider: "aimock",
+    defaultModel: piOptions.reasoningModel === true ? "aimock-thinking" : "aimock-model",
+    ...piOptions.settings,
+  }));
   process.env.OAR_PI_AGENT_DIR = agentDir;
   // The Raft daemon injects its own PI_PACKAGE_DIR into shells on this
   // machine; it must not leak into the pi under test.

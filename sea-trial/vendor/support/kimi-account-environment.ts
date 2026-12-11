@@ -52,7 +52,9 @@ export async function probeKimiAccountEnvironment(command: string, built = false
       observed.push({ account, usage, tableRateLimited: account === "A" });
     }
     assert.equal(fixture.requests.filter(entry => entry.path.startsWith("/api/oauth")).length, loginRequests);
-    assert.ok(fixture.requests.every(entry => ["/api/oauth/device_authorization", "/api/oauth/token", "/models", "/me", "/usages"].includes(entry.path)));
+    // From 2.9.0 a login also reads the account profile: /me and its business workspaces.
+    const known = new Set(["/api/oauth/device_authorization", "/api/oauth/token", "/models", "/me", "/workspaces", "/usages"]);
+    assert.deepEqual(fixture.requests.filter(entry => !known.has(entry.path)).map(entry => `${entry.method} ${entry.path}`), []);
     return { version: version.stdout.trim(), platform: process.platform, cli: built ? "built" : "source", observed, noLoginDuringReads: true, requests: fixture.requests };
   } finally { await fixture.dispose(); }
 }

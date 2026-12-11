@@ -56,20 +56,33 @@ export interface VoyageRecorder {
 }
 
 // Lines go through synchronous fd writes so their order, and everything
-// written so far, survives a crashing process; `end` closes the file.
+// written so far, survives a crashing process; `end` closes the file once.
 export function openVoyage(path: string, header: VoyageHeader): VoyageRecorder {
   const fd = openSync(path, "w");
+  let closed = false;
   const write = (line: string): void => {
     writeSync(fd, `${line}\n`);
   };
-  write(headerLine(header));
+  try {
+    write(headerLine(header));
+  } catch (error) {
+    closed = true;
+    closeSync(fd);
+    throw error;
+  }
   return {
     record(record) {
+      if (closed) { return; }
       write(recordLine(record));
     },
     end(reason) {
-      write(endLine(Date.now(), reason));
-      closeSync(fd);
+      if (closed) { return; }
+      closed = true;
+      try {
+        write(endLine(Date.now(), reason));
+      } finally {
+        closeSync(fd);
+      }
     },
   };
 }

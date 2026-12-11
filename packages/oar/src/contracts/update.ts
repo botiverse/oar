@@ -1,6 +1,22 @@
 import type { AvailableInstallation, VersionUnsupportedInstallation } from "./installation.js";
 
 /**
+ * Default timeout in milliseconds for `runtime.checkUpdate` and for the
+ * pre-check step inside `runtime.upgrade`.
+ */
+export const DEFAULT_UPDATE_CHECK_TIMEOUT_MS = 20_000;
+
+/**
+ * Default timeout in milliseconds for the native updater process itself inside
+ * `runtime.upgrade`. Note that `runtime.upgrade` may also run before/after
+ * `--version` probes (up to 30 s each) and the pre-check (up to
+ * `DEFAULT_UPDATE_CHECK_TIMEOUT_MS`), so an outer RPC or relay budget should
+ * leave headroom above `DEFAULT_UPGRADE_TIMEOUT_MS` rather than matching it
+ * 1:1.
+ */
+export const DEFAULT_UPGRADE_TIMEOUT_MS = 600_000;
+
+/**
  * Why a check could not name the version the runtime's own updater would
  * install. Never a guess that the installation is current.
  */

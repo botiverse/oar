@@ -189,8 +189,8 @@ export type RuntimeEventBody =
   /** The model the runtime reports as in effect: its own report, never the request echoed. */
   | { readonly kind: "model"; readonly model: string }
   | TaskEventBody
-  /** The reasoning-effort level the runtime reports as in effect, in its own spelling (claude `get_settings` `applied.effort`, codex `reasoningEffort`, an ACP `thought_level` option's current value, pi `thinkingLevel`, cursor's reasoning parameter): its own report, never the request echoed. */
-  | { readonly kind: "effort"; readonly effort: string }
+  /** The reasoning-effort level the runtime reports as in effect, in its own spelling (claude `get_settings` `applied.effort`, codex `reasoningEffort`, an ACP `thought_level` option's current value, pi `thinkingLevel`, cursor's reasoning parameter), or `null` when an authoritative runtime report explicitly clears or omits effort (for example an ACP `configOptions` snapshot without a `thought_level` option): its own report, never the request echoed. */
+  | { readonly kind: "effort"; readonly effort: string | null }
   /** The runtime-reported service tier; `default` means explicitly no special tier. */
   | { readonly kind: "service_tier"; readonly serviceTier: string }
   /** The runtime withdrew a `toApp` request it had sent (`app_request` with this `requestId`) and no longer waits on an answer: claude `control_cancel_request`. Codex `serverRequest/resolved` produces none: oar answers every codex request as it arrives, so the resolution follows that answer. Never inferred from a turn ending. */

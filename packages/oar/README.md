@@ -1,6 +1,6 @@
 # @botiverse/oar
 
-Provider-independent TypeScript contracts and adapters for controlling and observing Antigravity, Bottega, Claude, Codex, CodeBuddy, DeepSeek Harness, Devin, Factory Droid, Grok, Kimi, OpenCode, Pi, Qwen Code, and Qoder (plus optional-peer Cursor and Pi Durable, and community Mister Morph, Cybion, Dim, Bub and Mistral Vibe).
+Provider-independent TypeScript contracts and adapters for controlling and observing Antigravity, Bottega, Claude, Codex, CodeBuddy, DeepSeek Harness, Devin, Factory Droid, Grok, Kimi, OpenCode, Pi, Qwen Code, and Qoder (plus optional-peer Cursor and Pi Durable, and community Mister Morph, Cybion, Dim, Bub, MiniMax Code and Mistral Vibe).
 
 ```ts
 import { defaultRuntimes, promptAndWait } from "@botiverse/oar";
@@ -81,7 +81,7 @@ root tools, withdraws the held inputs, aborts the turn and, after the
 runtime's own turn end, sends them as one merged prompt
 ([interrupting](https://github.com/botiverse/oar/blob/main/docs/spec/conversation.md#interrupting-and-merging-held-inputs)).
 `session.steer` exists only on a session whose runtime can steer (qwen,
-codebuddy, community dim, and kimi ACP fallback sessions have none, nor
+codebuddy, community dim and minimax-code, and kimi ACP fallback sessions have none, nor
 opencode v2 sessions whose `initialize` does not advertise steering, devin
 sessions whose `initialize` does not advertise `cognition.ai/midTurnPrompts`,
 or dsh sessions without `steer` in their native method inventory; kimi KAP
@@ -173,14 +173,14 @@ Brand SVGs (`<runtime-id>.svg`, plus themed `*-on-light.svg`/`*-on-dark.svg` var
 
 Antigravity, CodeBuddy, Devin, Grok, Kimi (ACP fallback), and OpenCode share an internal ACP v1 transport and session kernel, but only their concrete runtime identities are public. The registry deliberately does not expose a generic `acp` runtime. The pi SDK (`@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai`, also direct `dependencies` of `@botiverse/oar-cli`) and bottega's command line (`@botiverse/bottega`) are declared under `optionalDependencies` of `@botiverse/oar`: all three install by default, and hosts that want a slim install without them can opt out with `npm install --omit=optional` (`pnpm install --no-optional`; note that this omits every optional dependency in the dependency tree, not only these). Without those packages, Pi remains in `defaultRuntimes` and its `installation()` reports `unsupported` with `code: "dependency_missing"`; bottega remains too, and runs a `bottega` on PATH or `OAR_BOTTEGA_BIN` instead, or reports `not_found`. `@cursor/sdk` is an optional peer dependency, and cursor is not in `defaultRuntimes`: install the SDK (`npm install @cursor/sdk@1.5.3`) and hand it over, `createRuntimeRegistry([...defaultRuntimes.list(), createCursorRuntime({ sdk: () => import("@cursor/sdk") })])`. Written in your code, that import fails your compile if the package is missing. It is Cursor's own package under Cursor's terms, and it signs in with `CURSOR_API_KEY` or its own `Cursor.auth.login()`. `createCursorRuntime({ execution: "subprocess", sdkModule: import.meta.resolve("@cursor/sdk") })` instead runs the SDK in a Node child per session, which takes `SessionOptions.env` and whose crash is recorded as `exited` ([execution modes](https://github.com/botiverse/oar/blob/main/docs/runtimes/cursor.md#execution-modes)).
 
-Community runtimes are contributed and maintained outside the core team (each maintainer is named on its runtime page). They ship in this package from a separate entry point, `@botiverse/oar/community`, and are not in `defaultRuntimes`: `createRuntimeRegistry([...defaultRuntimes.list(), createMorphRuntime()])` adds [Mister Morph](https://github.com/botiverse/oar/blob/main/docs/runtimes/morph.md), driven through its Console Runtime API, and `createCybionRuntime({ baseUrl, apiKey })` adds [Cybion](https://github.com/botiverse/oar/blob/main/docs/runtimes/cybion.md), which drives a server-side Thread through its Agent API, and `createDimRuntime()` adds [Dim](https://github.com/botiverse/oar/blob/main/docs/runtimes/dim.md), driven through its ACP gateway, and `createBubRuntime()` adds [Bub](https://github.com/botiverse/oar/blob/main/docs/runtimes/bub.md), driven through its ACP server plugin, and `createVibeRuntime()` adds [Mistral Vibe](https://github.com/botiverse/oar/blob/main/docs/runtimes/vibe.md), driven through its ACP server `vibe-acp`. The `oar` CLI adds Mister Morph, Dim and Bub; it leaves Cybion out, because a Cybion runtime needs a deployment URL and an API key that only the embedding host has.
+Community runtimes are contributed and maintained outside the core team (each maintainer is named on its runtime page). They ship in this package from a separate entry point, `@botiverse/oar/community`, and are not in `defaultRuntimes`: `createRuntimeRegistry([...defaultRuntimes.list(), createMorphRuntime()])` adds [Mister Morph](https://github.com/botiverse/oar/blob/main/docs/runtimes/morph.md), driven through its Console Runtime API, and `createCybionRuntime({ baseUrl, apiKey })` adds [Cybion](https://github.com/botiverse/oar/blob/main/docs/runtimes/cybion.md), which drives a server-side Thread through its Agent API, and `createDimRuntime()` adds [Dim](https://github.com/botiverse/oar/blob/main/docs/runtimes/dim.md), driven through its ACP gateway, and `createBubRuntime()` adds [Bub](https://github.com/botiverse/oar/blob/main/docs/runtimes/bub.md), driven through its ACP server plugin, and `createMiniMaxCodeRuntime()` adds [MiniMax Code](https://github.com/botiverse/oar/blob/main/docs/runtimes/minimax-code.md), driven through its ACP server (`mcode acp`), and `createVibeRuntime()` adds [Mistral Vibe](https://github.com/botiverse/oar/blob/main/docs/runtimes/vibe.md), driven through its ACP server `vibe-acp`. The `oar` CLI adds Mister Morph, Dim, Bub, MiniMax Code and Mistral Vibe; it leaves Cybion out, because a Cybion runtime needs a deployment URL and an API key that only the embedding host has.
 
 **Pi Azure provider (since Pi 1.0.3):** the provider is `azure`, not
 `azure-openai-responses`; use that prefix in native provider configuration and
 `SessionOptions.model`. When resuming an old Azure session, pass
 `model: "azure/<model>"` explicitly; without it, Pi can retain the
 conversation while selecting a different default model. The opening `model`
-event and `Session.model()` report the effective selection. OAR's `~1.8.0`
+event and `Session.model()` report the effective selection. OAR's `~1.9.0`
 dependency range includes this change
 ([migration evidence and limits](https://github.com/botiverse/oar/blob/main/experiments/runtime-version-checks/2026-10-05.md)).
 
@@ -378,7 +378,7 @@ stdio entries with `env` and HTTP entries with `headers` through bridge stdin.
 
 The `bottega`, `pi-durable`, `morph` and `cybion` runtimes refuse `mcpServers`.
 OAR keeps entry `env` and `headers` values out of records and errors.
-Antigravity, Devin, Cybion, Dim, Bub and Mistral Vibe declare `mcpServerCredentials` when
+Antigravity, Devin, Cybion, Dim, Bub, MiniMax Code and Mistral Vibe declare `mcpServerCredentials` when
 refusing entries that carry these values. Every runtime refuses the
 names `__proto__`, `__defineGetter__`, `__defineSetter__`, `__lookupGetter__`
 and `__lookupSetter__` (`option: "mcpServers"`), which some runtimes drop
@@ -483,7 +483,7 @@ judges the result by the version the same executable reports afterwards,
 never by its exit code. oar never upgrades on its own. Claude, Codex, Factory, Grok, Kimi,
 Antigravity, and standalone Pi (`createPiRuntime({ execution: "subprocess", command: "pi" })`) have both; Bottega and Devin have only `checkUpdate`; OpenCode has only `upgrade`
 (v2); CodeBuddy, DSH, Qwen, Qoder, bundled/SDK Pi, Cursor, Pi Durable,
-Mister Morph, Cybion, Dim, Bub and Mistral Vibe have neither (Pi's SDK is an optional dependency and
+Mister Morph, Cybion, Dim, Bub, MiniMax Code and Mistral Vibe have neither (Pi's SDK is an optional dependency and
 Cursor's an exact peer dependency).
 See [runtime updates](https://github.com/botiverse/oar/blob/main/docs/spec/update.md).
 
@@ -498,7 +498,7 @@ it, without a terminal and never with sudo, when `installation()` finds no
 copy, and judges the result by `installation()` afterwards, never by the
 installer's exit code. oar never installs on its own. Claude, Codex, Factory, Grok,
 Kimi, OpenCode, Qwen, Qoder, Antigravity and Devin install through their vendors' macOS and Linux scripts;
-Bottega, CodeBuddy, DSH, standalone Pi (`command: "pi"`, passing `--ignore-scripts`) and community Dim use their official npm packages on Linux, macOS and Windows
+Bottega, CodeBuddy, DSH, standalone Pi (`command: "pi"`, passing `--ignore-scripts`) and community Dim and MiniMax Code use their official npm packages on Linux, macOS and Windows
 and check the configured global prefix; Bottega's, CodeBuddy's and standalone Pi's launchers are discovered even
 off PATH.
 Planning may run bounded local read-only queries with private temporary files
@@ -563,10 +563,10 @@ TypeScript hosts: keep `skipLibCheck` on when Pi or Cursor is installed. With `n
 
 ## Host-owned durable sessions
 
-Install the optional native peers in the host: `npm install @earendil-works/pi-durable@~1.8.0 @earendil-works/chord@~1.8.0`.
+Install the optional native peers in the host: `npm install @earendil-works/pi-durable@~1.9.0 @earendil-works/chord@~1.9.0`.
 Resolve Durable and Chord to exactly the same version.
-For the host catalog, keep `@earendil-works/pi-ai@1.8.0` under its normal
-name and add `@earendil-works/pi-ai-durable` as an npm alias of Pi AI 1.8.0;
+For the host catalog, keep `@earendil-works/pi-ai@1.9.0` under its normal
+name and add `@earendil-works/pi-ai-durable` as an npm alias of Pi AI 1.9.0;
 import Durable models/providers from that alias. See the
 [copyable host configuration](https://github.com/botiverse/oar/blob/main/docs/runtimes/pi-durable.md#native-objects-and-calling-interface).
 Using a different Pi AI version under its normal name can split the coding
@@ -596,7 +596,7 @@ session.rawEvents(record => {
 await session.prompt("Hello", { inputId: crypto.randomUUID() });
 ```
 
-The host owns its Pi Durable 1.8.0 Harness, providers, credentials, extensions
+The host owns its Pi Durable 1.9.0 Harness, providers, credentials, extensions
 and storage. `resume: session.id` attaches to that storage's conversation and
 resumes unfinished work. Queue and input-id deduplication are native and
 durable. `dispose()` detaches the observer; it does not stop work or close the
@@ -629,7 +629,7 @@ SDK user/project skill directories with `view: "discovered"`, without loading
 hooks or MCP servers; malformed/unreadable metadata makes the result partial.
 Antigravity, Devin, DSH, Factory and Qwen expose `skills` (`commands`,
 `mcpServers` and `tools` unsupported); Bottega, CodeBuddy, Qoder, Cybion, Pi Durable,
-Mister Morph, Dim, Bub and Mistral Vibe inventory queries are all unsupported.
+Mister Morph, Dim, Bub, MiniMax Code and Mistral Vibe inventory queries are all unsupported.
 
 ```ts
 const catalog = await runtime.commands(installation, { cwd: "/my/project" });

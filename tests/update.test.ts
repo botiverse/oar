@@ -3,10 +3,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import type { UpdateCheck, UpdateChecker } from "../packages/oar/src/contracts/update.js";
-import { codexCheckUpdate } from "../packages/oar/src/runtimes/codex/update.js";
+import {
+  DEFAULT_UPDATE_CHECK_TIMEOUT_MS,
+  DEFAULT_UPGRADE_TIMEOUT_MS,
+  type UpdateCheck,
+  type UpdateChecker,
+} from "../packages/oar/src/index.js";
+import { codexCheckUpdate, codexUpgrade } from "../packages/oar/src/runtimes/codex/update.js";
 import { kimiUpgrade, kimiUpgrader } from "../packages/oar/src/runtimes/kimi/update.js";
-import { comparedCheck, executableUpdate, upgradeExecutable } from "../packages/oar/src/shared/update.js";
+import { CHECK_TIMEOUT_MS, comparedCheck, executableUpdate, upgradeExecutable } from "../packages/oar/src/shared/update.js";
 import { workerExited, fakeRuntime as makeFakeRuntime, printingExecutable, type FakeRuntime, type FakeState } from "./fixtures/update-fixtures.js";
 
 let dir = "";
@@ -110,13 +115,60 @@ test("an executable that updated itself since its probe is checked and judged by
   assert.equal(fake.read().updateArgs, undefined);
 });
 
-test("an unavailable check still lets the updater run and speak for itself", async () => {
-  const fake = fakeRuntime("unchecked", { version: "1.0.0", target: "1.1.0", mode: "upgrade" });
-  const result = await upgradeExecutable(
+test.each([
+  ["unsupported_installation", "no official release manifest"],
+  ["package_manager", "this copy updates through Homebrew"],
+  ["unmanaged_installation", "codex update cannot update this copy"],
+] as const)("an unavailable check with %s short-circuits to unsupported_installation without running the updater", async (reason, detail) => {
+  const fake = fakeRuntime(`short-circuit-${reason}`, { version: "1.0.0", target: "1.1.0", mode: "fail" });
+  const withDetail = await upgradeExecutable(
     executable(fake.command, "fake 1.0.0"),
-    { check: fixedCheck({ kind: "unavailable", reason: "lookup_failed" }), args: ["update"] },
+    { check: fixedCheck({ kind: "unavailable", reason, detail }), args: ["update"] },
   );
-  assert.equal(result.kind, "upgraded");
+  assert.deepEqual(withDetail, { kind: "unsupported", reason: "unsupported_installation", detail });
+  assert.equal(fake.read().updateArgs, undefined);
+
+  const withoutDetail = await upgradeExecutable(
+    executable(fake.command, "fake 1.0.0"),
+    { check: fixedCheck({ kind: "unavailable", reason }), args: ["update"] },
+  );
+  assert.deepEqual(withoutDetail, { kind: "unsupported", reason: "unsupported_installation" });
+  assert.equal("detail" in withoutDetail, false);
+  assert.equal(fake.read().updateArgs, undefined);
+});
+
+test.each(["lookup_failed", "version_unreadable", "updates_disabled"] as const)(
+  "an unavailable check with %s still lets the updater run and speak for itself",
+  async (reason) => {
+    const fake = fakeRuntime(`fallthrough-${reason}`, { version: "1.0.0", target: "1.1.0", mode: "upgrade" });
+    const result = await upgradeExecutable(
+      executable(fake.command, "fake 1.0.0"),
+      { check: fixedCheck({ kind: "unavailable", reason, detail: "transient" }), args: ["update"] },
+    );
+    assert.equal(result.kind, "upgraded");
+    assert.deepEqual(fake.read().updateArgs, []);
+  },
+);
+
+test("default update check and upgrade timeouts are exported from the package root", () => {
+  assert.equal(DEFAULT_UPDATE_CHECK_TIMEOUT_MS, 20_000);
+  assert.equal(DEFAULT_UPGRADE_TIMEOUT_MS, 600_000);
+  assert.equal(CHECK_TIMEOUT_MS, DEFAULT_UPDATE_CHECK_TIMEOUT_MS);
+});
+
+test("upgradeExecutable caps the pre-check timeout at CHECK_TIMEOUT_MS while keeping smaller caller bounds", async () => {
+  const fake = fakeRuntime("check-timeout-cap", { version: "1.1.0", target: "1.1.0", mode: "fail" });
+  const current: UpdateCheck = { kind: "ok", installed: "1.1.0", latest: "1.1.0", updateAvailable: false, source: "fixture" };
+  const seen: (number | undefined)[] = [];
+  const check: UpdateChecker = async (_installation, options) => {
+    await Promise.resolve();
+    seen.push(options?.timeoutMs);
+    return current;
+  };
+  await upgradeExecutable(executable(fake.command, "fake 1.1.0"), { check, args: ["update"] }, { timeoutMs: 300_000 });
+  await upgradeExecutable(executable(fake.command, "fake 1.1.0"), { check, args: ["update"] }, { timeoutMs: 2500 });
+  await upgradeExecutable(executable(fake.command, "fake 1.1.0"), { check, args: ["update"] });
+  assert.deepEqual(seen, [CHECK_TIMEOUT_MS, 2500, undefined]);
 });
 
 test("a bundled installation has no upgrade", async () => {
@@ -152,6 +204,29 @@ test("codex's check reads doctor's JSON even when doctor exits 1", async () => {
   const command = printingExecutable({ dir, name: "codex-doctor", line: doctor, exitCode: 1 });
   const check = await codexCheckUpdate(executable(command, "codex-cli 0.158.0"));
   assert.equal(check.kind === "ok" && check.updateAvailable, true);
+});
+
+test("codexUpgrade returns unsupported_installation without running codex update when doctor reports manual or unknown", async () => {
+  const doctor = JSON.stringify({
+    overallStatus: "ok",
+    checks: {
+      "updates.status": {
+        details: {
+          "latest version": "0.177.0",
+          "latest version status": "newer version is available",
+          "update action": "manual or unknown",
+        },
+      },
+    },
+  });
+  const fake = fakeRuntime("codex-manual", { version: "0.175.0", target: "0.177.0", mode: "fail", doctorOutput: doctor });
+  const result = await codexUpgrade(executable(fake.command, "codex-cli 0.175.0"));
+  assert.deepEqual(result, {
+    kind: "unsupported",
+    reason: "unsupported_installation",
+    detail: "codex update cannot update this copy",
+  });
+  assert.equal(fake.read().updateArgs, undefined);
 });
 
 test("OpenCode v2 runs upgrade without a check and re-reads the selected executable", async () => {

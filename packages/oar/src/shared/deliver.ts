@@ -1,5 +1,6 @@
 import type { ControlOutcome, DeliverOptions, DeliverResult, FailureClass, InputOptions, Session } from "../contracts/session.js";
 import { interruptInto, pendingInterrupt } from "./deliver-interrupt.js";
+import { assertNonNegativeTimerMs } from "./timer.js";
 import { awaitIdle } from "../observe/turns.js";
 
 /** Attempts across prompt / steer / queue races before reporting the last refusal. */
@@ -55,22 +56,38 @@ async function intoRunning(session: Session, input: string, options: InputOption
   return queued.kind === "accepted" ? landed("queued", options.inputId, queued) : refused(options.inputId, queued);
 }
 
+/** Join or wait behind an active interrupt batch. */
+async function followPendingInterrupt(
+  pending: NonNullable<ReturnType<typeof pendingInterrupt>>,
+  session: Session,
+  input: string,
+  options: DeliverOptions & { readonly inputId: string },
+): Promise<DeliverResult> {
+  if (options.when === "interrupt" && pending.accepting()) {
+    return pending.join(input, options);
+  }
+  await pending.done;
+  return deliverInto(session, input, options);
+}
+
 /** `Session.deliver`, derived from the session's own controls and status. */
 export async function deliverInto(session: Session, input: string, options: DeliverOptions & { readonly inputId: string }): Promise<DeliverResult> {
-  if (options.when === "interrupt" && (!Number.isFinite(options.maxWaitMs) || options.maxWaitMs < 0)) {
-    throw new RangeError("interrupt maxWaitMs must be finite and nonnegative");
+  if (options.when === "interrupt") {
+    assertNonNegativeTimerMs(options.maxWaitMs, "interrupt maxWaitMs");
   }
-  const pending = pendingInterrupt(session);
-  if (pending !== undefined) {
-    if (options.when === "interrupt" && pending.accepting()) { return pending.join(input, options); }
-    await pending.done;
-    return deliverInto(session, input, options);
+  const initialPending = pendingInterrupt(session);
+  if (initialPending !== undefined) {
+    return followPendingInterrupt(initialPending, session, input, options);
   }
   const { when = "now", maxWaitMs: _wait, merge: _merge, ...inputOptions } = options;
   let last: ControlOutcome | null = null;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     if (when === "when_idle") {
       await awaitIdle(session);
+      const afterIdlePending = pendingInterrupt(session);
+      if (afterIdlePending !== undefined) {
+        return followPendingInterrupt(afterIdlePending, session, input, options);
+      }
     }
     if (session.status().value.kind === "idle") {
       last = await session.prompt(input, inputOptions);
@@ -83,6 +100,10 @@ export async function deliverInto(session: Session, input: string, options: Deli
       // A turn opened between the status read and the prompt: deliver into it.
     }
     if (when !== "when_idle") {
+      const runningPending = pendingInterrupt(session);
+      if (runningPending !== undefined) {
+        return followPendingInterrupt(runningPending, session, input, options);
+      }
       if (options.when === "interrupt" && session.steer === undefined) {
         return interruptInto(session, input, options);
       }

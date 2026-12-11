@@ -7,7 +7,7 @@ import { handledInput, refusedInput, startedInput, type PiHeldInput } from "../i
 import type { AgentSessionEvent, SessionStats } from "@earendil-works/pi-coding-agent";
 import type { RequestRecord, ResponseBody, RuntimeEventBody, StartSession } from "../../../contracts/session.js";
 import { createAbortFallback } from "../../../shared/abort-fallback.js";
-import { enqueueHeld, withdrawControl } from "../../../shared/held-input.js";
+import { enqueueHeld, recordHeldRefusal, withdrawControl } from "../../../shared/held-input.js";
 import { withInputImages, type LoadedImage } from "../../../shared/input-images.js";
 import { withSessionCredentials } from "../../../shared/session-credentials.js";
 import { foldPiEvent, initialPiProjection, piPrompted } from "../projection.js";
@@ -33,9 +33,11 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
   const commands = new Map<string, { readonly request: RequestRecord; readonly queued: boolean }>();
   let nativeActive = false;
   let nextOwner: Admission | null = null;
+  let dispatching = false;
   const busy = (): boolean => nativeActive || admissions.size > 0;
   let pump = Promise.resolve();
-  const compaction = piManualCompaction(kernel, () => busy() || held.length > 0, async () => {
+  let exitSettled: Promise<void> = Promise.resolve();
+  const compaction = piManualCompaction(kernel, () => busy() || dispatching || held.length > 0, async () => {
     // A rejected transport promise is not a native compaction failure. The
     // process exit below settles the caller after its final stdout is folded.
     const response = await rpc.control.request({ type: "compact" }).catch(() => null);
@@ -54,24 +56,44 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       }
     } catch { /* Exit and the bounded fallback are observed separately. */ }
   };
-  const start = async (request: RequestRecord, input: string, images: readonly LoadedImage[], queued = false): Promise<ResponseBody> => {
-    admissions.set(request.id, { request, queued, abort: false });
-    const response = await rpc.control.request({ type: "prompt", message: input, ...(images.length === 0 ? {} : { images: nativeImages(images) }) },
-      id => { commands.set(id, { request, queued }); });
-    // The raw response owns both disposition and gate release. Fold it before
-    // publishing the control decision, without inventing a second native frame.
-    await pump;
-    return response.success ? { kind: "accepted" } : { kind: "rejected", code: "runtime_refused", reason: response.error };
+  const start = async (
+    request: RequestRecord,
+    input: string,
+    images: readonly LoadedImage[],
+    queued?: { readonly inputId: string | undefined },
+  ): Promise<ResponseBody> => {
+    admissions.set(request.id, { request, queued: queued !== undefined, abort: false });
+    dispatching = false;
+    const issued: { id: string | undefined } = { id: undefined };
+    try {
+      const response = await rpc.control.request({ type: "prompt", message: input, ...(images.length === 0 ? {} : { images: nativeImages(images) }) },
+        id => { issued.id = id; commands.set(id, { request, queued: queued !== undefined }); });
+      // The raw response owns both disposition and gate release. Fold it before
+      // publishing the control decision, without inventing a second native frame.
+      await pump;
+      return response.success ? { kind: "accepted" } : { kind: "rejected", code: "runtime_refused", reason: response.error };
+    } catch (error) {
+      admissions.delete(request.id);
+      if (issued.id !== undefined) { commands.delete(issued.id); }
+      if (!busy()) { fallback.clear(); }
+      await exitSettled;
+      const decision: ResponseBody = kernel.unreachable() ?? { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
+      if (queued !== undefined) { recordHeldRefusal(kernel, "pi/held_refused", request, queued.inputId, decision); }
+      return decision;
+    }
   };
   function drain(): void {
-    if (busy() || compaction.busy() || kernel.unreachable() !== null) { return; }
+    if (dispatching || busy() || compaction.busy() || kernel.unreachable() !== null) { return; }
     if (held[0]?.accepted !== true) { return; }
     const next = held.shift();
     if (next === undefined) { return; }
+    dispatching = true;
     void (async (): Promise<void> => {
       const { inputId: _inputId, ...body } = next.body;
-      await kernel.control({ ...body, kind: "prompt", admission: "native", carries: [next.inputId ?? next.request.id] },
-         async request => { const response = kernel.unreachable() ?? await start(request, next.body.input, next.images, true); return response; });
+      try {
+        await kernel.control({ ...body, kind: "prompt", admission: "native", carries: [next.inputId ?? next.request.id] },
+          async request => { const response = kernel.unreachable() ?? await start(request, next.body.input, next.images, { inputId: next.inputId }); return response; });
+      } finally { dispatching = false; }
       drain();
     })();
   }
@@ -160,7 +182,6 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     })();
   };
   for (const message of buffered) { receive(message); }
-  let exitSettled: Promise<void> = Promise.resolve();
   rpc.child.onExit((code, reason) => {
     fallback.clear();
     nativeActive = false;
@@ -180,7 +201,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     compact: compaction.compact,
     prompt: async (input, inputOptions) => {
       const result = await kernel.control({ kind: "prompt", input, ...inputOptions, admission: "native" }, async (request) => {
-        if (busy() || held.length > 0 || compaction.busy()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
+        if (busy() || dispatching || held.length > 0 || compaction.busy()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
         return withInputImages(capabilities, inputOptions?.images, async (images) => start(request, input, images));
       });
       // A pre-start refusal has no settlement; record it before draining.
@@ -191,10 +212,17 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "Manual compaction is still in progress" }; }
       if (!busy()) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
       return withInputImages(capabilities, inputOptions?.images, async (images): Promise<ResponseBody> => {
-        const response = await rpc.control.request({ type: "steer", message: input, ...(images.length === 0 ? {} : { images: nativeImages(images) }) },
-          id => { commands.set(id, { request, queued: false }); });
-        await pump;
-        return response.success ? { kind: "accepted" } : { kind: "rejected", code: "runtime_refused", reason: response.error };
+        const issued: { id: string | undefined } = { id: undefined };
+        try {
+          const response = await rpc.control.request({ type: "steer", message: input, ...(images.length === 0 ? {} : { images: nativeImages(images) }) },
+            id => { issued.id = id; commands.set(id, { request, queued: false }); });
+          await pump;
+          return response.success ? { kind: "accepted" } : { kind: "rejected", code: "runtime_refused", reason: response.error };
+        } catch (error) {
+          if (issued.id !== undefined) { commands.delete(issued.id); }
+          await exitSettled;
+          return kernel.unreachable() ?? { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
+        }
       });
     }),
     queue: async (input, inputOptions) => {
@@ -208,7 +236,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       drain();
       return result;
     },
-    withdraw: withdrawControl(kernel, held),
+    withdraw: withdrawControl(kernel, held, drain),
     abort: async () => kernel.control({ kind: "abort" }, () => {
       if (compaction.busy() && !compaction.admitted()) { return { kind: "rejected", code: "busy", reason: "Pi has not yet started the compaction that abort would cancel" }; }
       if (!busy() && !compaction.busy()) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }

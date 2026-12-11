@@ -1,4 +1,5 @@
 import type { LineProcess } from "../../shared/executable/index.js";
+import { reportedStderr } from "../../shared/executable/reported-stderr.js";
 import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
 
 /** The protocol `bottega serve` announces in its `ready` line (bottega/src/serve.ts). */
@@ -35,15 +36,20 @@ export interface BottegaControl {
  * every other line goes to `receive` in order, one that is not an object
  * included, so nothing the process said is lost.
  */
-export function bottegaControl(child: LineProcess, receive: (message: JsonRecord) => void): BottegaControl {
+export function bottegaControl(
+  child: LineProcess,
+  receive: (message: JsonRecord) => void,
+  redact?: (text: string) => string,
+): BottegaControl {
   let sequence = 0;
   let ended = false;
+  const stderr = (): string => reportedStderr(child.diagnostics(), redact);
   const pending = new Map<string, { resolve(value: JsonRecord): void; reject(error: Error): void; timer: NodeJS.Timeout }>();
   const { promise: ready, resolve: resolveReady, reject: rejectReady } = Promise.withResolvers<BottegaReady>();
   // A rejected startup may be observed only after the opening awaits it.
   void (async (): Promise<void> => { try { await ready; } catch { /* The opening reports it. */ } })();
   const readyTimer = setTimeout(() => {
-    rejectReady(new Error(`bottega serve did not say ready within ${String(READY_TIMEOUT_MS)} ms: ${child.diagnostics().stderr}`));
+    rejectReady(new Error(`bottega serve did not say ready within ${String(READY_TIMEOUT_MS)} ms: ${stderr()}`));
   }, READY_TIMEOUT_MS);
   child.onLine((line) => {
     const message = asRecord(parseJson(line));
@@ -69,7 +75,7 @@ export function bottegaControl(child: LineProcess, receive: (message: JsonRecord
   child.onExit((code) => {
     ended = true;
     clearTimeout(readyTimer);
-    const failure = new Error(`bottega exited (${String(code)}): ${child.diagnostics().stderr}`);
+    const failure = new Error(`bottega exited (${String(code)}): ${stderr()}`);
     rejectReady(failure);
     for (const waiter of pending.values()) {
       clearTimeout(waiter.timer);
@@ -86,11 +92,17 @@ export function bottegaControl(child: LineProcess, receive: (message: JsonRecord
       const { promise, resolve, reject } = Promise.withResolvers<JsonRecord>();
       const timer = setTimeout(() => {
         pending.delete(id);
-        reject(new Error(`bottega did not answer ${method} within ${String(timeoutMs)} ms: ${child.diagnostics().stderr}`));
+        reject(new Error(`bottega did not answer ${method} within ${String(timeoutMs)} ms: ${stderr()}`));
         child.kill();
       }, timeoutMs);
       pending.set(id, { resolve, reject, timer });
-      child.write(`${JSON.stringify({ ...fields, id, method })}\n`);
+      try {
+        child.write(`${JSON.stringify({ ...fields, id, method })}\n`);
+      } catch (error) {
+        pending.delete(id);
+        clearTimeout(timer);
+        throw error;
+      }
       const answer = await promise;
       return answer;
     },

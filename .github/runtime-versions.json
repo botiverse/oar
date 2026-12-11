@@ -18,8 +18,8 @@
     },
     "codex-aimock": {
       "package": "@openai/codex",
-      "version": "0.174.0",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/47282076679",
+      "version": "0.175.0",
+      "evidence": "https://github.com/botiverse/oar/actions/runs/48245365199",
       "command": "codex",
       "env": "OAR_CODEX_BIN",
       "platforms": [
@@ -33,8 +33,8 @@
     },
     "qwen-aimock": {
       "package": "@qwen-code/qwen-code",
-      "version": "0.29.7",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/48245365199",
+      "version": "0.29.8",
+      "evidence": "https://github.com/botiverse/oar/actions/runs/48489123895",
       "command": "qwen",
       "env": "OAR_QWEN_BIN",
       "platforms": [
@@ -137,7 +137,7 @@
     },
     "opencode-aimock": {
       "package": "opencode-ai",
-      "version": "1.19.5",
+      "version": "1.19.6",
       "command": "opencode",
       "env": "OAR_OPENCODE_BIN",
       "platforms": [
@@ -148,7 +148,7 @@
       "suite": "acp",
       "policy": "helper",
       "purpose": "OpenCode v1 ACP contracts",
-      "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481"
+      "evidence": "https://github.com/botiverse/oar/actions/runs/48489123895"
     },
     "opencode-cleanup": {
       "package": "@opencode/cli",

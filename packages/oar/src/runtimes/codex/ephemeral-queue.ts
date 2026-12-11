@@ -28,10 +28,11 @@ export function createCodexEphemeralQueue(deps: {
   readonly kernel: SessionKernel;
   readonly capabilities: Pick<SessionCapabilities, "images">;
   readonly busy: () => boolean;
-  readonly dispatch: (input: string, options: PromptOptions, wireInputId: string | undefined) => Promise<ControlResult>;
+  readonly dispatch: (input: string, options: PromptOptions, wireInputId: string | undefined, onGate: () => void) => Promise<ControlResult>;
 }): CodexEphemeralQueue {
   const held: CodexHeldInput[] = [];
   let draining = false;
+  let dispatching = false;
 
   function drain(): void {
     if (draining || deps.kernel.unreachable() !== null || deps.busy() || held[0]?.accepted !== true) {
@@ -42,12 +43,14 @@ export function createCodexEphemeralQueue(deps: {
       return;
     }
     draining = true;
+    dispatching = true;
     const { inputId: _inputId, ...rest } = next.options;
     const carries = [next.inputId ?? next.request.id];
     void (async (): Promise<void> => {
       try {
-        await deps.dispatch(next.input, { ...rest, carries }, next.inputId);
+        await deps.dispatch(next.input, { ...rest, carries }, next.inputId, () => { dispatching = false; });
       } finally {
+        dispatching = false;
         draining = false;
         queueMicrotask(drain);
       }
@@ -55,7 +58,7 @@ export function createCodexEphemeralQueue(deps: {
   }
 
   return {
-    hasHeld: () => held.length > 0,
+    hasHeld: () => held.length > 0 || dispatching,
     queue: async (input, inputOptions) => {
       const result = await deps.kernel.control({ kind: "queue", input, ...inputOptions }, (request) => {
         const imageRefusal = inputImagesRefusal(deps.capabilities, inputOptions?.images);

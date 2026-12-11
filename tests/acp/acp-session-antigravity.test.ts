@@ -86,6 +86,23 @@ test("model and effort go through their native config options on creation and re
   await expect(startAntigravity({ effort: "bogus" })).rejects.toThrow(/thought_level=bogus was refused/u);
 });
 
+test("switching to a model whose configOptions omits thought_level clears session.effort()", async () => {
+  const session = await startAntigravity({
+    model: "requested-y",
+    env: { FAKE_ACP_AGY_EFFORT_MENUS: JSON.stringify({ "requested-y": null }) },
+  });
+  try {
+    const opening = session.records().map((record) => describe(record));
+    expect(opening).toContain("event session/new → model:fixture-model-x, effort:medium");
+    expect(opening).toContain("event session/set_config_option → model:requested-y, effort:null");
+    expect(opening).toContain("event config_option_update → model:requested-y, effort:null");
+    expect(session.model().value).toBe("requested-y");
+    expect(session.effort().value).toBeNull();
+  } finally {
+    await session.dispose();
+  }
+});
+
 test("a turn ends on the prompt answer alone, with no usage_update to wait for", async () => {
   const session = await startAntigravity();
   const run = await promptAndWait(session, "hello");

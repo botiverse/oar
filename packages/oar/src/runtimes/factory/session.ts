@@ -4,7 +4,7 @@ import type { ControlResult, InputOptions, RequestRecord, ResponseBody, RuntimeE
 import { createAbortFallback } from "../../shared/abort-fallback.js";
 import { appendCleanupFailure } from "../../shared/executable/process-cleanup.js";
 import { sessionEnvironment } from "../../shared/environment.js";
-import { enqueueHeld, withdrawControl } from "../../shared/held-input.js";
+import { enqueueHeld, recordHeldRefusal, withdrawControl } from "../../shared/held-input.js";
 import { manualCompaction } from "../../shared/manual-compaction.js";
 import { withInputImages, type LoadedImage } from "../../shared/input-images.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
@@ -18,7 +18,7 @@ import { factoryOpenRequest, openFactory, serverReply } from "./open.js";
 import { confirmSettings } from "./settings.js";
 import { factoryCompaction } from "./compaction.js";
 import { createFrameQueue, droidImages, type FactorySessionTimings, type Held } from "./session-state.js";
-import { foldFactoryNotification, initialFactoryProjection, type FactoryProjection } from "./projection.js";
+import { factorySettingsEvents, foldFactoryNotification, initialFactoryProjection, type FactoryProjection } from "./projection.js";
 
 /*
  * Factory droid over its native stream-jsonrpc (docs/runtimes/factory.md):
@@ -54,10 +54,7 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
     const sessionId = options.resume ?? opened.sessionId;
     if (typeof sessionId !== "string") { throw new TypeError("droid initialize_session returned no sessionId"); }
     const settings = asRecord(opened.settings);
-    const openEvents: RuntimeEventBody[] = [
-      ...(typeof settings?.modelId === "string" ? [{ kind: "model" as const, model: settings.modelId }] : []),
-      ...(typeof settings?.reasoningEffort === "string" ? [{ kind: "effort" as const, effort: settings.reasoningEffort }] : []),
-    ];
+    const openEvents: RuntimeEventBody[] = factorySettingsEvents(settings);
     const kernel = credentials.kernel(sessionId);
     recordOpen = (): void => { kernel.frame({ type: method, native: opened, events: openEvents }); };
 
@@ -166,14 +163,15 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
     const send = async (request: RequestRecord, input: string, inputId: string, images: readonly LoadedImage[], starts: boolean): Promise<ResponseBody> => {
       projection = { ...projection, sent: new Map([...projection.sent, [request.id, { requestId: request.id, inputId }]]) };
       if (starts) { active = { request, inputId, dropped: false }; projection = { ...projection, turnId: inputId }; }
+      const rollback = (): void => {
+        if (starts && active?.request === request) { active = null; projection = { ...projection, turnId: null }; }
+        const sent = new Map(projection.sent); sent.delete(request.id); projection = { ...projection, sent };
+      };
+      const outcomeState = { settled: false };
       // The reply line is a frame where it arrived; a refusal settles the input there too, before any later line (a turn end in the same chunk) is read.
       const settled = (outcome: DroidOutcome): void => {
-        if (outcome.kind === "error" || outcome.kind === "exited") {
-          if (starts && active?.request === request) { active = null; projection = { ...projection, turnId: null }; }
-          const sent = new Map(projection.sent);
-          sent.delete(request.id);
-          projection = { ...projection, sent };
-        }
+        outcomeState.settled = true;
+        if (outcome.kind === "error" || outcome.kind === "exited") { rollback(); }
         recordReply("droid.add_user_message", () => [], request.id)(outcome);
         if (starts && outcome.kind === "error") { released(); }
       };
@@ -181,6 +179,7 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
         await client.request("droid.add_user_message", { text: input, messageId: inputId, ...droidImages(images) }, settled, request.id);
         return kernel.unreachable() ?? { kind: "accepted" };
       } catch (error) {
+        if (!outcomeState.settled) { rollback(); if (starts) { released(); } }
         return kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
       }
     };
@@ -198,8 +197,11 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
       const unreachable = kernel.unreachable();
       if (unreachable !== null) { dispatching = false; kernel.respond(request.id, unreachable); return; }
       void (async (): Promise<void> => {
-        try { kernel.respond(request.id, await send(request, next.input, next.inputId ?? randomUUID(), next.loaded, true)); }
-        finally { dispatching = false; released(); }
+        try {
+          const decision = await send(request, next.input, next.inputId ?? randomUUID(), next.loaded, true);
+          recordHeldRefusal(kernel, "factory/held_refused", request, next.inputId, decision);
+          kernel.respond(request.id, decision);
+        } finally { dispatching = false; released(); }
       })();
     };
 
@@ -250,7 +252,7 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
         drainHeld();
         return result;
       },
-      withdraw: withdrawControl(kernel, held),
+      withdraw: withdrawControl(kernel, held, drainHeld),
       abort: async (): Promise<ControlResult> => {
         const result = await kernel.control({ kind: "abort" }, async (request) => {
           if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "droid cannot interrupt a manual compaction" }; }
@@ -264,7 +266,7 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
             return { kind: "accepted" };
           } catch (error) {
             refused();
-            abortingTurn = false;
+            if (!abortFallback.armed()) { abortingTurn = false; }
             return kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
           }
         });

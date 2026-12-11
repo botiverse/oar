@@ -6,7 +6,7 @@ import { appendCleanupFailure } from "../../shared/executable/process-cleanup.js
 import { codexGoalControl, confirmCodexGoals } from "./goal.js";
 /* oxlint-disable import/max-dependencies -- The adapter composes protocol, input and process-lifetime mechanisms. */
 import { randomUUID } from "node:crypto";
-import type { ControlResult, InputOptions, PromptOptions, RequestRecord, Session, StartSession } from "../../contracts/session.js";
+import type { ControlResult, InputOptions, PromptOptions, RequestRecord, ResponseBody, Session, StartSession } from "../../contracts/session.js";
 import { createAbortFallback } from "../../shared/abort-fallback.js";
 import { acceptCodexSteer, codexUserInput, codexQueueRefusal } from "./input-delivery.js";
 import { inputImagesRefusal } from "../../shared/input-images.js";
@@ -15,6 +15,7 @@ import { withSessionCredentials } from "../../shared/session-credentials.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { newSessionLinks } from "../../shared/session-links.js";
 import { startAppServerClient, type RpcOutcome } from "./app-server-client.js";
+import { recordHeldRefusal } from "../../shared/held-input.js";
 import { createCodexEphemeralQueue, type CodexEphemeralQueue } from "./ephemeral-queue.js";
 import { CODEX_SETTINGS_REPORT_MS, codexLaunchSandboxMode, codexOpenReadback, codexResumeEffortRefusal, codexThreadName, codexThreadOpen } from "./open.js";
 import { codexEphemeralVersionRefusal } from "./options.js";
@@ -175,35 +176,36 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     /** Turn a plan builder into a Session control member. */
     const via = <Args extends unknown[]>(plan: (...args: Args) => RpcControlPlan) => async (...args: Args): Promise<ControlResult> => { const result = await rpcControl(kernel, client, plan(...args)); return result; };
     const capabilities = { queue: { durable: options.ephemeral !== true }, attribution: "nested", images: true } as const;
-    const promptPlan = (input: string, inputOptions?: PromptOptions, internal?: { readonly allowHeld?: boolean; readonly wireInputId?: string | undefined }): RpcControlPlan => ({
+    const failPrompt = (decision: ResponseBody, internal?: { readonly allowHeld?: boolean; readonly wireInputId?: string | undefined }): ResponseBody => {
+      const request = state.active;
+      state.active = null;
+      if (internal?.allowHeld === true && request !== null) { recordHeldRefusal(kernel, "codex/held_refused", request, internal.wireInputId, decision); }
+      return decision;
+    };
+    const promptPlan = (input: string, inputOptions?: PromptOptions, internal?: { readonly allowHeld?: boolean; readonly wireInputId?: string | undefined; readonly onGate?: () => void }): RpcControlPlan => ({
       body: { kind: "prompt", input, ...inputOptions },
       gate: (request) => {
         const refused = busy() || (internal?.allowHeld !== true && ephemeralQueue?.hasHeld() === true)
           ? { kind: "rejected", code: "busy", reason: "busy" } as const
           : inputImagesRefusal(capabilities, inputOptions?.images);
-        if (refused !== null) { return refused; }
+        if (refused !== null) { internal?.onGate?.(); return refused; }
         state.active = request;
+        internal?.onGate?.();
         return null;
       },
       method: "turn/start",
       params: () => ({ threadId, input: codexUserInput(input, inputOptions?.images), clientUserMessageId: internal?.wireInputId ?? inputOptions?.inputId, ...(options.outputSchema === undefined ? {} : { outputSchema: options.outputSchema }) }),
       onReply: (reply) => {
         const turnId = asRecord(reply.turn)?.id;
-        if (typeof turnId !== "string") {
-          state.active = null;
-          return { kind: "rejected", code: "runtime_refused", reason: "codex turn/start returned no turn id", native: reply };
-        }
+        if (typeof turnId !== "string") { return failPrompt({ kind: "rejected", code: "runtime_refused", reason: "codex turn/start returned no turn id", native: reply }, internal); }
         state.codexTurnId = turnId;
         return { kind: "accepted", native: reply };
       },
-      onError: (message, native) => {
-        state.active = null;
-        return codexControlRefusal(message, native);
-      },
+      onError: (message, native) => failPrompt(codexControlRefusal(message, native), internal),
     });
     const promptDispatch = via(turnProcesses.prompting(promptPlan));
     ephemeralQueue = options.ephemeral === true
-      ? createCodexEphemeralQueue({ kernel, capabilities, busy, dispatch: async (input, promptOptions, wireInputId) => { const result = await promptDispatch(input, promptOptions, { allowHeld: true, wireInputId }); return result; } })
+      ? createCodexEphemeralQueue({ kernel, capabilities, busy, dispatch: async (input, promptOptions, wireInputId, onGate) => { const result = await promptDispatch(input, promptOptions, { allowHeld: true, wireInputId, onGate }); return result; } })
       : null;
     const steerPlan = (input: string, inputOptions?: InputOptions): RpcControlPlan => {
       const expectedTurnId = state.codexTurnId;
@@ -261,7 +263,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       ...(options.goals === true ? { goal: codexGoalControl(kernel, client, threadId) } : {}),
       capabilities,
       compact: compaction.compact,
-      prompt: async (input, inputOptions) => { const result = await promptDispatch(input, inputOptions); return result; },
+      prompt: async (input, inputOptions) => { const result = await promptDispatch(input, inputOptions); if (result.response.body.kind !== "accepted") { ephemeralQueue?.drain(); } return result; },
       steer: via(steerPlan),
       queue: ephemeralQueue === null ? via(queuePlan) : ephemeralQueue.queue,
       ...(ephemeralQueue === null ? {} : { withdraw: ephemeralQueue.withdraw }),

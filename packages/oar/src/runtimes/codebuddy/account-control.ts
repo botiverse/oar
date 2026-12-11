@@ -66,7 +66,12 @@ export function codebuddyAccountControl(
       const id = `oar-account-${randomUUID()}`;
       const waiting = Promise.withResolvers<JsonRecord>();
       pending.set(id, waiting);
-      child.write(`${JSON.stringify({ type: "control_request", request_id: id, request })}\n`);
+      try {
+        child.write(`${JSON.stringify({ type: "control_request", request_id: id, request })}\n`);
+      } catch (error) {
+        pending.delete(id);
+        throw error;
+      }
       const response = await waiting.promise;
       return response;
     },

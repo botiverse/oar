@@ -119,6 +119,7 @@ export interface BudgetHost {
 export class AgentBudget {
   recycling = false;
   private paused = false;
+  private resumeTimer: ReturnType<typeof setTimeout> | null = null;
   private openedAt = 0;
   private lastTurnEndedAt: number | null = null;
   /** Tokens the session had reported when they were last added to the day's count. */
@@ -171,7 +172,9 @@ export class AgentBudget {
     this.paused = true;
     const resumeInMs = msUntilNextDay(now);
     this.host.store.journal({ agent: this.host.name, kind: "limit", limit: "day_tokens", tokens: dayTokens?.tokens, max: this.dayTokens, resumeInMs });
-    setTimeout(() => {
+    if (this.resumeTimer !== null) { clearTimeout(this.resumeTimer); }
+    this.resumeTimer = setTimeout(() => {
+      this.resumeTimer = null;
       // Usage that landed after midnight may already fill the new day: check again before letting work through.
       this.paused = false;
       if (!this.holdIfExhausted(Date.now())) {
@@ -179,7 +182,15 @@ export class AgentBudget {
         this.host.resume();
       }
     }, resumeInMs);
+    this.resumeTimer.unref();
     return true;
+  }
+
+  close(): void {
+    if (this.resumeTimer !== null) {
+      clearTimeout(this.resumeTimer);
+      this.resumeTimer = null;
+    }
   }
 
   /** May a delivery start? Not while held; a stale session is replaced first by `reopen`, and deliveries resume after it. */

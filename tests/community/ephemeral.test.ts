@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
-import { createBubRuntime, createCybionRuntime, createDimRuntime, createMorphRuntime, createVibeRuntime } from "../../packages/oar/src/community/index.js";
+import { createBubRuntime, createCybionRuntime, createDimRuntime, createMiniMaxCodeRuntime, createMorphRuntime, createVibeRuntime } from "../../packages/oar/src/community/index.js";
 
 test.each([
   createBubRuntime(),
   createCybionRuntime({ baseUrl: "https://cybion.test", apiKey: "test" }),
   createDimRuntime(),
+  createMiniMaxCodeRuntime(),
   createMorphRuntime(),
   createVibeRuntime(),
 ])("$id refuses ephemeral before opening", async (runtime) => {

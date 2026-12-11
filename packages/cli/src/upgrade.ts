@@ -5,6 +5,7 @@ import type {
   UpdateCheck,
   UpgradeResult,
 } from "@botiverse/oar";
+import { timeoutOption } from "./timeout-option.js";
 
 // Pure shape of one `oar upgrade` row, so the action stays a print loop and
 // the mapping can be pinned by tests without running any updater.
@@ -127,10 +128,8 @@ export function registerUpgradeCommand(program: Command, selected: (id: string |
     .option("--json", "print the reports as JSON")
     .option("--timeout <ms>", "per-runtime timeout in milliseconds")
     .action(async (id: string | undefined, flags: { check?: boolean; json?: boolean; timeout?: string }) => {
-      const timeoutMs = flags.timeout === undefined ? undefined : Number(flags.timeout);
-      if (timeoutMs !== undefined && !(Number.isInteger(timeoutMs) && timeoutMs > 0)) {
-        process.stderr.write("--timeout must be a positive integer number of milliseconds\n");
-        process.exitCode = 1;
+      const timeoutMs = timeoutOption(flags.timeout);
+      if (timeoutMs === null) {
         return;
       }
       const request = { upgrade: flags.check !== true, ...(timeoutMs === undefined ? {} : { timeoutMs }) };

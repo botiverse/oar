@@ -34,11 +34,16 @@ is satisfied. [Installation discovery](install.md) defines this distinction.
   check never passes them).
 - **`upgrade` changes the machine.** oar never calls it on its own; the host
   calls it on a user's request. It runs with no stdin and no terminal (its
-  own session and process group on POSIX), under a timeout (10 minutes by
-  default) that stops the updater with everything it started (npm,
-  `curl | sh`), in the host environment minus package script markers
-  (`npm_config_user_agent`, `npm_lifecycle_*`), so a run under `pnpm run`
-  does not turn grok into an npm install.
+  own session and process group on POSIX), under a timeout
+  (`DEFAULT_UPGRADE_TIMEOUT_MS`, 10 minutes by default) that stops the updater
+  with everything it started (npm, `curl | sh`), in the host environment minus
+  package script markers (`npm_config_user_agent`, `npm_lifecycle_*`), so a run
+  under `pnpm run` does not turn grok into an npm install.
+  `DEFAULT_UPGRADE_TIMEOUT_MS` bounds the native updater run itself;
+  `upgradeExecutable` also runs before/after `--version` probes (up to 30 s
+  each) and the pre-check (bounded by `DEFAULT_UPDATE_CHECK_TIMEOUT_MS`, 20 s
+  by default), so an outer RPC or relay budget should leave headroom above
+  `DEFAULT_UPGRADE_TIMEOUT_MS` rather than matching it 1:1.
 - **No guessing.** When the latest version cannot be read, the check is
   `unavailable` with a reason, never "current".
 
@@ -71,10 +76,13 @@ verdict where it gives one; otherwise `latest !== installed`.
 | failed | The updater exited non-zero or timed out, and the version did not move. |
 | unsupported | This installation cannot be upgraded without a person: `requires_terminal` (kimi before 0.43.0) or `unsupported_installation`. |
 
-When the check is unavailable because of a transient lookup error or disabled
-checks, the updater may still run and its outcome is judged the same way.
-Package-manager-owned or unrecognized Claude installations return
-`unsupported_installation` without invoking `claude update`.
+When the check is unavailable because of a transient lookup error, an unreadable
+version, or disabled checks (`lookup_failed`, `version_unreadable`,
+`updates_disabled`), the updater may still run and its outcome is judged the
+same way. Installations whose check reports `unsupported_installation`,
+`package_manager`, or `unmanaged_installation` return
+`unsupported_installation` (preserving the check's `detail`) without invoking
+the native updater.
 
 ## Per runtime
 

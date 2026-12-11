@@ -44,15 +44,23 @@ test("stopTask interrupts only the named child's active turn, without inventing 
   } finally { await session.dispose(); }
 });
 
-test("root and unowned sessions are refused even with native turn notifications; descendants are allowed", async () => {
+test("root and unowned sessions are refused even with native turn notifications; descendants and reopened children are allowed", async () => {
   const fake = server(); const session = await codexSession(installation, { cwd: "/work" });
   try {
     notify(fake, "turn/started", { threadId: "foreign", turn: { id: "foreign-turn" } });
+    // An unstarted interacted without a proven parent path must not grant ownership.
+    notify(fake, "item/completed", { threadId: "root", turnId: "parent-turn", item: { type: "subAgentActivity", kind: "interacted", id: "unproven", agentThreadId: "foreign" } });
     await Promise.all(["root", "foreign", "missing", ""].map(async id => { expect(await session.stopTask?.(id)).toMatchObject({ kind: "rejected", code: "unsupported" }); }));
     expect(interrupts(fake)).toEqual([]);
     child(fake, "A"); child(fake, "grandchild", "A");
     expect(await session.stopTask?.("grandchild")).toMatchObject({ kind: "accepted" });
-    expect(interrupts(fake).map(r => r?.params)).toEqual([{ threadId: "grandchild", turnId: "turn-grandchild" }]);
+    expect(interrupts(fake).at(-1)?.params).toEqual({ threadId: "grandchild", turnId: "turn-grandchild" });
+    // A completed child reopened by a followup turn remains owned and stoppable.
+    notify(fake, "turn/completed", { threadId: "A", turn: { id: "turn-A", status: "completed" } });
+    notify(fake, "item/completed", { threadId: "root", turnId: "parent-turn", item: { type: "subAgentActivity", kind: "completed", id: "done-A", agentThreadId: "A", agentPath: "/root/A" } });
+    notify(fake, "turn/started", { threadId: "A", turn: { id: "followup-A" } });
+    expect(await session.stopTask?.("A")).toMatchObject({ kind: "accepted" });
+    expect(interrupts(fake).at(-1)?.params).toEqual({ threadId: "A", turnId: "followup-A" });
   } finally { await session.dispose(); }
 });
 

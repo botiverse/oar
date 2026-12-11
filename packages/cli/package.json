@@ -1,6 +1,6 @@
 {
   "name": "@botiverse/oar-cli",
-  "version": "0.147.0",
+  "version": "0.148.0",
   "description": "Command-line interface for controlling and observing agent runtimes with OAR",
   "type": "module",
   "bin": {
@@ -19,8 +19,8 @@
   },
   "dependencies": {
     "@botiverse/oar": "workspace:*",
-    "@earendil-works/pi-ai": "~1.8.0",
-    "@earendil-works/pi-coding-agent": "~1.8.0",
+    "@earendil-works/pi-ai": "~1.9.0",
+    "@earendil-works/pi-coding-agent": "~1.9.0",
     "commander": "^12.1.0"
   },
   "peerDependencies": {

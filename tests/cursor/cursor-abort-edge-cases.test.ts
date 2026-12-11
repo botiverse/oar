@@ -1,8 +1,11 @@
 /* oxlint-disable eslint/max-statements -- Each test drives one multi-step abort lifecycle against a fake Cursor SDK. */
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test } from "vitest";
 import { awaitTurnEnd } from "../../packages/oar/src/observe/turns.js";
+import { subprocessAccess } from "../../packages/oar/src/runtimes/cursor/access.js";
 import { cursorSessionWith } from "../../packages/oar/src/runtimes/cursor/session.js";
+import { bundled, FAKE_SDK_MODULE, responsesOf, tempDirectory } from "../fixtures/cursor-subprocess.js";
 import { FakeCursorAgent } from "../fixtures/fake-cursor-sdk.js";
 
 async function open(abortTimeoutMs = 50) {
@@ -62,6 +65,28 @@ test("Cursor abort settles within abortTimeoutMs when run.cancel() hangs", async
     expect(Date.now() - startedAt).toBeLessThan(2000);
     run.end("cancelled");
     expect(await awaitTurnEnd(session, started.seq)).toEqual({ kind: "aborted" });
+  } finally {
+    await session.dispose();
+  }
+});
+
+test("Cursor subprocess clears abortFallback when send fails after an abort during launch", async () => {
+  const session = await cursorSessionWith(
+    subprocessAccess(FAKE_SDK_MODULE),
+    { abortTimeoutMs: 150 },
+  )(bundled, { cwd: tempDirectory(), model: "composer" });
+  try {
+    const prompt = session.prompt("slow-fail-send");
+    await sleep(20);
+    const aborted = await session.abort();
+    expect(aborted.response.body).toEqual({ kind: "accepted" });
+    const refused = await prompt;
+    expect(refused.response.body).toMatchObject({ kind: "rejected", code: "runtime_refused" });
+    await sleep(250);
+    expect(responsesOf(session, "exited")).toEqual([]);
+    const next = await session.prompt("echo:alive");
+    expect(next.response.body.kind).toBe("accepted");
+    await awaitTurnEnd(session, next.seq);
   } finally {
     await session.dispose();
   }

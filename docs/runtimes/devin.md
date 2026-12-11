@@ -17,8 +17,11 @@ Devin behaves, and why OAR maps it this way.
   `cognition.ai/midTurnPrompts`, and a second `session/prompt` mid-turn joins
   the running turn; `Session.steer` exists only when that capability is
   there ([steering](#steering)).
-- **No manual compaction.** `/compact` appears in the command list with no
-  completion signal to settle on.
+- **No manual compaction.** `/compact` appears in the command list, but on
+  `3000.17.16` `session/prompt` answers `{ stopReason: "end_turn" }` immediately
+  before async compaction begins or before emitting prose `"Nothing to compact."`,
+  leaving no RPC completion or refusal boundary. OAR still observes native
+  compaction notifications ([compaction notifications](#compaction-notifications)).
 - **Resume stays in the saved directory.** Devin ignores a different `cwd` on
   `session/load`, so OAR confirms the directory through `session/list` first
   and refuses a mismatch ([resume in another directory](resume-cwd.md)).
@@ -82,6 +85,35 @@ reply with the single word BANANA in your final answer." as a second
 the same `stopReason: "end_turn"` and the same usage, exactly one
 `turn_ended` was recorded, and the turn's reply was `DONE BANANA`
 ([test](../../tests/devin/steering.test.ts)).
+
+## Compaction notifications
+
+Devin emits the Cognition ACP extension notification `_cognition.ai/compaction`
+(`{ status: "started" | "completed" | "failed", sessionId, summary? }`). OAR
+subscribes to this method, records every notification verbatim, and projects
+`started` to `compaction_started`, `completed` to `compaction_ended`
+(`outcome: "completed"`), and `failed` to `compaction_ended`
+(`outcome: "failed"`). Unrecognized status values stay raw-only.
+
+**Verified:** macOS arm64, CLI `3000.17.16` (`fd34b432f577`), real account,
+2026-12-10, running `/compact` after two short turns both without and with
+`clientCapabilities: { session: { compaction: {} } }`:
+
+- In both cases Devin emitted `_cognition.ai/compaction` and did not emit ACP
+  `compaction_update` or `compaction_summary_chunk`.
+- `session/prompt` for `/compact` returned `{ stopReason: "end_turn" }`
+  immediately; `_cognition.ai/compaction` `{ status: "started" }` arrived 1 to
+  2 ms later, followed by `{ status: "completed", summary }` and display message
+  `"Context compacted"` (~4.5 s later), or `{ status: "failed" }` and
+  `"Compaction canceled."` when a follow-up prompt arrived while compaction was
+  still running.
+- On an empty session (Linux x64 `3000.17.16`, logged out), `/compact` returned
+  `{ stopReason: "end_turn" }` and emitted only the display message
+  `"Nothing to compact."` 1 ms later with no `_cognition.ai/compaction`.
+- Because `/compact` has no RPC completion or refusal boundary,
+  `manualCompaction` remains unsupported. `sessionCapabilities.compactionEvents`
+  stays unset because automatic compaction has not yet been triggered live
+  ([test](../../tests/devin/compaction.test.ts)).
 
 ## Ending a turn's processes on abort
 
@@ -171,10 +203,15 @@ disable them was found.
 CI has no `aimock` backend for Devin because it talks ConnectRPC to
 Cognition's servers; live verification covers one Linux `3000.14.30821`
 `logged_in` read, model list, an `swe-2-high` turn, the
-[shell command line](#shell-commands), [steering](#steering), and
-[abort cleanup](#ending-a-turns-processes-on-abort) above.
-Still open: rate-limit and quota payloads, tool-call detail, child attribution,
-installer runs on Linux and Windows, and skill queries on macOS and Windows.
+[shell command line](#shell-commands), [steering](#steering),
+[abort cleanup](#ending-a-turns-processes-on-abort), and the macOS `3000.17.16`
+[compaction notifications](#compaction-notifications) above. On `3000.17.16`,
+`initialize` still does not advertise `sessionCapabilities.systemPrompt` (passing
+`systemPrompt` on `session/new` deserializes per ACP schema without persisting or
+applying it).
+Still open: automatic compaction trigger, rate-limit and quota payloads,
+tool-call detail, child attribution, installer runs on Linux and Windows, and
+skill queries on macOS and Windows.
 
 ## Failures
 

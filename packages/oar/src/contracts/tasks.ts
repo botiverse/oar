@@ -36,7 +36,7 @@ export type TaskEventBody =
       readonly background?: boolean;
       readonly ambient?: boolean;
     }
-  /** A change the runtime reported for a task (claude `task_updated` or changed `task_progress.description`, codex `subAgentActivity` interacted). A patch: absent fields are unchanged. */
+  /** A change the runtime reported for a task (claude `task_updated` or changed `task_progress.description`, a codex child thread starting a new turn after its task ended). A patch: absent fields are unchanged. */
   | {
       readonly kind: "task_updated";
       readonly taskId: string;

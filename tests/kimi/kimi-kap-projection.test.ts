@@ -151,6 +151,11 @@ test("projectKapFrame projects agent metadata and context usage", () => {
   const agentFrame = projectKapFrame(state, frame({ type: "agent", agent_id: "main", model: "kimi-k2", thinking: "high" }), DEFAULT_OPTS);
   expect(agentFrame.body.events).toEqual([{ kind: "model", model: "kimi-k2" }, { kind: "effort", effort: "high" }]);
 
+  const clearedFrame = projectKapFrame(state, frame({ type: "agent", agent_id: "main", model: "kimi-k2", thinking: null }), DEFAULT_OPTS);
+  expect(clearedFrame.body.events).toEqual([{ kind: "effort", effort: null }]);
+  const repeatCleared = projectKapFrame(state, frame({ type: "agent", agent_id: "main", model: "kimi-k2", thinking: null }), DEFAULT_OPTS);
+  expect(repeatCleared.body.events).toEqual([]);
+
   const ctxFrame = projectKapFrame(state, frame({ type: "context", agent_id: "main", context_tokens: 500, max_context_tokens: 2000 }), DEFAULT_OPTS);
   expect(ctxFrame.body.events).toEqual([{ kind: "usage", usage: { context: { tokens: 500, contextWindow: 2000, percent: 25 } } }]);
 });

@@ -6,6 +6,15 @@ import { asRecord, type JsonRecord } from "../shared/json.js";
 /* The HTTP side of serve-tools.ts: authorization, origin, bodies and replies. */
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
+/** MCP Streamable HTTP session IDs contain visible ASCII only (0x21..0x7E), safe to echo in HTTP response headers. */
+const VALID_SESSION_ID = /^[\u0021-\u007E]+$/u;
+
+export function sessionIdHeader(request: IncomingMessage): { readonly ok: true; readonly value: string | undefined } | { readonly ok: false } {
+  const header = request.headers["mcp-session-id"];
+  if (header === undefined || header === "") { return { ok: true, value: undefined }; }
+  if (typeof header !== "string" || !VALID_SESSION_ID.test(header)) { return { ok: false }; }
+  return { ok: true, value: header };
+}
 
 export function authorized(request: IncomingMessage, expected: Buffer): boolean {
   const given = Buffer.from(request.headers.authorization ?? "");

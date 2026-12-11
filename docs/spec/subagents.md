@@ -121,7 +121,9 @@ rejected `unsupported`; a child with no observed active turn is rejected
 `no_active_turn`. Interruption of a child turn is not a task-ending fact:
 the same child can accept a later native `followup_task`. OAR preserves its
 `turn/completed` frame under the child, without deriving `task_ended` from
-it. Only native parent `subAgentActivity` reports change the task row.
+it. Only native parent `subAgentActivity` reports (`started`, `completed`,
+`interrupted`) and a subsequent child `turn/started` reopening an ended child
+task change the task row.
 
 Grok child `session/cancel` did not stop the child in the native control,
 so Grok has no `stopTask`. Qwen reports native task lifecycle but no verified

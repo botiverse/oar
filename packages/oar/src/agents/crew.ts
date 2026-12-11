@@ -91,12 +91,25 @@ export function createSubagents(options: SubagentsOptions = {}): Subagents {
     return `${base}-${String(n)}`;
   };
 
-  const register = (spawn: SpawnOptions, runtime: Runtime, session: Session, log: string | undefined): Subagent => {
+  const reserveSlot = (): (() => void) | null => {
+    if (running() >= maxRunning) { return null; }
+    starting += 1;
+    let held = true;
+    return () => { if (held) { held = false; starting -= 1; } };
+  };
+
+  const register = (spawn: SpawnOptions, runtime: Runtime, session: Session, log: string | undefined, onRunning: () => void): Subagent => {
     const id = freeId(spawn);
     const agent = createSubagent({ id, runtime: runtime.id, ...(spawn.name === undefined ? {} : { name: spawn.name }), ...(log === undefined ? {} : { log }) }, session, {
       report: received,
-      task: emitTask,
+      task: (event) => {
+        if (event.kind === "task_updated" && event.status === "running") {
+          onRunning();
+        }
+        emitTask(event);
+      },
       mayRun: () => running() < maxRunning,
+      reserveRun: reserveSlot,
       closed: wake,
     });
     agents.set(id, agent);
@@ -128,9 +141,9 @@ export function createSubagents(options: SubagentsOptions = {}): Subagents {
         ? { kind: "refused", code: "closed", reason: "the subagents were closed while this one opened" }
         : { kind: "refused", code: "open_failed", reason: `cannot write the log: ${logFailure}` };
     }
-    const agent = register(spawn, runtime, session, log);
-    registered();
+    const agent = register(spawn, runtime, session, log, registered);
     const outcome = await session.prompt(spawn.task);
+    registered();
     if (outcome.kind === "rejected") {
       await agent.close();
       agents.delete(agent.id);
@@ -198,14 +211,22 @@ export function createSubagents(options: SubagentsOptions = {}): Subagents {
     }
   };
 
+  const takeOne = (id: string): SubagentReport | undefined => {
+    const index = unread.findIndex((report) => report.id === id);
+    return index === -1 ? undefined : unread.splice(index, 1)[0];
+  };
+
   const next = async (id: string, signal?: AbortSignal): Promise<SubagentReport | null> => {
     reserve(id, 1);
     try {
-      const over = (): boolean => closed || signal?.aborted === true || agents.get(id)?.info().state === "closed";
-      let [report] = take([id]);
+      const over = (): boolean => {
+        const current = agents.get(id);
+        return closed || signal?.aborted === true || current === undefined || current.info().state === "closed";
+      };
+      let report = takeOne(id);
       while (report === undefined && !over()) {
         await readerOrTimeout(readers, 60_000, signal);
-        [report] = take([id]);
+        report = takeOne(id);
       }
       return report ?? null;
     } finally {

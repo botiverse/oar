@@ -91,6 +91,7 @@ export function cursorSessionWith(source: CursorSdkSource, timings: { readonly a
           finish(current, await observeRun(run, record));
         } finally {
           onEnded();
+          run.release?.();
         }
       })();
       return current;
@@ -157,6 +158,7 @@ export function cursorSessionWith(source: CursorSdkSource, timings: { readonly a
       const { current } = attempt;
       if (current === null) {
         gate.running = false;
+        abortFallback?.clear();
         return (queued ? kernel.unreachable() : null) ?? { kind: "rejected", code: "runtime_refused", reason: attempt.reason };
       }
       if (attempt.abortRequested) {
@@ -221,6 +223,7 @@ export function cursorSessionWith(source: CursorSdkSource, timings: { readonly a
           });
           return decided;
         });
+        if (result.response.body.kind !== "accepted") { drainHeld(); }
         return result;
       },
       steer: async (input, inputOptions?: InputOptions): Promise<ControlResult> => {
@@ -249,7 +252,7 @@ export function cursorSessionWith(source: CursorSdkSource, timings: { readonly a
         drainHeld();
         return result;
       },
-      withdraw: withdrawControl(kernel, held),
+      withdraw: withdrawControl(kernel, held, drainHeld),
       abort: async (): Promise<ControlResult> => {
         const result = await kernel.control({ kind: "abort" }, (): ResponseBody | Promise<ResponseBody> => {
           if (!gate.running) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }

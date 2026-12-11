@@ -22,29 +22,34 @@ test("ACP model read-back reports the agent's effective model, not the requested
 test("ACP model read-back takes grok's set_model `_meta.model` over the session/new report", async () => {
   const session = await start({}, undefined, "grok-meta");
   assert.equal(session.model().value, "grok-applied");
+  assert.equal(session.effort().value, "medium");
   await session.dispose();
 });
 
 test("ACP model read-back sees kimi's config_option_update pushed before set_model answers", async () => {
   const session = await start({}, undefined, "kimi-push");
   assert.equal(session.model().value, "kimi-pushed");
+  assert.equal(session.effort().value, null);
   // Both frames are in the stream; the pushed update wins because it is the
   // LATER model report (the SDK may deliver the notification after the
   // set_model answer it was sent before; record order is delivery order).
+  // Its configOptions omits thought_level, so it clears the opening effort.
   const opening = session.records().map((record) => describe(record));
   assert.ok(opening.includes("event session/new → model:fixture-model-x, effort:medium"));
-  assert.ok(opening.includes("event config_option_update → model:kimi-pushed"));
+  assert.ok(opening.includes("event config_option_update → model:kimi-pushed, effort:null"));
   assert.ok(opening.includes("event session/set_model"));
-  assert.ok(opening.indexOf("event config_option_update → model:kimi-pushed") > opening.indexOf("event session/new → model:fixture-model-x, effort:medium"));
+  assert.ok(opening.indexOf("event config_option_update → model:kimi-pushed, effort:null") > opening.indexOf("event session/new → model:fixture-model-x, effort:medium"));
   await session.dispose();
 });
 
 test("ACP model read-back follows config_option_update during a turn", async () => {
   const session = await start();
   assert.equal(session.model().value, "fixture-model-x");
+  assert.equal(session.effort().value, "medium");
   const run = await promptAndWait(session, "switch-model");
   assert.equal(run.kind, "ended");
   assert.equal(session.model().value, "fixture-model-z");
+  assert.equal(session.effort().value, null);
   await session.dispose();
 });
 

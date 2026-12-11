@@ -75,6 +75,7 @@ export type {
   Installer,
   KnownInstallFailureReason,
 } from "./install.js";
+export { DEFAULT_UPDATE_CHECK_TIMEOUT_MS, DEFAULT_UPGRADE_TIMEOUT_MS } from "./update.js";
 export type {
   UpdateCheck,
   UpdateChecker,

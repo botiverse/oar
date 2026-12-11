@@ -37,7 +37,7 @@ export async function runKimiCatalog(installation: ExecutableInstallation, optio
   const listed = Promise.withResolvers<void>();
   let firstList = true;
   const proxy = await loggingProxy(served, log, async () => {
-    if (!firstList) { return; }
+    if (!firstList) { mark("relisted"); return; }
     firstList = false;
     mark("list_response_ready");
     if (options.delayMs > 0) { await delay(options.delayMs); }
