@@ -73,7 +73,12 @@ async function withDroidAcp<T>(command: string, env: NodeJS.ProcessEnv, onReques
         next += 1;
         const { promise, resolve } = Promise.withResolvers<{ readonly result?: JsonRecord; readonly error?: JsonRecord }>();
         pending.set(id, resolve);
-        write({ id, method, params });
+        try {
+          write({ id, method, params });
+        } catch (error) {
+          pending.delete(id);
+          throw error;
+        }
         const reply = await promise;
         return reply;
       },
