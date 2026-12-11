@@ -71,10 +71,13 @@ verdict where it gives one; otherwise `latest !== installed`.
 | failed | The updater exited non-zero or timed out, and the version did not move. |
 | unsupported | This installation cannot be upgraded without a person: `requires_terminal` (kimi before 0.43.0) or `unsupported_installation`. |
 
-When the check is unavailable because of a transient lookup error or disabled
-checks, the updater may still run and its outcome is judged the same way.
-Package-manager-owned or unrecognized Claude installations return
-`unsupported_installation` without invoking `claude update`.
+When the check is unavailable because of a transient lookup error, an unreadable
+version, or disabled checks (`lookup_failed`, `version_unreadable`,
+`updates_disabled`), the updater may still run and its outcome is judged the
+same way. Installations whose check reports `unsupported_installation`,
+`package_manager`, or `unmanaged_installation` return
+`unsupported_installation` (preserving the check's `detail`) without invoking
+the native updater.
 
 ## Per runtime
 

@@ -243,29 +243,9 @@ export const claudeCheckUpdate = claudeUpdateCheck();
 
 export function claudeUpgrader(from: ClaudeUpdateSources = sources): Upgrader {
   return async (installation: AvailableInstallation | VersionUnsupportedInstallation, options?: UpgradeOptions): Promise<UpgradeResult> => {
-    if (installation.via !== "executable") {
-      return upgradeExecutable(installation, { check: claudeUpdateCheck(from), args: ["update"], env: claudeEnv }, options);
-    }
-    const realPath = installedPath(installation.command);
-    if (DESKTOP_CACHE.test(realPath)) {
-      return { kind: "unsupported", reason: "unsupported_installation", detail: DESKTOP_OWNER };
-    }
-    const deadline = Date.now() + (options?.timeoutMs ?? CHECK_TIMEOUT_MS);
-    const resolved = await resolveClaudeInstallMethod(realPath, from, Math.max(deadline - Date.now(), 0));
-    const unavailable = unavailableForMethod(resolved);
-    if (unavailable !== null && unavailable.kind === "unavailable") {
-      return { kind: "unsupported", reason: "unsupported_installation", ...(unavailable.detail === undefined ? {} : { detail: unavailable.detail }) };
-    }
-    const check: UpdateChecker = async (current) => {
-      const update = executableUpdate(current);
-      if (update.kind === "unavailable") {
-        return update.check;
-      }
-      const checked = await checkWithResolvedMethod(update.installed, resolved, from, deadline);
-      return checked;
-    };
     // Without the parent Claude Code session's markers, as every other claude OAR starts (environment.ts).
-    return upgradeExecutable(installation, { check, args: ["update"], env: claudeEnv }, options);
+    const result = await upgradeExecutable(installation, { check: claudeUpdateCheck(from), args: ["update"], env: claudeEnv }, options);
+    return result;
   };
 }
 
