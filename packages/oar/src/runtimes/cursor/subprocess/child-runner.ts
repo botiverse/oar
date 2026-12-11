@@ -50,7 +50,9 @@ export function parseCursorChildSpec(spec: string): ParsedCursorChildSpec {
 }
 
 function postChildMessage(message: Record<string, unknown>): void {
-  if (process.connected && typeof process.send === "function") { process.send(message); }
+  if (!process.connected || typeof process.send !== "function") { return; }
+  // Swallow send errors when the host channel closed meanwhile; shutdown handles exit.
+  try { process.send(message, undefined, undefined, () => { /* Channel closed. */ }); } catch { /* Closed synchronously. */ }
 }
 
 function clonePlain(value: unknown): unknown {

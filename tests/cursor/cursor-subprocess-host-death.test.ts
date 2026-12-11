@@ -44,3 +44,26 @@ test.each([
     }
   }
 });
+
+test.each([
+  ["inline", false],
+  ["custom", true],
+] as const)(
+  // oxlint-disable-next-line eslint/max-statements -- host kill, broken IPC reply, agent close, and cleanup together.
+  "a cursor child replying into a broken IPC channel after host SIGKILL still closes its agent (%s)", async (_mode, customChild) => {
+  const dir = tempDirectory();
+  const file = path.join(dir, "pids.json");
+  const host = killedHost(dir, file, { how: "deaf-spawn", busyReply: true, customChild });
+  const { child, grandchild } = reportedProcesses(file);
+  try {
+    expect(process.platform === "win32" ? { status: host.status, stderr: host.stderr } : { signal: host.signal, stderr: host.stderr })
+      .toEqual(process.platform === "win32" ? { status: 1, stderr: "" } : { signal: "SIGKILL", stderr: "" });
+    await until(() => !alive(child) && !alive(grandchild), 10_000);
+    expect({ child: alive(child), grandchild: alive(grandchild) }, "the cursor child or its tool outlived the killed host").toEqual({ child: false, grandchild: false });
+    expect(existsSync(path.join(dir, "closed"))).toBe(true);
+  } finally {
+    for (const pid of [child, grandchild]) {
+      signalFixture(pid);
+    }
+  }
+});

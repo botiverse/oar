@@ -162,7 +162,7 @@ try {
   process.env.CURSOR_TREE_SITTER_VENDOR_DIR ??= path.join(root, "vendor");
   process.env.CURSOR_RIPGREP_PATH ??= path.join(root, "bin", windows ? "rg.exe" : "rg");
 } catch {}
-const post = (message) => { if (process.connected) { process.send(message); } };
+const post = (message) => { if (process.connected) { try { process.send(message, undefined, undefined, () => {}); } catch {} } };
 const plain = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const fault = (error) => {
   if (!(error instanceof Error)) { return { name: "Error", message: String(error) }; }
