@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import type { UpdateCheck, UpdateChecker } from "../packages/oar/src/contracts/update.js";
+import {
+  DEFAULT_UPDATE_CHECK_TIMEOUT_MS,
+  DEFAULT_UPGRADE_TIMEOUT_MS,
+  type UpdateCheck,
+  type UpdateChecker,
+} from "../packages/oar/src/index.js";
 import { codexCheckUpdate, codexUpgrade } from "../packages/oar/src/runtimes/codex/update.js";
 import { kimiUpgrade, kimiUpgrader } from "../packages/oar/src/runtimes/kimi/update.js";
 import { CHECK_TIMEOUT_MS, comparedCheck, executableUpdate, upgradeExecutable } from "../packages/oar/src/shared/update.js";
@@ -144,6 +149,12 @@ test.each(["lookup_failed", "version_unreadable", "updates_disabled"] as const)(
     assert.deepEqual(fake.read().updateArgs, []);
   },
 );
+
+test("default update check and upgrade timeouts are exported from the package root", () => {
+  assert.equal(DEFAULT_UPDATE_CHECK_TIMEOUT_MS, 20_000);
+  assert.equal(DEFAULT_UPGRADE_TIMEOUT_MS, 600_000);
+  assert.equal(CHECK_TIMEOUT_MS, DEFAULT_UPDATE_CHECK_TIMEOUT_MS);
+});
 
 test("upgradeExecutable caps the pre-check timeout at CHECK_TIMEOUT_MS while keeping smaller caller bounds", async () => {
   const fake = fakeRuntime("check-timeout-cap", { version: "1.1.0", target: "1.1.0", mode: "fail" });
