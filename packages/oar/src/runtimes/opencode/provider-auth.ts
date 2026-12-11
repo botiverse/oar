@@ -3,6 +3,7 @@ import type { ProviderAuthFacade } from "../../contracts/provider-auth.js";
 import type { SessionOptions } from "../../contracts/session-options.js";
 import { sessionEnvironment } from "../../shared/environment.js";
 import { environmentHome } from "../../shared/environment-home.js";
+import { assertNonNegativeTimerMs, assertPositiveTimerMs } from "../../shared/timer.js";
 import { OpencodeProviderAuthError } from "./provider-auth-error.js";
 import { opencodeMajor } from "./version.js";
 
@@ -61,6 +62,12 @@ export async function createOpencodeProviderAuth(
   installation: AvailableInstallation,
   options: OpencodeProviderAuthOptions = {},
 ): Promise<OpencodeProviderAuth> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const loginTimeoutMs = options.loginTimeoutMs ?? DEFAULT_LOGIN_TIMEOUT_MS;
+  const idleMs = options.idleMs ?? DEFAULT_IDLE_MS;
+  assertPositiveTimerMs(timeoutMs);
+  assertPositiveTimerMs(loginTimeoutMs, "loginTimeoutMs");
+  assertNonNegativeTimerMs(idleMs, "idleMs");
   if (installation.via !== "executable") {
     throw new OpencodeProviderAuthError("unsupported_installation", "OpenCode provider sign-in requires the opencode executable");
   }
@@ -77,9 +84,9 @@ export async function createOpencodeProviderAuth(
     command: installation.command,
     env,
     cwd,
-    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    loginTimeoutMs: options.loginTimeoutMs ?? DEFAULT_LOGIN_TIMEOUT_MS,
-    idleMs: options.idleMs ?? DEFAULT_IDLE_MS,
+    timeoutMs,
+    loginTimeoutMs,
+    idleMs,
     loopback: options.loopback ?? "allow",
     pollMs: 100,
     statusPollMs: 1000,
