@@ -81,7 +81,7 @@ root tools, withdraws the held inputs, aborts the turn and, after the
 runtime's own turn end, sends them as one merged prompt
 ([interrupting](https://github.com/botiverse/oar/blob/main/docs/spec/conversation.md#interrupting-and-merging-held-inputs)).
 `session.steer` exists only on a session whose runtime can steer (qwen,
-codebuddy, community dim and minimax-code, and kimi ACP fallback sessions have none, nor
+codebuddy, community dim, minimax-code and vibe, and kimi ACP fallback sessions have none, nor
 opencode v2 sessions whose `initialize` does not advertise steering, devin
 sessions whose `initialize` does not advertise `cognition.ai/midTurnPrompts`,
 or dsh sessions without `steer` in their native method inventory; kimi KAP

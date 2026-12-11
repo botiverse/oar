@@ -1089,7 +1089,7 @@ the first turn can run. A runtime that cannot meet this rule or whose
 isolation is unverified declares `mcpServerCredentials`. Every
 `serveMcpTools` entry carries a bearer token, so the same rule applies to it.
 
-Every non-Codex adapter, including Bottega, Muse, Pi Durable and the community adapters Bub, Cybion, Dim, MiniMax Code and Morph, refuses `ephemeral: true` before launch.
+Every non-Codex adapter, including Bottega, Muse, Pi Durable and the community adapters Bub, Cybion, Dim, MiniMax Code, Mistral Vibe and Morph, refuses `ephemeral: true` before launch.
 Codex requires version `0.169.0` or later. Older or unknown versions declare
 `refusedSessionOptions.ephemeral` in `sessionCapabilities` and reject the open
 before sending `thread/start` or `thread/fork`. Supported versions send
