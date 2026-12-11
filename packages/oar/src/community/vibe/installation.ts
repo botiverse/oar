@@ -24,7 +24,9 @@ export function vibeToolBinDirectories(env: Readonly<NodeJS.ProcessEnv>, home: s
   const directories = [
     installDir(environmentValue(env, "UV_TOOL_BIN_DIR"), ""),
     installDir(environmentValue(env, "XDG_BIN_HOME"), ""),
-    ...(dataHome === "" ? [] : [path.resolve(dataHome, "..", "bin")]),
+    // uv's own rule, `$XDG_DATA_HOME/../bin`. Joined, not resolved: on Windows a
+    // drive-less data home must not gain the current drive.
+    ...(dataHome === "" ? [] : [path.join(dataHome, "..", "bin")]),
     path.join(home, ".local", "bin"),
   ];
   return [...new Set(directories.filter((directory) => directory !== ""))];

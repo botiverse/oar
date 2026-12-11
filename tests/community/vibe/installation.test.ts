@@ -59,6 +59,7 @@ test("reads the version from `vibe-acp --version`", () => {
 });
 
 test("tool bin directories follow uv: UV_TOOL_BIN_DIR, XDG_BIN_HOME, $XDG_DATA_HOME/../bin, then ~/.local/bin", () => {
+  // Root-relative, without a drive: on Windows the result must not gain the runner's drive.
   const home = path.join(path.sep, "home", "person");
   const local = path.join(home, ".local", "bin");
   const xdgBin = path.join(path.sep, "xdg", "bin");
@@ -79,7 +80,8 @@ test("tool bin directories follow uv: UV_TOOL_BIN_DIR, XDG_BIN_HOME, $XDG_DATA_H
 
 test("fallback candidates are vibe-acp in each tool bin directory", () => {
   const home = path.join(path.sep, "home", "person");
-  expect(vibeInstalledExecutableCandidates({ HOME: home, XDG_BIN_HOME: path.join(path.sep, "xdg-bin") })).toEqual([
+  // The home is read from USERPROFILE on Windows, so both name the scratch one.
+  expect(vibeInstalledExecutableCandidates({ HOME: home, USERPROFILE: home, XDG_BIN_HOME: path.join(path.sep, "xdg-bin") })).toEqual([
     path.join(path.sep, "xdg-bin", "vibe-acp"),
     path.join(path.sep, "xdg-bin", "vibe-acp.exe"),
     path.join(home, ".local", "bin", "vibe-acp"),

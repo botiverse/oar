@@ -97,7 +97,8 @@ test("without VIBE_HOME the files come from ~/.vibe", async () => {
   const home = scratch();
   mkdirSync(path.join(home, ".vibe"));
   writeFileSync(path.join(home, ".vibe", ".env"), "export MISTRAL_API_KEY='aimock'\n");
-  const status = await vibeAuthStatus(installation, { env: { ...NO_HOST_KEY, VIBE_HOME: null, HOME: home } });
+  // The home is read from USERPROFILE on Windows, so both name the scratch one.
+  const status = await vibeAuthStatus(installation, { env: { ...NO_HOST_KEY, VIBE_HOME: null, HOME: home, USERPROFILE: home } });
   expect(status).toMatchObject({ kind: "unknown", configured: ["~/.vibe/.env MISTRAL_API_KEY"] });
 });
 
