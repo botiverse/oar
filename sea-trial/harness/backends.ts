@@ -31,6 +31,8 @@ import { createBubRuntime } from "../../packages/oar/src/community/bub/index.js"
 import { startBubAimock } from "./bub-aimock.js";
 import { createMiniMaxCodeRuntime } from "../../packages/oar/src/community/minimax-code/index.js";
 import { startMiniMaxCodeAimock } from "./minimax-code-aimock.js";
+import { createFxRuntime } from "../../packages/oar/src/community/fx/index.js";
+import { startFxAimock } from "./fx-aimock.js";
 import { opencodeSharedBackend } from "./opencode-shared.js";
 import { bottegaRuntime } from "../../packages/oar/src/runtimes/bottega/index.js";
 import { startBottegaAimock } from "./bottega-aimock.js";
@@ -231,6 +233,19 @@ export async function selectBackend(target: string): Promise<Backend> {
         return session;
       };
       return { aimock, runtime: { ...minimaxCode, id: target, session: open } };
+    }
+    case "fx-aimock": {
+      // Community runtime: run locally against an installed `fx`; no CI job installs it.
+      const fx = createFxRuntime();
+      const aimock = await startFxAimock((mock) => {
+        mock.onMessage(/slow/u, { content: "ok" }, { latency: 900 });
+        mock.onMessage(/^(?![\s\S]*slow)[\s\S]*$/u, { content: "ok" }, { latency: 80 });
+      });
+      const open: Runtime["session"] = async (installation, options) => {
+        const session = await fx.session(installation, { ...options, env: { ...options.env, ...aimock.env } });
+        return session;
+      };
+      return { aimock, runtime: { ...fx, id: target, session: open } };
     }
     case "antigravity-aimock": return acpBackend("antigravity");
     case "kimi-aimock": return acpBackend("kimi");

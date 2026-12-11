@@ -21,7 +21,7 @@ optional `@cursor/sdk` 1.5.3 peer dependency when installed separately by the
 user, e.g. `npm install @cursor/sdk@1.5.3`, in process or in a Node child per
 session and call with `OAR_CURSOR_EXECUTION=subprocess`; when `@cursor/sdk` is
 not installed, discovery reports `unsupported` with `dependency_missing`), and
-the community runtimes (Mister Morph, Dim, Bub and MiniMax Code) from `@botiverse/oar/community`
+the community runtimes (Mister Morph, Dim, Bub, MiniMax Code and fx) from `@botiverse/oar/community`
 (`src/runtimes.ts`). Note that `@cursor/sdk` is proprietary (`Anysphere Inc.`,
 subject to Cursor's Terms of Service) and is not installed automatically with
 `@botiverse/oar-cli`.
