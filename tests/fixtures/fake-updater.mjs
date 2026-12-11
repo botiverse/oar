@@ -20,6 +20,8 @@ function save(changes) {
 
 if (command === "--help") {
   process.stdout.write(`${state.helpOutput ?? ""}\n`);
+} else if (command === "doctor") {
+  process.stdout.write(`${state.doctorOutput ?? "{}"}\n`);
 } else if (command === "--version") {
   process.stdout.write(state.bareVersion === true ? `${state.version}\n` : `fake ${state.version} (fixture)\n`);
 } else if (command === "update" || command === "upgrade") {

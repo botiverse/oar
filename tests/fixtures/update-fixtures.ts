@@ -51,6 +51,7 @@ export interface FakeState {
   readonly target: string;
   readonly bareVersion?: boolean;
   readonly helpOutput?: string;
+  readonly doctorOutput?: string;
   readonly mode: "upgrade" | "noop" | "fail" | "prompt" | "hang";
 }
 
