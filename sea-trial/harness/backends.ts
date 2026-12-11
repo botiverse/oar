@@ -29,6 +29,8 @@ import { createDimRuntime } from "../../packages/oar/src/community/dim/index.js"
 import { startDimAimock } from "./dim-aimock.js";
 import { createBubRuntime } from "../../packages/oar/src/community/bub/index.js";
 import { startBubAimock } from "./bub-aimock.js";
+import { createMiniMaxCodeRuntime } from "../../packages/oar/src/community/minimax-code/index.js";
+import { startMiniMaxCodeAimock } from "./minimax-code-aimock.js";
 import { opencodeSharedBackend } from "./opencode-shared.js";
 import { bottegaRuntime } from "../../packages/oar/src/runtimes/bottega/index.js";
 import { startBottegaAimock } from "./bottega-aimock.js";
@@ -216,6 +218,19 @@ export async function selectBackend(target: string): Promise<Backend> {
         return session;
       };
       return { aimock, runtime: { ...bub, id: target, session: open } };
+    }
+    case "minimax-code-aimock": {
+      // Community runtime: run locally against an installed `mcode`; no CI job installs it.
+      const minimaxCode = createMiniMaxCodeRuntime();
+      const aimock = await startMiniMaxCodeAimock((mock) => {
+        mock.onMessage(/slow/u, { content: "ok" }, { latency: 900 });
+        mock.onMessage(/^(?![\s\S]*slow)[\s\S]*$/u, { content: "ok" }, { latency: 80 });
+      });
+      const open: Runtime["session"] = async (installation, options) => {
+        const session = await minimaxCode.session(installation, { ...options, env: { ...options.env, ...aimock.env } });
+        return session;
+      };
+      return { aimock, runtime: { ...minimaxCode, id: target, session: open } };
     }
     case "antigravity-aimock": return acpBackend("antigravity");
     case "kimi-aimock": return acpBackend("kimi");

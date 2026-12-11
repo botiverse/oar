@@ -1,0 +1,187 @@
+# MiniMax Code
+
+**Community runtime**, maintained by [@wey-gu](https://github.com/wey-gu).
+The adapter is read from the native source (`MiniMax-AI/minimax-code`) and its
+README, and checked against a real `mcode acp` 0.8.8 with the shared behavior
+suite (`minimax-code-aimock`, a loopback provider and no account); what that
+run does not cover is under [Known gaps](#known-gaps).
+
+It lives in `packages/oar/src/community/minimax-code/` and is exported from
+`@botiverse/oar/community`, not `defaultRuntimes`; a host adds it with
+`createRuntimeRegistry([...defaultRuntimes.list(), createMiniMaxCodeRuntime()])`.
+The `oar` CLI includes it.
+
+Evidence baseline: `mcode` 0.8.5 (source) and 0.8.8 (live run, `@minimax-ai/code`),
+`@agentclientprotocol/sdk` 1.3.0, and native source
+[`MiniMax-AI/minimax-code`](https://github.com/MiniMax-AI/minimax-code) at
+`328e8f73de9a`. Versions are evidence baselines, not a support range.
+
+## Native concepts and calling interfaces
+
+MiniMax Code is an open-source agentic coding CLI (`mcode [prompt]` interactive
+TUI, `mcode exec [prompt]` headless, TypeScript and Python SDKs, and an ACP
+server).
+
+- **Profile.** Each profile is a data directory: `~/.minimax` by default,
+  `~/.minimax-<profile>` under `--profile <profile>` or `MINIMAX_PROFILE`, and
+  `MINIMAX_DATA_DIR` (then `MAVIS_DATA_DIR`) overrides the path. It holds the
+  account sign-in, `config.yaml` (custom providers and their keys, the
+  permission mode) and the sessions every resume reopens. The installer's
+  `~/.minimax-code` is the installation directory, not user data.
+- **Region** belongs to the account signed in to a profile: `mcode login`
+  signs in to a China account, `mcode login --region global` to a Global one.
+  A host that uses both signs each in to its own profile and picks one per
+  session with `MINIMAX_PROFILE` in `SessionOptions.env`. One runtime serves
+  both regions.
+- **Model** ids are `providerId/modelId`, with a `#variant` suffix when a
+  model has several variants (for example `minimax/MiniMax-M4` and
+  `minimax/MiniMax-M3#thinking`); a custom provider's models read
+  `custom_provider:<name>/<model>`; `session/set_model` also takes an unambiguous
+  bare model id (for example `MiniMax-M4`). The profile's config chooses the
+  default model.
+- **Permission mode** is `default` (ask), `auto` or `bypassPermissions`, from
+  the profile's config and the ACP `permissionMode` config option.
+
+`mcode acp` serves ACP v1 over stdio for one client connection. It accepts
+`--profile`, `--ptc` and the system-prompt flags (`--system-prompt`,
+`--system-prompt-file`, `--append-system-prompt`,
+`--append-system-prompt-file`) for the whole process; this adapter passes none
+of them. It keeps an index of its sessions in the data directory; each
+session's history is persisted and reopened by `session/resume` or
+`session/load`.
+
+## High-level mapping to OAR
+
+| Native concept or owner | Current OAR mapping |
+| --- | --- |
+| Profile and its account (`MINIMAX_PROFILE`, `MINIMAX_DATA_DIR`) | `SessionOptions.env`, or the environment OAR runs in. OAR writes nothing of its own there. |
+| `mcode acp` process | The session's process; ending it detaches the session. |
+| Session | `Session.id` is the ACP session id; `resume` is ACP `session/resume`, confirmed against `session/list` first. |
+| Prompt | One ACP `session/prompt`, one turn. |
+| Model | `SessionOptions.model` through ACP `session/set_model` (the `model` config option). |
+| Effort | `SessionOptions.effort` through the `thinkingEffort` config option (category `thought_level`). |
+| Permission mode | Not set by OAR (see [Permissions](#permissions)). |
+| Usage | The prompt answer's `usage` (input and output tokens of the turn); context usage from `usage_update`. |
+| Subagents | `capabilities.attribution: "opaque"`: no native subagent mapping is read. |
+
+`capabilities` are `{ queue: { durable: false }, attribution: "opaque" }`;
+images follow the server's advertised prompt capabilities. The session has no
+`steer` and no task stop: MiniMax Code's `mcode/session/steer`, queue and goal
+extension methods are not mapped.
+
+## Capability details
+
+### Open, resume and dispose
+
+`session()` checks the declared refusals, then runs the shared ACP opening:
+`initialize`, `session/new` (or `session/resume`) and the model and effort
+settings. `session/new` and `session/resume` list the provider's models, so the
+open's request timeout is 30 seconds.
+
+MiniMax Code lists sessions per workspace (`session/list` with `cwd`). The
+profile sets `resumeKeepsSessionCwd`: before resuming, OAR reads
+`session/list` and refuses (`ResumeCwdError`) an id that is not listed or a cwd
+other than the listed one. A listed session resumed in its own cwd keeps its
+history, model and effort.
+
+MiniMax Code advertises `session/close`, but `close` ends the attachment (and
+clears the session's MCP servers). The profile sets `detachOnDispose`, so
+`dispose()` ends the `mcode acp` process without it and the session stays
+listed.
+
+MiniMax Code also advertises `session/fork`. This adapter refuses `fork` until
+it is checked against a live `mcode acp`.
+
+### Prompt, queue and abort
+
+Input given during a turn is held by OAR and sent when the turn ends
+(`queue.durable: false`). `abort` is ACP `session/cancel`; the turn ends with
+stop reason `cancelled`.
+
+### Models and effort
+
+The `model` config option lists `providerId/modelId` ids from the profile's
+providers (the MiniMax account, its API key and custom providers). An id it
+does not list is refused by MiniMax Code and surfaces as `model_unavailable`.
+Effort levels are the selected model's `thinkingEffort` options, whose support
+depends on the model. Both settings are stored with the session. `listModels`
+is unsupported: MiniMax Code has no model listing outside a session's config
+options.
+
+### Permissions
+
+OAR passes no permission flag and does not set the `permissionMode` config
+option, so a session starts in the mode its profile's config selects; a fresh
+profile starts in `auto` (observed with mcode 0.8.8). When a tool call asks
+for permission (`session/request_permission`), OAR's ACP client selects the
+request's allow option. Tool calls under each mode are not yet exercised live.
+`nativePermissions: "inherit"` is refused.
+
+### Session MCP servers
+
+OAR accepts credential-free stdio and HTTP entries; `mcode acp` binds the
+entries to that session only. Entries with `env` or `headers` are refused
+(`mcpServerCredentials`) because their isolation is unverified.
+
+### Authentication and environment
+
+OAR has no login or account usage for MiniMax Code and does not call ACP
+`authenticate`. A session uses the account and keys already in its profile:
+`mcode login` (once per profile, with `--region global` for a Global account)
+or `mcode provider add`, which stores a custom provider's key in the profile's
+`config.yaml`. `MCODE_PROVIDER_API_KEY` is read by `mcode acp` only for its
+API-key `authenticate` method, which OAR never calls, so setting it in
+`SessionOptions.env` does not sign a session in. An unconfigured profile reads
+`auth`.
+
+### Installation
+
+`mcode` on `PATH` (or `OAR_MINIMAX_CODE_BIN`), else an official installer's
+launcher: `bin/mcode` (POSIX) or `mcode.cmd` (Windows) in `MCODE_INSTALL_DIR`,
+then in `~/.minimax-code` (`%USERPROFILE%\.minimax-code`). Its
+`mcode acp --help` must describe the ACP server.
+
+`oar install minimax-code` runs `npm install -g @minimax-ai/code`. The upstream
+README's npm line adds flags (`--ignore-scripts=false --include=optional
+--allow-scripts=...`) that matter only when the user's npm config skips install
+scripts or optional dependencies; OAR's line uses npm's defaults. The official
+installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
+`install.ps1`) are the other documented route.
+
+## Known gaps
+
+- **Refused options**: the list and each reason are in
+  [options.ts](../../packages/oar/src/community/minimax-code/options.ts).
+  `launchArgs`, `systemPrompt`, `appendSystemPrompt` and `fork` have native
+  channels this adapter has not wired or verified yet.
+- **Context window**: when the provider reports none, `usage_update` carries the
+  `contextWindow` the server reports; there is no OAR-level override.
+- **No steer, login, account usage, model listing, update check, compaction
+  or session listing** through OAR.
+- **Not covered by the live run**: tool calls and their permission requests
+  (the loopback provider answers with text only), `fork`, a MiniMax account
+  (China or Global) rather than a custom provider, and Windows. Opening is slow
+  under load: run the suite with `OAR_TEST_CONCURRENCY=1` on a busy machine,
+  where concurrent `session/new` calls can pass the 30-second request timeout.
+
+## Evidence and verification
+
+- Native source at `328e8f73de9a`: `packages/tui/src/cli/program.ts` and
+  `cli/contract.ts` (the `acp` command and its flags), `acp/agent.ts`
+  (handlers, `session/set_model`, `session/fork`, auth methods and
+  `MCODE_PROVIDER_API_KEY`), `acp/control-state.ts` (`model` /
+  `thinkingEffort` / `contextWindow` / `permissionMode` config options),
+  `acp/model-selection.ts` (model ids), `acp/extensions.ts` (`mcode/session/*`
+  methods), `application/permission-mode.ts`, `runtime/profile.ts` and
+  `runtime/data-dir.ts` (profiles and data directories), and `README.md`
+  (install routes and launchers, regions).
+- Official quick-start docs: `https://agent.minimax.io/docs/cli/quick-start`.
+- Shared behavior suite against the real binary:
+  `OAR_TEST=minimax-code-aimock pnpm sea-trial` (a fresh `MINIMAX_DATA_DIR`
+  whose `config.yaml` holds one `openai-completions` custom provider pointed at
+  aimock, as `mcode provider add` writes it; needs `mcode` installed). On macOS
+  with mcode 0.8.8, run serially: 16 passed and 4 skipped (`steer` twice,
+  `listModels`, account usage: all declared unsupported).
+- Unit tests: [session](../../tests/community/minimax-code/minimax-code-session.test.ts)
+  for the version reader, the installer launchers, the install package, the
+  `launchArgs` and `fork` refusals, the resume and dispose rule and the brand.
