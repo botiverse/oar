@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { asRecord } from "../json.js";
+import { WINDOWS_PROCESS_TABLE_SCRIPT } from "./windows-process-table.js";
 
 /* Capture descendants before root exit: detached tools can leave the group
  * and be reparented. Revalidate PID and start time before signalling them. */
@@ -119,8 +120,7 @@ export function parseProcessPs(output: string): ProcessTableRead {
 
 /** Windows has no process groups; creation time distinguishes reused PIDs. */
 function readWindows(): ProcessTableRead {
-  const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-    "$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,@{Name='Started';Expression={if ($null -ne $_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') }}} | ConvertTo-Json -Compress"], {
+  const output = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_PROCESS_TABLE_SCRIPT], {
     encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000, maxBuffer: 16 * 1024 * 1024, windowsHide: true,
   });
   return parseProcessWindows(output);

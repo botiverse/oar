@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { asRecord } from "../json.js";
 import { InvalidProcessTableError, parseProcessPs, parseProcessStat, parseProcessWindows, processTableFailure, type ProcessEntry, type ProcessTableObservation, type ProcessTableRead, type ProcessTableSource } from "./process-tree.js";
+import { WINDOWS_PROCESS_TABLE_SCRIPT } from "./windows-process-table.js";
 import { processTableCommand, type ProcessTableReadOptions } from "./process-table-command.js";
 import { processTiming, processTimingId } from "./process-timing.js";
 
@@ -37,8 +38,7 @@ export async function observeProcessTableOnce(source: ProcessTableSource, option
     else if (source === "ps") {
       result = parseProcessPs(await processTableCommand("ps", ["-A", "-o", "pid=,ppid=,pgid=,stat=,lstart="], { ...process.env, LC_ALL: "C" }, options));
     } else {
-      result = parseProcessWindows(await processTableCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-        "$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,@{Name='Started';Expression={if ($null -ne $_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') }}} | ConvertTo-Json -Compress"], undefined, options));
+      result = parseProcessWindows(await processTableCommand("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_PROCESS_TABLE_SCRIPT], undefined, options));
     }
     if (!result.table.has(process.pid)) { throw new InvalidProcessTableError("missing_host"); }
     return { ok: true, source, elapsedMs: performance.now() - started, ...result };
