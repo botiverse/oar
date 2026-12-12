@@ -71,6 +71,8 @@ import { createCursorRuntime, createPiRuntime, createQwenProviderAuth, defaultRu
 for (const entry of ["browser", "forms", "observe", "kernel", "brands", "suggested-versions", "testing", "agents", "agents/report"]) {
   await import("@botiverse/oar/" + entry);
 }
+const miniMaxEntry = await import("@botiverse/oar/community/minimax-code");
+assert.equal(miniMaxEntry.createMiniMaxCodeRuntime().id, "minimax-code");
 const qwenEntry = await import("@botiverse/oar/runtimes/qwen");
 assert.equal(qwenEntry.createQwenProviderAuth, createQwenProviderAuth);
 const qwenAuth = await createQwenProviderAuth({ kind: "available", via: "executable", command: "unused-qwen" });

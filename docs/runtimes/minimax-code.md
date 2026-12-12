@@ -9,7 +9,8 @@ run does not cover is under [Known gaps](#known-gaps).
 It lives in `packages/oar/src/community/minimax-code/` and is exported from
 `@botiverse/oar/community`, not `defaultRuntimes`; a host adds it with
 `createRuntimeRegistry([...defaultRuntimes.list(), createMiniMaxCodeRuntime()])`.
-The `oar` CLI includes it.
+The `oar` CLI includes it. Hosts can also import `createMiniMaxCodeRuntime`
+directly from `@botiverse/oar/community/minimax-code`.
 
 Evidence baseline: `mcode` 0.8.5 (source) and 0.8.8 (live run, `@minimax-ai/code`),
 `@agentclientprotocol/sdk` 1.3.0, and native source
@@ -45,8 +46,8 @@ server).
 `mcode acp` serves ACP v1 over stdio for one client connection. It accepts
 `--profile`, `--ptc` and the system-prompt flags (`--system-prompt`,
 `--system-prompt-file`, `--append-system-prompt`,
-`--append-system-prompt-file`) for the whole process; this adapter passes none
-of them. It keeps an index of its sessions in the data directory; each
+`--append-system-prompt-file`) for the whole process; OAR uses the append file flag.
+It keeps an index of its sessions in the data directory; each
 session's history is persisted and reopened by `session/resume` or
 `session/load`.
 
@@ -61,6 +62,7 @@ session's history is persisted and reopened by `session/resume` or
 | Model | `SessionOptions.model` through ACP `session/set_model` (the `model` config option). |
 | Effort | `SessionOptions.effort` through the `thinkingEffort` config option (category `thought_level`). |
 | Permission mode | Not set by OAR (see [Permissions](#permissions)). |
+| Appended instructions | `SessionOptions.appendSystemPrompt` via a private `--append-system-prompt-file`. |
 | Usage | The prompt answer's `usage` (input and output tokens of the turn); context usage from `usage_update`. |
 | Subagents | `capabilities.attribution: "opaque"`: no native subagent mapping is read. |
 
@@ -94,6 +96,12 @@ it is checked against a live `mcode acp`.
 
 ### Prompt, queue and abort
 
+The CLI reads the appended instructions on startup. OAR removes the private
+file once the session opens or fails to open. Supply the instructions on
+every open. On resume, a new value takes effect immediately and omission
+restores the native default. Blank files are refused. Replacing the complete
+system prompt remains unsupported.
+
 Input given during a turn is held by OAR and sent when the turn ends
 (`queue.durable: false`). `abort` is ACP `session/cancel`; the turn ends with
 stop reason `cancelled`.
@@ -114,7 +122,7 @@ OAR passes no permission flag and does not set the `permissionMode` config
 option, so a session starts in the mode its profile's config selects; a fresh
 profile starts in `auto` (observed with mcode 0.8.8). When a tool call asks
 for permission (`session/request_permission`), OAR's ACP client selects the
-request's allow option. Tool calls under each mode are not yet exercised live.
+request's allow option when offered, otherwise it cancels.
 `nativePermissions: "inherit"` is refused.
 
 ### Session MCP servers
@@ -152,19 +160,26 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
 
 - **Refused options**: the list and each reason are in
   [options.ts](../../packages/oar/src/community/minimax-code/options.ts).
-  `launchArgs`, `systemPrompt`, `appendSystemPrompt` and `fork` have native
+  `launchArgs`, `systemPrompt` and `fork` have native
   channels this adapter has not wired or verified yet.
 - **Context window**: when the provider reports none, `usage_update` carries the
   `contextWindow` the server reports; there is no OAR-level override.
 - **No steer, login, account usage, model listing, update check, compaction
   or session listing** through OAR.
-- **Not covered by the live run**: tool calls and their permission requests
-  (the loopback provider answers with text only), `fork`, a MiniMax account
+- **Not covered by the live run**: a native permission request, `fork`, a MiniMax account
   (China or Global) rather than a custom provider, and Windows. Opening is slow
   under load: run the suite with `OAR_TEST_CONCURRENCY=1` on a busy machine,
   where concurrent `session/new` calls can pass the 30-second request timeout.
 
 ## Evidence and verification
+
+- Linux, mcode 0.8.8 and a loopback provider. A `run_code` tool call wrote a
+  test file and the turn ended under both `auto` and explicit `default`.
+  Neither run emitted a permission request. The [scripted ACP
+  test](../../tests/community/minimax-code/minimax-code-prompt.test.ts)
+  checks the reply to that request and prompt file cleanup. The provider
+  saw the appended text once in the system message, only its replacement
+  on resume and neither value on another resume without the option.
 
 - Native source at `328e8f73de9a`: `packages/tui/src/cli/program.ts` and
   `cli/contract.ts` (the `acp` command and its flags), `acp/agent.ts`

@@ -56,6 +56,7 @@ export function createMiniMaxCodeRuntime(): MiniMaxCodeRuntime {
   return defineRedactedRuntime({
     id: "minimax-code",
     sessionCapabilities: () => ({ taskEventTypes: [], steer: false, stopTask: false }),
+    resumedSessionOptions: { appendSystemPrompt: { provided: "immediate", omitted: "default" } },
     manualCompaction: { kind: "unsupported", reason: "MiniMax Code has no OAR-verified compaction command." },
     brand: minimaxCodeBrand,
     installation: minimaxCodeInstallation,
