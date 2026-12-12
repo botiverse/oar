@@ -52,7 +52,7 @@ export default function(pi) {
     noSession: process.argv.includes("--no-session"), directory: process.env.OAR_PI_RPC_DIRECTORY }) + "\\n"));
 }`);
   vi.stubEnv("OAR_PI_AGENT_DIR", hostDir);
-  const env: NonNullable<SessionOptions["env"]> = { HOME: home, OAR_PI_AGENT_DIR: null, PI_CODING_AGENT_DIR: null,
+  const env: NonNullable<SessionOptions["env"]> = { HOME: home, USERPROFILE: home, OAR_PI_AGENT_DIR: null, PI_CODING_AGENT_DIR: null,
     PI_PACKAGE_DIR: null, PI_OFFLINE: "1", OAR_READER_COMMAND: "child-command", OAR_READER_FIXTURE_KEY: "fake-reader-fixture-key" };
   return { root, cwd, agentDir, hostDir, capture, env,
     async stop() { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); },
