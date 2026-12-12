@@ -58,7 +58,6 @@
       "types": "./dist/community/index.d.ts",
       "import": "./dist/community/index.js"
     },
-    "./assets/brands/*": "./assets/brands/*",
     "./assets/suggested-versions.json": "./assets/suggested-versions.json",
     "./browser": {
       "types": "./dist/browser.d.ts",
