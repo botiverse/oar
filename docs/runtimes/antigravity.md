@@ -425,8 +425,8 @@ native selectors with an explanation. This fallback is not used to conceal an
 individual switch failure.
 
 The cost is N selection requests for N canonical models, plus one model restoration
-and, when initially exposed, one effort restoration. This still creates one native
-conversation per listing. A signed-in Linux 1.5.10 account measured 1.5 to 8.5 ms per
+and, when initially exposed, one effort restoration. Each listing opens one native
+conversation, deleted afterwards as described below. A signed-in Linux 1.5.10 account measured 1.5 to 8.5 ms per
 selection, confirmed restoration, and unchanged defaults in a fresh session after
 a separate leave-selected control. Flash exposed low/medium/high; Sonnet, Opus
 thinking and GPT-OSS exposed no thought-level selector. That account had no
@@ -443,6 +443,15 @@ confirms effort-menu visibility only.
 Listing requests `session/close` only when advertised. Close failure alone does
 not discard an obtained catalog; restoration failure always does
 ([query costs](#orientation-query-costs)).
+
+`session/close` leaves the conversation saved. On agy 1.5.19 and later, once
+the ACP process tree has stopped, listing deletes that one conversation with
+`agy conversations clean --yes <sessionId>`, within the listing's deadline.
+The command reads only the default profile, so a conversation under another
+`GEMINI_HOME` stays, and so does one on an earlier release. A failed or late
+deletion leaves the conversation and never changes the listing's result.
+Native logs and conversation summaries stay
+([measurements](../../experiments/antigravity-listing-cleanup/README.md)).
 
 1.5.0 reports grouped model ids such as `gemini-3.8-flash`, with a separate
 `thought_level` config option in category `thought_level`. OAR selects each
@@ -782,7 +791,8 @@ before launch: this adapter has no verified native channel for them
 ## Orientation query costs
 
 Model listing creates a temporary native session, and can do native
-configuration or account/catalog I/O, but submits no prompt. `authStatus`
+configuration or account/catalog I/O, but submits no prompt. On 1.5.19 and
+later it then runs `agy conversations clean` once for that session. `authStatus`
 runs `agy models`, a remote call (not `localOnly`), plus one silent ACP
 `authenticate` call on `agy acp` (no `session/new`, bounded to 5 s) when
 `cache/acp-auth-state.json` names an OAuth method to read the plan tier (~2.0 s

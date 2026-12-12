@@ -15,11 +15,14 @@ import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { listingCwd } from "../../shared/listing-cwd.js";
 import { antigravityAcpArgs } from "./session.js";
 import { antigravityVersionPreflight } from "./version.js";
+import { cleanOpenedConversation } from "./conversation-cleanup.js";
 import { projectAntigravityModels, readAntigravityModelMenus } from "./model-menus.js";
 
 export { projectAntigravityModels } from "./model-menus.js";
 
-async function readNewSession(command: string, cwd: string, timeoutMs: number, env: NodeJS.ProcessEnv, own: OwnQueryProcess): Promise<ModelEntry[] | undefined> {
+// oxlint-disable-next-line eslint/max-params -- The listing's process, deadline and opened-session report travel together.
+async function readNewSession(command: string, cwd: string, timeoutMs: number, env: NodeJS.ProcessEnv, own: OwnQueryProcess,
+  opened: (sessionId: string) => void): Promise<ModelEntry[] | undefined> {
   const runtime = own(startAcpProcess(command, antigravityAcpArgs(env), createClient({ name: "oar" }), { cwd, env }));
   const initialize = methods.agent.initialize;
   const initialized = asRecord(await withAcpDeadline(
@@ -48,6 +51,7 @@ async function readNewSession(command: string, cwd: string, timeoutMs: number, e
     ),
   );
   const capabilities = asRecord(asRecord(initialized?.agentCapabilities)?.sessionCapabilities);
+  if (typeof response.sessionId === "string") { opened(response.sessionId); }
   try {
     const fallback = projectAntigravityModels(response);
     if (fallback === undefined) { return undefined; }
@@ -68,12 +72,15 @@ export const antigravityListModels: ModelLister = async (installation, options =
     return { kind: "unsupported", reason: "antigravity model listing requires the agy CLI executable" };
   }
   const timeoutMs = options.timeoutMs ?? 30_000;
+  const deadline = Date.now() + timeoutMs;
+  const env = antigravityEnvironment(options.env);
+  const opened: { conversation?: { readonly id: string; readonly version: string } } = {};
   try {
     return await withQueryDeadline("Antigravity model listing", timeoutMs, async (signal, own) => {
-      const env = antigravityEnvironment(options.env);
       const version = await antigravityVersionPreflight(installation, env, { timeoutMs, signal });
       if (version.kind === "unsupported") { return version; }
-      const models = await readNewSession(installation.command, listingCwd(options), version.timeoutMs, env, own);
+      const models = await readNewSession(installation.command, listingCwd(options), version.timeoutMs, env, own,
+        (id) => { opened.conversation = { id, version: version.version }; });
       if (models === undefined) {
         return { kind: "unsupported", reason: "this agy CLI build returns no model config option on session/new" };
       }
@@ -84,5 +91,8 @@ export const antigravityListModels: ModelLister = async (installation, options =
       return { kind: "unauthenticated", detail: error.message };
     }
     throw new Error("Failed to list Antigravity models", { cause: error });
+  } finally {
+    // session/close leaves the conversation saved; the ACP process has exited by now.
+    if (opened.conversation !== undefined) { await cleanOpenedConversation(installation.command, opened.conversation, env, deadline); }
   }
 };
