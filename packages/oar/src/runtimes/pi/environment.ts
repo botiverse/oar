@@ -1,4 +1,3 @@
-import { homedir } from "node:os";
 import path from "node:path";
 import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
 import { environmentHome } from "../../shared/environment-home.js";
@@ -16,8 +15,12 @@ export function piSubprocessEnvOverlay(env: Readonly<Record<string, string | nul
 }
 
 /** Resolved environment for Pi subprocesses (probes, RPC sessions/readers, upgrades). */
-export function piSubprocessEnv(overlay?: Readonly<Record<string, string | null>>): NodeJS.ProcessEnv {
-  return sessionEnvironment(piSubprocessEnvOverlay(overlay));
+export function piSubprocessEnv(
+  overlay?: Readonly<Record<string, string | null>>,
+  inherited: Readonly<NodeJS.ProcessEnv> = process.env,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv {
+  return sessionEnvironment(piSubprocessEnvOverlay(overlay), inherited, platform);
 }
 
 /** Resolve Pi's home and agent configuration directories for a target platform and env. */
@@ -27,7 +30,7 @@ export function piAgentDirectories(
   home?: string,
 ): { readonly baseHome: string; readonly agentDir: string } {
   const paths = platform === "win32" ? path.win32 : path.posix;
-  const baseHome = home ?? environmentValue(env, platform === "win32" ? "USERPROFILE" : "HOME", platform) ?? environmentHome(env);
+  const baseHome = home ?? environmentHome(env, platform);
   const configured = [
     environmentValue(env, "OAR_PI_AGENT_DIR", platform),
     environmentValue(env, "PI_CODING_AGENT_DIR", platform),
@@ -36,9 +39,13 @@ export function piAgentDirectories(
 }
 
 /** CLI sign-in and RPC must resolve the same store, including a host override. */
-export function piCliEnvironment(overlay?: Readonly<Record<string, string | null>>): { env: NodeJS.ProcessEnv; agentDir: string } {
-  const env = piSubprocessEnv(overlay);
-  const home = environmentValue(env, "HOME") ?? environmentValue(env, "USERPROFILE") ?? homedir();
-  const agentDir = path.resolve(piAgentDirectories(env, process.platform, home).agentDir);
-  return { env: { ...env, PI_CODING_AGENT_DIR: agentDir }, agentDir };
+export function piCliEnvironment(
+  overlay?: Readonly<Record<string, string | null>>,
+  inherited: Readonly<NodeJS.ProcessEnv> = process.env,
+  platform: NodeJS.Platform = process.platform,
+): { env: NodeJS.ProcessEnv; agentDir: string } {
+  const paths = platform === "win32" ? path.win32 : path.posix;
+  const env = piSubprocessEnv(overlay, inherited, platform);
+  const agentDir = paths.resolve(piAgentDirectories(env, platform).agentDir);
+  return { env: sessionEnvironment({ PI_CODING_AGENT_DIR: agentDir }, env, platform), agentDir };
 }
