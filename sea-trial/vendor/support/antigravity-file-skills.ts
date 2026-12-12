@@ -1,7 +1,7 @@
 /* oxlint-disable import/max-dependencies, max-statements, max-lines-per-function, no-await-in-loop, oxc/no-map-spread -- A sequential native differential control preserves startup and precedence evidence. */
 import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import type { SkillEntry } from "../../../packages/oar/src/contracts/inventory.js";
 import { antigravityRuntime } from "../../../packages/oar/src/runtimes/antigravity/index.js";
 import { runExecutable } from "../../../packages/oar/src/shared/executable/index.js";
@@ -28,6 +28,12 @@ function project(value: unknown): SkillEntry[] {
     return { name: String(row.name), userInvocable: true, path: String(row.path), ...(typeof row.description === "string" ? { description: row.description } : {}),
       ...(typeof row.plugin === "string" ? { plugin: row.plugin } : {}), ...(row.builtin === true ? { scope: "builtin" } : {}), disableModelInvocation: row.model_invocable === false };
   });
+}
+
+/** Snapshot sorted relative paths while keeping symlink entries and never following them. */
+export async function snapshotDirectory(root: string): Promise<string[]> {
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  return entries.map((entry) => relative(root, join(entry.parentPath, entry.name)).replaceAll("\\", "/")).toSorted();
 }
 
 /** Real CLI, synthetic local provider, no model prompt or user configuration. */
@@ -197,9 +203,9 @@ export async function compareAntigravityFileSkills(output: string): Promise<void
     // The verified path still works signed out, and touches no files.
     const settings = join(home, ".gemini/antigravity-cli/settings.json");
     await file(settings, "{}\n");
-    const before = await readdir(home, { recursive: true }); const settingsBefore = await readFile(settings, "utf8");
+    const before = await snapshotDirectory(home); const settingsBefore = await readFile(settings, "utf8");
     const unsigned = await antigravityRuntime.skills(installation, { cwd, env: { ...env, GEMINI_API_KEY: null } }); assert.equal(unsigned.kind, "ok");
-    assert.deepEqual(await readdir(home, { recursive: true }), before); assert.equal(await readFile(settings, "utf8"), settingsBefore);
+    assert.deepEqual(await snapshotDirectory(home), before); assert.equal(await readFile(settings, "utf8"), settingsBefore);
     observations.push({ case: "signed-out-local", result: unsigned });
     assert.equal(fixture.raw.length, 0);
   } finally {
