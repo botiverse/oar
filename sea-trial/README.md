@@ -93,6 +93,15 @@ about bundled hosts or a deliberately different command retain their own
 selection. Daily inspection runs the latest explicit CLI as well as the
 bundled backend and names both versions in its report.
 
+On Linux and macOS the default `pi-rpc-aimock` vendor suite also runs the
+[Ultra sign-in check](vendor/pi-rpc-ultra-login.vendor.test.ts) against the
+workspace's official Pi CLI. This includes each new Pi version installed by
+the scheduled candidate workflow. The test uses an empty profile and cancels
+at the remote input prompt. It checks the private challenge, disclosure and
+terms link without recording the URL. It cannot verify the post-login save
+message, grant expiry or live inference. Explicit RPC overrides, including
+the older minimum-version job, skip this workspace CLI test.
+
 ## Windows Pi RPC resource evidence
 
 CI wraps the Windows Pi RPC behavior and vendor commands with
