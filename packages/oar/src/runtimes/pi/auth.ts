@@ -11,6 +11,7 @@ import type {
 } from "../../contracts/provider-auth.js";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { PiModelRuntimePaths } from "./options.js";
+import { ULTRA_PROVIDER } from "./ultra.js";
 import { piLiteralConfigValue } from "./config-value.js";
 
 /*
@@ -104,6 +105,7 @@ export interface PiLoginProvider {
  * "configured outside pi"). Undefined when it accepts neither.
  */
 export function piLoginProvider(provider: PiLoginProvider): LoginProvider | undefined {
+  if (provider.id === ULTRA_PROVIDER) { return undefined; }
   const { oauth, apiKey } = provider.auth;
   const methods: LoginProviderMethod[] = [];
   if (oauth !== undefined) {
@@ -243,6 +245,7 @@ class PiProviderAuth implements ProviderAuthFacade {
     interaction: ProviderLoginInteraction,
     options?: ProviderLoginOptions,
   ): Promise<ProviderAuthStatus> {
+    if (providerId === ULTRA_PROVIDER) { throw new Error("Google AI Ultra sign-in requires the official Pi CLI"); }
     const authType: PiAuthType = method;
     await this.#runtime.login(providerId, authType, toPiInteraction(interaction, method), options);
     const status = await this.#statusOf(providerId);

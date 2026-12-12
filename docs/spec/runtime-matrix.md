@@ -1596,6 +1596,13 @@ one only. No open failed on a model request: open failures came from pre-turn
 checks (login, unknown model, Cursor key check); pi rejects the prompt when it
 has no key; every other failure came with the turn.
 
+Pi 1.9.0 RPC [env] returned its explicit Google AI Ultra sign-in-again
+message in `message_end` with an unusable OAuth credential in an isolated
+home. [Pi's refresh handler](https://github.com/earendil-works/pi/blob/8d3d0b452c1f4fabe4bdd277df1a5dc616523fc2/packages/ai/src/auth/oauth/google-ai-ultra.ts#L279-L286)
+uses that same message for expired or revoked grants [src]. OAR maps it
+to `auth` with `credential: "rejected"`. The local test did not use a live
+subscription.
+
 **Evidence rule.** Every failure mapping must be backed either by a live or
 recorded run (`[env]`, `[rec]`) or by an explicit named native constant and
 meaning from the runtime's own source, generated schema or binary (`[src]`,

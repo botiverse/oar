@@ -1,3 +1,4 @@
+import { ULTRA_PROVIDER } from "./ultra.js";
 import type { FailedTurn } from "../../contracts/session.js";
 import { failureFromErrorBody, failureFromStatus } from "../../shared/failure-class.js";
 
@@ -20,6 +21,12 @@ export interface PiProviderError {
 /** Classify the run pi failed with `error`. */
 export function piFailure(error: PiProviderError): FailedTurn {
   const { message, overflow } = error;
+  // [env] Pi 1.9.0 RPC message_end with an unusable Ultra OAuth credential.
+  // [src] pi-ai auth/oauth/google-ai-ultra.ts SIGN_IN_AGAIN. Pi wraps both temporary network failures and terminal invalid_grant errors.
+  // Only the latter carries the provider's explicit instruction to sign in again.
+  if (message === `OAuth refresh failed for ${ULTRA_PROVIDER}: Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again.`) {
+    return { kind: "failed", reason: message, failure: "auth", credential: "rejected" };
+  }
   const prefixed = /^(?<status>\d{3}) (?<body>[\s\S]*)$/u.exec(message);
   const status = prefixed?.groups?.status === undefined ? null : Number(prefixed.groups.status);
   const body = prefixed?.groups?.body ?? message;

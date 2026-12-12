@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import path from "node:path";
 import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
 import { environmentHome } from "../../shared/environment-home.js";
@@ -32,4 +33,12 @@ export function piAgentDirectories(
     environmentValue(env, "PI_CODING_AGENT_DIR", platform),
   ].find((value) => value !== undefined && value.length > 0);
   return { baseHome, agentDir: configured ?? paths.join(baseHome, ".pi", "agent") };
+}
+
+/** CLI sign-in and RPC must resolve the same store, including a host override. */
+export function piCliEnvironment(overlay?: Readonly<Record<string, string | null>>): { env: NodeJS.ProcessEnv; agentDir: string } {
+  const env = piSubprocessEnv(overlay);
+  const home = environmentValue(env, "HOME") ?? environmentValue(env, "USERPROFILE") ?? homedir();
+  const agentDir = path.resolve(piAgentDirectories(env, process.platform, home).agentDir);
+  return { env: { ...env, PI_CODING_AGENT_DIR: agentDir }, agentDir };
 }

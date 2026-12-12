@@ -83,6 +83,49 @@ See [adapter version requirements](orientation.md#adapter-version-requirements).
 
 ## Pi provider authentication
 
+### Official external Pi
+
+`createPiCliProviderAuth(installation, { env })` is available from both
+`@botiverse/oar` and `@botiverse/oar/runtimes/pi`. Supply the official
+standalone Pi probe result and the same environment as the RPC session.
+Linux and macOS need the system `script` utility for an interactive terminal.
+Windows is unsupported. This surface explicitly allows only Google's AI
+Ultra plan in Pi 1.9.0 or later. An empty `loginProviders()` means the host
+should hide the option. Unsupported installations and provider ids reject
+operations without launching another installation.
+
+```ts
+const pi = createPiRuntime({ execution: "subprocess", command: "pi" });
+const installation = await pi.installation({ env });
+if (installation.kind === "available") {
+  const auth = createPiCliProviderAuth(installation, { env });
+  for (const provider of auth.loginProviders()) {
+    const status = await auth.status(provider.providerId);
+    // Offer auth.login(provider.providerId, "oauth", interaction) or
+    // auth.logout(provider.providerId) at the user's request.
+  }
+}
+```
+
+`login` runs `pi auth login google-ai-ultra --no-browser`. Show the
+`auth_url` privately and keep the following `info` disclosure and its terms
+link visible in full. Treat the `manual_code` prompt as secret input for the
+final browser URL. Close it when its signal aborts, including when a local
+browser completes first. The login URL belongs only in the interactive
+challenge. Neither URL belongs in chat, logs, traces or session events.
+The CLI handles the exchange and saves the credential. OAR checks that Pi
+reported a save and that the credential is configured. Cancelling after Pi
+reports the save skips its catalog refresh. OAR still checks local status.
+
+`status` uses `pi auth check --provider google-ai-ultra --json --no-refresh`.
+Only an explicit missing credential means `configured: false`. An unreadable
+check rejects. A stored credential can be expired or revoked. If Pi explicitly
+requests another login during a turn, the outcome has `failure: "auth"` and
+`credential: "rejected"`. A generic refresh error alone does not establish
+rejection. `logout` runs `pi auth logout google-ai-ultra`.
+
+### Embedded SDK
+
 `createPiProviderAuth({ authPath?, modelsPath? })` is available from both
 `@botiverse/oar` and `@botiverse/oar/runtimes/pi`. The Pi entry loads no other
 runtime adapter. The facade uses Pi's provider registry, login flows and
@@ -422,8 +465,8 @@ PATH, then removes it after the child exits; Antigravity (which also ignores
 absolute path; Grok's use of `BROWSER` there is unverified). Unsupported platforms or an
 unusable temporary location return `browser_suppression_unavailable` before
 launch. The other runtimes have no runtime login member.
-Pi's provider logins are on `createPiProviderAuth`, whose
-`loginProviders()` lists every provider pi's `/login` offers, with its methods
+Pi's [provider logins](#pi-provider-authentication) use `createPiProviderAuth`
+for SDK flows and `createPiCliProviderAuth` for the official application
 ([pi page](../runtimes/pi.md#process-ownership-installation-login-and-account-usage)).
 OpenCode 2's are on `createOpencodeProviderAuth`, whose `loginProviders()`
 lists OpenCode's integrations with their OAuth, key and environment methods
@@ -503,7 +546,7 @@ runtime oar does not sign in.
 | grok | `grok logout`, stdin closed; reads `grok models` afterward | clears its cached sign-in; server-side revocation not observed | 1.0.77 verified | 60 s |
 | factory | ACP `initialize` then `logout`; reads `auth/status` afterward; a set `FACTORY_API_KEY` is `still_logged_in` | clears droid's stored sign-in; server-side revocation not observed | 1.12.1 verified (signed out) | 30 s |
 | codebuddy | stream-json control request `{subtype: "logout"}`; reads `initialize.account` afterward | clears the local sign-in; no server-side revocation | 2.183.0 verified | 60 s |
-| bottega, devin, dsh, opencode, pi, qoder, qwen | no `logout` (pi's provider logouts are on `createPiProviderAuth`, OpenCode 2's on `createOpencodeProviderAuth`; qoder signs out only in its interactive UI) | | | |
+| bottega, devin, dsh, opencode, pi, qoder, qwen | no `logout` (pi's provider logouts are on its [auth facades](#pi-provider-authentication), OpenCode 2's on `createOpencodeProviderAuth`; qoder signs out only in its interactive UI) | | | |
 
 ## CLI
 

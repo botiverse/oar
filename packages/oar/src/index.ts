@@ -28,6 +28,7 @@ export * from "./observe/index.js";
 export { claudeRuntime } from "./runtimes/claude/index.js";
 export { claudeInstallation } from "./runtimes/claude/installation.js";
 export { codexRuntime } from "./runtimes/codex/index.js";
+export { createPiCliProviderAuth, type PiCliProviderAuth } from "./runtimes/pi/cli-auth.js";
 export { createPiProviderAuth } from "./runtimes/pi/auth.js";
 export type { PiProviderAuthOptions } from "./runtimes/pi/auth.js";
 export { antigravityRuntime } from "./runtimes/antigravity/index.js";

@@ -312,7 +312,7 @@ sections describe the default SDK path unless the RPC differences above apply.
 | Session file header ID | `Session.id`; resume resolves it to a file in the cwd's session directory. Pi restores model context from the file without replaying prior events. See the [record-stream spec](../spec/record-stream.md#placement-and-release). |
 | Agent run | One OAR turn: from the `prompt` request (accepted once pi emits `agent_start`) to pi's `agent_settled`, whose `turn_ended` event carries the outcome. Several native `turn_start`/`turn_end` pairs, threshold compaction and auto-retries sit inside it. |
 | History tree and replacement APIs | OAR maps resume and refuses `SessionOptions.fork` in both SDK and RPC modes. Branch navigation, import and history access remain unavailable. |
-| ModelRuntime and ResourceLoader | Native services determine models/resources; OAR exposes selected startup options and catalog results. The `pi/session_opened` frame reports the effective model and thinking level as `model` and `effort` events. Outside sessions, `createPiProviderAuth` wraps `ModelRuntime.login`/`logout`/auth status and lists the providers pi's `/login` offers (`loginProviders`), and the internal model catalog wraps `ModelRegistry`; hosts discover models through `piRuntime.listModels`. |
+| ModelRuntime and ResourceLoader | Native services determine models/resources; OAR exposes selected startup options and catalog results. The `pi/session_opened` frame reports the effective model and thinking level as `model` and `effort` events. Outside sessions, `createPiProviderAuth` wraps `ModelRuntime.login`/`logout`/auth status and lists SDK login choices (`loginProviders`). Google AI Ultra uses the official CLI through `createPiCliProviderAuth`, and the internal model catalog wraps `ModelRegistry`; hosts discover models through `piRuntime.listModels`. |
 | SDK event stream | Every `AgentSessionEvent` is exactly one Frame record, verbatim as `native`, with the events OAR reads from it ([table](#observation-history-and-children)). No `spanId` (pi has no native turn id); `agentPath` is always root; capabilities declare `attribution: "none"`. |
 | Control | `prompt`/`steer`/`queue`/`withdraw`/`abort`/`dispose` are request records answered accepted/rejected ([details](#prompt-steering-queueing-and-abort)). |
 | Provider HTTP | The adapter sets undici's global dispatcher to an `EnvHttpProxyAgent`: the proxy half of what every pi entry point installs, without pi's global fetch replacement ([details](#http-plane-and-proxies)). |
@@ -1243,11 +1243,20 @@ credentials from an empty catalog and returns `ok []`.
 [provider auth](../../packages/oar/src/runtimes/pi/auth.ts),
 [runtime registration](../../packages/oar/src/runtimes/pi/index.ts).
 
-`loginProviders()` lists what pi's own `/login` offers, straight from pi's
-registry (`getLoginProviderOptions` in pi's interactive mode): every
-provider of `ModelRuntime.getProviders()`, configured or not, sorted by
-name, with its methods in pi's order (OAuth, then API key). OAR keeps no
-list of its own and names no provider. An OAuth method carries pi's
+**Google AI Ultra plan.** [Pi reserves its Google client for the official application](https://github.com/earendil-works/pi/blob/8d3d0b452c1f4fabe4bdd277df1a5dc616523fc2/README.md#forks-and-the-google-ai-ultra-plan-sign-in).
+An embedded host would need its own approved Google client. Keep this option
+out of built-in Pi. The SDK facade omits it from the login menu and rejects
+direct login. Use [the external CLI facade](../spec/login.md#official-external-pi)
+on Linux or macOS and send model requests through the same official Pi
+executable in RPC mode. OAR makes no direct requests to Google.
+[Pi documents a seven-day grant](https://docs.pi.dev/latest/subscriptions#google-ai-ultra-plan).
+The access token has its own shorter lifetime. The CLI reports no grant
+deadline, so hosts may schedule a reminder from a login they observed
+and must leave the time unknown for pre-existing credentials.
+
+For other providers, `createPiProviderAuth` derives `loginProviders()` from
+`ModelRuntime.getProviders()`, sorted by name with each provider's methods
+in Pi's order (OAuth, then API key). An OAuth method carries pi's
 `isSubscription` as `subscription` and the vendor's `loginLabel` ("Sign in
 with ChatGPT"), which pi shows instead of "Sign in with an account" for
 `/login <provider>`. An API key pi has no prompt for (`ApiKeyAuth.login`

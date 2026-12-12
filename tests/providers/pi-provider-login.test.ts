@@ -179,3 +179,11 @@ test("OAuth answers remain literal input to the native flow, without API-key sto
   });
   await auth.login("openai", "oauth", { onEvent: () => {}, prompt: async () => input });
 });
+
+test("the embedded SDK never offers or starts Google's application-only sign-in", async () => {
+  const { auth } = await fixture();
+  expect(auth.loginProviders().map((entry) => entry.providerId)).not.toContain("google-ai-ultra");
+  const login = vi.spyOn(ModelRuntime.prototype, "login");
+  await expect(auth.login("google-ai-ultra", "oauth", { onEvent() {}, async prompt() { return ""; } })).rejects.toThrow("official Pi CLI");
+  expect(login).not.toHaveBeenCalled();
+});
