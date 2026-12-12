@@ -80,11 +80,9 @@ test("the runtime is a community ACP runtime over a process", () => {
   assert.equal(typeof rt.install, "function");
 });
 
-test("the brand is the distributed asset, inline", async () => {
-  const { readFileSync } = await import("node:fs");
+test("the brand exposes its name without bundled icons", () => {
   const brand = createMiniMaxCodeRuntime().brand;
-  assert.ok(brand.icon?.startsWith("data:image/svg+xml,") === true);
-  const svg = decodeURIComponent(brand.icon.slice("data:image/svg+xml,".length));
-  assert.equal(svg, readFileSync(new URL("../../../packages/oar/assets/brands/minimax-code.svg", import.meta.url), "utf8"));
-  assert.doesNotMatch(svg, /currentColor|<script|<foreignObject|\son\w+=|(?:href|src)=/iu);
+  assert.equal(brand.name, "MiniMax Code");
+  assert.equal(brand.icon, null);
+  assert.equal(brand.icons, undefined);
 });

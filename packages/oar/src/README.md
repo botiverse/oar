@@ -13,7 +13,7 @@ src/
   pi-durable.ts            # host-owned durable runtime, optional native peers
   registry.ts              # runtime collection and lookup
   voyage.ts                # oar-voyage/3 evidence log: line builders + recorder
-  brands.ts                # @botiverse/oar/brands: browser-safe names and icons
+  brands.ts                # @botiverse/oar/brands: browser-safe runtime brand names and icon helpers
   kernel.ts                # @botiverse/oar/kernel: the runtime-author SPI
   contracts/               # provider-independent agreements; index.ts is shared by the root and browser entries
   runtimes/<id>/           # one runtime, split by capability; index.ts is also the @botiverse/oar/runtimes/<id> entry

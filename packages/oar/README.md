@@ -157,7 +157,7 @@ The package has these public entry points, plus `@botiverse/oar/pi-durable` ([be
 
 - `@botiverse/oar`: the runtime registry and adapters, bounded `orient` snapshots, `defineRuntime`, `UnsupportedOptionError` (and its `ResumeCwdError` subclass), `ModelConfirmationError`, `RuntimeFailureError`, `SessionNotFoundError`, `SessionUnavailableError`, `serveMcpTools`, `userShellEnvironment` and `writeShellEnvironmentCapture`, `suggestedVersions` / `SUGGESTED_VERSIONS_URL` / `parseSuggestedVersions` / `checkSuggestedVersion`, the `oar-voyage/3` recorder (`openVoyage`), and everything the brands and observe entry points below export. Node-only (adapters import `node:child_process` and runtime SDKs).
 - `@botiverse/oar/browser`: portable contracts, registry, session kernel, observe helpers, agent report formatting, suggested-versions manifest and helpers, and branding. No Node adapters, process helpers or local image-file loaders.
-- `@botiverse/oar/brands`: browser-safe runtime names and SVG icons.
+- `@botiverse/oar/brands`: browser-safe runtime brand names (`icon: null` by default) and `runtimeBrandIcon` helper.
 - `@botiverse/oar/suggested-versions`: browser-safe per-runtime suggested minimum versions manifest and helpers (`SUGGESTED_VERSIONS_URL`, `suggestedVersions`, `parseSuggestedVersions`, `checkSuggestedVersion`; see [suggested minimum versions](https://github.com/botiverse/oar/blob/main/docs/spec/update.md#suggested-minimum-versions)). The underlying JSON manifest is also exported as `@botiverse/oar/assets/suggested-versions.json`.
 - `@botiverse/oar/runtimes/<id>` (`claude`, `codex`, `codebuddy`, `devin`, `dsh`, `factory`, `pi`, `cursor`, `opencode`, `kimi`, `grok`, `antigravity`, `qwen`, `qoder`, `bottega`): one built-in runtime (`claudeRuntime`, …; cursor's is `createCursorRuntime`) without the others, for a host that needs only some of them (plus `@botiverse/oar/runtimes/codex/installation-candidates` for Codex executable candidate probing, and experimental Codex-only WebRTC realtime helpers `experimentalCodexRealtime` / `experimentalCodexReadVoiceSettings` / `experimentalCodexWriteVoiceSettings` / `experimentalCodexListRealtimeVoices` on `@botiverse/oar/runtimes/codex`; `./runtimes/pi-durable` is blocked in favor of `@botiverse/oar/pi-durable`). Each entry stays at about 1 to 2.5 MB of heap where the root entry takes about 50 MB (Node 26, [#405](https://github.com/botiverse/oar/pull/405)): the ACP SDK (about 20 MB) loads only on the first call that speaks ACP (a session, a model list, a usage, sign-in or status read on an ACP entry, the Qwen provider facade), and the pi and cursor SDKs when theirs first run. Node-only.
 - `@botiverse/oar/community/minimax-code` exports `createMiniMaxCodeRuntime` for hosts that load MiniMax Code individually.
@@ -171,7 +171,7 @@ The package has these public entry points, plus `@botiverse/oar/pi-durable` ([be
 - `@botiverse/oar/capabilities`: `installedSessionCapabilities` and its session-capability contract types (`SessionCapabilityDeclaration`, `CompactionEvents`, `ManualCompaction`, `ContextUsageCapability`, `McpTransport`, `RefusedSessionOptions`, `RefusableSessionOption`, `AvailableInstallation`, `Runtime`). Loads only contract modules, no runtime adapters or native SDKs, for hosts that avoid the root entry to keep memory low.
 - `@botiverse/oar/mcp`: `serveMcpTools` and its types (`HostTool`, `HostToolContent`, `HostToolResult`, `ServeMcpToolsOptions`, `ServedMcpTools`). Loads only the loopback MCP HTTP server and shared contract helpers, with no runtime adapters or native SDKs, for hosts that avoid the root entry and load runtimes selectively via `@botiverse/oar/runtimes/<id>`. Node-only.
 
-Brand SVGs (`<runtime-id>.svg`, plus themed `*-on-light.svg`/`*-on-dark.svg` variants and `NOTICE.md`) are exported under `@botiverse/oar/assets/brands/*`. Any other deep import (`@botiverse/oar/dist/...`, source paths) is internal and may break without notice.
+Any deep import not listed in `exports` (`@botiverse/oar/dist/...`, source paths) is internal and may break without notice.
 
 Antigravity, CodeBuddy, Devin, Grok, Kimi (ACP fallback), and OpenCode share an internal ACP v1 transport and session kernel, but only their concrete runtime identities are public. The registry deliberately does not expose a generic `acp` runtime. The pi SDK (`@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai`, also direct `dependencies` of `@botiverse/oar-cli`) and bottega's command line (`@botiverse/bottega`) are declared under `optionalDependencies` of `@botiverse/oar`: all three install by default, and hosts that want a slim install without them can opt out with `npm install --omit=optional` (`pnpm install --no-optional`; note that this omits every optional dependency in the dependency tree, not only these). Without those packages, Pi remains in `defaultRuntimes` and its `installation()` reports `unsupported` with `code: "dependency_missing"`; bottega remains too, and runs a `bottega` on PATH or `OAR_BOTTEGA_BIN` instead, or reports `not_found`. `@cursor/sdk` is an optional peer dependency, and cursor is not in `defaultRuntimes`: install the SDK (`npm install @cursor/sdk@1.5.3`) and hand it over, `createRuntimeRegistry([...defaultRuntimes.list(), createCursorRuntime({ sdk: () => import("@cursor/sdk") })])`. Written in your code, that import fails your compile if the package is missing. It is Cursor's own package under Cursor's terms, and it signs in with `CURSOR_API_KEY` or its own `Cursor.auth.login()`. `createCursorRuntime({ execution: "subprocess", sdkModule: import.meta.resolve("@cursor/sdk") })` instead runs the SDK in a Node child per session, which takes `SessionOptions.env` and whose crash is recorded as `exited` ([execution modes](https://github.com/botiverse/oar/blob/main/docs/runtimes/cursor.md#execution-modes)).
 
@@ -670,27 +670,16 @@ See [orientation](https://github.com/botiverse/oar/blob/main/docs/spec/orientati
 
 ### Runtime branding
 
-`runtime.brand` contains `{ name, icon }`. Built-in icons are self-contained SVG
-data URIs, usable as an `<img src>` offline and serializable across IPC.
-Reading branding needs no installation, login, or runtime process. Browser-only
-consumers can read it without loading native SDKs:
+`runtime.brand` contains `{ name, icon }` (and optional themed `icons`). Built-in and community runtimes currently ship display names with `icon: null` rather than bundling third-party vendor logos, pending individual license and trademark clearance. Reading branding needs no installation, login, or runtime process, and browser-only consumers can read it without loading native SDKs:
 
 ```ts
 import { runtimeBrands } from "@botiverse/oar/brands";
 const { name, icon } = runtimeBrands.claude;
 ```
 
-The SVG files' attribution and licenses ship in `assets/brands/NOTICE.md`; Pi
-uses the official `pi.dev` logo assets. Custom runtimes created with
-`defineRuntime` may supply `brand`; otherwise it defaults to
-`{ name: runtime.id, icon: null }`. Runtime branding identifies the provider
-and is independent of an application's project avatars.
+Custom runtimes created with `defineRuntime` may supply `brand` (including self-contained SVG data URIs); otherwise it defaults to `{ name: runtime.id, icon: null }`. Runtime branding identifies the provider and is independent of an application's project avatars.
 
-`brand.icons?.light` and `brand.icons?.dark` optionally override the default
-for light and dark **backgrounds**; they need not be distinct or both present.
-`runtimeBrandIcon(brand, theme)` returns the matching variant, falling back to
-`brand.icon` (null for brands without artwork). Hosts choose the theme from
-their own surface, not necessarily the operating system setting.
+`brand.icons?.light` and `brand.icons?.dark` optionally override the default for light and dark **backgrounds**; they need not be distinct or both present. `runtimeBrandIcon(brand, theme)` returns the matching variant, falling back to `brand.icon` (`null` for brands without artwork). Hosts choose the theme from their own surface, not necessarily the operating system setting.
 
 ```ts
 import { runtimeBrands, runtimeBrandIcon } from "@botiverse/oar/brands";
