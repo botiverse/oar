@@ -1,12 +1,33 @@
 import { withQueryDeadline } from "../../shared/executable/query.js";
-import type { ModelEntry, ModelLister } from "../../contracts/list-models.js";
-import { effortLevelsOf } from "../../shared/effort-levels.js";
+import type { ModelEntry, ModelLister, ModelOptionDetail } from "../../contracts/list-models.js";
 import { asRecord, asRecordList } from "../../shared/json.js";
 import { listingCwd } from "../../shared/listing-cwd.js";
 import { startAppServerClient } from "./app-server-client.js";
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function optionDetail(id: string, name: unknown, description: unknown): ModelOptionDetail {
+  const displayName = text(name);
+  return {
+    id,
+    ...(displayName === undefined ? {} : { displayName }),
+    ...(typeof description === "string" && description.trim() !== "" ? { description } : {}),
+  };
+}
+
+function projectEfforts(payload: unknown): Pick<ModelEntry, "effortLevels" | "effortDetails"> {
+  if (!Array.isArray(payload)) { return {}; }
+  const details = asRecordList(payload).flatMap((level) => {
+    const id = text(level.reasoningEffort);
+    if (id === undefined) { return []; }
+    return [optionDetail(id, level.displayName, level.description)];
+  });
+  const effortLevels = details.map((detail) => detail.id);
+  return details.some((detail) => detail.displayName !== undefined || detail.description !== undefined)
+    ? { effortLevels, effortDetails: details }
+    : { effortLevels };
 }
 
 function projectServiceTierDetails(payload: unknown): ModelEntry["serviceTierDetails"] {
@@ -16,13 +37,7 @@ function projectServiceTierDetails(payload: unknown): ModelEntry["serviceTierDet
     const id = text(tier.id);
     if (id === undefined || seen.has(id)) { return []; }
     seen.add(id);
-    const displayName = text(tier.name);
-    const description = text(tier.description);
-    return [{
-      id,
-      ...(displayName === undefined ? {} : { displayName }),
-      ...(description === undefined ? {} : { description }),
-    }];
+    return [optionDetail(id, tier.name, text(tier.description))];
   });
 }
 
@@ -33,7 +48,6 @@ export function projectCodexModels(payload: unknown): ModelEntry[] {
     const id = text(model.model);
     if (id === undefined || model.hidden === true) { continue; }
     const displayName = text(model.displayName);
-    const effortLevels = effortLevelsOf(Array.isArray(model.supportedReasoningEfforts) ? asRecordList(model.supportedReasoningEfforts).map((level) => level.reasoningEffort) : undefined);
     const defaultEffort = text(model.defaultReasoningEffort);
     // Keep native ids verbatim, never rename priority to the CLI's fast alias.
     const serviceTierDetails = projectServiceTierDetails(model.serviceTiers);
@@ -42,7 +56,7 @@ export function projectCodexModels(payload: unknown): ModelEntry[] {
     entries.push({
       id,
       ...(displayName === undefined ? {} : { displayName }),
-      ...(effortLevels === undefined ? {} : { effortLevels }),
+      ...projectEfforts(model.supportedReasoningEfforts),
       ...(defaultEffort === undefined ? {} : { defaultEffort }),
       ...(serviceTiers === undefined ? {} : { serviceTiers }),
       ...(serviceTierDetails === undefined ? {} : { serviceTierDetails }),
