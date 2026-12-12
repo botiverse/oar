@@ -31,6 +31,7 @@ function challenge(output: string): Challenge | undefined {
 async function answer(
   request: Challenge, interaction: ProviderLoginInteraction, terminal: ScriptTerminal, signal: AbortSignal,
 ): Promise<void> {
+  signal.throwIfAborted();
   interaction.onEvent({ kind: "auth_url", url: request.url });
   signal.throwIfAborted();
   interaction.onEvent({ kind: "info", message: request.notice });
@@ -55,19 +56,26 @@ async function interact(terminal: ScriptTerminal, interaction: ProviderLoginInte
   let buffer = "";
   let asked = false;
   let saved = false;
-  let ended = false;
+  let settled = false;
   const { promise, resolve, reject } = Promise.withResolvers<void>();
-  const fail = (): void => { reject(new Error("Pi sign-in failed")); };
+  const finish = (error?: Error): void => {
+    if (settled) { return; }
+    settled = true;
+    if (error === undefined) { resolve(); } else { reject(error); }
+  };
+  const active = (): boolean => !settled && !signal.aborted;
+  const fail = (): void => { finish(new Error("Pi sign-in failed")); };
   // Pi saves before refreshing the catalog. Cancellation after this point
   // only skips that refresh. Still verify the credential with a separate check.
   const cancel = (): void => {
-    if (saved) { resolve(); } else { reject(new Error("Pi sign-in cancelled or timed out")); }
+    prompt.abort();
+    if (saved) { finish(); } else { finish(new Error("Pi sign-in cancelled or timed out")); }
   };
   try {
     signal.addEventListener("abort", cancel, { once: true });
     if (signal.aborted) { cancel(); }
     terminal.onData((chunk) => {
-      if (ended || signal.aborted) { return; }
+      if (!active()) { return; }
       try {
         buffer += chunk;
         if (!asked) {
@@ -79,6 +87,7 @@ async function interact(terminal: ScriptTerminal, interaction: ProviderLoginInte
           void answer(request, interaction, terminal, prompt.signal).catch(() => {
             if (!prompt.signal.aborted) { fail(); }
           });
+          if (!active()) { return; }
         }
         // Readline can redraw the entire answer even with terminal echo off.
         // Never forward terminal output, including error text or pasted input.
@@ -88,12 +97,11 @@ async function interact(terminal: ScriptTerminal, interaction: ProviderLoginInte
       } catch { fail(); }
     });
     terminal.onExit(() => {
-      ended = true;
-      if (saved) { resolve(); } else { fail(); }
+      if (saved) { finish(); } else { fail(); }
     });
     await promise;
   } finally {
-    ended = true;
+    settled = true;
     signal.removeEventListener("abort", cancel);
     prompt.abort();
     buffer = "";
@@ -101,9 +109,14 @@ async function interact(terminal: ScriptTerminal, interaction: ProviderLoginInte
 }
 
 /** Plain pipes are refused by Pi. Never attach a transcript or a child error to login results. */
-export async function signInWithPi(command: string, env: NodeJS.ProcessEnv, interaction: ProviderLoginInteraction): Promise<void> {
+export async function signInWithPi(
+  command: string,
+  env: NodeJS.ProcessEnv,
+  interaction: ProviderLoginInteraction,
+  openTerminal: typeof openScriptTerminal = openScriptTerminal,
+): Promise<void> {
   if (interaction.signal?.aborted === true) { throw new Error("Pi sign-in cancelled"); }
-  const terminal = openScriptTerminal({
+  const terminal = openTerminal({
     command, args: ["auth", "login", ULTRA_PROVIDER, "--no-browser"], disableEcho: true,
     cwd: process.cwd(), env, platform: process.platform, cols: 4096, rows: 40,
   });

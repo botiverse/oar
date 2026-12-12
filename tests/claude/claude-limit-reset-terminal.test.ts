@@ -32,7 +32,10 @@ function fakeHost(options: { ignoresTerm?: number[]; noScript?: boolean } = {}) 
   const end = (pid: number) => {
     table = table.filter((each) => each.pid !== pid);
     if (pid === 101) { setTimeout(() => { end(100); }, 10); }
-    if (pid === 100) { child.emit("exit", 0, null); }
+    if (pid === 100) {
+      child.emit("exit", 0, null);
+      child.emit("close", 0, null);
+    }
   };
   const host: ScriptTerminalHost = {
     findScript: () => (options.noScript === true ? null : "/usr/bin/script"),
