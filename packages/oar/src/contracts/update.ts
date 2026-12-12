@@ -51,6 +51,20 @@ export type UpdateCheck =
       readonly reason: UpdateCheckUnavailableReason;
       readonly detail?: string;
       readonly source?: string;
+      /**
+       * The installed release version, set together with `latest` only when
+       * the source reported a latest version for a copy the runtime's own
+       * updater cannot update (`package_manager`, `unmanaged_installation`,
+       * `updates_disabled`). Never set on `lookup_failed` or
+       * `version_unreadable`.
+       */
+      readonly installed?: string;
+      /**
+       * The version the runtime's own release source reports, under the same
+       * conditions as `installed`; never guessed. A host can say "installed
+       * → latest is available; update it the way you installed it".
+       */
+      readonly latest?: string;
     };
 
 export interface UpdateCheckOptions {
