@@ -50,6 +50,10 @@
       "types": "./dist/agents/report.d.ts",
       "import": "./dist/agents/report.js"
     },
+    "./community/minimax-code": {
+      "types": "./dist/community/minimax-code/index.d.ts",
+      "import": "./dist/community/minimax-code/index.js"
+    },
     "./community": {
       "types": "./dist/community/index.d.ts",
       "import": "./dist/community/index.js"
