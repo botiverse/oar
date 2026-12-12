@@ -30,7 +30,7 @@ import { startDimAimock } from "./dim-aimock.js";
 import { createBubRuntime } from "../../packages/oar/src/community/bub/index.js";
 import { startBubAimock } from "./bub-aimock.js";
 import { createMiniMaxCodeRuntime } from "../../packages/oar/src/community/minimax-code/index.js";
-import { startMiniMaxCodeAimock } from "./minimax-code-aimock.js";
+import { MINIMAX_CODE_AIMOCK_MODEL, startMiniMaxCodeAimock } from "./minimax-code-aimock.js";
 import { createFxRuntime } from "../../packages/oar/src/community/fx/index.js";
 import { startFxAimock } from "./fx-aimock.js";
 import { opencodeSharedBackend } from "./opencode-shared.js";
@@ -235,7 +235,9 @@ export async function selectBackend(target: string): Promise<Backend> {
         const session = await minimaxCode.session(installation, { ...options, env: { ...options.env, ...aimock.env } });
         return session;
       };
-      return { aimock, runtime: { ...minimaxCode, id: target, session: open } };
+      // The profile signs in to no MiniMax account, yet mcode lists the account's models too: only the custom provider's model runs.
+      const listModels: Runtime["listModels"] = async (installation, options) => { const listed = await minimaxCode.listModels(installation, { ...options, env: { ...options?.env, ...aimock.env } }); return listed.kind === "ok" ? { ...listed, models: listed.models.filter((model) => model.id === MINIMAX_CODE_AIMOCK_MODEL) } : listed; };
+      return { aimock, runtime: { ...minimaxCode, id: target, session: open, listModels } };
     }
     case "fx-aimock": {
       // Community runtime: run locally against an installed `fx`; no CI job installs it.
