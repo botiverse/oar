@@ -77,7 +77,18 @@ test("an updater that claims success without moving the version is unchanged, no
 test("a failing updater is failed with its exit code and output", async () => {
   const fake = fakeRuntime("fails", { version: "1.0.0", target: "1.1.0", mode: "fail" });
   const result = await upgradeExecutable(executable(fake.command, "fake 1.0.0"), { check: fixedCheck(available), args: ["update"] });
-  assert.deepEqual(result, { kind: "failed", exitCode: 3, output: "error: failed to download update\n" });
+  assert.deepEqual(result, { kind: "failed", reason: "unknown", exitCode: 3, output: "error: failed to download update\n" });
+});
+
+test.each([
+  ["npm error code EACCES\nnpm error syscall rename\n", "permission_denied"],
+  ["npm ERR! code EPERM\r\n", "permission_denied"],
+  ["npm error code EPERMISSION\n", "unknown"],
+  ["[oar: stopped the updater after 1000 ms]\nEACCES\n", "unknown"],
+] as const)("classifies only explicit npm permission diagnostics: %s", async (failureOutput, reason) => {
+  const fake = fakeRuntime("diagnostic", { version: "1.0.0", target: "1.1.0", mode: "fail", failureOutput });
+  const result = await upgradeExecutable(executable(fake.command, "fake 1.0.0"), { check: fixedCheck(available), args: ["update"] });
+  assert.deepEqual(result, { kind: "failed", reason, exitCode: 3, output: failureOutput });
 });
 
 test("an updater that prompts reads end of input instead of waiting", async () => {
@@ -195,6 +206,7 @@ test.skipIf(process.platform === "win32")("a timed out updater is stopped with e
   const fake = fakeRuntime("hangs", { version: "1.0.0", target: "1.1.0", mode: "hang" });
   const result = await upgradeExecutable(executable(fake.command, "fake 1.0.0"), { check: fixedCheck(available), args: ["update"] }, { timeoutMs: 1000 });
   assert.ok(result.kind === "failed");
+  assert.equal(result.reason, "timed_out");
   assert.match(result.output, /stopped the updater after 1000 ms/u);
   expect(await workerExited(fake)).toBe(true);
 });

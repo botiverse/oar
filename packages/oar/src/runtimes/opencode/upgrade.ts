@@ -17,6 +17,6 @@ export const opencodeUpgrade: Upgrader = async (installation, options) => {
     const result = await runNativeUpgrade(command, release.version, { args: ["upgrade"] }, options);
     return result;
   } catch (error) {
-    return { kind: "failed", exitCode: null, output: String(error) };
+    return { kind: "failed", reason: "unknown", exitCode: null, output: String(error) };
   }
 };

@@ -89,8 +89,14 @@ export type UpgradeResult =
   | { readonly kind: "current"; readonly version: string; readonly check: UpdateCheck }
   /** The updater ran and exited 0, yet the executable reports the same version. */
   | { readonly kind: "unchanged"; readonly version: string; readonly output: string }
-  /** The updater failed (non-zero exit, timeout) and the version did not move. */
-  | { readonly kind: "failed"; readonly exitCode: number | null; readonly output: string }
+  /** The upgrade failed or the executable's version could not be read back. */
+  | {
+      readonly kind: "failed";
+      readonly exitCode: number | null;
+      readonly output: string;
+      /** A diagnostic for hosts that cannot forward raw output. Treat absence as unknown. */
+      readonly reason?: "timed_out" | "permission_denied" | "unknown";
+    }
   | {
       readonly kind: "unsupported";
       readonly reason: "unsupported_installation" | "requires_terminal";

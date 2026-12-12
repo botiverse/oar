@@ -33,7 +33,7 @@ if (command === "--help") {
   } else if (state.mode === "noop") {
     process.stdout.write("Update ran successfully!\n");
   } else if (state.mode === "fail") {
-    process.stderr.write("error: failed to download update\n");
+    process.stderr.write(state.failureOutput ?? "error: failed to download update\n");
     process.exitCode = 3;
   } else if (state.mode === "hang") {
     const worker = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: ["ignore", "inherit", "inherit"] });

@@ -84,8 +84,14 @@ latest version.
 | upgraded | The executable reports a different version afterwards (`from`, `to`). |
 | current | The check found nothing newer; no updater ran. |
 | unchanged | The updater ran and exited 0, yet the executable reports the same version. `output` says why in the runtime's words; the installation's `shadowed` lists the other copies on PATH; a copy the updater installed off PATH is not among them. |
-| failed | The updater exited non-zero or timed out, and the version did not move. |
+| failed | The upgrade failed without a verified version change, or the executable's version could not be read back. |
 | unsupported | This installation cannot be upgraded without a person: `requires_terminal` (kimi before 0.43.0) or `unsupported_installation`. |
+
+A failed upgrade may carry a `reason`. Use `timed_out` when OAR stopped the
+updater at its deadline and `permission_denied` when npm explicitly reported
+`EACCES` or `EPERM` on a failed run. Other failures and missing reasons mean
+`unknown`. Hosts can forward this field without sending local paths or other
+sensitive information in `output`. A verified version change still wins.
 
 When the check is unavailable because of a transient lookup error, an unreadable
 version, or disabled checks (`lookup_failed`, `version_unreadable`,
