@@ -2,6 +2,7 @@ import { userInfo } from "node:os";
 import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { piCliEnvironment } from "../../packages/oar/src/runtimes/pi/environment.js";
+import { environmentHome } from "../../packages/oar/src/shared/environment-home.js";
 
 const WIN_INHERITED: NodeJS.ProcessEnv = {
   HOME: String.raw`C:\msys64\home\host`,
@@ -56,15 +57,17 @@ test("piCliEnvironment falls back to OS userInfo home when HOME is removed inste
   expect(["HOME", "USERPROFILE", "OAR_PI_AGENT_DIR"].map((key) => Object.hasOwn(removed.env, key))).toEqual([false, false, false]);
 });
 
-test("piCliEnvironment treats empty HOME as unset and falls back to OS userInfo home", () => {
-  const expected = path.posix.resolve(path.posix.join(userInfo().homedir, ".pi", "agent"));
-  const empty = piCliEnvironment(
-    { HOME: "", USERPROFILE: "", OAR_PI_AGENT_DIR: null, PI_CODING_AGENT_DIR: null },
-    { HOME: "/tmp/host-poison-home", USERPROFILE: "/tmp/win-ignored" },
-    "linux",
-  );
-  expect(empty.agentDir).toBe(expected);
-  expect(empty.env.PI_CODING_AGENT_DIR).toBe(expected);
+test("environmentHome and piCliEnvironment distinguish explicit empty HOME from removed HOME", () => {
+  const inherited: NodeJS.ProcessEnv = { HOME: "/tmp/host-poison-home", USERPROFILE: "/tmp/win-ignored" };
+  const empty = piCliEnvironment({ HOME: "", OAR_PI_AGENT_DIR: null, PI_CODING_AGENT_DIR: null }, inherited, "linux");
+  const removed = piCliEnvironment({ HOME: null, OAR_PI_AGENT_DIR: null, PI_CODING_AGENT_DIR: null }, inherited, "linux");
+  const expectedRemoved = path.posix.resolve(path.posix.join(userInfo().homedir, ".pi", "agent"));
+  expect(environmentHome({ HOME: "" }, "linux")).toBe("");
+  expect(environmentHome({}, "linux")).toBe(userInfo().homedir);
+  expect(empty.env.HOME).toBe("");
+  expect(empty.agentDir).toBe(path.posix.resolve(".pi", "agent"));
+  expect(Object.hasOwn(removed.env, "HOME")).toBe(false);
+  expect(removed.agentDir).toBe(expectedRemoved);
 });
 
 test("piCliEnvironment on Windows prefers USERPROFILE over HOME and removes case-folded aliases", () => {
