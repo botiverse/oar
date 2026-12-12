@@ -38,6 +38,8 @@ export type OpenClaudeLimitResetTerminal = (input: OpenClaudeLimitResetTerminalI
 const KILL_GRACE_MS = 2000;
 const KILL_WAIT_MS = 1000;
 const KILL_POLL_MS = 50;
+/** After `script` exits, how long a surviving process holding stdout may delay `onExit`. */
+const PIPE_DRAIN_MS = 2000;
 
 /**
  * One process as the kill sees it; `startedAt` tells it from a later process
@@ -291,7 +293,12 @@ export function openScriptTerminal(input: OpenClaudeLimitResetTerminalInput, hos
   }));
   const decoder = new StringDecoder("utf8");
   let exited = false;
+  let drained = false;
+  let stdoutEnded = false;
+  let readingStdout = false;
+  let drainTimer: NodeJS.Timeout | undefined = undefined;
   let killing: Promise<void> | null = null;
+  const dataListeners: ((chunk: string) => void)[] = [];
   const exitListeners: (() => void)[] = [];
   const signal = (pid: number, name: NodeJS.Signals): void => {
     try {
@@ -346,15 +353,38 @@ export function openScriptTerminal(input: OpenClaudeLimitResetTerminalInput, hos
   const onDaemonExit = (): void => {
     signalTree("SIGKILL");
   };
-  const markExited = (): void => {
-    if (exited) { return; }
+  const markDrained = (timedOut = false): void => {
+    if (drained) { return; }
+    drained = true;
     exited = true;
+    clearTimeout(drainTimer);
+    const tail = decoder.end();
+    if (tail.length > 0) {
+      for (const listener of dataListeners) { listener(tail); }
+    }
+    // Release our read end on drain timeout so a surviving descendant cannot keep the host alive or emit late data.
+    if (timedOut && typeof child.stdout.destroy === "function") { child.stdout.destroy(); }
     for (const listener of exitListeners) { listener(); }
   };
+  const markProcessExited = (): void => {
+    if (exited) { return; }
+    exited = true;
+    if (stdoutEnded) { markDrained(); return; }
+    if (!drained) {
+      drainTimer = setTimeout(() => { markDrained(true); }, PIPE_DRAIN_MS);
+      drainTimer.unref();
+    }
+  };
   const releaseMarker = trackEnvironmentMarker(marker.entry);
-  child.once("exit", markExited);
-  child.once("error", markExited);
+  child.once("exit", markProcessExited);
+  child.once("close", () => { markDrained(); });
+  child.stdout.once("end", () => {
+    stdoutEnded = true;
+    if (exited) { markDrained(); }
+  });
+  child.once("error", () => { markDrained(); });
   child.stdin.on("error", () => {});
+  child.stdout.on("error", () => {});
   liveTerminals.add(onDaemonExit);
   if (!exitHookInstalled) {
     exitHookInstalled = true;
@@ -383,13 +413,19 @@ export function openScriptTerminal(input: OpenClaudeLimitResetTerminalInput, hos
       if (!exited && child.stdin.writable) { child.stdin.write(data); }
     },
     onData: (listener) => {
-      child.stdout.on("data", (chunk: Buffer) => {
-        if (!exited && Date.now() - observedAt >= OBSERVE_EVERY_MS) { observe(host.listProcesses()); }
-        listener(decoder.write(chunk));
-      });
+      dataListeners.push(listener);
+      if (!readingStdout) {
+        readingStdout = true;
+        child.stdout.on("data", (chunk: Buffer) => {
+          if (drained) { return; }
+          if (!exited && Date.now() - observedAt >= OBSERVE_EVERY_MS) { observe(host.listProcesses()); }
+          const text = decoder.write(chunk);
+          for (const each of dataListeners) { each(text); }
+        });
+      }
     },
     onExit: (listener) => {
-      if (exited) { listener(); }
+      if (drained) { listener(); }
       else { exitListeners.push(listener); }
     },
     // oxlint-disable-next-line typescript/promise-function-async -- Every call returns the one kill in progress, the same promise.

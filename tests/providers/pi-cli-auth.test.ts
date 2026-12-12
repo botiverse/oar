@@ -164,6 +164,24 @@ terminalTest("even a child echoing a callback cannot put it in logs, errors or i
   expect(JSON.stringify([stdout.mock.calls, stderr.mock.calls, result])).not.toMatch(/login-canary|callback-canary/u);
 });
 
+terminalTest.each(["auth_url", "info"] as const)("aborting inside %s event halts synchronously without emitting later events or opening the prompt", async (stopOn) => {
+  const controller = new AbortController();
+  const seen: string[] = [];
+  const result = await fixture("remote").login(provider, "oauth", {
+    signal: controller.signal,
+    onEvent(event) {
+      seen.push(event.kind);
+      if (event.kind === stopOn) { controller.abort(); }
+    },
+    async prompt() {
+      seen.push("prompt");
+      return callback;
+    },
+  }).catch((error: unknown) => error);
+  expect(result).toEqual(new Error("Pi sign-in cancelled or timed out"));
+  expect(seen).toEqual(stopOn === "auth_url" ? ["auth_url"] : ["auth_url", "info"]);
+});
+
 terminalTest("requires a fresh save and an affirmative status, never infers logout on check failure", async () => {
   await expect(fixture("unsaved").login(provider, "oauth", interactionFor([]))).rejects.toThrow("did not save");
   await expect(fixture("broken").status(provider)).rejects.toThrow("Pi could not check");
