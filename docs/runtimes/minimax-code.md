@@ -29,7 +29,7 @@ server).
   account sign-in, `config.yaml` (custom providers and their keys, the
   permission mode) and the sessions every resume reopens. The installer's
   `~/.minimax-code` is the installation directory, not user data.
-- **Region** belongs to the account signed in to a profile: `mcode login`
+- **Region** belongs to the account signed in to a profile: `mcode login --region cn`
   signs in to a China account, `mcode login --region global` to a Global one.
   A host that uses both signs each in to its own profile and picks one per
   session with `MINIMAX_PROFILE` in `SessionOptions.env`. One runtime serves
@@ -133,8 +133,17 @@ entries to that session only. Entries with `env` or `headers` are refused
 
 ### Authentication and environment
 
-OAR has no login or account usage for MiniMax Code and does not call ACP
-`authenticate`. A session uses the account and keys already in its profile:
+`runtime.login` runs the [native login command](https://github.com/MiniMax-AI/minimax-code/blob/eccd4e06eef3dac11878fecdc33c034ef215b9f3/packages/tui/src/cli/auth-command.ts).
+Set `openBrowser: false` on a remote machine to pass `--no-browser`. Present
+the `device_code` event (verification URI and user code) privately. The CLI
+waits for authorization, stores the login itself, and can also confirm an
+existing login without issuing a challenge. OAR requires the explicit native
+success message. Neither exit zero alone nor an active OAuth provider proves
+sign-in. To choose the account region, pass `region: "cn"` or `region: "global"`
+to the adapter's login method. Omit it to use mcode's own selection.
+Use the same profile environment for login and sessions.
+
+OAR does not call ACP `authenticate`. A session uses the account and keys already in its profile:
 `mcode login` (once per profile, with `--region global` for a Global account)
 or `mcode provider add`, which stores a custom provider's key in the profile's
 `config.yaml`. `MCODE_PROVIDER_API_KEY` is read by `mcode acp` only for its
@@ -164,14 +173,20 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   channels this adapter has not wired or verified yet.
 - **Context window**: when the provider reports none, `usage_update` carries the
   `contextWindow` the server reports; there is no OAR-level override.
-- **No steer, login, account usage, model listing, update check, compaction
+- **No steer, auth status, logout, account usage, model listing, update check, compaction
   or session listing** through OAR.
-- **Not covered by the live run**: a native permission request, `fork`, a MiniMax account
-  (China or Global) rather than a custom provider, and Windows. Opening is slow
+- **Not covered by the live run**: a native permission request, `fork`,
+  an authenticated China account, and Windows. Opening is slow
   under load: run the suite with `OAR_TEST_CONCURRENCY=1` on a busy machine,
   where concurrent `session/new` calls can pass the 30-second request timeout.
 
 ## Evidence and verification
+
+- Linux mcode 0.8.8 issued a device challenge with browser opening disabled.
+  A Global login succeeded remotely. With `permissionMode: default`, the
+  signed-in ACP session used a tool to write the exact file contents from
+  appended instructions. This did not elicit a permission request. The
+  permission mode alone does not establish a filesystem boundary.
 
 - Linux, mcode 0.8.8 and a loopback provider. A `run_code` tool call wrote a
   test file and the turn ended under both `auto` and explicit `default`.
