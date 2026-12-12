@@ -112,9 +112,20 @@ The `model` config option lists `providerId/modelId` ids from the profile's
 providers (the MiniMax account, its API key and custom providers). An id it
 does not list is refused by MiniMax Code and surfaces as `model_unavailable`.
 Effort levels are the selected model's `thinkingEffort` options, whose support
-depends on the model. Both settings are stored with the session. `listModels`
-is unsupported: MiniMax Code has no model listing outside a session's config
-options.
+depends on the model. Both settings are stored with the session: a resume
+that names no effort keeps the one stored, and `default` (offered by models
+such as `MiniMax-M3.1-Flash`) resets it.
+
+`listModels` opens a session it never prompts and reads the `model` option of
+the `session/new` answer, then closes the session and ends `mcode`. Ids keep
+their variant suffix (`minimax/MiniMax-M3#thinking`). Each choice's effort menu
+and default are read from its own `_meta["minimax-code/model"].thinking`; only
+the model in effect falls back to the session's `thinkingEffort` menu, and a
+model with neither lists no effort levels. A session nothing was prompted in
+is not listed by `session/list` afterwards (mcode 0.8.8). Without a sign-in
+`session/new` answers `-32000 Authentication required`, reported as
+`unauthenticated`. A profile signed in to no MiniMax account still lists the
+account's models beside its custom providers' (mcode 0.8.8).
 
 ### Permissions
 
@@ -173,7 +184,7 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   channels this adapter has not wired or verified yet.
 - **Context window**: when the provider reports none, `usage_update` carries the
   `contextWindow` the server reports; there is no OAR-level override.
-- **No steer, auth status, logout, account usage, model listing, update check, compaction
+- **No steer, auth status, logout, account usage, update check, compaction
   or session listing** through OAR.
 - **Not covered by the live run**: a native permission request, `fork`,
   an authenticated China account, and Windows. Opening is slow
@@ -210,8 +221,20 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   `OAR_TEST=minimax-code-aimock pnpm sea-trial` (a fresh `MINIMAX_DATA_DIR`
   whose `config.yaml` holds one `openai-completions` custom provider pointed at
   aimock, as `mcode provider add` writes it; needs `mcode` installed). On macOS
-  with mcode 0.8.8, run serially: 16 passed and 4 skipped (`steer` twice,
-  `listModels`, account usage: all declared unsupported).
-- Unit tests: [session](../../tests/community/minimax-code/minimax-code-session.test.ts)
+  with mcode 0.8.8, run serially: 17 passed and 3 skipped (`steer` twice and
+  account usage, all declared unsupported). The backend lists models in the
+  aimock profile and keeps only its custom model, the one model that profile
+  can run.
+- macOS, mcode 0.8.8, a Global MiniMax account: `listModels` answered in
+  about 3 s with `MiniMax-M4` (low to max, default max), `MiniMax-M3.1-Flash`
+  (the default model; `default` and low to max), and both `MiniMax-M3`
+  variants without effort levels. A session opened on M4 at `low` and resumed
+  at `high` reported each level; a Flash session run at `high` kept it on a
+  resume without an effort and reported `default` once resumed with it; M3
+  refused an effort at open.
+- Unit tests: [list-models](../../tests/community/minimax-code/minimax-code-list-models.test.ts)
+  for the projection of a recorded `session/new` answer, the fallback rule,
+  closing the probe session, sign-in, early exit and timeout;
+  [session](../../tests/community/minimax-code/minimax-code-session.test.ts)
   for the version reader, the installer launchers, the install package, the
   `launchArgs` and `fork` refusals, the resume and dispose rule and the brand.
