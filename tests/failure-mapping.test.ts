@@ -78,6 +78,8 @@ test.each([
 
 // pi SDK 1.0.4: `errorMessage` is "<status> <provider JSON>", or the JSON alone inside a stream.
 test.each([
+  { name: "Ultra grant revoked or expired", message: "OAuth refresh failed for google-ai-ultra: Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again.", overflow: false, expected: { failure: "auth", credential: "rejected" } },
+  { name: "Ultra refresh network failure", message: "OAuth refresh failed for google-ai-ultra: fetch failed", overflow: false, expected: { failure: "unknown" } },
   { name: "invalid key", message: '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}', overflow: false, expected: { failure: "auth", status: 401 } },
   { name: "unentitled model", message: '404 {"type":"error","error":{"type":"not_found_error","message":"model: oar-missing-model"}}', overflow: false, expected: { failure: "model_unavailable", status: 404 } },
   { name: "rate limited", message: '429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit"}}', overflow: false, expected: { failure: "rate_limited", status: 429 } },

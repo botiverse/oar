@@ -97,5 +97,6 @@ export function createPiRuntime(options: PiRuntimeOptions = {}): Runtime & { rea
 
 export const piRuntime = createPiRuntime();
 
+export { createPiCliProviderAuth, type PiCliProviderAuth } from "./cli-auth.js";
 export { createPiProviderAuth } from "./auth.js";
 export type { PiProviderAuthOptions } from "./auth.js";

@@ -3,17 +3,15 @@ import { appendCleanupFailure, cleanupFailureReason } from "../../../shared/exec
 /* oxlint-disable import/max-dependencies -- Native startup composes existing session, model, credential and process helpers. */
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 import type { RpcSessionState, RpcResponse } from "@earendil-works/pi-coding-agent";
 import type { RefusedSessionOptions, SessionOptions } from "../../../contracts/index.js";
-import { environmentValue } from "../../../shared/environment.js";
 import { spawnLineProcess, type LineProcess } from "../../../shared/executable/index.js";
 import { withPrivateTempDir, type PrivateTempDir } from "../../../shared/private-temp.js";
 import { checkSessionName, refuseSessionOptions } from "../../../shared/session-options.js";
 import { reportedStderr } from "../../../shared/executable/reported-stderr.js";
 import type { CredentialRedactor } from "../../../shared/credential-redactor.js";
-import { piSubprocessEnv } from "../environment.js";
+import { piCliEnvironment } from "../environment.js";
 import { piMcpServerConfig, validatePiMcpEnvironment } from "../mcp.js";
 import { piThinkingLevel, piRefusedSessionOptions, piEffortRefusal, checkPiSystemPrompt } from "../open.js";
 import { piFindSessionFile, piSessionDir, splitPiModelId } from "../resolve.js";
@@ -65,9 +63,7 @@ export async function openPiRpc(options: SessionOptions, credentials: Credential
   validatePiMcpEnvironment({ ...options, env: {} });
   if (options.effort !== undefined) { piThinkingLevel(options.effort); }
   if (options.model !== undefined) { splitPiModelId(options.model); }
-  const env = piSubprocessEnv(options.env);
-  const agentDir = path.resolve([environmentValue(env, "OAR_PI_AGENT_DIR"), environmentValue(env, "PI_CODING_AGENT_DIR")].find((value) => value !== undefined && value.length > 0)
-    ?? path.join(environmentValue(env, "HOME") ?? environmentValue(env, "USERPROFILE") ?? homedir(), ".pi", "agent"));
+  const { env, agentDir } = piCliEnvironment(options.env);
   const sessionDir = piSessionDir(options.cwd, agentDir);
   // This SDK import already serves native session-file lookup. The resolver
   // inspects package metadata without loading extensions or starting services.
@@ -109,7 +105,7 @@ export async function openPiRpc(options: SessionOptions, credentials: Credential
       ...(options.name === undefined || hasName ? [] : ["--name", options.name]),
       ...promptArgs,
       ...((options.disallowedTools?.length ?? 0) === 0 ? [] : ["--exclude-tools", (options.disallowedTools ?? []).join(",")]),
-    ], { cwd: options.cwd, env: { ...env, PI_CODING_AGENT_DIR: agentDir, OAR_PI_RPC_DIRECTORY: directory.path }, killTree: true, shutdown: "stdin", inheritStderr: false, extraPipe: true });
+    ], { cwd: options.cwd, env: { ...env, OAR_PI_RPC_DIRECTORY: directory.path }, killTree: true, shutdown: "stdin", inheritStderr: false, extraPipe: true });
     lifetime?.own(child);
     const keyPipe = child.extraPipe;
     if (keyPipe === undefined) { child.kill(); await child.exited; throw new Error("Pi RPC requires a private credential pipe"); }

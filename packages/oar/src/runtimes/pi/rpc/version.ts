@@ -42,9 +42,12 @@ export class PiRpcVersionError extends RuntimeFailureError {
   }
 }
 
+export function isStablePiVersion(actual: unknown): actual is string {
+  return typeof actual === "string" && /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u.test(actual);
+}
+
 /** The default entry must match its bundle; an explicit command follows the tested floor. */
 export function assertPiRpcVersion(actual: unknown, bundledVersion?: string): asserts actual is string {
-  const stable = typeof actual === "string" && /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u.test(actual);
-  if (stable && (bundledVersion === undefined ? versionAtLeast(actual, PI_RPC_MINIMUM_VERSION) : actual === bundledVersion)) { return; }
+  if (isStablePiVersion(actual) && (bundledVersion === undefined ? versionAtLeast(actual, PI_RPC_MINIMUM_VERSION) : actual === bundledVersion)) { return; }
   throw new PiRpcVersionError(actual, bundledVersion);
 }

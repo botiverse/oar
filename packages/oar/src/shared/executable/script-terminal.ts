@@ -7,7 +7,7 @@ import { spawnChecked } from "./diagnostics.js";
 import { killMarkedAsync, newEnvironmentMarker, trackEnvironmentMarker } from "./environment-marker.js";
 
 /** A program running in a pseudo-terminal: what it draws, and its keyboard. */
-export interface ClaudeLimitResetTerminal {
+export interface ScriptTerminal {
   write(data: string): void;
   onData(listener: (chunk: string) => void): void;
   onExit(listener: () => void): void;
@@ -19,7 +19,11 @@ export interface ClaudeLimitResetTerminal {
   kill(): Promise<void>;
 }
 
+export type ClaudeLimitResetTerminal = ScriptTerminal;
+
 export interface OpenClaudeLimitResetTerminalInput {
+  args?: readonly string[];
+  disableEcho?: boolean;
   command: string;
   cwd: string;
   env: NodeJS.ProcessEnv;
@@ -216,7 +220,9 @@ export function scriptInvocation(input: OpenClaudeLimitResetTerminalInput, scrip
   // Not `exec`: the shell outlives the program to end the session it leaves
   // behind, every other member first, so they are gone before `script` exits.
   const sessionEnd = `if command -v pgrep >/dev/null 2>&1; then for p in $(pgrep -s $$); do [ "$p" = "$$" ] || kill -KILL "$p" 2>/dev/null; done; else kill -KILL 0; fi`;
-  const shellLine = `stty rows ${input.rows} cols ${input.cols} 2>/dev/null; ${watchdog} ${shellQuote(input.command)}; ${sessionEnd}`;
+  const command = [input.command, ...(input.args ?? [])].map((arg) => shellQuote(arg)).join(" ");
+  const echo = input.disableEcho === true ? "stty -echo || exit 1; " : "";
+  const shellLine = `${echo}stty rows ${input.rows} cols ${input.cols} 2>/dev/null; ${watchdog} ${command}; ${sessionEnd}`;
   return {
     file: scriptPath,
     args: input.platform === "darwin"

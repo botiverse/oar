@@ -1024,3 +1024,19 @@ adding a native account-usage/credits RPC or `agy -p` adding a verified
 side-effect-free query mode would move Antigravity off unconstrained print
 mode, and verified Windows junction directory discovery parity would enable the
 local file skill reader on Windows.
+
+## Keep app-specific Pi sign-in inside the approved client
+
+Google approves the Ultra OAuth client for the official Pi application.
+[Pi's client boundary](https://github.com/earendil-works/pi/blob/8d3d0b452c1f4fabe4bdd277df1a5dc616523fc2/README.md#forks-and-the-google-ai-ultra-plan-sign-in)
+also applies when an application embeds Pi packages. A registry entry alone
+cannot authorize an embedded application to use that client. For this flow
+OAR delegates to the installed Pi CLI, including sign-in and credential checks.
+The host selects that same installation for RPC sessions. The CLI facade
+offers only flows verified on that surface. Other subscriptions require
+their own review. The SDK sign-in menu excludes this application-only flow.
+
+A local credential check establishes configuration. A native request to
+sign in again establishes rejection. Neither establishes the calendar time
+of the next authorization. Hosts own reminder policy. OAR reports no guessed
+deadline and makes no Google requests on the user's behalf.

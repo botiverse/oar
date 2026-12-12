@@ -128,10 +128,9 @@ export interface ProviderAuthFacade {
   /** Stored providers only. By default resolves each credential; false neither executes key commands nor refreshes OAuth. Environment-only keys are not listed. */
   listProviders(options?: { readonly resolve?: boolean }): Promise<readonly ProviderAuthStatus[]>;
   /**
-   * Every provider a person can log in to, configured or not, straight from
-   * the backend's own registry (oar keeps no list of its own), in the order
-   * its login menu shows them. Pi's `/login` builds its menu from the same
-   * registry: "Sign in with an account" lists the providers with an `oauth`
+   * Every provider offered by this login surface, configured or not. A
+   * CLI-only login can be absent from an embedded registry facade. In
+   * Pi's `/login` menu, "Sign in with an account" lists the providers with an `oauth`
    * method, "Sign in with an API key" those with an `api_key` method. Read
    * only, no credential read: `status` says how one is signed in.
    */
