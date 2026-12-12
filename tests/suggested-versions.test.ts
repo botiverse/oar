@@ -46,9 +46,9 @@ test("checkSuggestedVersion returns upgrade advice when installedVersion is stri
     suggestedMinVersion: suggestedVersions.runtimes.codex?.version,
     reason: suggestedVersions.runtimes.codex?.reason,
   });
-  expect(checkSuggestedVersion("codex", "0.166.0-rc.1")).toEqual({
+  expect(checkSuggestedVersion("codex", "0.177.3-rc.1")).toEqual({
     runtime: "codex",
-    installedVersion: "0.166.0-rc.1",
+    installedVersion: "0.177.3-rc.1",
     suggestedMinVersion: suggestedVersions.runtimes.codex?.version,
     reason: suggestedVersions.runtimes.codex?.reason,
   });
@@ -67,8 +67,14 @@ test("checkSuggestedVersion extracts semver from CLI version banners and treats 
     suggestedMinVersion: suggestedVersions.runtimes.claude?.version,
     reason: suggestedVersions.runtimes.claude?.reason,
   });
-  expect(checkSuggestedVersion("codex", "0.166.0")).toBeNull();
-  expect(checkSuggestedVersion("codex", "0.172.0")).toBeNull();
+  expect(checkSuggestedVersion("codex", "0.177.0")).toEqual({
+    runtime: "codex",
+    installedVersion: "0.177.0",
+    suggestedMinVersion: suggestedVersions.runtimes.codex?.version,
+    reason: suggestedVersions.runtimes.codex?.reason,
+  });
+  expect(checkSuggestedVersion("codex", "0.177.3")).toBeNull();
+  expect(checkSuggestedVersion("codex", "0.178.0")).toBeNull();
   expect(checkSuggestedVersion("claude", "2.1.321 (Claude Code)")).toBeNull();
 });
 

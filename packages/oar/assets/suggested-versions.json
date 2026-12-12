@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-26",
+  "updatedAt": "2026-12-12",
   "runtimes": {
     "codex": {
-      "version": "0.166.0",
-      "reason": "Supports GPT-6.2 models (gpt-6.2-sol, gpt-6.2-astra)",
-      "verifiedAt": "2026-11-26",
-      "evidence": "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
+      "version": "0.177.3",
+      "reason": "Supports GPT-6.3 Astra (gpt-6.3-astra)",
+      "verifiedAt": "2026-12-12",
+      "evidence": "https://github.com/openai/codex/blob/rust-v0.177.3/codex-rs/models-manager/models.json"
     },
     "claude": {
       "version": "2.1.321",
