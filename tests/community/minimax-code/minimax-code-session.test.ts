@@ -71,6 +71,9 @@ test("the runtime is a community ACP runtime over a process", () => {
   assert.equal(rt.id, "minimax-code");
   assert.equal(rt.brand.name, "MiniMax Code");
   assert.equal(typeof rt.refusedSessionOptions?.launchArgs, "string");
+  expect(rt.refusedSessionOptions?.appendSystemPrompt).toBeUndefined();
+  expect(rt.resumedSessionOptions?.appendSystemPrompt).toEqual({ provided: "immediate", omitted: "default" });
+  expect(() => { minimaxCodeAcpProfile.validateOptions?.({ cwd: "/w", appendSystemPrompt: "  " }); }).toThrow(UnsupportedOptionError);
   assert.equal(typeof rt.refusedSessionOptions?.systemPrompt, "string");
   assert.equal(typeof rt.refusedSessionOptions?.fork, "string");
   assert.equal(typeof rt.installation, "function");

@@ -11,7 +11,7 @@ import { givenMcpServers } from "../../shared/mcp-servers.js";
 import { checkSessionName, refuseSessionOptions } from "../../shared/session-options.js";
 import { handOverMcpConfig, sweepAbandonedMcpConfigs } from "./mcp-config.js";
 import { CLAUDE_QUESTION_ARGS, CLAUDE_QUESTION_DISALLOWED } from "./user-questions.js";
-import { claudePromptFiles } from "./prompt-files.js";
+import { nativePromptFiles } from "../../shared/prompt-files.js";
 
 /*
  * Starting the claude process for one session: SessionOptions as flags.
@@ -120,9 +120,9 @@ export async function launchClaude(command: string, sessionId: string, options: 
     await sweepAbandonedMcpConfigs();
   }
   let child: LineProcess | null = null;
-  let prompts: Awaited<ReturnType<typeof claudePromptFiles>> = null;
+  let prompts: Awaited<ReturnType<typeof nativePromptFiles>> = null;
   try {
-    prompts = await claudePromptFiles(options);
+    prompts = await nativePromptFiles("oar-claude-prompts-", options);
     child = spawnClaude(command, sessionId, options, mcpConfig?.path ?? null, tierSettings, [...permissions, ...prompts?.args ?? []], capture);
     // Exit also covers a failed asynchronous spawn. Both cleanups are idempotent.
     child.onExit(() => {
