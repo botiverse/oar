@@ -66,6 +66,17 @@ verdict where it gives one; otherwise `latest !== installed`.
 | lookup_failed | The release source could not be read; `detail` carries the runtime's or the network's words. |
 | version_unreadable | The installed or released version could not be read. |
 
+An `unavailable` check may also carry `installed` and `latest`, together,
+when the source reported a latest version for a copy the runtime's own
+updater cannot update (`package_manager`, `unmanaged_installation`,
+`updates_disabled`). `latest` is what the runtime's own release source
+reports, never a guess and never fetched by a second lookup, so a host can
+say "installed → latest is available; update it the way you installed it".
+They are never set on `lookup_failed` or `version_unreadable`, and their
+presence does not change the upgrade below: the check is still unavailable.
+Today only codex sets them: its `manual or unknown` row still names the
+latest version.
+
 ## Upgrade results
 
 | Kind | Meaning |
@@ -89,7 +100,7 @@ the native updater.
 | Runtime | checkUpdate reads | upgrade runs |
 | --- | --- | --- |
 | claude | `downloads.claude.ai/claude-code-releases/<channel>` (native) or the npm dist tag (npm copy, by layout or claude's recorded `installMethod`); channel from settings `autoUpdatesChannel`, held by `minimumVersion` | `claude update` |
-| codex | `codex doctor --json`, row `updates.status` (the JSON decides; doctor exits 1 when any row fails) | `codex update` |
+| codex | `codex doctor --json`, row `updates.status` (the JSON decides; doctor exits 1 when any row fails); `update action: manual or unknown` is `unmanaged_installation` with `installed` and `latest` | `codex update` |
 | devin | the release manifest named by the standalone installer's `distribution` marker beside the binary; Homebrew, Desktop and portal builds have none (`unsupported_installation`) | none: `devin update` asks for confirmation and has no `--yes` |
 | factory | `droid update --check` (exits 0 either way: "Update available: X" or "Already up to date!" decides) | `droid update` |
 | grok | `grok update --check --json` (exit is always 0; `error` decides) | `grok update` |
