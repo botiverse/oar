@@ -353,7 +353,7 @@ export function openScriptTerminal(input: OpenClaudeLimitResetTerminalInput, hos
   const onDaemonExit = (): void => {
     signalTree("SIGKILL");
   };
-  const markDrained = (): void => {
+  const markDrained = (timedOut = false): void => {
     if (drained) { return; }
     drained = true;
     exited = true;
@@ -362,6 +362,8 @@ export function openScriptTerminal(input: OpenClaudeLimitResetTerminalInput, hos
     if (tail.length > 0) {
       for (const listener of dataListeners) { listener(tail); }
     }
+    // Release our read end on drain timeout so a surviving descendant cannot keep the host alive or emit late data.
+    if (timedOut && typeof child.stdout.destroy === "function") { child.stdout.destroy(); }
     for (const listener of exitListeners) { listener(); }
   };
   const markProcessExited = (): void => {
@@ -369,19 +371,20 @@ export function openScriptTerminal(input: OpenClaudeLimitResetTerminalInput, hos
     exited = true;
     if (stdoutEnded) { markDrained(); return; }
     if (!drained) {
-      drainTimer = setTimeout(markDrained, PIPE_DRAIN_MS);
+      drainTimer = setTimeout(() => { markDrained(true); }, PIPE_DRAIN_MS);
       drainTimer.unref();
     }
   };
   const releaseMarker = trackEnvironmentMarker(marker.entry);
   child.once("exit", markProcessExited);
-  child.once("close", markDrained);
+  child.once("close", () => { markDrained(); });
   child.stdout.once("end", () => {
     stdoutEnded = true;
     if (exited) { markDrained(); }
   });
-  child.once("error", markDrained);
+  child.once("error", () => { markDrained(); });
   child.stdin.on("error", () => {});
+  child.stdout.on("error", () => {});
   liveTerminals.add(onDaemonExit);
   if (!exitHookInstalled) {
     exitHookInstalled = true;
@@ -414,6 +417,7 @@ export function openScriptTerminal(input: OpenClaudeLimitResetTerminalInput, hos
       if (!readingStdout) {
         readingStdout = true;
         child.stdout.on("data", (chunk: Buffer) => {
+          if (drained) { return; }
           if (!exited && Date.now() - observedAt >= OBSERVE_EVERY_MS) { observe(host.listProcesses()); }
           const text = decoder.write(chunk);
           for (const each of dataListeners) { each(text); }

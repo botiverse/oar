@@ -61,11 +61,13 @@ test("openScriptTerminal waits for buffered stdout after exit, flushes trailing 
   await terminal?.kill();
 });
 
-test("openScriptTerminal fires onExit once after bounded drain fallback if stdout never closes", async () => {
-  const { child, terminal, events } = recordFakeTerminal();
+test("openScriptTerminal closes stdout on drain timeout, drops late data, and fires onExit once", async () => {
+  const { child, stdout, terminal, events } = recordFakeTerminal();
   child.emit("exit", 0, null);
   expect(events).toEqual([]);
   await vi.advanceTimersByTimeAsync(2500);
+  expect(stdout.destroyed).toBe(true);
+  stdout.emit("data", Buffer.from("late"));
   child.emit("close", 0, null);
   expect(events).toEqual(["exit"]);
   await terminal?.kill();
