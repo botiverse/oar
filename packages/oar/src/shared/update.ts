@@ -197,6 +197,20 @@ export async function upgradeExecutable(
   return runNativeUpgrade(installation.command, before, updater, options);
 }
 
+// Check each stream separately. Joining them could splice two lines or hide
+// an npm diagnostic behind a progress message with no trailing newline.
+const NPM_PERMISSION = /^npm (?:error|ERR!) code (?:EACCES|EPERM)[ \t]*$/mu;
+
+function upgradeFailureReason(run: IsolatedResult): NonNullable<Extract<UpgradeResult, { kind: "failed" }>["reason"]> {
+  if (run.timedOut) {
+    return "timed_out";
+  }
+  if (run.exitCode !== 0 && (NPM_PERMISSION.test(run.stderr) || NPM_PERMISSION.test(run.stdout))) {
+    return "permission_denied";
+  }
+  return "unknown";
+}
+
 /** Run the native updater and compare the very same executable with its pre-update version. */
 export async function runNativeUpgrade(
   command: string, before: string | undefined, updater: Pick<NativeUpdater, "args" | "env">, options: UpgradeOptions = {},
@@ -211,7 +225,7 @@ export async function runNativeUpgrade(
     return { kind: "upgraded", from: before, to: after, output };
   }
   if (run.exitCode !== 0 || after === undefined) {
-    return { kind: "failed", exitCode: run.exitCode, output };
+    return { kind: "failed", reason: upgradeFailureReason(run), exitCode: run.exitCode, output };
   }
   return { kind: "unchanged", version: after, output };
 }
