@@ -176,6 +176,12 @@ observed (`timeout`, `failed` or `machine_offline`), plus any bundled list
 it supplies. The historical `toModelListing` mapper and `ListingFailure`
 type are internal reference code, not public exports.
 
+`ModelEntry.effortLevels` determines which effort IDs the model offers.
+Optional `effortDetails` entries carry `{ id, displayName?, description? }`
+in the same order. Codex supplies this array when any level has native text.
+An entry can have just its ID. Hosts can localize known IDs and show the
+native display name or raw ID for unfamiliar levels.
+
 `ModelEntry.serviceTiers` keeps the native tier IDs. The optional
 `serviceTierDetails` array has `{ id, displayName?, description? }` entries
 in the same order, with native labels and descriptions only. Missing text
