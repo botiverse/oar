@@ -1021,6 +1021,12 @@ was incomplete and does not justify refusing an append on resume.
 paginates `model/list`. `model` is the selectable identity, `displayName` is
 presentation, hidden entries are omitted, and reasoning levels plus
 `serviceTiers[].id` / `defaultServiceTier` come from that same native picker.
+`effortLevels` preserves the order of `supportedReasoningEfforts[].reasoningEffort`.
+When any level supplies text, `effortDetails` pairs those same IDs with native
+descriptions and any display names. On 0.177.3 the app-server returned
+descriptions without display names. Only GPT-6.3 Astra in the observed catalog
+offered `persistent`. The adapter has no fixed list of levels.
+
 OAR also reports `serviceTierDetails` in the same order as `serviceTiers`,
 mapping each native tier's `name` to `displayName` and retaining its
 `description`. Missing text stays absent. Duplicate IDs retain the first

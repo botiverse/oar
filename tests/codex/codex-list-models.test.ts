@@ -202,3 +202,32 @@ test("codex lister kills the process on timeout", async () => {
   await expect(codexListModels(installation, { timeoutMs: 20 })).rejects.toThrow(/Failed to list Codex models/u);
   expect(fake.killed()).toBe(true);
 });
+
+test("reasoning details keep native order, unknown ids and partial copy on their own model", async () => {
+  spawnLineProcess.mockReturnValue(splitReplies({
+    data: [
+      { model: "first", supportedReasoningEfforts: [
+        { reasoningEffort: "ultra" },
+        { description: "no id" },
+        { reasoningEffort: "persistent", description: "Keep working on long-running tasks" },
+        { reasoningEffort: "future", displayName: "Future mode", description: "  " },
+      ] },
+      { model: "second", supportedReasoningEfforts: [{ reasoningEffort: "ultra" }] },
+      { model: "empty", supportedReasoningEfforts: [] },
+      { model: "absent" },
+    ], nextCursor: null,
+  }));
+  await expect(codexListModels(installation)).resolves.toEqual({
+    kind: "ok",
+    models: [
+      { id: "first", effortLevels: ["ultra", "persistent", "future"], effortDetails: [
+        { id: "ultra" },
+        { id: "persistent", description: "Keep working on long-running tasks" },
+        { id: "future", displayName: "Future mode" },
+      ] },
+      { id: "second", effortLevels: ["ultra"] },
+      { id: "empty", effortLevels: [] },
+      { id: "absent" },
+    ],
+  });
+});
