@@ -1,3 +1,4 @@
+import type { miniMaxCodeLogin } from "./login.js";
 import type { RuntimeBrand } from "../../contracts/brand.js";
 import type { Runtime } from "../../contracts/runtime.js";
 import { defineRedactedRuntime } from "../../shared/runtime.js";
@@ -45,7 +46,7 @@ const minimaxCodeBrand: RuntimeBrand = {
 };
 
 /** A MiniMax Code runtime: its probe, installer and refusals are always there. */
-export type MiniMaxCodeRuntime = Runtime & Required<Pick<Runtime, "installation" | "install" | "installPlan" | "refusedSessionOptions">>;
+export type MiniMaxCodeRuntime = Runtime & Required<Pick<Runtime, "installation" | "install" | "installPlan" | "refusedSessionOptions">> & { readonly login: typeof miniMaxCodeLogin };
 
 /**
  * MiniMax Code, driven through its ACP server (`mcode acp`, docs/runtimes/minimax-code.md).
@@ -62,6 +63,7 @@ export function createMiniMaxCodeRuntime(): MiniMaxCodeRuntime {
     installation: minimaxCodeInstallation,
     installPlan: minimaxCodeInstallPlan,
     install: minimaxCodeInstall,
+    login: onFirstCall(async () => { const { miniMaxCodeLogin } = await import("./login.js"); return miniMaxCodeLogin; }),
     session: onFirstCall(async () => {
       const { minimaxCodeSession } = await import("./session.js");
       return minimaxCodeSession;
