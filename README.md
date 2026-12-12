@@ -204,6 +204,12 @@ host adds one with its own deployment and credentials, so they are not in
         Mistral Vibe
       </a>
     </td>
+    <td align="center" width="112">
+      <a href="docs/runtimes/oi.md">
+        <img src="packages/oar/assets/brands/oi.svg" width="32" height="32" alt=""><br>
+        oi
+      </a>
+    </td>
   </tr>
 </table>
 

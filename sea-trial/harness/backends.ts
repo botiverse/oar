@@ -37,6 +37,7 @@ import { opencodeSharedBackend } from "./opencode-shared.js";
 import { bottegaRuntime } from "../../packages/oar/src/runtimes/bottega/index.js";
 import { startBottegaAimock } from "./bottega-aimock.js";
 import { startVibeAimock } from "./vibe-aimock.js";
+import { oiAimockBackend } from "./oi-aimock.js";
 import { createVibeRuntime } from "../../packages/oar/src/community/vibe/index.js";
 
 const claudeSession = claudeRuntime.session;
@@ -258,6 +259,7 @@ export async function selectBackend(target: string): Promise<Backend> {
       const listModels: Runtime["listModels"] = async (installation, options) => { const listed = await vibe.listModels(installation, { ...options, cwd: aimock.cwd, env: { ...options?.env, ...aimock.env } }); return listed; };
       return { aimock, runtime: { ...vibe, id: target, session: open, listModels } };
     }
+    case "oi-aimock": return oiAimockBackend(target);
     case "antigravity-aimock": return acpBackend("antigravity");
     case "kimi-aimock": return acpBackend("kimi");
     case "grok-aimock": return acpBackend("grok");
