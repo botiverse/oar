@@ -10,6 +10,7 @@ export { mcpStartupOf, type McpStartupStatus } from "./mcp-startup.js";
 export { graphOf } from "./graph.js";
 export type { KnownControl } from "./events.js";
 export { initialStatus, reduceStatus, statusOf } from "./agent-status.js";
+export { createStatusFold } from "./status-fold.js";
 export type { AgentStatus, RunningPhase, StatusState } from "./agent-status.js";
 export { observeStalls } from "./stall-observer.js";
 export type { StallInfo } from "./stall-observer.js";
