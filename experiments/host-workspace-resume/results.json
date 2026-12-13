@@ -1,0 +1,141 @@
+{
+  "runtimeId": "dsh",
+  "version": "0.2.2-rc.5",
+  "model": "redacted-local-route",
+  "passed": true,
+  "steps": [
+    {
+      "step": "probe-runtime",
+      "ok": true,
+      "detail": {
+        "runtimeId": "dsh",
+        "version": "0.2.2-rc.5"
+      },
+      "at": "2026-12-13T14:01:56.776Z"
+    },
+    {
+      "step": "failure-unmounted-dir",
+      "ok": true,
+      "detail": {
+        "ok": false,
+        "reason": "not_a_mount_point",
+        "isMountPoint": false,
+        "sentinel": null,
+        "sessionOpened": false
+      },
+      "at": "2026-12-13T14:01:56.776Z"
+    },
+    {
+      "step": "failure-wrong-ref",
+      "ok": true,
+      "detail": {
+        "ok": false,
+        "reason": "sentinel_mismatch",
+        "isMountPoint": true,
+        "sentinel": "other",
+        "releaseExitCode": 0,
+        "sessionOpened": false
+      },
+      "at": "2026-12-13T14:01:58.699Z"
+    },
+    {
+      "step": "restore-and-verify",
+      "ok": true,
+      "detail": {
+        "ok": true,
+        "reason": "ok",
+        "isMountPoint": true,
+        "sentinel": "ws"
+      },
+      "at": "2026-12-13T14:02:00.482Z"
+    },
+    {
+      "step": "open-session",
+      "ok": true,
+      "detail": {
+        "sessionIdLength": 36,
+        "stateSaved": true
+      },
+      "at": "2026-12-13T14:02:03.036Z"
+    },
+    {
+      "step": "turn-1-write",
+      "ok": true,
+      "detail": {
+        "outcome": {
+          "kind": "completed"
+        },
+        "diskMatchesMarker1": true
+      },
+      "at": "2026-12-13T14:02:24.894Z"
+    },
+    {
+      "step": "dispose",
+      "ok": true,
+      "detail": {
+        "execution": "process"
+      },
+      "at": "2026-12-13T14:02:24.965Z"
+    },
+    {
+      "step": "host-rotate-marker",
+      "ok": true,
+      "detail": {
+        "marker2Length": 41,
+        "differsFromMarker1": true
+      },
+      "at": "2026-12-13T14:02:24.967Z"
+    },
+    {
+      "step": "release-and-verify-unmounted",
+      "ok": true,
+      "detail": {
+        "exitCode": 0,
+        "markerVisibleAfterUnmount": false,
+        "stillMountedAfterUnmount": false
+      },
+      "at": "2026-12-13T14:02:25.014Z"
+    },
+    {
+      "step": "remount-and-verify",
+      "ok": true,
+      "detail": {
+        "ok": true,
+        "reason": "ok",
+        "isMountPoint": true,
+        "sentinel": "ws"
+      },
+      "at": "2026-12-13T14:02:26.784Z"
+    },
+    {
+      "step": "resume-session",
+      "ok": true,
+      "detail": {
+        "sameNativeSessionId": true
+      },
+      "at": "2026-12-13T14:02:27.972Z"
+    },
+    {
+      "step": "turn-2-read-after-remount",
+      "ok": true,
+      "detail": {
+        "outcome": {
+          "kind": "completed"
+        },
+        "replyHasMarker2": true,
+        "toolSawMarker2": true,
+        "replyHasStaleMarker1": false
+      },
+      "at": "2026-12-13T14:02:33.745Z"
+    },
+    {
+      "step": "final-release",
+      "ok": true,
+      "detail": {
+        "exitCode": 0,
+        "stillMountedAfterFinalRelease": false
+      },
+      "at": "2026-12-13T14:02:33.868Z"
+    }
+  ]
+}

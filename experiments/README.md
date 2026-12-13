@@ -1,5 +1,7 @@
 # experiments
 
+- [Host-owned workspace resume across unmount](host-workspace-resume/README.md) verifies refusing before `session()` on an unmounted or wrong tree, persisting the workspace ref with exact `cwd` and native session ID, and reading an out-of-band file update after a real unmount and remount.
+
 - [Questions to the user](user-questions-2026-11-25.md) records what Claude and Codex put on the wire for a question, its answers, a decline and an interrupt.
 
 - [Kimi 2.7.2 KAP wire contract](kimi-kap-wire/README.md) follows session creation through model selection, tool calls, usage, cancellation, compaction and child-agent completion.
