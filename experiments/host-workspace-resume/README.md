@@ -11,36 +11,51 @@ commands (`--restore` and `--release`) that receive `WS_REF` and `WS_CWD`.
 
 ## Lifecycle and checks
 
-1. **Refuse before `session()` when unmounted.** An empty directory is not
-   enough: `probe.ts` checks that `cwd` is a mount point (`lstat.dev` differs
-   from its parent) and stops before calling `session()`.
+1. **Refuse before any host command when `cwd` is already mounted, and refuse
+   before `session()` when unmounted.** An empty directory is not enough:
+   `probe.ts` checks that `cwd` is a mount point (`lstat.dev` differs from its
+   parent) and requires `not_a_mount_point` with no sentinel. If `cwd` is
+   already mounted, it stops without calling `--restore`, `--release`, or
+   `session()`.
 2. **Refuse before `session()` when the wrong tree is mounted.** It mounts
-   `--wrong-ref` at `cwd`, sees `.workspace-id` mismatch, releases it, and
-   stops before calling `session()`.
+   `--wrong-ref` at `cwd`, requires an actual mount (`isMountPoint: true`) with
+   `.workspace-id === wrongRef` (`sentinel_mismatch`), releases that owned
+   mount, confirms it is unmounted, and stops before calling `session()`.
 3. **Restore and verify the target workspace**, checking both mount state and
    `.workspace-id === ref`.
 4. **Open and persist state together.** Saves `{ workspaceRef, cwd, runtimeId,
    nativeSessionId }` as JSON, keeping the exact `cwd` string (no `realpath`).
-5. **Turn 1.** Asks the agent to write `marker1` to `marker.txt`; confirms the
-   file on disk matches `marker1`.
-6. **Dispose and account for writers.** Calls `session.dispose()`. For
-   process-owned runtimes (such as `dsh` and `claude`), disposal terminates the
-   runtime process.
+5. **Turn 1.** Asks the agent to write `marker1` to `marker.txt`; requires
+   `outcome.kind === "completed"` and confirms the file on disk matches
+   `marker1`.
+6. **Dispose and account for writers.** Both session opens are wrapped in
+   `try/finally` so `dispose()` runs before any owned-mount release on errors
+   (including state-save, disk-mismatch, and resumed-ID failures). Scoped to
+   the tested `dsh` process runtime (`execution: "process"`). If `dispose()`
+   fails (writer shutdown is uncertain), the probe retains the mount for
+   recovery instead of calling `--release`.
 7. **Rotate `marker.txt` out-of-band.** The host replaces `marker.txt` with
-   `marker2` (never shown to the agent in Turn 1). This prevents Turn 2 from
-   passing by recalling `marker1` from conversation memory.
+   `marker2` (never shown to the agent in Turn 1) and checks the rotation
+   strictly. This prevents Turn 2 from passing by recalling `marker1` from
+   conversation memory.
 8. **Persist and unmount.** Runs `--release` (which must commit/persist any
-   overlay before unmounting, because unmounting discards an uncommitted
-   overlay). Asserts `marker.txt` is no longer visible and `cwd` is no longer a
-   mount point.
+   overlay without publishing changes, then unmount). Asserts `marker.txt` is
+   no longer visible and `cwd` is no longer a mount point.
 9. **Reload state, restore at the exact saved `cwd`, and re-verify** both mount
    state and `.workspace-id`.
 10. **Resume and Turn 2.** Opens `runtime.session(installation, { cwd: saved.cwd,
-    resume: saved.nativeSessionId })`, asks the agent to read `marker.txt` with
-    a tool, and asserts both the reply and a `tool_call_ended` output contain
-    `marker2` (and the reply does not echo stale `marker1`).
-11. **Final release.** Unmounting does not decide whether the workspace is
-    published or discarded; the host makes that decision separately.
+    resume: saved.nativeSessionId })`, requires `resumed.id === saved.nativeSessionId`,
+    asks the agent to read `marker.txt` with a tool, and requires
+    `outcome.kind === "completed"`, both the reply and a `tool_call_ended`
+    output containing `marker2`, and no stale `marker1` in the reply.
+11. **Final release.** Disposes the resumed session, releases the owned mount,
+    and confirms it is unmounted. Unmounting does not decide whether the
+    workspace is published or discarded; a failed probe must not implicitly
+    publish changes.
+
+`summary.passed` requires every step above (including marker rotation,
+`completed` on both turns, no stale `marker1`, matching native session ID, and
+clean final release).
 
 ## Run
 
@@ -55,6 +70,12 @@ pnpm tsx experiments/host-workspace-resume/probe.ts dsh \
 
 ## Limits and caveats
 
+- **Distinct-device mount check.** `isMountPoint()` compares
+  `lstatSync(cwd).dev` with `lstatSync(dirname(cwd)).dev`. That works for
+  distinct-device mounts (such as FUSE or tmpfs) but cannot detect same-device
+  bind mounts.
+- **Scoped to `dsh` (`execution: "process"`).** `probe.ts` rejects other
+  runtime IDs so disposal and cleanup semantics match what was tested.
 - **Local runtimes only.** Remote runtimes such as
   [Cybion](../../docs/runtimes/cybion.md) run on the server and never receive
   the host's local `cwd`.
@@ -88,12 +109,20 @@ Selected, redacted output is in [`results.json`](results.json) (run
 Observed results (`passed: true`):
 
 - `failure-unmounted-dir`: rejected with `not_a_mount_point`, `sessionOpened: false`
-- `failure-wrong-ref`: rejected with `sentinel_mismatch` (`sentinel: "other"`), `sessionOpened: false`
+- `failure-wrong-ref-release`: `exitCode: 0`, `stillMounted: false`, `retainedRef: null`
+- `failure-wrong-ref`: rejected with `sentinel_mismatch` (`isMountPoint: true`, `sentinel: "other"`), `released: true`, `sessionOpened: false`
 - `restore-and-verify`: passed (`isMountPoint: true`, `sentinel: "ws"`)
 - `turn-1-write`: completed, `diskMatchesMarker1: true`
+- `dispose`: `execution: "process"`, `error: null`
 - `host-rotate-marker`: `marker2` differs from `marker1`
 - `release-and-verify-unmounted`: `exitCode: 0`, `markerVisibleAfterUnmount: false`, `stillMountedAfterUnmount: false`
 - `remount-and-verify`: passed (`isMountPoint: true`, `sentinel: "ws"`)
 - `resume-session`: `sameNativeSessionId: true`
 - `turn-2-read-after-remount`: completed, `replyHasMarker2: true`, `toolSawMarker2: true`, `replyHasStaleMarker1: false`
-- `final-release`: `exitCode: 0`, `stillMountedAfterFinalRelease: false`
+- `dispose-resumed`: `execution: "process"`, `error: null`
+- `final-release`: `exitCode: 0`, `stillMounted: false`, `retainedRef: null`
+
+Negative controls (offline, logging host commands):
+
+- **Empty directory + no-op restore:** `failure-wrong-ref` failed with `not_a_mount_point`, `passed: false`, exit non-zero, and `--release` was not called.
+- **Pre-existing mount (`/tmp` on tmpfs):** `failure-unmounted-dir` failed with `isMountPoint: true` (`missing_sentinel`), `passed: false`, exit non-zero, and zero host commands were invoked.

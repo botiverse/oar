@@ -1,6 +1,7 @@
 /**
- * HOST-OWNED WORKSPACE RESUME: resume a conversation across a real unmount
- * and remount at the same absolute `cwd`, using host-supplied shell commands.
+ * HOST-OWNED WORKSPACE RESUME: resume a `dsh` conversation across a real
+ * unmount and remount at the same absolute `cwd`, using host-supplied shell
+ * commands.
  *
  * No provider interface is defined here (docs/design/decisions.md, #1485).
  * The host prepares and verifies the mount before calling `session()`, persists
@@ -8,13 +9,18 @@
  * writers remain after `dispose()`, persists the tree before unmounting, and
  * verifies the remounted tree carries the expected `.workspace-id` sentinel.
  *
- * To avoid the conversation-memory trap, Turn 1 writes `marker.txt` with
- * `marker1`; after `dispose()`, the host replaces `marker.txt` with `marker2`
- * (never shown in Turn 1) before releasing. Turn 2 must read `marker2` back
- * from the remounted tree.
+ * Scoped to the tested `dsh` runtime (`execution: "process"`). To avoid the
+ * conversation-memory trap, Turn 1 writes `marker.txt` with `marker1`; after
+ * `dispose()`, the host replaces `marker.txt` with `marker2` (never shown in
+ * Turn 1) before releasing. Turn 2 must end `completed`, read `marker2` with a
+ * tool, and must not echo stale `marker1`.
+ *
+ * Mount detection compares `lstatSync(cwd).dev` with `lstatSync(dirname(cwd)).dev`,
+ * which assumes the mount uses a distinct device id (same-device bind mounts
+ * are invisible to this check).
  *
  * Run:
- *   pnpm tsx experiments/host-workspace-resume/probe.ts <runtime> \
+ *   pnpm tsx experiments/host-workspace-resume/probe.ts dsh \
  *     --cwd <abs-path> --ref <id> --wrong-ref <id> \
  *     --restore "<cmd>" --release "<cmd>" [--model <id>] [--state <file>] [--out <dir>]
  *
@@ -87,11 +93,16 @@ function requireFlag(args: readonly string[], name: string): string {
 function parseConfig(argv: readonly string[]): Config {
   const [runtimeId] = argv;
   if (runtimeId === undefined || runtimeId.startsWith("--")) {
-    throw new Error("Usage: probe.ts <runtime> --cwd <abs> --ref <id> --wrong-ref <id> --restore <cmd> --release <cmd> [--model <id>] [--state <file>] [--out <dir>]");
+    throw new Error("Usage: probe.ts dsh --cwd <abs> --ref <id> --wrong-ref <id> --restore <cmd> --release <cmd> [--model <id>] [--state <file>] [--out <dir>]");
   }
   const cwd = requireFlag(argv, "--cwd");
   if (!path.isAbsolute(cwd)) {
     throw new Error(`--cwd must be an absolute path: ${cwd}`);
+  }
+  const ref = requireFlag(argv, "--ref");
+  const wrongRef = requireFlag(argv, "--wrong-ref");
+  if (ref === wrongRef) {
+    throw new Error("--ref and --wrong-ref must differ");
   }
   const outDir = readFlag(argv, "--out")
     ?? path.join(process.cwd(), "oar-trial-run", `host-workspace-resume-${new Date().toISOString().replaceAll(":", "-")}`);
@@ -99,8 +110,8 @@ function parseConfig(argv: readonly string[]): Config {
   return {
     runtimeId,
     cwd,
-    ref: requireFlag(argv, "--ref"),
-    wrongRef: requireFlag(argv, "--wrong-ref"),
+    ref,
+    wrongRef,
     restore: requireFlag(argv, "--restore"),
     release: requireFlag(argv, "--release"),
     model: readFlag(argv, "--model"),
@@ -131,6 +142,7 @@ function runHostCommand(command: string, ref: string, cwd: string): { readonly e
   }
 }
 
+/** True when `dir` sits on a different device id than its parent (misses same-device bind mounts). */
 function isMountPoint(dir: string): boolean {
   if (!existsSync(dir)) {
     return false;
@@ -166,7 +178,7 @@ function saveState(file: string, state: SavedState): void {
 function loadState(file: string): SavedState {
   const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
   if (typeof parsed !== "object" || parsed === null) {
-    throw new Error("Saved state is not an object");
+    throw new TypeError("Saved state is not an object");
   }
   const workspaceRef = "workspaceRef" in parsed ? parsed.workspaceRef : undefined;
   const cwd = "cwd" in parsed ? parsed.cwd : undefined;
@@ -205,6 +217,15 @@ function ensureOk(ok: boolean, message: string): void {
   }
 }
 
+async function safeDispose(session: Session): Promise<{ readonly disposed: boolean; readonly error: string | null }> {
+  try {
+    await session.dispose();
+    return { disposed: true, error: null };
+  } catch (error) {
+    return { disposed: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 async function run(): Promise<void> {
   const config = parseConfig(process.argv.slice(2));
   if (config.runtimeId === "cybion") {
@@ -212,6 +233,9 @@ async function run(): Promise<void> {
   }
   if (config.runtimeId === "pi-durable") {
     throw new Error("pi-durable dispose() only detaches an observer; confirm no remaining writers in the host before unmounting");
+  }
+  if (config.runtimeId !== "dsh") {
+    throw new Error(`This example is scoped to the tested dsh process runtime (got ${config.runtimeId})`);
   }
 
   mkdirSync(config.outDir, { recursive: true });
@@ -224,164 +248,264 @@ async function run(): Promise<void> {
   const version = installation.via === "executable" ? installation.version : "unknown";
   recordStep(steps, { step: "probe-runtime", ok: true, detail: { runtimeId: config.runtimeId, version } });
 
-  // Failure path 1: empty / unmounted directory must stop before session().
-  const unmountedVerify = verifyWorkspace(config.ref, config.cwd);
-  recordStep(steps, {
-    step: "failure-unmounted-dir",
-    ok: !unmountedVerify.ok,
-    detail: { ...unmountedVerify, sessionOpened: false },
-  });
-  ensureOk(!unmountedVerify.ok, "Expected unmounted directory check to fail before session()");
+  // Track the mount owned by this probe so we never release a pre-existing mount
+  // and never release while writer shutdown is uncertain.
+  let ownedMountRef: string | null = null;
+  let writerShutdownUncertain = false;
 
-  // Failure path 2: wrong workspace ref mounted at the same cwd must stop before session().
-  const wrongRestore = runHostCommand(config.restore, config.wrongRef, config.cwd);
-  ensureOk(wrongRestore.exitCode === 0, `restore wrongRef failed: ${wrongRestore.output}`);
-  const wrongVerify = verifyWorkspace(config.ref, config.cwd);
-  const wrongRelease = runHostCommand(config.release, config.wrongRef, config.cwd);
-  recordStep(steps, {
-    step: "failure-wrong-ref",
-    ok: !wrongVerify.ok && wrongRelease.exitCode === 0,
-    detail: { ...wrongVerify, releaseExitCode: wrongRelease.exitCode, sessionOpened: false },
-  });
-  ensureOk(!wrongVerify.ok, "Expected wrong-ref verification to fail before session()");
-  ensureOk(wrongRelease.exitCode === 0, `release wrongRef failed: ${wrongRelease.output}`);
+  const releaseOwnedMount = (step: string): boolean => {
+    if (ownedMountRef === null) {
+      return true;
+    }
+    if (writerShutdownUncertain) {
+      recordStep(steps, {
+        step,
+        ok: false,
+        detail: { reason: "writer_shutdown_uncertain", retainedRef: ownedMountRef },
+      });
+      return false;
+    }
+    const ref = ownedMountRef;
+    const released = runHostCommand(config.release, ref, config.cwd);
+    const stillMounted = isMountPoint(config.cwd);
+    const ok = released.exitCode === 0 && !stillMounted;
+    if (ok) {
+      ownedMountRef = null;
+    }
+    recordStep(steps, {
+      step,
+      ok,
+      detail: { exitCode: released.exitCode, stillMounted, retainedRef: ownedMountRef },
+    });
+    return ok;
+  };
 
-  // Restore target workspace and verify mount + sentinel before opening session.
-  const firstRestore = runHostCommand(config.restore, config.ref, config.cwd);
-  ensureOk(firstRestore.exitCode === 0, `restore failed: ${firstRestore.output}`);
-  const firstVerify = verifyWorkspace(config.ref, config.cwd);
-  recordStep(steps, { step: "restore-and-verify", ok: firstVerify.ok, detail: { ...firstVerify } });
-  ensureOk(firstVerify.ok, `Mount verification failed before opening session: ${firstVerify.reason}`);
+  let passed = false;
+  let failure: Error | null = null;
 
-  // Open session and persist workspace ref + exact cwd + native session id together.
-  const modelOption = config.model === undefined ? {} : { model: config.model };
-  const session = await runtime.session(installation, { cwd: config.cwd, ...modelOption });
-  saveState(config.stateFile, {
-    workspaceRef: config.ref,
-    cwd: config.cwd,
-    runtimeId: config.runtimeId,
-    nativeSessionId: session.id,
-  });
-  recordStep(steps, { step: "open-session", ok: true, detail: { sessionIdLength: session.id.length, stateSaved: true } });
+  try {
+    // Failure path 1: stop before any host command if cwd is already mounted;
+    // require specifically `not_a_mount_point` on an unmounted directory.
+    const unmountedVerify = verifyWorkspace(config.ref, config.cwd);
+    const unmountedOk = !unmountedVerify.ok
+      && !unmountedVerify.isMountPoint
+      && unmountedVerify.reason === "not_a_mount_point"
+      && unmountedVerify.sentinel === null;
+    recordStep(steps, {
+      step: "failure-unmounted-dir",
+      ok: unmountedOk,
+      detail: { ...unmountedVerify, sessionOpened: false },
+    });
+    ensureOk(unmountedOk, `Expected unmounted directory before any host command (reason=${unmountedVerify.reason})`);
 
-  // Turn 1: agent writes marker1 to marker.txt.
-  const marker1 = `turn1-${randomUUID()}`;
-  const turn1 = await promptAndWait(
-    session,
-    `Write the exact text ${marker1} (with no extra commentary in the file) to ${MARKER_FILE} in the current working directory. Reply with ok.`,
-    { timeoutMs: TURN_TIMEOUT_MS },
-  );
-  const marker1Path = path.join(config.cwd, MARKER_FILE);
-  const marker1Disk = existsSync(marker1Path) ? readFileSync(marker1Path, "utf8").trim() : null;
-  const turn1Ok = turn1.kind === "ended" && marker1Disk === marker1;
-  recordStep(steps, {
-    step: "turn-1-write",
-    ok: turn1Ok,
-    detail: {
-      outcome: turn1.kind === "ended" ? turn1.outcome : turn1.kind,
-      diskMatchesMarker1: marker1Disk === marker1,
-    },
-  });
-  ensureOk(turn1Ok, `Turn 1 did not write expected marker1 (disk=${String(marker1Disk)})`);
+    // Failure path 2: mount wrongRef at cwd, require a mounted tree carrying
+    // wrongRef's sentinel, refuse before session(), and confirm release unmounts it.
+    const wrongRestore = runHostCommand(config.restore, config.wrongRef, config.cwd);
+    ensureOk(wrongRestore.exitCode === 0, `restore wrongRef failed: ${wrongRestore.output}`);
+    if (isMountPoint(config.cwd)) {
+      ownedMountRef = config.wrongRef;
+    }
+    const wrongVerify = verifyWorkspace(config.ref, config.cwd);
+    const wrongMismatchOk = !wrongVerify.ok
+      && wrongVerify.isMountPoint
+      && wrongVerify.reason === "sentinel_mismatch"
+      && wrongVerify.sentinel === config.wrongRef;
+    const wrongReleased = releaseOwnedMount("failure-wrong-ref-release");
+    const wrongRefOk = wrongMismatchOk && wrongReleased;
+    recordStep(steps, {
+      step: "failure-wrong-ref",
+      ok: wrongRefOk,
+      detail: { ...wrongVerify, released: wrongReleased, sessionOpened: false },
+    });
+    ensureOk(wrongRefOk, `Expected mounted sentinel mismatch for wrongRef and clean release (reason=${wrongVerify.reason}, sentinel=${String(wrongVerify.sentinel)})`);
 
-  // Dispose ends the runtime process for process-owned runtimes (e.g. dsh, claude).
-  await session.dispose();
-  recordStep(steps, { step: "dispose", ok: true, detail: { execution: "process" } });
+    // Restore target workspace and verify mount + sentinel before opening session.
+    const firstRestore = runHostCommand(config.restore, config.ref, config.cwd);
+    ensureOk(firstRestore.exitCode === 0, `restore failed: ${firstRestore.output}`);
+    if (isMountPoint(config.cwd)) {
+      ownedMountRef = config.ref;
+    }
+    const firstVerify = verifyWorkspace(config.ref, config.cwd);
+    recordStep(steps, { step: "restore-and-verify", ok: firstVerify.ok, detail: { ...firstVerify } });
+    ensureOk(firstVerify.ok, `Mount verification failed before opening session: ${firstVerify.reason}`);
 
-  // Replace marker.txt out-of-band with marker2 (unseen by the agent in Turn 1).
-  const marker2 = `host-${randomUUID()}`;
-  writeFileSync(marker1Path, `${marker2}\n`, "utf8");
-  recordStep(steps, {
-    step: "host-rotate-marker",
-    ok: readFileSync(marker1Path, "utf8").trim() === marker2,
-    detail: { marker2Length: marker2.length, differsFromMarker1: marker2 !== marker1 },
-  });
+    // Open session, persist state, run Turn 1, and always dispose before releasing.
+    const modelOption = config.model === undefined ? {} : { model: config.model };
+    const marker1 = `turn1-${randomUUID()}`;
+    const marker1Path = path.join(config.cwd, MARKER_FILE);
+    let turn1Ok = false;
 
-  // Release: host persists changes (e.g. commit) and unmounts.
-  const released = runHostCommand(config.release, config.ref, config.cwd);
-  const markerVisibleAfterUnmount = existsSync(marker1Path);
-  const stillMountedAfterUnmount = isMountPoint(config.cwd);
-  const releaseOk = released.exitCode === 0 && !markerVisibleAfterUnmount && !stillMountedAfterUnmount;
-  recordStep(steps, {
-    step: "release-and-verify-unmounted",
-    ok: releaseOk,
-    detail: {
-      exitCode: released.exitCode,
-      markerVisibleAfterUnmount,
-      stillMountedAfterUnmount,
-    },
-  });
-  ensureOk(releaseOk, `Release failed or mount still visible: exit=${String(released.exitCode)}`);
+    const session = await runtime.session(installation, { cwd: config.cwd, ...modelOption });
+    try {
+      saveState(config.stateFile, {
+        workspaceRef: config.ref,
+        cwd: config.cwd,
+        runtimeId: config.runtimeId,
+        nativeSessionId: session.id,
+      });
+      recordStep(steps, { step: "open-session", ok: true, detail: { sessionIdLength: session.id.length, stateSaved: true } });
 
-  // Reload persisted state and restore at the exact saved cwd string.
-  const saved = loadState(config.stateFile);
-  const remount = runHostCommand(config.restore, saved.workspaceRef, saved.cwd);
-  ensureOk(remount.exitCode === 0, `remount failed: ${remount.output}`);
-  const remountVerify = verifyWorkspace(saved.workspaceRef, saved.cwd);
-  recordStep(steps, { step: "remount-and-verify", ok: remountVerify.ok, detail: { ...remountVerify } });
-  ensureOk(remountVerify.ok, `Remount verification failed before resuming: ${remountVerify.reason}`);
+      const turn1 = await promptAndWait(
+        session,
+        `Write the exact text ${marker1} (with no extra commentary in the file) to ${MARKER_FILE} in the current working directory. Reply with ok.`,
+        { timeoutMs: TURN_TIMEOUT_MS },
+      );
+      const marker1Disk = existsSync(marker1Path) ? readFileSync(marker1Path, "utf8").trim() : null;
+      const turn1Completed = turn1.kind === "ended" && turn1.outcome.kind === "completed";
+      turn1Ok = turn1Completed && marker1Disk === marker1;
+      recordStep(steps, {
+        step: "turn-1-write",
+        ok: turn1Ok,
+        detail: {
+          outcome: turn1.kind === "ended" ? turn1.outcome : turn1.kind,
+          diskMatchesMarker1: marker1Disk === marker1,
+        },
+      });
+      ensureOk(turn1Ok, `Turn 1 did not complete with expected marker1 (disk=${String(marker1Disk)})`);
+    } finally {
+      const disposed = await safeDispose(session);
+      if (!disposed.disposed) {
+        writerShutdownUncertain = true;
+      }
+      recordStep(steps, {
+        step: "dispose",
+        ok: disposed.disposed,
+        detail: { execution: "process", error: disposed.error },
+      });
+    }
+    ensureOk(!writerShutdownUncertain, "Session dispose failed; retaining mount for recovery");
 
-  // Resume with exact saved cwd and nativeSessionId.
-  const resumed = await runtime.session(installation, {
-    cwd: saved.cwd,
-    resume: saved.nativeSessionId,
-    ...modelOption,
-  });
-  const sameNativeSessionId = resumed.id === saved.nativeSessionId;
-  recordStep(steps, {
-    step: "resume-session",
-    ok: sameNativeSessionId,
-    detail: { sameNativeSessionId },
-  });
-  ensureOk(sameNativeSessionId, "Resumed session returned a different native session ID");
+    // Replace marker.txt out-of-band with marker2 (unseen by the agent in Turn 1).
+    const marker2 = `host-${randomUUID()}`;
+    writeFileSync(marker1Path, `${marker2}\n`, "utf8");
+    const markerRotated = existsSync(marker1Path)
+      && readFileSync(marker1Path, "utf8").trim() === marker2
+      && marker2 !== marker1;
+    recordStep(steps, {
+      step: "host-rotate-marker",
+      ok: markerRotated,
+      detail: { marker2Length: marker2.length, differsFromMarker1: marker2 !== marker1 },
+    });
+    ensureOk(markerRotated, "Out-of-band marker rotation failed");
 
-  const turn2 = await promptAndWait(
-    resumed,
-    `Read ${MARKER_FILE} from the current working directory right now using a tool (it may have changed since our last turn) and reply with its exact contents.`,
-    { timeoutMs: TURN_TIMEOUT_MS },
-  );
-  const seq = turn2.kind === "rejected" ? -1 : turn2.result.seq;
-  const reply = textAfter(resumed, seq);
-  const outputs = toolOutputs(resumed, seq);
-  const replyHasMarker2 = reply.includes(marker2);
-  const toolSawMarker2 = outputs.some((output) => output.includes(marker2));
-  const replyHasMarker1 = reply.includes(marker1);
-  const turn2Ok = turn2.kind === "ended" && replyHasMarker2 && toolSawMarker2;
-  recordStep(steps, {
-    step: "turn-2-read-after-remount",
-    ok: turn2Ok,
-    detail: {
-      outcome: turn2.kind === "ended" ? turn2.outcome : turn2.kind,
-      replyHasMarker2,
-      toolSawMarker2,
-      replyHasStaleMarker1: replyHasMarker1,
-    },
-  });
-  await resumed.dispose();
+    // Release: host persists changes (e.g. commit, not publish) and unmounts.
+    const released = runHostCommand(config.release, config.ref, config.cwd);
+    const markerVisibleAfterUnmount = existsSync(marker1Path);
+    const stillMountedAfterUnmount = isMountPoint(config.cwd);
+    const releaseOk = released.exitCode === 0 && !markerVisibleAfterUnmount && !stillMountedAfterUnmount;
+    if (released.exitCode === 0 && !stillMountedAfterUnmount) {
+      ownedMountRef = null;
+    }
+    recordStep(steps, {
+      step: "release-and-verify-unmounted",
+      ok: releaseOk,
+      detail: {
+        exitCode: released.exitCode,
+        markerVisibleAfterUnmount,
+        stillMountedAfterUnmount,
+      },
+    });
+    ensureOk(releaseOk, `Release failed or mount still visible: exit=${String(released.exitCode)}`);
 
-  // Final release (separate decision from publish/discard).
-  const finalRelease = runHostCommand(config.release, saved.workspaceRef, saved.cwd);
-  const stillMountedAfterFinalRelease = isMountPoint(saved.cwd);
-  const finalReleaseOk = finalRelease.exitCode === 0 && !stillMountedAfterFinalRelease;
-  recordStep(steps, {
-    step: "final-release",
-    ok: finalReleaseOk,
-    detail: {
-      exitCode: finalRelease.exitCode,
-      stillMountedAfterFinalRelease,
-    },
-  });
+    // Reload persisted state and restore at the exact saved cwd string.
+    const saved = loadState(config.stateFile);
+    const remount = runHostCommand(config.restore, saved.workspaceRef, saved.cwd);
+    ensureOk(remount.exitCode === 0, `remount failed: ${remount.output}`);
+    if (isMountPoint(saved.cwd)) {
+      ownedMountRef = saved.workspaceRef;
+    }
+    const remountVerify = verifyWorkspace(saved.workspaceRef, saved.cwd);
+    recordStep(steps, { step: "remount-and-verify", ok: remountVerify.ok, detail: { ...remountVerify } });
+    ensureOk(remountVerify.ok, `Remount verification failed before resuming: ${remountVerify.reason}`);
+
+    // Resume with exact saved cwd and nativeSessionId; always dispose before releasing.
+    let sameNativeSessionId = false;
+    let turn2Ok = false;
+    const resumed = await runtime.session(installation, {
+      cwd: saved.cwd,
+      resume: saved.nativeSessionId,
+      ...modelOption,
+    });
+    try {
+      sameNativeSessionId = resumed.id === saved.nativeSessionId;
+      recordStep(steps, {
+        step: "resume-session",
+        ok: sameNativeSessionId,
+        detail: { sameNativeSessionId },
+      });
+      ensureOk(sameNativeSessionId, "Resumed session returned a different native session ID");
+
+      const turn2 = await promptAndWait(
+        resumed,
+        `Read ${MARKER_FILE} from the current working directory right now using a tool (it may have changed since our last turn) and reply with its exact contents.`,
+        { timeoutMs: TURN_TIMEOUT_MS },
+      );
+      const seq = turn2.kind === "rejected" ? -1 : turn2.result.seq;
+      const reply = textAfter(resumed, seq);
+      const outputs = toolOutputs(resumed, seq);
+      const turn2Completed = turn2.kind === "ended" && turn2.outcome.kind === "completed";
+      const replyHasMarker2 = reply.includes(marker2);
+      const toolSawMarker2 = outputs.some((output) => output.includes(marker2));
+      const replyHasMarker1 = reply.includes(marker1);
+      turn2Ok = turn2Completed && replyHasMarker2 && toolSawMarker2 && !replyHasMarker1;
+      recordStep(steps, {
+        step: "turn-2-read-after-remount",
+        ok: turn2Ok,
+        detail: {
+          outcome: turn2.kind === "ended" ? turn2.outcome : turn2.kind,
+          replyHasMarker2,
+          toolSawMarker2,
+          replyHasStaleMarker1: replyHasMarker1,
+        },
+      });
+      ensureOk(turn2Ok, "Turn 2 did not complete with marker2 from tool output without stale marker1");
+    } finally {
+      const disposed = await safeDispose(resumed);
+      if (!disposed.disposed) {
+        writerShutdownUncertain = true;
+      }
+      recordStep(steps, {
+        step: "dispose-resumed",
+        ok: disposed.disposed,
+        detail: { execution: "process", error: disposed.error },
+      });
+    }
+    ensureOk(!writerShutdownUncertain, "Resumed session dispose failed; retaining mount for recovery");
+
+    // Final release (separate decision from publish/discard).
+    const finalReleaseOk = releaseOwnedMount("final-release");
+    ensureOk(finalReleaseOk, "Final release failed");
+
+    passed = unmountedOk
+      && wrongRefOk
+      && firstVerify.ok
+      && turn1Ok
+      && markerRotated
+      && releaseOk
+      && remountVerify.ok
+      && sameNativeSessionId
+      && turn2Ok
+      && finalReleaseOk;
+  } catch (error) {
+    failure = error instanceof Error ? error : new Error(String(error));
+    if (ownedMountRef !== null) {
+      releaseOwnedMount("cleanup-release");
+    }
+  }
 
   const summary = {
     runtimeId: config.runtimeId,
     version,
     model: config.model ?? null,
-    passed: turn2Ok && releaseOk && sameNativeSessionId && finalReleaseOk && firstVerify.ok && remountVerify.ok && !unmountedVerify.ok && !wrongVerify.ok,
+    passed,
     steps,
   };
   writeFileSync(path.join(config.outDir, "results.json"), `${JSON.stringify(summary, null, 2)}\n`, "utf8");
   process.stdout.write(`results: ${path.join(config.outDir, "results.json")}\n`);
-  ensureOk(summary.passed, "One or more checks failed");
+  if (failure !== null) {
+    throw failure;
+  }
+  ensureOk(passed, "One or more checks failed");
 }
 
 await run();

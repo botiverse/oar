@@ -11,7 +11,7 @@
         "runtimeId": "dsh",
         "version": "0.2.2-rc.5"
       },
-      "at": "2026-12-13T14:01:56.776Z"
+      "at": "2026-12-13T14:33:53.597Z"
     },
     {
       "step": "failure-unmounted-dir",
@@ -23,7 +23,17 @@
         "sentinel": null,
         "sessionOpened": false
       },
-      "at": "2026-12-13T14:01:56.776Z"
+      "at": "2026-12-13T14:33:53.597Z"
+    },
+    {
+      "step": "failure-wrong-ref-release",
+      "ok": true,
+      "detail": {
+        "exitCode": 0,
+        "stillMounted": false,
+        "retainedRef": null
+      },
+      "at": "2026-12-13T14:33:55.533Z"
     },
     {
       "step": "failure-wrong-ref",
@@ -33,10 +43,10 @@
         "reason": "sentinel_mismatch",
         "isMountPoint": true,
         "sentinel": "other",
-        "releaseExitCode": 0,
+        "released": true,
         "sessionOpened": false
       },
-      "at": "2026-12-13T14:01:58.699Z"
+      "at": "2026-12-13T14:33:55.533Z"
     },
     {
       "step": "restore-and-verify",
@@ -47,7 +57,7 @@
         "isMountPoint": true,
         "sentinel": "ws"
       },
-      "at": "2026-12-13T14:02:00.482Z"
+      "at": "2026-12-13T14:33:57.347Z"
     },
     {
       "step": "open-session",
@@ -56,7 +66,7 @@
         "sessionIdLength": 36,
         "stateSaved": true
       },
-      "at": "2026-12-13T14:02:03.036Z"
+      "at": "2026-12-13T14:33:59.779Z"
     },
     {
       "step": "turn-1-write",
@@ -67,15 +77,16 @@
         },
         "diskMatchesMarker1": true
       },
-      "at": "2026-12-13T14:02:24.894Z"
+      "at": "2026-12-13T14:34:19.394Z"
     },
     {
       "step": "dispose",
       "ok": true,
       "detail": {
-        "execution": "process"
+        "execution": "process",
+        "error": null
       },
-      "at": "2026-12-13T14:02:24.965Z"
+      "at": "2026-12-13T14:34:19.457Z"
     },
     {
       "step": "host-rotate-marker",
@@ -84,7 +95,7 @@
         "marker2Length": 41,
         "differsFromMarker1": true
       },
-      "at": "2026-12-13T14:02:24.967Z"
+      "at": "2026-12-13T14:34:19.460Z"
     },
     {
       "step": "release-and-verify-unmounted",
@@ -94,7 +105,7 @@
         "markerVisibleAfterUnmount": false,
         "stillMountedAfterUnmount": false
       },
-      "at": "2026-12-13T14:02:25.014Z"
+      "at": "2026-12-13T14:34:19.512Z"
     },
     {
       "step": "remount-and-verify",
@@ -105,7 +116,7 @@
         "isMountPoint": true,
         "sentinel": "ws"
       },
-      "at": "2026-12-13T14:02:26.784Z"
+      "at": "2026-12-13T14:34:21.313Z"
     },
     {
       "step": "resume-session",
@@ -113,7 +124,7 @@
       "detail": {
         "sameNativeSessionId": true
       },
-      "at": "2026-12-13T14:02:27.972Z"
+      "at": "2026-12-13T14:34:22.555Z"
     },
     {
       "step": "turn-2-read-after-remount",
@@ -126,16 +137,26 @@
         "toolSawMarker2": true,
         "replyHasStaleMarker1": false
       },
-      "at": "2026-12-13T14:02:33.745Z"
+      "at": "2026-12-13T14:34:29.445Z"
+    },
+    {
+      "step": "dispose-resumed",
+      "ok": true,
+      "detail": {
+        "execution": "process",
+        "error": null
+      },
+      "at": "2026-12-13T14:34:29.520Z"
     },
     {
       "step": "final-release",
       "ok": true,
       "detail": {
         "exitCode": 0,
-        "stillMountedAfterFinalRelease": false
+        "stillMounted": false,
+        "retainedRef": null
       },
-      "at": "2026-12-13T14:02:33.868Z"
+      "at": "2026-12-13T14:34:29.556Z"
     }
   ]
 }
