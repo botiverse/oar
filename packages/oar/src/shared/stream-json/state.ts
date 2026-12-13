@@ -1,5 +1,6 @@
 import type { LineProcess } from "../executable/index.js";
 import type { RequestRecord } from "../../contracts/session.js";
+import { PersistentMap } from "../persistent-map.js";
 import type { StreamJsonPartials } from "./content.js";
 
 /** Protocol bookkeeping only; each runtime adds its own usage, failure and readback state. */
@@ -25,7 +26,11 @@ export interface StreamJsonProjectionState {
   /** Agent paths with a native compacting status, until its clear, boundary or result. */
   readonly compactingAgents: ReadonlySet<string>;
   readonly childModels: ReadonlyMap<string, string>;
-  readonly agents: ReadonlyMap<string, readonly string[]>;
+  /**
+   * Sub-agent tool-use id to the agent path it was called from. Persistent so
+   * a nested insert shares all other entries with earlier saved states.
+   */
+  readonly agents: PersistentMap<readonly string[]>;
   readonly partials: StreamJsonPartials;
 }
 
@@ -40,7 +45,7 @@ export const initialStreamJsonProjection: StreamJsonProjectionState = {
   unacknowledgedInputs: new Set(),
   pendingInputId: null,
   compactingAgents: new Set(),
-  agents: new Map(),
+  agents: PersistentMap.empty(),
   childModels: new Map(),
   partials: new Map(),
 };

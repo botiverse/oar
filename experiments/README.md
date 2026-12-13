@@ -23,6 +23,8 @@
 
 - [OpenCode v2 whole-session forks](opencode-fork/README.md) checks the native copy id, history and isolation from the source with a scripted provider.
 
+- [Nested tool-use attribution over 300 turns](stream-json-nested-attribution/README.md) compares v0.153.0 and the persistent attribution index on the same synthetic Claude input: identical per-frame agentPath, CPU per turn, GC and heap.
+
 - [Claude compaction start](claude-compaction-start/README.md) records manual and automatic stream-json lifecycles on 2.1.326.
 
 - [Antigravity input size on agy 1.5.20](antigravity-input-size-2026-11-29/README.md) measures where the wrapped request loses metadata and user text.

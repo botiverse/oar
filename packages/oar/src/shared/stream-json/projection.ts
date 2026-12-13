@@ -39,17 +39,27 @@ function rememberToolUses<S extends StreamJsonProjectionState>(state: S, message
   if (agentPath.length === 0) {
     return state;
   }
+  // A tool_use reported again from the same agent (the partial block start,
+  // then the complete assistant message) keeps the state object as it is.
   const ids = (partial === null ? contentBlocks(message) : [partial])
     .filter((block) => block.type === "tool_use" && typeof block.id === "string")
-    .map((block) => String(block.id));
+    .map((block) => String(block.id))
+    .filter((id) => !samePath(state.agents.get(id), agentPath));
   if (ids.length === 0) {
     return state;
   }
-  const agents = new Map(state.agents);
+  // Each insert copies only the trie path to the id and shares the rest, so
+  // a saved earlier state keeps its entries. Entries outlive their sub-agent:
+  // its frames can still arrive after the Task call's tool_result.
+  let agents = state.agents;
   for (const id of ids) {
-    agents.set(id, agentPath);
+    agents = agents.set(id, agentPath);
   }
   return { ...state, agents };
+}
+
+function samePath(known: readonly string[] | undefined, agentPath: readonly string[]): boolean {
+  return known !== undefined && known.length === agentPath.length && known.every((id, index) => id === agentPath[index]);
 }
 
 function childModel<S extends StreamJsonProjectionState>(state: S, path: readonly string[], model: unknown): StreamJsonUpdate<S> {
