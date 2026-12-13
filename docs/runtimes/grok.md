@@ -36,8 +36,9 @@ The last real-model check passed conversation, tool detail and resume on
 validation, not a repeat of the full live battery. The
 [accepted Grok pin](../../.github/runtime-versions.json) passed the shared
 behavior and vendor suites on Linux, macOS and Windows in the
-[December 8 candidate run](https://github.com/botiverse/oar/actions/runs/48002996733).
-The [Linux prompt-options probe](../../experiments/runtime-version-checks/2026-12-07.md#linux-candidate-checks) passed on 1.0.106.
+[December 13 candidate run](https://github.com/botiverse/oar/actions/runs/49077404797).
+The [Linux prompt-options probe](../../experiments/grok-prompt-options.ts)
+confirmed that 1.0.112 still ignores append-only changes on resume.
 
 Earlier measurements used **1.0.70** for the
 [October 24 scripted-provider suites and prompt-options probe](../../experiments/runtime-version-checks/2026-10-24.md#grok-1070)
