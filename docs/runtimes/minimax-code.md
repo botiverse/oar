@@ -64,6 +64,7 @@ session's history is persisted and reopened by `session/resume` or
 | Permission mode | Not set by OAR (see [Permissions](#permissions)). |
 | Appended instructions | `SessionOptions.appendSystemPrompt` via a private `--append-system-prompt-file`. |
 | Usage | The prompt answer's `usage` (input and output tokens of the turn); context usage from `usage_update`. |
+| Plan quota | `runtime.accountUsage`: MiniMax's documented `remains_percent` query with the profile's sign-in (see [Account usage](#account-usage)). |
 | Subagents | `capabilities.attribution: "opaque"`: no native subagent mapping is read. |
 
 `capabilities` are `{ queue: { durable: false }, attribution: "opaque" }`;
@@ -162,6 +163,35 @@ API-key `authenticate` method, which OAR never calls, so setting it in
 `SessionOptions.env` does not sign a session in. An unconfigured profile reads
 `auth`.
 
+### Account usage
+
+`runtime.accountUsage` sends MiniMax's documented plan usage query
+([M Plan FAQ](https://platform.minimax.io/docs/m-plan/faq),
+[usage rules](https://platform.minimax.io/docs/m-plan/usage-rules)):
+`GET https://api.minimax.io/backend/account/token_plan/remains_percent`
+(`https://api.minimaxi.com` for a China account) with
+`Authorization: Bearer` and the access token of the profile's `mcode login`.
+mcode's ACP server reports no quota (`/status` has none and `/usage` counts the
+session's tokens), so the query is the only source.
+
+The sign-in is read where mcode 0.8.8 keeps it, and never written or
+refreshed: the data directory (`MINIMAX_DATA_DIR`, else `MAVIS_DATA_DIR`, else
+`~/.minimax-<MINIMAX_PROFILE>`, else `~/.minimax`), then
+`auth/prod/<region>/mcode-public/auth-state.json` and `auth.json`. The region
+is `MAVIS_REGION`, else `preferences/mcode-region.json`, else the one region
+signed in. No sign-in is `not_authenticated`; an OS keyring store is
+`unsupported_auth_storage`; an expired token (or mcode's `expired` state) is
+`access_token_expired`, which mcode renews the next time it runs.
+
+The answer's `general` row gives two account-scoped windows: `interval`
+("5-hour limit") and `weekly` ("Weekly limit"), `usedRatio` from
+`*_used_percent` over `*_total_percent` (a boost raises the total). Native
+status 2 (exhausted) is a full window, status 3 (no limit) is left out, and an
+unused window that reports its whole length remaining has not started, so it
+carries no `resetsAt`. `rateLimited` stays false
+([why](../spec/account-usage.md#failure-reasons)). The answer names no plan or
+email, so the snapshot has neither.
+
 ### Installation
 
 `mcode` on `PATH` (or `OAR_MINIMAX_CODE_BIN`), else an official installer's
@@ -184,8 +214,9 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   channels this adapter has not wired or verified yet.
 - **Context window**: when the provider reports none, `usage_update` carries the
   `contextWindow` the server reports; there is no OAR-level override.
-- **No steer, auth status, logout, account usage, update check, compaction
-  or session listing** through OAR.
+- **No steer, auth status, logout, update check, compaction
+  or session listing** through OAR. Account usage reads only an OAuth sign-in
+  stored in a file; a custom provider's API key in `config.yaml` is not used.
 - **Not covered by the live run**: a native permission request, `fork`,
   an authenticated China account, and Windows. Opening is slow
   under load: run the suite with `OAR_TEST_CONCURRENCY=1` on a busy machine,
@@ -221,8 +252,9 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   `OAR_TEST=minimax-code-aimock pnpm sea-trial` (a fresh `MINIMAX_DATA_DIR`
   whose `config.yaml` holds one `openai-completions` custom provider pointed at
   aimock, as `mcode provider add` writes it; needs `mcode` installed). On macOS
-  with mcode 0.8.8, run serially: 17 passed and 3 skipped (`steer` twice and
-  account usage, all declared unsupported). The backend lists models in the
+  with mcode 0.8.8, run serially: 18 passed and 2 skipped (`steer`, declared
+  unsupported); account usage reads the aimock profile, which holds no
+  sign-in, and never the host's account. The backend lists models in the
   aimock profile and keeps only its custom model, the one model that profile
   can run.
 - macOS, mcode 0.8.8, a Global MiniMax account: `listModels` answered in
@@ -232,7 +264,17 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   at `high` reported each level; a Flash session run at `high` kept it on a
   resume without an effort and reported `default` once resumed with it; M3
   refused an effort at open.
-- Unit tests: [list-models](../../tests/community/minimax-code/minimax-code-list-models.test.ts)
+- macOS, mcode 0.8.8, a Global MiniMax account signed in with `mcode login`:
+  `accountUsage` answered `available` with the 5-hour window unused (0%, no
+  reset time, as the answer reported its whole five hours remaining) and the
+  weekly window at 2% with its reset instant. The China host answers the same
+  path (an unsigned request returns `base_resp.status_code` 1016); no China
+  account was tried.
+- Unit tests: [account usage](../../tests/community/minimax-code/minimax-code-account-usage.test.ts)
+  for the data directory, profile and region rules, each answer without a
+  request, the windows (unused, full, without a limit, boosted, damaged), the
+  typed HTTP and `base_resp` answers, and rejections that quote neither the
+  token, the answer nor the credential path; [list-models](../../tests/community/minimax-code/minimax-code-list-models.test.ts)
   for the projection of a recorded `session/new` answer, the fallback rule,
   closing the probe session, sign-in, early exit and timeout;
   [session](../../tests/community/minimax-code/minimax-code-session.test.ts)

@@ -235,9 +235,9 @@ export async function selectBackend(target: string): Promise<Backend> {
         const session = await minimaxCode.session(installation, { ...options, env: { ...options.env, ...aimock.env } });
         return session;
       };
-      // The profile signs in to no MiniMax account, yet mcode lists the account's models too: only the custom provider's model runs.
+      // The profile signs in to no MiniMax account, yet mcode lists the account's models too: only the custom provider's model runs. Usage reads that profile, never the host's account.
       const listModels: Runtime["listModels"] = async (installation, options) => { const listed = await minimaxCode.listModels(installation, { ...options, env: { ...options?.env, ...aimock.env } }); return listed.kind === "ok" ? { ...listed, models: listed.models.filter((model) => model.id === MINIMAX_CODE_AIMOCK_MODEL) } : listed; };
-      return { aimock, runtime: { ...minimaxCode, id: target, session: open, listModels } };
+      return { aimock, runtime: { ...minimaxCode, id: target, session: open, listModels, accountUsage: async (installation, options) => { const usage = await minimaxCode.accountUsage(installation, { ...options, env: { ...options?.env, ...aimock.env } }); return usage; } } };
     }
     case "fx-aimock": {
       // Community runtime: run locally against an installed `fx`; no CI job installs it.

@@ -14,7 +14,10 @@ other than its default. Kimi runs its provider CLI with the overlay, and Kimi
 and Factory resolve credential paths (`KIMI_CODE_HOME` and its home-directory
 fallback; droid's `FACTORY_HOME_OVERRIDE`, `HOME` / `USERPROFILE` fallback,
 `FACTORY_API_KEY`, `FACTORY_DISABLE_KEYRING`, `FACTORY_API_BASE_URL`, and
-`FACTORY_API_BASE_URL_EU`) from the same map. Kimi uses a native Web usage
+`FACTORY_API_BASE_URL_EU`) from the same map. The community MiniMax Code reader
+resolves mcode's data directory (`MINIMAX_DATA_DIR`, `MAVIS_DATA_DIR`,
+`MINIMAX_PROFILE`, `HOME`) and region (`MAVIS_REGION`) from it too and sends
+direct HTTP. Kimi uses a native Web usage
 query where native credential locking is available (disabled on POSIX when
 `KIMI_DISABLE_OAUTH_LOCK=1`), and direct HTTP otherwise; Factory uses direct
 HTTP. Both retain
@@ -67,6 +70,7 @@ start, which an even-burn line needs. Sources:
 | codex | `<limitId>:primary` or `<limitId>:secondary` | `windowDurationMins` as reported |
 | factory | `standard.<bucket>` and `core.<bucket>` (`fiveHour`, `weekly`, `monthly`), droid's own bucket keys | 5 h for `fiveHour`, 7 days for `weekly`; none for `monthly` (droid gives its end, not its length) |
 | grok, kimi | none | none |
+| minimax-code (community) | `interval` (the native `current_interval_*` 5-hour window), `weekly` | 5 h for `interval`, 7 days for `weekly` |
 
 `scope` says what the runtime ties a window to: `{ kind: "account" }`,
 `{ kind: "model", name }` for one model, or `{ kind: "models", name }` for a
@@ -88,6 +92,7 @@ usage can carry an account past a full subscription window.
 | factory | Standard Usage buckets | `models`: Droid Core buckets ("Droid Core") | none |
 | grok | included usage, pay-as-you-go | none | none |
 | kimi | timed windows, Extra Usage | none | a row with only a name |
+| minimax-code (community) | the `general` row's 5-hour and weekly windows | none | none |
 
 Top-level `rateLimited` is account-wide: it is true only when no model can run
 on the account (account-level windows are exhausted without usable extra usage
@@ -426,6 +431,18 @@ sets `credits.available` to true. Zero or negative yields `{ available: false,
 balance }` and sets `rateLimited` true.
 When the reply lacks a numeric balance, OAR omits `credits` and leaves
 `rateLimited` false. A stalled query rejects at its deadline. One used-up group shows in its windows, not in `rateLimited`.
+
+MiniMax Code account usage (a community runtime) is MiniMax's documented
+`GET <api>/backend/account/token_plan/remains_percent`, sent with mcode's own
+OAuth access token, read as stored and never refreshed; an expired one is
+`access_token_expired` until mcode renews it. Only the `general` row is read; a
+window whose native status is 3 (no limit) is left out, and status 2
+(exhausted) shows that window full. `rateLimited` stays false: MiniMax counts
+some models only against the weekly window, so a full window does not show that
+nothing can run. A window not started yet (unused, its whole length remaining)
+has no `resetsAt`. `base_resp.status_code` 1004 or 1016 is
+`credentials_rejected`
+([mapping](../runtimes/minimax-code.md#account-usage)).
 
 Factory account usage is droid's own usage screen's `GET
 <api>/api/billing/limits` (droid 1.12.1 bundle), sent with the credential
