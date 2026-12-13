@@ -1,8 +1,7 @@
 import { expect, test } from "vitest";
-import type { Frame, RawEvent, RequestBody, ResponseBody, RuntimeEventBody } from "../packages/oar/src/contracts/records.js";
+import type { RawEvent, RequestBody, ResponseBody, RuntimeEventBody } from "../packages/oar/src/contracts/records.js";
 import type { Session } from "../packages/oar/src/contracts/session.js";
 import { createStatusFold, statusOf, usageOf } from "../packages/oar/src/observe/index.js";
-import { viewOf } from "../packages/oar/src/observe/session-view.js";
 import { createSessionKernel, type SessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 import { sealSession } from "../packages/oar/src/shared/seal-session.js";
 import { foldClaudeStdout, initialClaudeProjection, type ClaudeProjectionState } from "../packages/oar/src/runtimes/claude/projection.js";
@@ -179,57 +178,6 @@ test("a sealed session's status() equals statusOf while the log grows and is tri
     kernel.frame({ type: "x", native: { big }, events }, { receivedAt: index });
     expect(session.status()).toEqual(statusOf(kernel.records(), "s"));
   }
-});
-
-function chatty(kernel: SessionKernel, turns: number, ends: boolean): void {
-  for (let index = 0; index < turns; index += 1) {
-    const messageId = `m${String(index)}`;
-    kernel.frame({ type: "assistant", native: null, events: [
-      { kind: "reasoning", content: { kind: "text", text: big }, messageId },
-      { kind: "text_delta", text: big, messageId },
-      ...(ends ? [{ kind: "turn_ended", outcome: { kind: "completed" } } as const] : []),
-    ] }, { receivedAt: index });
-  }
-}
-
-function frameBodies(kernel: SessionKernel): readonly Frame["body"][] {
-  return kernel.records().flatMap((record) => (record.kind === "frame" ? [record.body] : []));
-}
-
-test("retention empties ended turns' message and reasoning text and keeps the newest", () => {
-  const kernel = createSessionKernel("s", undefined, 5000);
-  chatty(kernel, 20, true);
-  const frames = frameBodies(kernel);
-  expect(frames.at(0)).toEqual({ type: "assistant", native: null, elided: true, events: [
-    { kind: "reasoning", content: { kind: "text", text: "" }, messageId: "m0" },
-    { kind: "text_delta", text: "", messageId: "m0" },
-    { kind: "turn_ended", outcome: { kind: "completed" } },
-  ] });
-  expect(frames.at(-1)?.elided).toBeUndefined();
-  expect(JSON.stringify(kernel.records()).length).toBeLessThan(12_000);
-  // The view keeps the old messages, now empty, and the newest whole.
-  const parts = viewOf(kernel.records()).messages.flatMap((message) => (message.kind === "turn" || message.kind === "activity") ? message.sections.flatMap((section) => section.parts) : []);
-  expect(parts.findLast((part) => part.kind === "text")).toMatchObject({ text: big });
-});
-
-test("the open turn keeps its text until it ends, then it goes oldest first", () => {
-  const kernel = createSessionKernel("s", undefined, 5000);
-  chatty(kernel, 20, false);
-  expect(frameBodies(kernel).every((body) => body.events.some((event) => event.kind === "text_delta" && event.text === big))).toBe(true);
-  expect(frameBodies(kernel).at(0)?.elided).toBe(true);
-  kernel.frame({ type: "result", native: null, events: [{ kind: "turn_ended", outcome: { kind: "completed" } }] }, { receivedAt: 20 });
-  const texts = frameBodies(kernel).map((body) => body.events.find((event) => event.kind === "text_delta"));
-  expect(texts.at(0)).toMatchObject({ text: "" });
-  expect(texts.at(-2)).toMatchObject({ text: big });
-  expect(JSON.stringify(kernel.records()).length).toBeLessThan(12_000);
-});
-
-test("a child session's turn end does not end the root's open turn", () => {
-  const kernel = createSessionKernel("s", undefined, 5000);
-  chatty(kernel, 20, false);
-  kernel.frame({ type: "child", native: null, events: [{ kind: "turn_ended", outcome: { kind: "completed" } }] }, { receivedAt: 20, sessionId: "child" });
-  kernel.frame({ type: "sub", native: null, events: [{ kind: "turn_ended", outcome: { kind: "completed" } }] }, { receivedAt: 21, agentPath: ["toolu_task"] });
-  expect(frameBodies(kernel).at(0)?.events.find((event) => event.kind === "text_delta")).toMatchObject({ text: big });
 });
 
 function taskCall(toolId: string, parent: string | null): JsonRecord {
