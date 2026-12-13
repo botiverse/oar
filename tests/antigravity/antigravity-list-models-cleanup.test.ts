@@ -131,7 +131,7 @@ test.each([
 
 test("a cleanup that hangs is stopped at the deadline and never holds the catalog", async () => {
   const held = Promise.withResolvers<{ ok: boolean; stdout: string; stderr: string; exitCode: number | null }>();
-  const seen: { signal?: AbortSignal } = {};
+  const seen: { signal: AbortSignal | undefined } = { signal: undefined };
   vi.mocked(runExecutable).mockImplementationOnce(async (_command, args, options) => {
     calls.push(args.join(" "));
     seen.signal = options?.signal;
