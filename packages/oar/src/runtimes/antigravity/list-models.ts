@@ -74,9 +74,10 @@ export const antigravityListModels: ModelLister = async (installation, options =
   const timeoutMs = options.timeoutMs ?? 30_000;
   const deadline = Date.now() + timeoutMs;
   const env = antigravityEnvironment(options.env);
-  const opened: { conversation?: { readonly id: string; readonly version: string } } = {};
+  const opened: { conversation?: { readonly id: string; readonly version: string }; signal?: AbortSignal } = {};
   try {
     return await withQueryDeadline("Antigravity model listing", timeoutMs, async (signal, own) => {
+      opened.signal = signal;
       const version = await antigravityVersionPreflight(installation, env, { timeoutMs, signal });
       if (version.kind === "unsupported") { return version; }
       const models = await readNewSession(installation.command, listingCwd(options), version.timeoutMs, env, own,
@@ -92,7 +93,10 @@ export const antigravityListModels: ModelLister = async (installation, options =
     }
     throw new Error("Failed to list Antigravity models", { cause: error });
   } finally {
-    // session/close leaves the conversation saved; the ACP process has exited by now.
-    if (opened.conversation !== undefined) { await cleanOpenedConversation(installation.command, opened.conversation, env, deadline); }
+    // session/close leaves the conversation saved. A live signal means the ACP tree finished
+    // stopping within budget; after the deadline it may still be exiting, so the conversation stays.
+    if (opened.conversation !== undefined && opened.signal?.aborted === false) {
+      await cleanOpenedConversation(installation.command, opened.conversation, env, deadline);
+    }
   }
 };

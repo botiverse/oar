@@ -7,6 +7,8 @@ import { runExecutable } from "../../packages/oar/src/shared/executable/index.js
 import { antigravityListModels } from "../../packages/oar/src/runtimes/antigravity/list-models.js";
 
 const calls = vi.hoisted((): string[] => []);
+// The ACP tree's exit, held by a test to fire the deadline while the tree is still stopping.
+const tree = vi.hoisted((): { exit: Promise<unknown> } => ({ exit: Promise.resolve(0) }));
 const acp = vi.hoisted(() => ({
   request: vi.fn<(method: string, params?: unknown) => Promise<unknown>>(),
 }));
@@ -15,7 +17,7 @@ vi.mock("../../packages/oar/src/shared/acp/process.js", () => ({
   startAcpProcess: vi.fn(() => ({
     connection: { agent: { request: acp.request } },
     spawned: Promise.resolve(),
-    exited: Promise.resolve(0),
+    exited: tree.exit,
     closed: false,
     exitCode: null,
     kill: () => { calls.push("kill"); },
@@ -34,6 +36,7 @@ vi.mock("../../packages/oar/src/shared/executable/index.js", async (importOrigin
 
 afterEach(() => {
   calls.length = 0;
+  tree.exit = Promise.resolve(0);
   vi.clearAllMocks();
 });
 
@@ -95,5 +98,33 @@ test("a listing past its deadline does not start a cleanup", async () => {
   answer(SESSION, async () => { await delay(200); return {}; });
   await expect(antigravityListModels(installation("1.5.19"), { env: DEFAULT_PROFILE, timeoutMs: 50 })).rejects.toThrow("Failed to list Antigravity models");
   await delay(250);
+  expect(calls).toEqual(["kill"]);
+});
+
+/** Lists with the wall clock frozen where it still reads time left, as when the timer fires a tick early. */
+async function listAtFrozenClock(timeoutMs: number): Promise<"ok" | "failed"> {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  try {
+    const listed = await antigravityListModels(installation("1.5.29"), { env: DEFAULT_PROFILE, timeoutMs });
+    return listed.kind === "ok" ? "ok" : "failed";
+  } catch { return "failed"; }
+  finally { clock.mockRestore(); }
+}
+
+test.each([
+  { outcome: "answered", fail: false, expected: "ok" },
+  { outcome: "failed", fail: true, expected: "failed" },
+])("a listing that $outcome keeps the conversation when its deadline fires while the ACP tree is still exiting", async ({ fail, expected }) => {
+  const exit = Promise.withResolvers<unknown>();
+  tree.exit = exit.promise;
+  answer(SESSION);
+  if (fail) {
+    acp.request.mockImplementationOnce(async () => ({ agentCapabilities: {} }))
+      .mockImplementationOnce(async () => ({ sessionId: SESSION, ...selection }))
+      .mockImplementation(async () => { throw new Error("worker exited"); });
+  }
+  await expect(listAtFrozenClock(50)).resolves.toBe(expected);
+  exit.resolve(0);
+  await delay(0);
   expect(calls).toEqual(["kill"]);
 });
