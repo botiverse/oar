@@ -33,6 +33,12 @@ function withCompactingAgent<S extends StreamJsonProjectionState>(state: S, agen
 function rememberToolUses<S extends StreamJsonProjectionState>(state: S, message: JsonRecord, agentPath: readonly string[]): S {
   const event = asRecord(message.event);
   const partial = event?.type === "content_block_start" ? asRecord(event.content_block) : null;
+  // A root agent's tool_use needs no entry: `attributionOf` reads a missing id
+  // as the root path []. Remembering every root id copied an ever-growing Map
+  // on each tool_use of a long session (#208); only sub-agent calls are kept.
+  if (agentPath.length === 0) {
+    return state;
+  }
   const ids = (partial === null ? contentBlocks(message) : [partial])
     .filter((block) => block.type === "tool_use" && typeof block.id === "string")
     .map((block) => String(block.id));

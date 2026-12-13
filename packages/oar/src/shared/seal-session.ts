@@ -9,7 +9,7 @@ import type {
   SteerOrQueueResult,
 } from "../contracts/session.js";
 import { observeWithPrefix } from "../observe/cursor.js";
-import { statusOf } from "../observe/agent-status.js";
+import { createStatusFold } from "../observe/status-fold.js";
 import { createTextCoalescer, eventsReader } from "../observe/events.js";
 import { contextUsageOf, effortOf, modelOf, serviceTierOf, usageOf } from "../observe/usage.js";
 import { deliverInto } from "./deliver.js";
@@ -95,6 +95,7 @@ export function sealSession(adapterSession: AdapterSession): Session {
       : { landed: "rejected", code: queued.code, reason: queued.reason, ...(queued.failure === undefined ? {} : { failure: queued.failure }), result: queued };
   };
   const adapterGoal = adapterSession.goal;
+  const status = createStatusFold(adapterSession.id);
   const sealed: Session = {
     ...adapterFace,
     placement: sessionPlacement(adapterSession),
@@ -131,7 +132,9 @@ export function sealSession(adapterSession: AdapterSession): Session {
     serviceTier: () => serviceTierOf(adapterSession.records(), adapterSession.id),
     usage: () => usageOf(adapterSession.records(), adapterSession.id, adapterSession.graph()),
     contextUsage: () => contextUsageOf(adapterSession.records(), adapterSession.id),
-    status: () => statusOf(adapterSession.records(), adapterSession.id),
+    // Called on every delivery decision and turn end: folding from seq 0 each
+    // time made a long session's status O(records) per call (#208).
+    status: () => status(adapterSession.records()),
     steerOrQueue,
     deliver: async (input, options = {}) => {
       const result = await deliverInto(sealed, input, { ...options, inputId: identify(options).inputId ?? "" });
