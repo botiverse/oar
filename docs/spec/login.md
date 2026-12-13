@@ -89,6 +89,8 @@ See [adapter version requirements](orientation.md#adapter-version-requirements).
 `@botiverse/oar` and `@botiverse/oar/runtimes/pi`. Supply the official
 standalone Pi probe result and the same environment as the RPC session.
 Linux and macOS need the system `script` utility for an interactive terminal.
+On macOS, OAR uses the system `/bin/bash` and `/bin/cat` to feed `script`
+through a pipe because BSD `script` rejects Node's socket as standard input.
 Windows is unsupported. This surface explicitly allows only Google's AI
 Ultra plan in Pi 1.9.0 or later. An empty `loginProviders()` means the host
 should hide the option. Unsupported installations and provider ids reject

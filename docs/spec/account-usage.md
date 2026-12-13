@@ -170,8 +170,9 @@ One UI runs at a time per process; a call that finds two waiting is
 `not_attempted` / `busy`, and one still waiting when its `timeoutMs`
 (default 75 s) runs out, or whose turn comes with too little of it left, is
 `not_attempted` / `deadline` and never starts. macOS and Windows are
-`unsupported_platform`: macOS's BSD `script` exits at once when its stdin
-is a socket, which is what Node's pipes are there (macOS 27.0, #752).
+`unsupported_platform`. On macOS, BSD `script` rejected Node's socket as
+stdin (#752). The pipe used for [Pi sign-in](login.md#official-external-pi)
+has not been verified with Claude's reset UI or its process cleanup.
 
 Ending a call ends its processes: the shell under `script` runs the program
 and, when it exits, ends its whole session; at the end OAR signals what it

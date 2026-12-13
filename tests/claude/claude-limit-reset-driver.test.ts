@@ -890,7 +890,7 @@ test("Windows, macOS and a missing script utility: unsupported, nothing started"
 
   const mac = new FakeClaude({ commands: confirmFor("five_hour") });
   const macReport = await finish(driverFor(mac, { platform: "darwin" }).driver.redeem({ kind: "five_hour", idempotencyKey: KEY }));
-  assert.deepEqual(macReport.result, { kind: "unsupported", reason: "unsupported_platform" }, "macOS's script refuses Node's socket stdin");
+  assert.deepEqual(macReport.result, { kind: "unsupported", reason: "unsupported_platform" }, "Claude limit resets remain Linux only");
   assert.equal(mac.spawns, 0);
 
   const noScript = driverFor(new FakeClaude(), { openTerminal: () => null });
