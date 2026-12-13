@@ -99,3 +99,19 @@ or casing refer to the same missing or inaccessible directory.
 The [directory regressions](../../tests/acp/same-directory.test.ts) use real
 filesystem aliases; the Windows short-name case explicitly skips if the
 temporary directory has no distinct 8.3 name.
+
+## Host-owned workspaces across unmount
+
+When the directory itself is a host-managed mount (for example, a copy-on-write
+overlay workspace), the host owns mount lifetime
+([decision](../design/decisions.md#host-managed-workspaces-2026-12-13)). Persist
+the workspace reference and the exact absolute `cwd` alongside the native
+session ID, persist any writes and confirm no writers remain before unmounting,
+and verify both mount state and a workspace identity sentinel at that `cwd`
+before calling `session()` on resume.
+
+[`experiments/host-workspace-resume/`](../../experiments/host-workspace-resume/README.md)
+demonstrates this provider-neutral lifecycle end to end, including refusing
+before `session()` on an unmounted directory or a mismatched sentinel, and
+verifying that the resumed turn reads an out-of-band file change after a real
+unmount and remount.
