@@ -12,6 +12,30 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## Host-managed workspaces (2026-12-13)
+
+**Considered:** a workspace provider that mounts a writable tree when a
+session opens and publishes or discards it on disposal
+([#1485](https://github.com/botiverse/oar/issues/1485)).
+
+**Decision:** the host owns the tree. For a runtime that works in a local
+directory, the host prepares it before opening the session and supplies
+`cwd`. To [resume](../runtimes/resume-cwd.md), keep the workspace identity
+and original path alongside the session ID. Restore the intended tree at
+that path before reopening. Reusing the path alone could point a resumed
+agent at unrelated files.
+
+A workspace can span several session handles. Conversely,
+[`dispose()`](../spec/runtime-matrix.md#what-abort-stops) can detach from a
+borrowed harness while it continues writing. Only the host knows when all
+writers have stopped and whether to publish, retain or discard the changes.
+Discarding a tree says nothing about [native session persistence](../spec/runtime-matrix.md#refused-session-options).
+
+**What would reopen it:** a host demonstrates a runtime operation that
+requires workspace coordination inside the adapter and cannot be performed
+safely around session open and disposal. Identify the missing runtime signal
+or control and a reproducible failure.
+
 ## Suggested minimum version per runtime, not a static model catalog (2026-11-26)
 
 **Considered:** either injecting a static "model id -> minimum CLI version"
