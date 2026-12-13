@@ -64,6 +64,41 @@ async function waitForExit(terminal: NonNullable<ReturnType<typeof openScriptTer
   }
 }
 
+test.runIf(process.platform === "darwin")("BSD script delivers a terminal reply and exits with input still open", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "oar-script-input-"));
+  const hook = path.join(dir, "bash-env");
+  try {
+    await writeFile(hook, "exit 12\n");
+    await checkTerminalReply(hook);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 20_000);
+
+async function checkTerminalReply(hook: string): Promise<void> {
+  const terminal = openScriptTerminal({
+    command: "/bin/sh",
+    args: ["-c", 'test -t 0 && test -t 1 && echo ready && read -r answer && echo "reply:$answer"'],
+    cwd: process.cwd(), env: { PATH: "/usr/bin:/bin", BASH_ENV: hook }, platform: process.platform, cols: 80, rows: 24,
+  });
+  if (terminal === null) { throw new Error("expected the macOS script utility"); }
+  let output = "";
+  let sent = false;
+  try {
+    terminal.onData((chunk) => {
+      output += chunk;
+      if (!sent && output.includes("ready")) {
+        sent = true;
+        terminal.write("ping\r");
+      }
+    });
+    expect(await waitForExit(terminal, 10_000)).toBe(true);
+    expect(output).toContain("reply:ping");
+  } finally {
+    await terminal.kill();
+  }
+}
+
 async function createPidReuseFixture(): Promise<{
   readonly dir: string;
   readonly program: string;

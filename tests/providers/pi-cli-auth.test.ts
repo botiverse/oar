@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -21,7 +21,9 @@ afterEach(() => {
 });
 
 function fixture(mode: string) {
-  const dir = mkdtempSync(join(tmpdir(), "oar-pi-cli-"));
+  // Node resolves the executable path for __dirname even when TMPDIR is a symlink.
+  const prefix = join(tmpdir(), "oar-pi-cli-");
+  const dir = realpathSync(mkdtempSync(prefix));
   directories.push(dir);
   if (mode === "fail") { writeFileSync(join(dir, "configured"), "old login"); }
   const command = join(dir, "pi 'quoted'");

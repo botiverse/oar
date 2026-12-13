@@ -282,8 +282,16 @@ export function openScriptTerminal(input: OpenClaudeLimitResetTerminalInput, hos
     : host.listProcesses().find((each) => each.pid === host.hostPid)?.startedAt;
   const hostStartedAt = rawHostStart !== undefined && rawHostStart !== "" ? rawHostStart : undefined;
   const invocation = scriptInvocation({ ...input, env: { ...input.env, [marker.name]: "1" } }, script, host.hostPid, hostStartedAt);
+  // BSD script rejects the socket Node supplies as stdin. Relay just that
+  // stream through a pipe. Exec keeps script as the detached child so Node
+  // closes the relay's input on exit, even with no more writes. Bash -p
+  // prevents a caller's BASH_ENV from running in the relay.
+  const launch = input.platform === "darwin" ? {
+    file: "/bin/bash",
+    args: ["--noprofile", "--norc", "-p", "-c", 'exec "$@" < <(/bin/cat)', "oar-script", invocation.file, ...invocation.args],
+  } : invocation;
   // A value Node refuses (a NUL byte) is cut from the error: env may hold the account's secrets.
-  const child = spawnChecked(() => host.spawn(invocation.file, invocation.args, {
+  const child = spawnChecked(() => host.spawn(launch.file, launch.args, {
     cwd: input.cwd,
     env: invocation.env,
     // Its own process group, so ending it never reaches the host's.

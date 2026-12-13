@@ -231,10 +231,8 @@ export interface ClaudeLimitResetDriver {
 }
 
 /**
- * Linux only. macOS's BSD `script` refuses a socket as its stdin, which is
- * what Node's pipes are there (seen on macOS 27.0, #752), so it exits
- * before starting the program; Windows has neither `script` nor a POSIX
- * shell.
+ * Linux only. The macOS stdin relay for Pi does not establish that the
+ * reset UI and its cleanup work there. Windows lacks a POSIX terminal.
  */
 function isDrivablePlatform(platform: NodeJS.Platform): boolean {
   return platform === "linux";

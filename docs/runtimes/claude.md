@@ -1667,9 +1667,8 @@ parameters; [bundle 2.1.322]). The claim is claude's own
 `POST /api/organizations/<org>/reset_rate_limits` with
 `program: "cedar_ember"`, a grant id and a fresh request id per Yes; the
 older `juniper_tide` program posts with no dialog. OAR never calls that
-endpoint itself and never reads the credential. Linux only: macOS's
-`script` refuses the socket Node gives it as stdin. The spec section owns
-the hazards and what OAR does about each, and the startup rules: claude
+endpoint itself and never reads the credential. Limit resets remain Linux
+only. The spec describes the hazards, safeguards and startup rules. Claude
 starts with `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`, the prompt is
 decided once the screen has held still for 3 s within a 30 s startup
 cutoff, an empty box (or one holding only the dimmed suggestion) is ready
