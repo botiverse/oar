@@ -165,31 +165,42 @@ API-key `authenticate` method, which OAR never calls, so setting it in
 
 ### Account usage
 
-`runtime.accountUsage` sends MiniMax's documented plan usage query
+`runtime.accountUsage` sends MiniMax's plan usage query
 ([M Plan FAQ](https://platform.minimax.io/docs/m-plan/faq),
 [usage rules](https://platform.minimax.io/docs/m-plan/usage-rules)):
 `GET https://api.minimax.io/backend/account/token_plan/remains_percent`
 (`https://api.minimaxi.com` for a China account) with
 `Authorization: Bearer` and the access token of the profile's `mcode login`.
+MiniMax documents the query with an M Plan API key; that it accepts the login's
+token is observed on a Global account (see the evidence below), not documented.
 mcode's ACP server reports no quota (`/status` has none and `/usage` counts the
 session's tokens), so the query is the only source.
 
-The sign-in is read where mcode 0.8.8 keeps it, and never written or
-refreshed: the data directory (`MINIMAX_DATA_DIR`, else `MAVIS_DATA_DIR`, else
-`~/.minimax-<MINIMAX_PROFILE>`, else `~/.minimax`), then
-`auth/prod/<region>/mcode-public/auth-state.json` and `auth.json`. The region
-is `MAVIS_REGION`, else `preferences/mcode-region.json`, else the one region
-signed in. No sign-in is `not_authenticated`; an OS keyring store is
-`unsupported_auth_storage`; an expired token (or mcode's `expired` state) is
-`access_token_expired`, which mcode renews the next time it runs.
+The sign-in is the one mcode 0.8.8 itself would use, read where it keeps it
+and never written or refreshed. A `MINIMAX_PROFILE` mcode refuses (its name
+rule, even beside a data directory) is `auth_configuration_unavailable`. The data
+directory is `MINIMAX_DATA_DIR`, else `MAVIS_DATA_DIR`, else
+`~/.minimax-<MINIMAX_PROFILE>`, else `~/.minimax`. The region is `MAVIS_REGION`,
+else `preferences/mcode-region.json` at version 1, else the one region whose
+state is signed in, else `cn` for a China time zone (`TZ`, then the host's) and
+`en` otherwise. Its `auth/prod/<region>/mcode-public/auth-state.json` must be
+one mcode accepts (schema 1 or 2, client `mcode-public`, audience
+`agent-backend`, a known status, this build and region, and `storeKind`
+`file`); anything else is `auth_configuration_unavailable`, and a schema-1 OS
+keyring store is `unsupported_auth_storage`, all without a request. Only then is
+the region's record in `auth.json` read. No sign-in is `not_authenticated`; an
+expired token (or mcode's `expired` state) is `access_token_expired`, which
+mcode renews the next time it runs.
 
 The answer's `general` row gives two account-scoped windows: `interval`
 ("5-hour limit") and `weekly` ("Weekly limit"), `usedRatio` from
 `*_used_percent` over `*_total_percent` (a boost raises the total). Native
 status 2 (exhausted) is a full window, status 3 (no limit) is left out, and an
 unused window that reports its whole length remaining has not started, so it
-carries no `resetsAt`. `rateLimited` stays false
-([why](../spec/account-usage.md#failure-reasons)). The answer names no plan or
+carries no `resetsAt`. `rateLimited` stays false: a full 5-hour window does not
+stop the models counted only weekly, and a full weekly window (every model of
+the plan) still leaves purchased credits
+([spec](../spec/account-usage.md#failure-reasons)). The answer names no plan or
 email, so the snapshot has neither.
 
 ### Installation
@@ -271,8 +282,9 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   path (an unsigned request returns `base_resp.status_code` 1016); no China
   account was tried.
 - Unit tests: [account usage](../../tests/community/minimax-code/minimax-code-account-usage.test.ts)
-  for the data directory, profile and region rules, each answer without a
-  request, the windows (unused, full, without a limit, boosted, damaged), the
+  for the data directory, profile and region rules (time zone, preference
+  version), the state checks and each answer without a request, in a fixture
+  home that drops inherited MiniMax variables and fails any unarranged request, the windows (unused, full, without a limit, boosted, damaged), the
   typed HTTP and `base_resp` answers, and rejections that quote neither the
   token, the answer nor the credential path; [list-models](../../tests/community/minimax-code/minimax-code-list-models.test.ts)
   for the projection of a recorded `session/new` answer, the fallback rule,

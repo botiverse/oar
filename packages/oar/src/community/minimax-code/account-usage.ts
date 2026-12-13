@@ -8,7 +8,8 @@ import { miniMaxCredential, type MiniMaxRegion } from "./account-credential.js";
 
 /*
  * MiniMax's documented plan usage query (platform.minimax.io/docs/m-plan/faq,
- * usage-rules): `GET <api>/backend/account/token_plan/remains_percent` with
+ * usage-rules), documented with an M Plan API key:
+ * `GET <api>/backend/account/token_plan/remains_percent` with
  * `Authorization: Bearer <credential>`, `<api>` https://api.minimax.io for
  * Global and https://api.minimaxi.com for China. It answers HTTP 200 with
  * `base_resp.status_code` 0, or 1004 / 1016 for a credential it refuses. The
@@ -20,8 +21,8 @@ import { miniMaxCredential, type MiniMaxRegion } from "./account-credential.js";
  * starts with its first use; before that it reports its whole length as
  * remaining, from a start that is the moment of the query.
  *
- * The credential is mcode's own sign-in (account-credential.ts), which the
- * query takes as it takes an M Plan API key.
+ * The credential is mcode's own sign-in (account-credential.ts). That the
+ * query accepts it is observed on a Global account, not documented.
  */
 const NAME = "MiniMax Code account usage";
 const API: Readonly<Record<MiniMaxRegion, string>> = { en: "https://api.minimax.io", cn: "https://api.minimaxi.com" };
@@ -72,8 +73,10 @@ export function projectMiniMaxCodeUsage(payload: unknown): AccountUsageSnapshot 
   const read = WINDOWS.map((spec) => projectWindow(general, spec));
   const windows = read.filter((window): window is AccountUsageWindow => window !== null && window !== "unlimited");
   if (windows.length === 0 && !read.includes("unlimited")) { throw new Error("MiniMax usage response contains no usable windows"); }
-  // MiniMax does not say what still runs once a window is full: some models
-  // count only against the weekly window. A full window stays in `windows`.
+  // Neither full window shows that nothing can run: some models count only
+  // against the weekly window, and once the weekly window (which covers every
+  // model of the plan) is full, purchased credits can still cover some use.
+  // A full window stays in `windows`.
   return { kind: "available", rateLimited: false, windows };
 }
 

@@ -88,21 +88,38 @@ test("a damaged metric drops its window, never reads as zero", () => {
 // --- mcode's sign-in store ---
 
 let home = "";
-beforeEach(async () => { home = await mkdtemp(path.join(tmpdir(), "oar-minimax-usage-")); });
+/** Never the operator's account: a request no case arranged fails the case. */
+let unexpected = vi.fn<typeof globalThis.fetch>();
+beforeEach(async () => {
+  home = await mkdtemp(path.join(tmpdir(), "oar-minimax-usage-"));
+  unexpected = vi.fn<typeof globalThis.fetch>(async () => { throw new Error("unexpected request"); });
+  vi.stubGlobal("fetch", unexpected);
+});
 afterEach(async () => {
   vi.unstubAllGlobals();
   await rm(home, { recursive: true, force: true });
 });
 
-interface SignIn { readonly data?: string; readonly region?: "en" | "cn"; readonly status?: string; readonly storeKind?: string; readonly expiresAtMs?: number; readonly record?: boolean; readonly accessToken?: string }
+/** The fixture home, with every inherited MiniMax directory, profile and region override removed and a UTC clock. */
+function isolated(extra: Record<string, string> = {}): Record<string, string | null> {
+  return { HOME: home, USERPROFILE: home, MINIMAX_DATA_DIR: null, MAVIS_DATA_DIR: null, MINIMAX_PROFILE: null, MAVIS_REGION: null, TZ: "UTC", ...extra };
+}
+/** The same as a plain map, for the resolvers that take one. */
+function plain(extra: Record<string, string> = {}): Record<string, string> {
+  return { HOME: home, USERPROFILE: home, TZ: "UTC", ...extra };
+}
+
+interface SignIn { readonly data?: string; readonly region?: "en" | "cn"; readonly state?: Record<string, unknown>; readonly expiresAtMs?: number; readonly record?: boolean; readonly accessToken?: string }
 
 async function signIn(options: SignIn = {}): Promise<void> {
   const data = options.data ?? path.join(home, ".minimax");
   const region = options.region ?? "en";
   const namespace = path.join(data, "auth", "prod", region, "mcode-public");
   await mkdir(namespace, { recursive: true });
+  // The fields of mcode 0.8.8's schema-2 state, as its validator requires them.
   await writeFile(path.join(namespace, "auth-state.json"), JSON.stringify({
-    schemaVersion: 2, status: options.status ?? "authenticated", storeKind: options.storeKind ?? "file", clientId: "mcode-public", buildEnv: "prod", region,
+    schemaVersion: 2, status: "authenticated", storeKind: "file", clientId: "mcode-public", scopes: ["agent.default"], audience: "agent-backend", buildEnv: "prod", region, generation: 1,
+    ...options.state,
   }));
   const account = createHash("sha256").update(`${path.join(path.resolve(data), "auth")}\0mcode-public`).digest("base64url");
   const key = `com.minimax.mcode.oauth.prod.${region}\0${options.record === false ? "someone-else" : account}`;
@@ -111,52 +128,84 @@ async function signIn(options: SignIn = {}): Promise<void> {
   }));
 }
 
+async function preferRegion(version: number, region: string): Promise<void> {
+  await mkdir(path.join(home, ".minimax", "preferences"), { recursive: true });
+  await writeFile(path.join(home, ".minimax", "preferences", "mcode-region.json"), JSON.stringify({ version, regions: { prod: region } }));
+}
+
 test("the data directory follows mcode: MINIMAX_DATA_DIR, then MINIMAX_PROFILE, then ~/.minimax", () => {
-  expect(miniMaxDataDirectory({ HOME: home })).toBe(path.join(home, ".minimax"));
-  expect(miniMaxDataDirectory({ HOME: home, MINIMAX_PROFILE: "default" })).toBe(path.join(home, ".minimax"));
-  expect(miniMaxDataDirectory({ HOME: home, MINIMAX_PROFILE: "work" })).toBe(path.join(home, ".minimax-work"));
-  expect(miniMaxDataDirectory({ HOME: home, MINIMAX_PROFILE: "work", MINIMAX_DATA_DIR: "/data/mm" })).toBe(path.resolve("/data/mm"));
-  expect(miniMaxDataDirectory({ HOME: home, MAVIS_DATA_DIR: "/data/mavis" })).toBe(path.resolve("/data/mavis"));
-  expect(miniMaxDataDirectory({ HOME: home, MINIMAX_PROFILE: "../escape" })).toBeUndefined();
+  expect(miniMaxDataDirectory(plain())).toBe(path.join(home, ".minimax"));
+  expect(miniMaxDataDirectory(plain({ MINIMAX_PROFILE: "default" }))).toBe(path.join(home, ".minimax"));
+  expect(miniMaxDataDirectory(plain({ MINIMAX_PROFILE: "work" }))).toBe(path.join(home, ".minimax-work"));
+  expect(miniMaxDataDirectory(plain({ MINIMAX_PROFILE: "work", MINIMAX_DATA_DIR: "/data/mm" }))).toBe(path.resolve("/data/mm"));
+  expect(miniMaxDataDirectory(plain({ MAVIS_DATA_DIR: "/data/mavis" }))).toBe(path.resolve("/data/mavis"));
+});
+
+test.each(["../escape", "a/b", ".bad", "work..test", "aux", "trailing.", "x".repeat(65)])("mcode refuses the profile %s, even with a data directory", (profile) => {
+  expect(miniMaxDataDirectory(plain({ MINIMAX_PROFILE: profile }))).toBeUndefined();
+  expect(miniMaxDataDirectory(plain({ MINIMAX_PROFILE: profile, MINIMAX_DATA_DIR: "/data/mm" }))).toBeUndefined();
 });
 
 test("a signed-in Global account gives its stored token", async () => {
   await signIn();
-  await expect(miniMaxCredential({ HOME: home })).resolves.toEqual({ kind: "token", region: "en", accessToken: SECRET });
+  await expect(miniMaxCredential(plain())).resolves.toEqual({ kind: "token", region: "en", accessToken: SECRET });
 });
 
 test("a profile and a China sign-in are found where mcode keeps them", async () => {
   await signIn({ data: path.join(home, ".minimax-work"), region: "cn" });
-  await expect(miniMaxCredential({ HOME: home, MINIMAX_PROFILE: "work" })).resolves.toMatchObject({ kind: "token", region: "cn" });
+  await expect(miniMaxCredential(plain({ MINIMAX_PROFILE: "work" }))).resolves.toMatchObject({ kind: "token", region: "cn" });
 });
 
-test("with both regions signed in, MAVIS_REGION or mcode's region preference decides", async () => {
+test("with both regions signed in, MAVIS_REGION, then a version-1 preference, then the time zone decides", async () => {
   await signIn({ region: "en" });
   await signIn({ region: "cn" });
-  await expect(miniMaxCredential({ HOME: home })).resolves.toEqual({ kind: "snapshot", snapshot: { kind: "reauth_required", reason: "not_authenticated" } });
-  await expect(miniMaxCredential({ HOME: home, MAVIS_REGION: "cn" })).resolves.toMatchObject({ kind: "token", region: "cn" });
-  await mkdir(path.join(home, ".minimax", "preferences"));
-  await writeFile(path.join(home, ".minimax", "preferences", "mcode-region.json"), JSON.stringify({ version: 1, regions: { prod: "en" } }));
-  await expect(miniMaxCredential({ HOME: home })).resolves.toMatchObject({ kind: "token", region: "en" });
+  await expect(miniMaxCredential(plain())).resolves.toMatchObject({ kind: "token", region: "en" });
+  await expect(miniMaxCredential(plain({ TZ: "Asia/Shanghai" }))).resolves.toMatchObject({ kind: "token", region: "cn" });
+  await expect(miniMaxCredential(plain({ MAVIS_REGION: "cn" }))).resolves.toMatchObject({ kind: "token", region: "cn" });
+  // mcode reads only version 1 of its preferences.
+  await preferRegion(2, "cn");
+  await expect(miniMaxCredential(plain())).resolves.toMatchObject({ kind: "token", region: "en" });
+  await preferRegion(1, "cn");
+  await expect(miniMaxCredential(plain())).resolves.toMatchObject({ kind: "token", region: "cn" });
 });
 
+test("the one signed-in region wins over the time zone; a state naming another region does not count", async () => {
+  await signIn({ region: "cn" });
+  await expect(miniMaxCredential(plain())).resolves.toMatchObject({ kind: "token", region: "cn" });
+  await signIn({ region: "en", state: { region: "cn" } });
+  await expect(miniMaxCredential(plain())).resolves.toMatchObject({ kind: "token", region: "cn" });
+});
+
+const unresolved = { kind: "unsupported", reason: "auth_configuration_unavailable" };
 test.each<[string, SignIn | null, unknown]>([
   ["no sign-in", null, { kind: "reauth_required", reason: "not_authenticated" }],
-  ["signed out", { status: "anonymous" }, { kind: "reauth_required", reason: "not_authenticated" }],
+  ["signed out", { state: { status: "anonymous" } }, { kind: "reauth_required", reason: "not_authenticated" }],
+  ["a sign-in still authorizing", { state: { status: "authorizing" } }, { kind: "reauth_required", reason: "not_authenticated" }],
   ["another sign-in's record", { record: false }, { kind: "reauth_required", reason: "credentials_missing" }],
-  ["an OS keyring store", { storeKind: "os-keyring" }, { kind: "unsupported", reason: "unsupported_auth_storage" }],
+  ["a schema-1 OS keyring store", { state: { schemaVersion: 1, storeKind: "os-keyring" } }, { kind: "unsupported", reason: "unsupported_auth_storage" }],
   ["an expired token", { expiresAtMs: Date.now() - 1 }, { kind: "unavailable", reason: "access_token_expired" }],
-  ["mcode's expired state", { status: "expired" }, { kind: "unavailable", reason: "access_token_expired" }],
+  ["mcode's expired state", { state: { status: "expired" } }, { kind: "unavailable", reason: "access_token_expired" }],
+  ["a state with only a status", { state: { schemaVersion: undefined, storeKind: undefined, clientId: undefined, scopes: undefined, audience: undefined, buildEnv: undefined, region: undefined } }, unresolved],
+  ["a state without storeKind", { state: { storeKind: undefined } }, unresolved],
+  ["a schema-2 keyring store", { state: { storeKind: "os-keyring" } }, unresolved],
+  ["an unknown schema", { state: { schemaVersion: 3 } }, unresolved],
+  ["an unknown status", { state: { status: "fine" } }, unresolved],
+  ["another client", { state: { clientId: "other" } }, unresolved],
+  ["another audience", { state: { audience: "other" } }, unresolved],
+  ["scopes that are not text", { state: { scopes: [1] } }, unresolved],
+  ["another build", { state: { buildEnv: "test" } }, unresolved],
+  ["another region in the state", { state: { region: "cn" } }, unresolved],
 ])("%s answers without a request", async (_name, options, expected) => {
   if (options !== null) { await signIn(options); }
-  const fetch = vi.fn<typeof globalThis.fetch>();
-  vi.stubGlobal("fetch", fetch);
-  await expect(miniMaxCodeAccountUsage(installation, { env: { HOME: home } })).resolves.toEqual(expected);
-  expect(fetch).not.toHaveBeenCalled();
+  await expect(miniMaxCodeAccountUsage(installation, { env: isolated({ MAVIS_REGION: "en" }) })).resolves.toEqual(expected);
+  expect(unexpected).not.toHaveBeenCalled();
 });
 
-test("an unsupported profile name is a configuration it cannot resolve", async () => {
-  await expect(miniMaxCodeAccountUsage(installation, { env: { HOME: home, MINIMAX_PROFILE: "a/b" } })).resolves.toEqual({ kind: "unsupported", reason: "auth_configuration_unavailable" });
+test("an unsupported profile name is a configuration it cannot resolve, with no request even beside a sign-in", async () => {
+  await signIn();
+  await expect(miniMaxCodeAccountUsage(installation, { env: isolated({ MINIMAX_PROFILE: "a/b" }) })).resolves.toEqual(unresolved);
+  await expect(miniMaxCodeAccountUsage(installation, { env: isolated({ MINIMAX_PROFILE: "a/b", MINIMAX_DATA_DIR: path.join(home, ".minimax") }) })).resolves.toEqual(unresolved);
+  expect(unexpected).not.toHaveBeenCalled();
 });
 
 // --- the request ---
@@ -170,7 +219,7 @@ function respond(status: number, body: string): ReturnType<typeof vi.fn<typeof g
 test("the reader asks the region's documented endpoint with mcode's token", async () => {
   await signIn({ region: "cn" });
   const fetch = respond(200, JSON.stringify(answer()));
-  await expect(miniMaxCodeAccountUsage(installation, { env: { HOME: home } })).resolves.toMatchObject({ kind: "available", windows: [{ id: "interval" }, { id: "weekly" }] });
+  await expect(miniMaxCodeAccountUsage(installation, { env: isolated() })).resolves.toMatchObject({ kind: "available", windows: [{ id: "interval" }, { id: "weekly" }] });
   const [url, init] = fetch.mock.calls[0] ?? [];
   expect(url).toBe("https://api.minimaxi.com/backend/account/token_plan/remains_percent");
   expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${SECRET}`);
@@ -180,7 +229,7 @@ test("the runtime offers the reader", async () => {
   await signIn();
   respond(200, JSON.stringify(answer()));
   const runtime = createMiniMaxCodeRuntime();
-  await expect(runtime.accountUsage(installation, { env: { HOME: home } })).resolves.toMatchObject({ kind: "available" });
+  await expect(runtime.accountUsage(installation, { env: isolated() })).resolves.toMatchObject({ kind: "available" });
 });
 
 test.each<[number, string, unknown]>([
@@ -192,7 +241,7 @@ test.each<[number, string, unknown]>([
 ])("HTTP %i %s is a typed answer", async (status, body, expected) => {
   await signIn();
   respond(status, body);
-  await expect(miniMaxCodeAccountUsage(installation, { env: { HOME: home } })).resolves.toEqual(expected);
+  await expect(miniMaxCodeAccountUsage(installation, { env: isolated() })).resolves.toEqual(expected);
 });
 
 /** Every message and cause of a rejection, which must never carry the token or the answer's text. */
@@ -211,7 +260,7 @@ test.each<[string, () => void, RegExp]>([
 ])("%s rejects without echoing the token or the answer", async (_name, arrange, reason) => {
   await signIn();
   arrange();
-  const text = await failure(miniMaxCodeAccountUsage(installation, { env: { HOME: home } }));
+  const text = await failure(miniMaxCodeAccountUsage(installation, { env: isolated() }));
   expect(text).toMatch(reason);
   expect(text).not.toContain(SECRET);
 });
@@ -219,7 +268,7 @@ test.each<[string, () => void, RegExp]>([
 test("a damaged credential file rejects without quoting it or its path", async () => {
   await signIn();
   await writeFile(path.join(home, ".minimax", "auth", "prod", "en", "mcode-public", "auth.json"), `{"records": ${SECRET}`);
-  const text = await failure(miniMaxCodeAccountUsage(installation, { env: { HOME: home } }));
+  const text = await failure(miniMaxCodeAccountUsage(installation, { env: isolated() }));
   expect(text).toMatch(/credential file is not valid JSON/u);
   expect(text).not.toContain(SECRET);
   expect(text).not.toContain(home);
@@ -228,7 +277,7 @@ test("a damaged credential file rejects without quoting it or its path", async (
 test("a token that cannot be a header value is refused before any request", async () => {
   await signIn({ accessToken: `${SECRET} with space` });
   const fetch = respond(200, JSON.stringify(answer()));
-  const text = await failure(miniMaxCodeAccountUsage(installation, { env: { HOME: home } }));
+  const text = await failure(miniMaxCodeAccountUsage(installation, { env: isolated() }));
   expect(text).not.toContain(SECRET);
   expect(fetch).not.toHaveBeenCalled();
 });

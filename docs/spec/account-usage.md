@@ -432,14 +432,19 @@ balance }` and sets `rateLimited` true.
 When the reply lacks a numeric balance, OAR omits `credits` and leaves
 `rateLimited` false. A stalled query rejects at its deadline. One used-up group shows in its windows, not in `rateLimited`.
 
-MiniMax Code account usage (a community runtime) is MiniMax's documented
-`GET <api>/backend/account/token_plan/remains_percent`, sent with mcode's own
-OAuth access token, read as stored and never refreshed; an expired one is
-`access_token_expired` until mcode renews it. Only the `general` row is read; a
+MiniMax Code account usage (a community runtime) is
+`GET <api>/backend/account/token_plan/remains_percent`, which MiniMax documents
+with an M Plan API key. OAR sends it mcode's own OAuth access token instead;
+that the query accepts it is observed on a Global account, not documented. The
+token is read as stored and never refreshed; an expired one is
+`access_token_expired` until mcode renews it. The sign-in is used only when its
+state file is one mcode itself accepts for the region mcode would pick;
+anything else answers without a request. Only the `general` row is read; a
 window whose native status is 3 (no limit) is left out, and status 2
-(exhausted) shows that window full. `rateLimited` stays false: MiniMax counts
-some models only against the weekly window, so a full window does not show that
-nothing can run. A window not started yet (unused, its whole length remaining)
+(exhausted) shows that window full. `rateLimited` stays false. A full 5-hour
+window does not stop the models MiniMax counts only against the weekly window. A
+full weekly window covers every model of the plan, but purchased credits can
+still cover some use, so it does not show that nothing can run either. A window not started yet (unused, its whole length remaining)
 has no `resetsAt`. `base_resp.status_code` 1004 or 1016 is
 `credentials_rejected`
 ([mapping](../runtimes/minimax-code.md#account-usage)).
