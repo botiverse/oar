@@ -248,14 +248,39 @@ async function run(): Promise<void> {
   const version = installation.via === "executable" ? installation.version : "unknown";
   recordStep(steps, { step: "probe-runtime", ok: true, detail: { runtimeId: config.runtimeId, version } });
 
-  // Track the mount owned by this probe so we never release a pre-existing mount
-  // and never release while writer shutdown is uncertain.
+  // Track the mount owned by this probe so we never release a pre-existing mount,
+  // never release while writer shutdown is uncertain, and attempt release at most
+  // once per mount (a persistence command may not be safe to repeat).
   let ownedMountRef: string | null = null;
+  let releaseAttempted = false;
   let writerShutdownUncertain = false;
 
-  const releaseOwnedMount = (step: string): boolean => {
+  const restoreWorkspace = (ref: string, cwd: string, label: string): void => {
+    const restored = runHostCommand(config.restore, ref, cwd);
+    if (restored.exitCode !== 0) {
+      if (isMountPoint(cwd)) {
+        recordStep(steps, {
+          step: `${label}-restore-failed-mounted`,
+          ok: false,
+          detail: { exitCode: restored.exitCode, stillMounted: true, ownershipClaimed: false },
+        });
+        throw new Error(`${label} failed (exit=${String(restored.exitCode)}) and left ${cwd} mounted for manual recovery`);
+      }
+      throw new Error(`${label} failed: ${restored.output}`);
+    }
+    if (isMountPoint(cwd)) {
+      ownedMountRef = ref;
+      releaseAttempted = false;
+    }
+  };
+
+  const releaseOwnedMount = (step: string, checkMarkerPath?: string): { readonly ok: boolean; readonly markerVisibleAfterUnmount: boolean; readonly stillMounted: boolean } => {
     if (ownedMountRef === null) {
-      return true;
+      return { ok: true, markerVisibleAfterUnmount: false, stillMounted: isMountPoint(config.cwd) };
+    }
+    if (releaseAttempted) {
+      const stillMounted = isMountPoint(config.cwd);
+      return { ok: false, markerVisibleAfterUnmount: false, stillMounted };
     }
     if (writerShutdownUncertain) {
       recordStep(steps, {
@@ -263,21 +288,29 @@ async function run(): Promise<void> {
         ok: false,
         detail: { reason: "writer_shutdown_uncertain", retainedRef: ownedMountRef },
       });
-      return false;
+      return { ok: false, markerVisibleAfterUnmount: false, stillMounted: isMountPoint(config.cwd) };
     }
     const ref = ownedMountRef;
+    // Mark attempted before invoking release so catch-block cleanup never repeats it.
+    releaseAttempted = true;
     const released = runHostCommand(config.release, ref, config.cwd);
+    const markerVisibleAfterUnmount = checkMarkerPath !== undefined && existsSync(checkMarkerPath);
     const stillMounted = isMountPoint(config.cwd);
-    const ok = released.exitCode === 0 && !stillMounted;
-    if (ok) {
+    const ok = released.exitCode === 0 && !markerVisibleAfterUnmount && !stillMounted;
+    if (released.exitCode === 0 && !stillMounted) {
       ownedMountRef = null;
     }
     recordStep(steps, {
       step,
       ok,
-      detail: { exitCode: released.exitCode, stillMounted, retainedRef: ownedMountRef },
+      detail: {
+        exitCode: released.exitCode,
+        ...(checkMarkerPath === undefined ? {} : { markerVisibleAfterUnmount }),
+        stillMounted,
+        retainedRef: stillMounted ? ref : null,
+      },
     });
-    return ok;
+    return { ok, markerVisibleAfterUnmount, stillMounted };
   };
 
   let passed = false;
@@ -300,17 +333,13 @@ async function run(): Promise<void> {
 
     // Failure path 2: mount wrongRef at cwd, require a mounted tree carrying
     // wrongRef's sentinel, refuse before session(), and confirm release unmounts it.
-    const wrongRestore = runHostCommand(config.restore, config.wrongRef, config.cwd);
-    ensureOk(wrongRestore.exitCode === 0, `restore wrongRef failed: ${wrongRestore.output}`);
-    if (isMountPoint(config.cwd)) {
-      ownedMountRef = config.wrongRef;
-    }
+    restoreWorkspace(config.wrongRef, config.cwd, "restore-wrong-ref");
     const wrongVerify = verifyWorkspace(config.ref, config.cwd);
     const wrongMismatchOk = !wrongVerify.ok
       && wrongVerify.isMountPoint
       && wrongVerify.reason === "sentinel_mismatch"
       && wrongVerify.sentinel === config.wrongRef;
-    const wrongReleased = releaseOwnedMount("failure-wrong-ref-release");
+    const wrongReleased = releaseOwnedMount("failure-wrong-ref-release").ok;
     const wrongRefOk = wrongMismatchOk && wrongReleased;
     recordStep(steps, {
       step: "failure-wrong-ref",
@@ -320,11 +349,7 @@ async function run(): Promise<void> {
     ensureOk(wrongRefOk, `Expected mounted sentinel mismatch for wrongRef and clean release (reason=${wrongVerify.reason}, sentinel=${String(wrongVerify.sentinel)})`);
 
     // Restore target workspace and verify mount + sentinel before opening session.
-    const firstRestore = runHostCommand(config.restore, config.ref, config.cwd);
-    ensureOk(firstRestore.exitCode === 0, `restore failed: ${firstRestore.output}`);
-    if (isMountPoint(config.cwd)) {
-      ownedMountRef = config.ref;
-    }
+    restoreWorkspace(config.ref, config.cwd, "restore");
     const firstVerify = verifyWorkspace(config.ref, config.cwd);
     recordStep(steps, { step: "restore-and-verify", ok: firstVerify.ok, detail: { ...firstVerify } });
     ensureOk(firstVerify.ok, `Mount verification failed before opening session: ${firstVerify.reason}`);
@@ -389,31 +414,13 @@ async function run(): Promise<void> {
     ensureOk(markerRotated, "Out-of-band marker rotation failed");
 
     // Release: host persists changes (e.g. commit, not publish) and unmounts.
-    const released = runHostCommand(config.release, config.ref, config.cwd);
-    const markerVisibleAfterUnmount = existsSync(marker1Path);
-    const stillMountedAfterUnmount = isMountPoint(config.cwd);
-    const releaseOk = released.exitCode === 0 && !markerVisibleAfterUnmount && !stillMountedAfterUnmount;
-    if (released.exitCode === 0 && !stillMountedAfterUnmount) {
-      ownedMountRef = null;
-    }
-    recordStep(steps, {
-      step: "release-and-verify-unmounted",
-      ok: releaseOk,
-      detail: {
-        exitCode: released.exitCode,
-        markerVisibleAfterUnmount,
-        stillMountedAfterUnmount,
-      },
-    });
-    ensureOk(releaseOk, `Release failed or mount still visible: exit=${String(released.exitCode)}`);
+    const releaseResult = releaseOwnedMount("release-and-verify-unmounted", marker1Path);
+    const releaseOk = releaseResult.ok;
+    ensureOk(releaseOk, "Release failed or mount/marker still visible");
 
     // Reload persisted state and restore at the exact saved cwd string.
     const saved = loadState(config.stateFile);
-    const remount = runHostCommand(config.restore, saved.workspaceRef, saved.cwd);
-    ensureOk(remount.exitCode === 0, `remount failed: ${remount.output}`);
-    if (isMountPoint(saved.cwd)) {
-      ownedMountRef = saved.workspaceRef;
-    }
+    restoreWorkspace(saved.workspaceRef, saved.cwd, "remount");
     const remountVerify = verifyWorkspace(saved.workspaceRef, saved.cwd);
     recordStep(steps, { step: "remount-and-verify", ok: remountVerify.ok, detail: { ...remountVerify } });
     ensureOk(remountVerify.ok, `Remount verification failed before resuming: ${remountVerify.reason}`);
@@ -473,7 +480,7 @@ async function run(): Promise<void> {
     ensureOk(!writerShutdownUncertain, "Resumed session dispose failed; retaining mount for recovery");
 
     // Final release (separate decision from publish/discard).
-    const finalReleaseOk = releaseOwnedMount("final-release");
+    const finalReleaseOk = releaseOwnedMount("final-release").ok;
     ensureOk(finalReleaseOk, "Final release failed");
 
     passed = unmountedOk
@@ -488,9 +495,7 @@ async function run(): Promise<void> {
       && finalReleaseOk;
   } catch (error) {
     failure = error instanceof Error ? error : new Error(String(error));
-    if (ownedMountRef !== null) {
-      releaseOwnedMount("cleanup-release");
-    }
+    releaseOwnedMount("cleanup-release");
   }
 
   const summary = {

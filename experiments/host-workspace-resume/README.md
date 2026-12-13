@@ -70,6 +70,12 @@ pnpm tsx experiments/host-workspace-resume/probe.ts dsh \
 
 ## Limits and caveats
 
+- **Single-attempt release & failed restore.** `probe.ts` tracks
+  `releaseAttempted` per mount (set before invoking `--release`, reset on each
+  new mount) so catch-block cleanup never repeats a persistence command that
+  may have already committed or unmounted before exiting non-zero. If
+  `--restore` exits non-zero while leaving `cwd` mounted, it reports the
+  remaining mount for manual recovery without claiming ownership.
 - **Distinct-device mount check.** `isMountPoint()` compares
   `lstatSync(cwd).dev` with `lstatSync(dirname(cwd)).dev`. That works for
   distinct-device mounts (such as FUSE or tmpfs) but cannot detect same-device
