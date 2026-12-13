@@ -128,3 +128,19 @@ test.each([
   await delay(0);
   expect(calls).toEqual(["kill"]);
 });
+
+test("a cleanup that hangs is stopped at the deadline and never holds the catalog", async () => {
+  const held = Promise.withResolvers<{ ok: boolean; stdout: string; stderr: string; exitCode: number | null }>();
+  const seen: { signal?: AbortSignal } = {};
+  vi.mocked(runExecutable).mockImplementationOnce(async (_command, args, options) => {
+    calls.push(args.join(" "));
+    seen.signal = options?.signal;
+    return held.promise;
+  });
+  answer(SESSION);
+  const listed = await antigravityListModels(installation("1.5.29"), { env: DEFAULT_PROFILE, timeoutMs: 100 });
+  expect(listed.kind).toBe("ok");
+  expect(calls).toEqual(["kill", CLEAN]);
+  expect(seen.signal?.aborted).toBe(true);
+  held.resolve({ ok: false, stdout: "", stderr: "", exitCode: null });
+});
