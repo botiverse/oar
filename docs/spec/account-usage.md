@@ -437,9 +437,10 @@ MiniMax Code account usage (a community runtime) is
 with an M Plan API key. OAR sends it mcode's own OAuth access token instead;
 that the query accepts it is observed on a Global account, not documented. The
 token is read as stored and never refreshed; an expired one is
-`access_token_expired` until mcode renews it. The sign-in is used only when its
-state file is one mcode itself accepts for the region mcode would pick;
-anything else answers without a request. Only the `general` row is read; a
+`access_token_expired` until mcode renews it. The token is sent only when mcode
+itself would send it without a refresh, from a state and a private credential
+file mcode accepts, for the region mcode would pick; anything else answers
+without a request and changes no file. Only the `general` row is read; a
 window whose native status is 3 (no limit) is left out, and status 2
 (exhausted) shows that window full. `rateLimited` stays false. A full 5-hour
 window does not stop the models MiniMax counts only against the weekly window. A

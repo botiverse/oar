@@ -187,10 +187,22 @@ state is signed in, else `cn` for a China time zone (`TZ`, then the host's) and
 one mcode accepts (schema 1 or 2, client `mcode-public`, audience
 `agent-backend`, a known status, this build and region, and `storeKind`
 `file`); anything else is `auth_configuration_unavailable`, and a schema-1 OS
-keyring store is `unsupported_auth_storage`, all without a request. Only then is
-the region's record in `auth.json` read. No sign-in is `not_authenticated`; an
-expired token (or mcode's `expired` state) is `access_token_expired`, which
-mcode renews the next time it runs.
+keyring store is `unsupported_auth_storage`, all without a request.
+
+`auth.json` is then read as mcode's file store reads it, without changing it.
+On POSIX, a symlink, a file that is not this user's, one group or other can
+write or read, or a directory from `auth/` down that is not this user's `0700`
+is `unsupported_auth_storage` (mcode refuses the first ones and repairs the
+others with chmod, which this reader does not do). The store must be schema 1
+with every record valid as mcode's validator requires (schema 1, access and
+refresh tokens, `Bearer`, client, audience, `agent.default` among the scopes,
+an expiry, a generation); otherwise `auth_configuration_unavailable`. The token
+is sent only when mcode itself would send it without a refresh: the state is
+`authenticated`, the region's record has the state's generation, and it has not
+expired. A refresh or scope upgrade under way, mcode's `expired` state, another
+generation and an expired token are `access_token_expired`, which asks for no
+sign-in: mcode settles it the next time it runs. No state is
+`not_authenticated`, and no record `credentials_missing`.
 
 The answer's `general` row gives two account-scoped windows: `interval`
 ("5-hour limit") and `weekly` ("Weekly limit"), `usedRatio` from
@@ -283,7 +295,8 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   account was tried.
 - Unit tests: [account usage](../../tests/community/minimax-code/minimax-code-account-usage.test.ts)
   for the data directory, profile and region rules (time zone, preference
-  version), the state checks and each answer without a request, in a fixture
+  version), the state, store, record and private-file checks and each answer
+  without a request, with complete synthetic records in a fixture
   home that drops inherited MiniMax variables and fails any unarranged request, the windows (unused, full, without a limit, boosted, damaged), the
   typed HTTP and `base_resp` answers, and rejections that quote neither the
   token, the answer nor the credential path; [list-models](../../tests/community/minimax-code/minimax-code-list-models.test.ts)

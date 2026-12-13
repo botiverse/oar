@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -109,23 +109,38 @@ function plain(extra: Record<string, string> = {}): Record<string, string> {
   return { HOME: home, USERPROFILE: home, TZ: "UTC", ...extra };
 }
 
-interface SignIn { readonly data?: string; readonly region?: "en" | "cn"; readonly state?: Record<string, unknown>; readonly expiresAtMs?: number; readonly record?: boolean; readonly accessToken?: string }
+interface SignIn {
+  readonly data?: string;
+  readonly region?: "en" | "cn";
+  readonly state?: Record<string, unknown>;
+  readonly record?: Record<string, unknown>;
+  readonly store?: Record<string, unknown>;
+  readonly otherRecord?: boolean;
+  readonly extraRecord?: unknown;
+}
+
+const namespaceOf = (data: string, region: string): string => path.join(data, "auth", "prod", region, "mcode-public");
 
 async function signIn(options: SignIn = {}): Promise<void> {
   const data = options.data ?? path.join(home, ".minimax");
   const region = options.region ?? "en";
-  const namespace = path.join(data, "auth", "prod", region, "mcode-public");
-  await mkdir(namespace, { recursive: true });
+  const namespace = namespaceOf(data, region);
+  // mcode keeps its directories 0700 and its files 0600.
+  await mkdir(namespace, { recursive: true, mode: 0o700 });
   // The fields of mcode 0.8.8's schema-2 state, as its validator requires them.
   await writeFile(path.join(namespace, "auth-state.json"), JSON.stringify({
-    schemaVersion: 2, status: "authenticated", storeKind: "file", clientId: "mcode-public", scopes: ["agent.default"], audience: "agent-backend", buildEnv: "prod", region, generation: 1,
+    schemaVersion: 2, status: "authenticated", storeKind: "file", clientId: "mcode-public", scopes: ["agent.default"], audience: "agent-backend", buildEnv: "prod", region, generation: 2,
     ...options.state,
-  }));
+  }), { mode: 0o600 });
   const account = createHash("sha256").update(`${path.join(path.resolve(data), "auth")}\0mcode-public`).digest("base64url");
-  const key = `com.minimax.mcode.oauth.prod.${region}\0${options.record === false ? "someone-else" : account}`;
-  await writeFile(path.join(namespace, "auth.json"), JSON.stringify({
-    schemaVersion: 1, records: { [key]: { accessToken: options.accessToken ?? SECRET, refreshToken: "refresh", expiresAtMs: options.expiresAtMs ?? Date.now() + HOUR } },
-  }));
+  const key = `com.minimax.mcode.oauth.prod.${region}\0${options.otherRecord === true ? "someone-else" : account}`;
+  // A complete synthetic record, as mcode's record validator requires it.
+  const record = {
+    schemaVersion: 1, accessToken: SECRET, refreshToken: "synthetic-refresh", tokenType: "Bearer", clientId: "mcode-public", scopes: ["agent.default"], audience: "agent-backend",
+    expiresAtMs: Date.now() + HOUR, generation: 2, loginEpoch: "00000000-0000-4000-8000-000000000000", ...options.record,
+  };
+  const records = { [key]: record, ...(options.extraRecord === undefined ? {} : { "com.minimax.mcode.oauth.prod.other\0x": options.extraRecord }) };
+  await writeFile(path.join(namespace, "auth.json"), JSON.stringify({ schemaVersion: 1, records, ...options.store }), { mode: 0o600 });
 }
 
 async function preferRegion(version: number, region: string): Promise<void> {
@@ -177,14 +192,29 @@ test("the one signed-in region wins over the time zone; a state naming another r
 });
 
 const unresolved = { kind: "unsupported", reason: "auth_configuration_unavailable" };
+/** A token mcode refreshes or settles before it sends anything: no sign-in is asked for. */
+const settling = { kind: "unavailable", reason: "access_token_expired" };
 test.each<[string, SignIn | null, unknown]>([
   ["no sign-in", null, { kind: "reauth_required", reason: "not_authenticated" }],
   ["signed out", { state: { status: "anonymous" } }, { kind: "reauth_required", reason: "not_authenticated" }],
   ["a sign-in still authorizing", { state: { status: "authorizing" } }, { kind: "reauth_required", reason: "not_authenticated" }],
-  ["another sign-in's record", { record: false }, { kind: "reauth_required", reason: "credentials_missing" }],
+  ["another sign-in's record", { otherRecord: true }, { kind: "reauth_required", reason: "credentials_missing" }],
   ["a schema-1 OS keyring store", { state: { schemaVersion: 1, storeKind: "os-keyring" } }, { kind: "unsupported", reason: "unsupported_auth_storage" }],
-  ["an expired token", { expiresAtMs: Date.now() - 1 }, { kind: "unavailable", reason: "access_token_expired" }],
-  ["mcode's expired state", { state: { status: "expired" } }, { kind: "unavailable", reason: "access_token_expired" }],
+  ["an expired token", { record: { expiresAtMs: Date.now() - 1 } }, settling],
+  ["mcode's expired state", { state: { status: "expired" } }, settling],
+  ["a refresh under way", { state: { status: "refreshing" } }, settling],
+  ["a scope upgrade under way", { state: { status: "scope_upgrade_required" } }, settling],
+  ["a record of another generation", { record: { generation: 1 } }, settling],
+  ["a record of another client", { record: { clientId: "other" } }, unresolved],
+  ["a record of another audience", { record: { audience: "other" } }, unresolved],
+  ["a record that is not Bearer", { record: { tokenType: "DPoP" } }, unresolved],
+  ["a record without agent.default", { record: { scopes: ["other"] } }, unresolved],
+  ["a record without an expiry", { record: { expiresAtMs: undefined } }, unresolved],
+  ["a record without a refresh token", { record: { refreshToken: "" } }, unresolved],
+  ["a record at another schema", { record: { schemaVersion: 2 } }, unresolved],
+  ["a store at another schema", { store: { schemaVersion: 9 } }, unresolved],
+  ["a store with any invalid record", { extraRecord: { accessToken: "x" } }, unresolved],
+  ["a state without a generation", { state: { generation: undefined } }, unresolved],
   ["a state with only a status", { state: { schemaVersion: undefined, storeKind: undefined, clientId: undefined, scopes: undefined, audience: undefined, buildEnv: undefined, region: undefined } }, unresolved],
   ["a state without storeKind", { state: { storeKind: undefined } }, unresolved],
   ["a schema-2 keyring store", { state: { storeKind: "os-keyring" } }, unresolved],
@@ -199,6 +229,30 @@ test.each<[string, SignIn | null, unknown]>([
   if (options !== null) { await signIn(options); }
   await expect(miniMaxCodeAccountUsage(installation, { env: isolated({ MAVIS_REGION: "en" }) })).resolves.toEqual(expected);
   expect(unexpected).not.toHaveBeenCalled();
+});
+
+const posix = process.platform === "win32" ? test.skip : test;
+const unsafe = { kind: "unsupported", reason: "unsupported_auth_storage" };
+
+posix.each<[string, (namespace: string) => Promise<void>]>([
+  ["a symlinked credential file", async (namespace) => {
+    const file = path.join(namespace, "auth.json");
+    await rename(file, path.join(home, "elsewhere.json"));
+    await symlink(path.join(home, "elsewhere.json"), file);
+  }],
+  ["a credential file group can write", async (namespace) => { await chmod(path.join(namespace, "auth.json"), 0o620); }],
+  ["a credential file others can read", async (namespace) => { await chmod(path.join(namespace, "auth.json"), 0o644); }],
+  ["a credential file group can read", async (namespace) => { await chmod(path.join(namespace, "auth.json"), 0o640); }],
+  ["a credential directory others can enter", async (namespace) => { await chmod(namespace, 0o755); }],
+  ["an auth directory others can enter", async () => { await chmod(path.join(home, ".minimax", "auth"), 0o755); }],
+])("%s is declined as mcode would, without changing it or sending a request", async (_name, spoil) => {
+  await signIn();
+  const namespace = namespaceOf(path.join(home, ".minimax"), "en");
+  await spoil(namespace);
+  const before = await lstat(path.join(namespace, "auth.json"));
+  await expect(miniMaxCodeAccountUsage(installation, { env: isolated({ MAVIS_REGION: "en" }) })).resolves.toEqual(unsafe);
+  expect(unexpected).not.toHaveBeenCalled();
+  expect((await lstat(path.join(namespace, "auth.json"))).mode).toBe(before.mode);
 });
 
 test("an unsupported profile name is a configuration it cannot resolve, with no request even beside a sign-in", async () => {
@@ -275,7 +329,7 @@ test("a damaged credential file rejects without quoting it or its path", async (
 });
 
 test("a token that cannot be a header value is refused before any request", async () => {
-  await signIn({ accessToken: `${SECRET} with space` });
+  await signIn({ record: { accessToken: `${SECRET} with space` } });
   const fetch = respond(200, JSON.stringify(answer()));
   const text = await failure(miniMaxCodeAccountUsage(installation, { env: isolated() }));
   expect(text).not.toContain(SECRET);

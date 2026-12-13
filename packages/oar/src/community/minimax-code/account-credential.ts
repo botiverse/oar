@@ -6,6 +6,7 @@ import type { AccountUsageSnapshot } from "../../contracts/account-usage.js";
 import { environmentValue } from "../../shared/environment.js";
 import { environmentHome } from "../../shared/environment-home.js";
 import { asNumber, asRecord, parseJson } from "../../shared/json.js";
+import { AUDIENCE, CLIENT_ID, readStore } from "./account-store.js";
 
 /*
  * Where mcode 0.8.8 keeps its MiniMax sign-in and which one it uses, read from
@@ -41,15 +42,13 @@ export type MiniMaxCredential =
   | { readonly kind: "token"; readonly region: MiniMaxRegion; readonly accessToken: string }
   | { readonly kind: "snapshot"; readonly snapshot: AccountUsageSnapshot };
 
-const CLIENT_ID = "mcode-public";
-const AUDIENCE = "agent-backend";
 const BUILD_ENV = "prod";
 const REGIONS: readonly MiniMaxRegion[] = ["cn", "en"];
 const STATUSES = new Set(["anonymous", "authorizing", "authenticated", "refreshing", "scope_upgrade_required", "logging_out", "logout_pending", "expired", "error"]);
 /** mcode's statuses for a state that holds a sign-in. */
 const SIGNED_IN = new Set(["authorizing", "authenticated", "refreshing", "scope_upgrade_required", "expired"]);
-/** The statuses whose stored token mcode itself still sends. */
-const USABLE = new Set(["authenticated", "refreshing", "scope_upgrade_required"]);
+/** Mid-change statuses: mcode refreshes or settles them itself before it sends anything. */
+const SETTLING = new Set(["refreshing", "scope_upgrade_required", "expired"]);
 const PROFILE = /^[A-Za-z0-9][\w.-]{0,63}$/u;
 const DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu;
 const CHINA_TIME_ZONES = new Set(["asia/shanghai", "asia/chongqing", "asia/harbin", "asia/urumqi", "asia/kashgar", "asia/beijing", "prc"]);
@@ -94,7 +93,7 @@ async function stateOf(data: string, which: MiniMaxRegion): Promise<unknown> {
 }
 
 /** A state mcode itself would accept for this region, as in its own validator; null otherwise. */
-function validState(value: unknown, which: MiniMaxRegion): { readonly status: string; readonly storeKind: string } | null {
+function validState(value: unknown, which: MiniMaxRegion): { readonly status: string; readonly storeKind: string; readonly generation: number } | null {
   const state = asRecord(value);
   const schema = asNumber(state?.schemaVersion);
   if (state === null || (schema !== 1 && schema !== 2)) { return null; }
@@ -103,7 +102,10 @@ function validState(value: unknown, which: MiniMaxRegion): { readonly status: st
   const scopes = state.scopes;
   if (state.clientId !== CLIENT_ID || state.audience !== AUDIENCE || !Array.isArray(scopes) || !scopes.every((scope) => typeof scope === "string")) { return null; }
   if (state.buildEnv !== BUILD_ENV || state.region !== which) { return null; }
-  return { status: state.status, storeKind: state.storeKind };
+  const { generation } = state;
+  if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 0) { return null; }
+  if (state.expiresAtMs !== undefined && asNumber(state.expiresAtMs) === null) { return null; }
+  return { status: state.status, storeKind: state.storeKind, generation };
 }
 
 function timeZoneRegion(env: Readonly<NodeJS.ProcessEnv>): MiniMaxRegion {
@@ -140,19 +142,20 @@ export async function miniMaxCredential(env: Readonly<NodeJS.ProcessEnv>, now: n
   const state = validState(raw, which);
   if (state === null) { return unresolved; }
   if (state.storeKind !== "file") { return snapshot({ kind: "unsupported", reason: "unsupported_auth_storage" }); }
-  if (state.status === "expired") { return snapshot({ kind: "unavailable", reason: "access_token_expired" }); }
-  if (!USABLE.has(state.status)) { return snapshot({ kind: "reauth_required", reason: "not_authenticated" }); }
-  const store = await readJson(path.join(namespaceOf(data, which), "auth.json"), "credential file");
-  if (store === undefined) { return snapshot({ kind: "reauth_required", reason: "credentials_missing" }); }
-  const records = asRecord(asRecord(store)?.records);
-  if (records === null) { throw new Error("MiniMax Code credential file has no records"); }
-  const account = createHash("sha256").update(`${path.join(data, "auth")}\0${CLIENT_ID}`).digest("base64url");
-  const record = records[`com.minimax.mcode.oauth.${BUILD_ENV}.${which}\0${account}`];
+  // A token mcode itself would refresh or settle first is not sent: it renews it the next time it runs.
+  const settling = snapshot({ kind: "unavailable", reason: "access_token_expired" });
+  if (SETTLING.has(state.status)) { return settling; }
+  if (state.status !== "authenticated") { return snapshot({ kind: "reauth_required", reason: "not_authenticated" }); }
+  const authHome = path.join(data, "auth");
+  const store = await readStore(authHome, path.join(namespaceOf(data, which), "auth.json"));
+  if (store.kind !== "records") {
+    if (store.kind === "absent") { return snapshot({ kind: "reauth_required", reason: "credentials_missing" }); }
+    return store.kind === "unsafe" ? snapshot({ kind: "unsupported", reason: "unsupported_auth_storage" }) : unresolved;
+  }
+  const account = createHash("sha256").update(`${authHome}\0${CLIENT_ID}`).digest("base64url");
+  const record = store.records.get(`com.minimax.mcode.oauth.${BUILD_ENV}.${which}\0${account}`);
   if (record === undefined) { return snapshot({ kind: "reauth_required", reason: "credentials_missing" }); }
-  const credential = asRecord(record);
-  const accessToken = typeof credential?.accessToken === "string" ? credential.accessToken.trim() : "";
-  if (accessToken === "") { throw new Error("MiniMax Code credential file has no usable access token"); }
-  const expiresAtMs = asNumber(credential?.expiresAtMs);
-  if (expiresAtMs !== null && expiresAtMs <= now) { return snapshot({ kind: "unavailable", reason: "access_token_expired" }); }
-  return { kind: "token", region: which, accessToken };
+  // mcode sends a stored token only when it belongs to the state's generation and has time left.
+  if (record.generation !== state.generation || record.expiresAtMs <= now) { return settling; }
+  return { kind: "token", region: which, accessToken: record.accessToken };
 }
