@@ -186,13 +186,16 @@ state is signed in, else `cn` for a China time zone (`TZ`, then the host's) and
 `en` otherwise. Its `auth/prod/<region>/mcode-public/auth-state.json` must be
 one mcode accepts (schema 1 or 2, client `mcode-public`, audience
 `agent-backend`, a known status, this build and region, and `storeKind`
-`file`); anything else is `auth_configuration_unavailable`, and a schema-1 OS
+`file`, an absent or non-negative `rotationConflictGeneration`, and no secret
+under any key, nested ones included). A state that carries a refresh lease or a
+device authorization is declined too, conservatively. Anything else is
+`auth_configuration_unavailable`, and a schema-1 OS
 keyring store is `unsupported_auth_storage`, all without a request.
 
 `auth.json` is then read as mcode's file store reads it, without changing it.
-On POSIX, a symlink, a file that is not this user's, one group or other can
-write or read, or a directory from `auth/` down that is not this user's `0700`
-is `unsupported_auth_storage` (mcode refuses the first ones and repairs the
+On POSIX, a symlink (the file or any directory from `auth/` down), a file that
+is not this user's, one group or other can write or read, or such a directory
+that is not this user's `0700` is `unsupported_auth_storage` (mcode refuses the first ones and repairs the
 others with chmod, which this reader does not do). The store must be schema 1
 with every record valid as mcode's validator requires (schema 1, access and
 refresh tokens, `Bearer`, client, audience, `agent.default` among the scopes,

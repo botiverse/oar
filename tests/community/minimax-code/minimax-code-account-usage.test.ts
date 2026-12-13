@@ -215,6 +215,11 @@ test.each<[string, SignIn | null, unknown]>([
   ["a store at another schema", { store: { schemaVersion: 9 } }, unresolved],
   ["a store with any invalid record", { extraRecord: { accessToken: "x" } }, unresolved],
   ["a state without a generation", { state: { generation: undefined } }, unresolved],
+  ["a state with a refresh lease", { state: { refresh: {} } }, unresolved],
+  ["a state with a device authorization", { state: { authorization: {} } }, unresolved],
+  ["a state with a negative rotation conflict", { state: { rotationConflictGeneration: -1 } }, unresolved],
+  ["a state holding a secret, even nested", { state: { extra: { accessToken: "fixture" } } }, unresolved],
+  ["a state holding a secret in a list", { state: { extra: [{ code_verifier: "fixture" }] } }, unresolved],
   ["a state with only a status", { state: { schemaVersion: undefined, storeKind: undefined, clientId: undefined, scopes: undefined, audience: undefined, buildEnv: undefined, region: undefined } }, unresolved],
   ["a state without storeKind", { state: { storeKind: undefined } }, unresolved],
   ["a schema-2 keyring store", { state: { storeKind: "os-keyring" } }, unresolved],
@@ -245,6 +250,13 @@ posix.each<[string, (namespace: string) => Promise<void>]>([
   ["a credential file group can read", async (namespace) => { await chmod(path.join(namespace, "auth.json"), 0o640); }],
   ["a credential directory others can enter", async (namespace) => { await chmod(namespace, 0o755); }],
   ["an auth directory others can enter", async () => { await chmod(path.join(home, ".minimax", "auth"), 0o755); }],
+  ...["auth", "prod", "en", "mcode-public"].map((name, depth): [string, (namespace: string) => Promise<void>] => [`a link to the private ${name} directory`, async () => {
+    const parts = ["auth", "prod", "en", "mcode-public"].slice(0, depth + 1);
+    const real = path.join(home, `real-${name}`);
+    const linked = path.join(home, ".minimax", ...parts);
+    await rename(linked, real);
+    await symlink(real, linked);
+  }]),
 ])("%s is declined as mcode would, without changing it or sending a request", async (_name, spoil) => {
   await signIn();
   const namespace = namespaceOf(path.join(home, ".minimax"), "en");

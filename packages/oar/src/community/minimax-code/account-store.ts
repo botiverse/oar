@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { open, readFile, stat } from "node:fs/promises";
+import { lstat, open, readFile } from "node:fs/promises";
 import path from "node:path";
 import { getSystemErrorMap } from "node:util";
 import { asNumber, asRecord, parseJson } from "../../shared/json.js";
@@ -10,8 +10,9 @@ import { asNumber, asRecord, parseJson } from "../../shared/json.js";
  * validators, and the lease check that decides whether a stored token can be
  * sent without a refresh).
  *
- * On POSIX mcode opens `auth.json` without following a link and refuses it
- * unless it is a regular file of this user that no group or other can write;
+ * On POSIX mcode walks the directories with `lstat`, opens `auth.json` without
+ * following a link, and refuses either a link or a file
+ * that is not a regular file of this user that no group or other can write;
  * a file group or other can read, and a directory on the way that is not
  * this user's own `0700`, mcode repairs with chmod before reading. This
  * reader changes nothing, so it declines all of these. On Windows the file
@@ -55,13 +56,14 @@ function ioFailure(error: unknown, what: string): Error {
 const errorCode = (error: unknown): unknown => asRecord(error)?.code;
 const ownedBySelf = (uid: number): boolean => uid === process.getuid?.();
 
-/** Each directory from `<data>/auth` down to the file's, as mcode's own `0700` and this user's; null when one is missing. */
+/** Each directory from `<data>/auth` down to the file's, as mcode's own `0700` and this user's, and none a link; null when one is missing. */
 async function directoriesPrivate(authHome: string, file: string): Promise<boolean | null> {
   const parts = path.relative(authHome, path.dirname(file)).split(path.sep).filter((part) => part !== "");
   let directory = authHome;
   for (const part of ["", ...parts]) {
     directory = path.join(directory, part);
-    const info = await stat(directory).catch((error: unknown) => {
+    // Not `stat`: mcode refuses a directory link on the way, as it does a file link.
+    const info = await lstat(directory).catch((error: unknown) => {
       if (errorCode(error) === "ENOENT") { return null; }
       // oxlint-disable-next-line preserve-caught-error -- The native cause names the path; keep only its system error code.
       throw ioFailure(error, "credential directory");

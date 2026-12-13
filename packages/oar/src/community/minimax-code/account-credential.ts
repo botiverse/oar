@@ -92,7 +92,22 @@ async function stateOf(data: string, which: MiniMaxRegion): Promise<unknown> {
   return state;
 }
 
-/** A state mcode itself would accept for this region, as in its own validator; null otherwise. */
+/** Keys mcode refuses anywhere in its state file, nested ones included: secrets never belong there. */
+const SENSITIVE_KEY = /access[_-]?token|refresh[_-]?token|device[_-]?code|code[_-]?verifier/iu;
+
+function hasSensitiveKey(value: unknown): boolean {
+  if (Array.isArray(value)) { return value.some((item) => hasSensitiveKey(item)); }
+  const record = asRecord(value);
+  return record !== null && Object.entries(record).some(([key, item]) => SENSITIVE_KEY.test(key) || hasSensitiveKey(item));
+}
+
+const absentOrGeneration = (value: unknown): boolean => value === undefined || (typeof value === "number" && Number.isSafeInteger(value) && value >= 0);
+
+/**
+ * A state mcode itself would accept for this region, as in its own validator; null otherwise.
+ * Conservatively, a state that carries a refresh lease or a device authorization (mid-change,
+ * whose detail mcode validates) is declined too.
+ */
 function validState(value: unknown, which: MiniMaxRegion): { readonly status: string; readonly storeKind: string; readonly generation: number } | null {
   const state = asRecord(value);
   const schema = asNumber(state?.schemaVersion);
@@ -105,6 +120,8 @@ function validState(value: unknown, which: MiniMaxRegion): { readonly status: st
   const { generation } = state;
   if (typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 0) { return null; }
   if (state.expiresAtMs !== undefined && asNumber(state.expiresAtMs) === null) { return null; }
+  if (!absentOrGeneration(state.rotationConflictGeneration) || state.refresh !== undefined || state.authorization !== undefined) { return null; }
+  if (hasSensitiveKey(state)) { return null; }
   return { status: state.status, storeKind: state.storeKind, generation };
 }
 
