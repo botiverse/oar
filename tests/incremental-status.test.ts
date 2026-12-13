@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { RawEvent, RequestBody, ResponseBody, RuntimeEventBody } from "../packages/oar/src/contracts/records.js";
 import type { Session } from "../packages/oar/src/contracts/session.js";
-import { createStatusFold, statusOf, usageOf } from "../packages/oar/src/observe/index.js";
+import { statusOf, usageOf } from "../packages/oar/src/observe/index.js";
+import { createStatusFold } from "../packages/oar/src/observe/status-fold.js";
 import { createSessionKernel, type SessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 import { sealSession } from "../packages/oar/src/shared/seal-session.js";
 import { foldClaudeStdout, initialClaudeProjection, type ClaudeProjectionState } from "../packages/oar/src/runtimes/claude/projection.js";
@@ -141,7 +142,7 @@ test("a shorter or a different log starts the fold over", () => {
   expect(fold(other)).toEqual(statusOf(other, "s"));
 });
 
-test("the same array, truncated or rewritten at the consumed position, starts over", () => {
+test("the same array truncated, or holding another seq at the last consumed index, starts over", () => {
   const fold = createStatusFold("s");
   const log = [...twoFrames()];
   expect(fold(log).value.kind).toBe("running");
@@ -211,4 +212,15 @@ test("claude attribution never mutates the initial projection or another session
   expect(initialClaudeProjection.agents.size).toBe(0);
   expect([...first.agents]).toEqual([["toolu_child", ["toolu_root"]]]);
   expect([...other.agents]).toEqual([["toolu_b", ["toolu_a"]]]);
+});
+
+test("claude attribution: a saved projection does not change when a later message is folded", () => {
+  const saved = folded(folded(initialClaudeProjection, taskCall("toolu_root", null)), taskCall("toolu_child", "toolu_root"));
+  const before = [...saved.agents];
+  const next = folded(saved, taskCall("toolu_child2", "toolu_root"));
+  expect([...saved.agents]).toEqual(before);
+  expect(saved.agents.size).toBe(1);
+  expect(next.agents.size).toBe(2);
+  expect(attributed(saved, taskCall("toolu_q", "toolu_child2"))).toEqual(["toolu_child2"]);
+  expect(attributed(next, taskCall("toolu_q", "toolu_child2"))).toEqual(["toolu_root", "toolu_child2"]);
 });

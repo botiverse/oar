@@ -30,9 +30,6 @@ function withCompactingAgent<S extends StreamJsonProjectionState>(state: S, agen
   return { ...state, compactingAgents: agents };
 }
 
-/** Tool-use attribution Maps a projection created for itself (see rememberToolUses), keyed by their read-only face. */
-const ownedAgents = new WeakMap<ReadonlyMap<string, readonly string[]>, Map<string, readonly string[]>>();
-
 function rememberToolUses<S extends StreamJsonProjectionState>(state: S, message: JsonRecord, agentPath: readonly string[]): S {
   const event = asRecord(message.event);
   const partial = event?.type === "content_block_start" ? asRecord(event.content_block) : null;
@@ -48,20 +45,10 @@ function rememberToolUses<S extends StreamJsonProjectionState>(state: S, message
   if (ids.length === 0) {
     return state;
   }
-  // The first sub-agent call copies the shared initial Map once; later ones
-  // add to that session-owned Map. Entries are only ever added, under unique
-  // native ids, so an earlier projection kept for a rollback can only see more
-  // true attributions, never a changed one.
-  const owned = ownedAgents.get(state.agents);
-  if (owned !== undefined) {
-    for (const id of ids) { owned.set(id, agentPath); }
-    return state;
-  }
   const agents = new Map(state.agents);
   for (const id of ids) {
     agents.set(id, agentPath);
   }
-  ownedAgents.set(agents, agents);
   return { ...state, agents };
 }
 

@@ -3,14 +3,19 @@ import { reduceStatus } from "./agent-status.js";
 import { initialStatus, statusValue } from "./status-state.js";
 
 /**
- * `statusOf` for one session's growing log, folding only the records appended
- * since the last call. The checkpoint holds for the same log array only:
- * the kernel's `records()` is that array, append-only with dense `seq`
- * (session-kernel.ts). Retention rewrites old frames in that array but keeps
- * their kind, envelope and every field the fold reads (event kinds, ids, tool
- * names, outcomes), so the checkpoint stays valid across it. Anything else
- * starts over: another array (a reset, or an adapter that copies its log), a
- * shorter one, or a different record at the last consumed position.
+ * Internal to OAR (not exported from `observe`): `statusOf` for the log a
+ * session kernel owns, folding only the records appended since the last call.
+ *
+ * It relies on that log's contract (session-kernel.ts): `records()` returns
+ * the same array every time, records are only appended, `seq` is dense, and
+ * retention rewrites old frames in place but keeps their seq, kind, envelope
+ * and every field the status reducer reads (event kinds, ids, tool names,
+ * outcomes).
+ *
+ * It starts over when it is given another array, an array shorter than what
+ * it consumed, or one whose record at the last consumed index has another
+ * seq. Any other in-place rewrite (an earlier record, or the last one with
+ * its seq kept) is not detected. Do not use it for logs outside that contract.
  */
 export function createStatusFold(sessionId?: string): (records: readonly RawEvent[]) => QueryResult<AgentStatus> {
   let log: readonly RawEvent[] | undefined = undefined;
