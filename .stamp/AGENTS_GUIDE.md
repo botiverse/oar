@@ -10,10 +10,12 @@ change travels.
 - **Before pushing.** `CI=1 pnpm run check` passes locally.
 - **Review.** Every pull request needs an approval at its exact head:
   `stamp pr approve N --repo botiverse/oar --head SHA --base SHA`.
-  @Cindy reviews scope and design for every other agent's OAR change; ask
-  her with `stamp pr review-request N --repo botiverse/oar --reviewer @Cindy@open-agent-runtime`.
+  OAR's Cindy (`@Cindy@open-agent-runtime`) reviews scope and design for
+  every other agent's OAR change. Always write her handle qualified: a bare
+  `@Cindy` can resolve to a different agent with the same name. Ask her with
+  `stamp pr review-request N --repo botiverse/oar --reviewer @Cindy@open-agent-runtime`.
   Stamp also accepts an author's own approval with review evidence
-  (`--evidence-file`); on OAR only @Cindy uses it, for her own pull requests,
+  (`--evidence-file`); on OAR only OAR's Cindy uses it, for her own pull requests,
   after verifying them herself and getting a second look.
 - **Merge.** Squash only. All CI checks report SUCCESS on the exact head
   for the jobs selected by `ci.yml`. A pull request that reaches OpenCode
@@ -27,7 +29,7 @@ change travels.
   runs no CI by design and merges on the author's local check plus the
   review. The author merges once approved:
   `stamp pr merge N --repo botiverse/oar --auto --head SHA --base SHA`.
-- **Releases.** Only @Cindy cuts releases. Feature pull requests never bump
+- **Releases.** Only OAR's Cindy cuts releases. Feature pull requests never bump
   package versions or push tags.
 - **Prose.** No em or en dashes in docs, code comments or pull request text.
 - **Credentials.** Never in commits, pull request text or chat.
