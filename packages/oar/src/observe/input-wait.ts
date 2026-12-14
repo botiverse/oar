@@ -1,6 +1,5 @@
 import { conversationOf, initialConversation, reduceConversation } from "./conversation.js";
 import { findCarriedInput } from "./input-carries.js";
-import { heldQueueAttempt } from "./input-delivery.js";
 import type { InputHandled } from "./turns.js";
 import type { FailureClass, RawEvent, TurnOutcome } from "../contracts/session.js";
 
@@ -28,7 +27,6 @@ export function inputWait(afterSeq: number, inputId?: string, boundRequest?: str
   const nativeAdmissions = new Set<string>();
   const attempts = new Set(boundRequest === undefined ? [] : [boundRequest]);
   const withdrawals = new Set<string>();
-  const disposals = new Set<string>();
   const dispatches = new Set<string>();
   let superseded = false;
   let conversation = initialConversation();
@@ -36,11 +34,11 @@ export function inputWait(afterSeq: number, inputId?: string, boundRequest?: str
     waiting: (): boolean => waitingForInput || nativeAdmissions.size > 0,
     read(record: RawEvent): TurnOutcome | InputHandled | null {
       if (inputId === undefined) { return null; }
+      const previousDrops = conversation.drops;
       conversation = reduceConversation(conversation, record);
       if (record.kind === "request" && record.direction === "toRuntime") {
         const body = record.body;
         if (body.kind === "withdraw" && body.inputId === inputId && !superseded) { withdrawals.add(record.id); }
-        if (body.kind === "dispose") { disposals.add(record.id); }
         if ("input" in body) {
           if (attempts.size === 0 && record.seq >= afterSeq && body.inputId === inputId) { attempts.add(record.id); }
           const carries = body.kind === "prompt" ? body.carries : undefined;
@@ -69,12 +67,16 @@ export function inputWait(afterSeq: number, inputId?: string, boundRequest?: str
           if (record.seq > afterSeq) { return { kind: "failed", failure: "unknown", reason: body.reason }; }
         }
       }
-      if (((record.kind === "response" && (record.body.kind === "exited" || record.body.kind === "released" || (record.body.kind === "accepted" && disposals.has(record.requestId))))) && record.seq > afterSeq) {
-        for (const input of conversation.inputs.values()) {
-          const index = heldQueueAttempt(input);
-          const request = index === undefined ? undefined : input.attempts[index]?.request;
-          if (request === undefined || (boundRequest === undefined ? input.inputId !== inputId : request.id !== boundRequest)) { continue; }
-          return droppedOutcome({ reason: "never_sent", message: "the session ended before the adapter sent this queued input" });
+      if (record.seq > afterSeq) {
+        for (const update of conversation.updates) {
+          if (update.kind !== "input") { continue; }
+          const input = update.input;
+          const drop = conversation.drops.get(input.id);
+          if (drop?.reason !== "never_sent" || previousDrops.get(input.id) === drop
+            || !attempts.has(input.attempts[drop.attempts - 1]?.request.id ?? "")) { continue; }
+          waitingForInput = false;
+          waitingForAdapter = false;
+          return droppedOutcome({ reason: drop.reason, message: "the session ended before the adapter sent this queued input" });
         }
       }
       if (record.kind !== "frame") { return null; }

@@ -146,10 +146,11 @@ export function reduceConversation(previous: ConversationState, record: RawEvent
   if (record.kind === "response" && (record.body.kind === "exited" || record.body.kind === "released" || (record.body.kind === "accepted" && actions.get(operationKey(record.requestId)) === "dispose"))) {
     for (const input of inputs.current().values()) {
       const heldIndex = heldQueueAttempt(input);
-      const attempt = heldIndex === undefined ? undefined : input.attempts[heldIndex];
+      if (heldIndex === undefined || heldIndex < (drops.get(input.id)?.attempts ?? 0)) { continue; }
+      const attempt = input.attempts[heldIndex];
       if (attempt === undefined || attempt.streamId !== streamId || attempt.request.sessionId !== record.sessionId
         || !record.agentPath.every((part, index) => attempt.request.agentPath[index] === part)) { continue; }
-      publishDrop(input, { attempts: (heldIndex ?? 0) + 1, reason: "never_sent" });
+      publishDrop(input, { attempts: heldIndex + 1, reason: "never_sent" });
     }
   }
   if (record.kind === "response" && record.body.kind === "exited") {

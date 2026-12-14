@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { RequestRecord, RuntimeEventBody } from "../packages/oar/src/contracts/session.js";
 import { createSessionKernel, type SessionKernel } from "../packages/oar/src/shared/session-kernel.js";
-import { conversationOf } from "../packages/oar/src/observe/conversation.js";
+import { conversationOf, initialConversation, reduceConversation } from "../packages/oar/src/observe/conversation.js";
 import { turnEndAfter } from "../packages/oar/src/observe/turns.js";
 import { inputWait } from "../packages/oar/src/observe/input-wait.js";
 import { viewOf } from "../packages/oar/src/observe/session-view.js";
@@ -114,6 +114,27 @@ test("a native queue keeps runtime_exited rather than becoming never_sent", () =
   k.respond("", { kind: "exited", code: 9 });
   expect([...viewOf(k.records()).conversation.inputs.values()].find(entry => entry.inputId === "held")).toMatchObject({ state: "dropped", reason: "runtime_exited" });
   expect(turnEndAfter(k.records(), held.seq, "thread-1", "held")).toEqual({ kind: "failed", failure: "runtime_exited", reason: "runtime exited" });
+});
+
+// oxlint-disable-next-line eslint/max-statements -- Check both incremental and replayed settlement.
+test("exit and accepted dispose settle an adapter-held input only once", () => {
+  const k = createSessionKernel("root");
+  const held = input(k, "held", { kind: "queue", adapter: true });
+  const exit = k.respond("", { kind: "exited", code: 9 });
+  const dispose = k.request("toRuntime", { kind: "dispose" });
+  k.respond(dispose.id, { kind: "accepted" });
+  const state = conversationOf(k.records());
+  expect([...state.inputs.values()].find(entry => entry.inputId === "held")).toMatchObject({ state: "dropped", reason: "never_sent" });
+  let current = initialConversation();
+  const updates = k.records().map(record => {
+    current = reduceConversation(current, record);
+    return current.updates.filter(update => update.kind === "input" && update.input.inputId === "held" && update.input.state === "dropped").length;
+  });
+  expect(updates).toEqual([0, 0, 1, 0, 0]);
+  const waiting = inputWait(held.seq, "held", held.id);
+  expect(k.records().map(record => waiting.read(record)).filter(outcome => outcome !== null))
+    .toEqual([{ kind: "failed", failure: "unknown", reason: "the session ended before the adapter sent this queued input" }]);
+  expect(turnEndAfter(k.records(), exit.seq, "root", "held")).toBeNull();
 });
 
 test("a retry in a later ownership interval is not settled by the earlier held attempt", () => {
