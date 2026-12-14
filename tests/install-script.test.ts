@@ -1,5 +1,8 @@
+/* oxlint-disable import/max-dependencies -- Real installer and child-process cleanup coverage share one fixture server. */
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -38,6 +41,7 @@ interface HttpReply {
 
 const linux: InstallHost = { platform: "linux", arch: "x64", locate: (tool) => `/usr/bin/${tool}`, unwritable: () => null };
 const scriptTempPrefix = `oar-install-script-${String(process.pid)}-`;
+const installScriptUrl = pathToFileURL(path.join(import.meta.dirname, "../packages/oar/src/shared/install-script.ts")).href;
 
 function assertNoScriptTempDirs(): void {
   assert.deepEqual(readdirSync(tmpdir()).filter((name) => name.startsWith(scriptTempPrefix)), []);
@@ -216,5 +220,29 @@ test.skipIf(process.platform === "win32")("valid #! script reports installer_fai
     assert.match(ok.output, /installed-via-stdin/u);
     assert.equal(readFileSync(path.join(dir, "script-args.txt"), "utf8"), "nonint|--alpha\n");
     assertNoScriptTempDirs();
+  });
+});
+
+test("temporary cleanup failure does not replace a completed installer result", async () => {
+  await withServer(async baseUrl => {
+    const child = spawn(process.execPath, ["--no-warnings", "--experimental-test-module-mocks", "--import", "tsx", "--input-type=module", "-e", `
+      import fs from "node:fs";
+      import { mock } from "node:test";
+      mock.module("node:fs", { namedExports: { ...fs, rmSync: () => { throw new Error("synthetic cleanup failure"); } } });
+      const { runScriptStep } = await import(${JSON.stringify(installScriptUrl)});
+      try {
+        const result = await runScriptStep({ url: ${JSON.stringify(`${baseUrl}/ok.sh`)}, env: { INSTALL_MODE: "test" }, shell: "sh", args: ["-s", "--", "one"] }, 5000, 5000, process.env);
+        console.log(JSON.stringify(result));
+      } catch (error) {
+        console.error(error);
+        process.exitCode = 1;
+      }
+    `], { env: { ...process.env, TMPDIR: dir } });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
+    child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+    await once(child, "close");
+    assert.deepEqual({ stdout, stderr }, { stdout: `${JSON.stringify({ outcome: "completed", exitCode: 0, output: "installed-via-stdin\n", ranInstaller: true })}\n`, stderr: "" });
   });
 });
