@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { awaitTurnEnd } from "../../packages/oar/src/observe/turns.js";
+import { initialSessionView, reduceSessionView } from "../../packages/oar/src/observe/session-view.js";
 import { claudeSession } from "../../packages/oar/src/runtimes/claude/session.js";
 import { asRecord, parseJson } from "../../packages/oar/src/shared/json.js";
 import { fakeLineProcess, type FakeLineProcess } from "../fixtures/fake-line-process.js";
@@ -65,6 +66,8 @@ test("a queue while idle is written at once, so there is nothing to withdraw; af
   expect(await session.prompt("work")).toMatchObject({ kind: "accepted" });
   const held = await session.queue("held");
   await session.dispose();
+  const view = session.records().reduce((state, record) => reduceSessionView(state, record, "stream"), initialSessionView());
+  expect(view.messages.find(message => message.kind === "input" && message.input.input === "held")).toMatchObject({ kind: "input", input: { state: "dropped", reason: "never_sent" } });
   // The fake process exits as dispose kills it, so the stream already holds the exit.
   expect(await withdraw(session, inputIdOf(held))).toBe("runtime_exited");
   expect(sent(fake)).toEqual(["now", "work"]);

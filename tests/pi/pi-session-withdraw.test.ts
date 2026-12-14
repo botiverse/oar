@@ -3,6 +3,7 @@ import type { PromptOptions } from "@earendil-works/pi-coding-agent";
 import { setImmediate as settle } from "node:timers/promises";
 import { expect, test, vi } from "vitest";
 import { awaitTurnEnd } from "../../packages/oar/src/observe/turns.js";
+import { initialSessionView, reduceSessionView } from "../../packages/oar/src/observe/session-view.js";
 import { piSession } from "../../packages/oar/src/runtimes/pi/session.js";
 import { inputIdOf, withdraw } from "../fixtures/withdraw.js";
 
@@ -119,6 +120,7 @@ test("a pi input withdrawn before the run settles is never prompted; the next he
   await session.dispose();
 });
 
+// oxlint-disable-next-line eslint/max-statements -- Check dispatch, terminal drop and post-dispose refusal together.
 test("a queue while idle is prompted at once; after dispose a withdraw is refused disposed", async () => {
   const { session, pi } = await open();
   const idle = await session.queue("idle");
@@ -127,6 +129,8 @@ test("a queue while idle is prompted at once; after dispose a withdraw is refuse
   expect(pi.prompts).toEqual(["idle"]);
   const held = await session.queue("held");
   await session.dispose();
+  const view = session.records().reduce((state, record) => reduceSessionView(state, record, "stream"), initialSessionView());
+  expect(view.messages.find(message => message.kind === "input" && message.input.input === "held")).toMatchObject({ kind: "input", input: { state: "dropped", reason: "never_sent" } });
   expect(await withdraw(session, inputIdOf(held))).toBe("disposed");
   expect(pi.prompts).toEqual(["idle"]);
 });

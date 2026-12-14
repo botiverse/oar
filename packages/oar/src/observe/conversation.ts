@@ -1,6 +1,6 @@
 import { observeState } from "./cursor.js";
 import { findCarriedInput, inputIdentity as identity, invalidCarriedInput } from "./input-carries.js";
-import { awaitsEcho, deliveryState, withDeliveryState, type InputDrop } from "./input-delivery.js";
+import { awaitsEcho, deliveryState, heldQueueAttempt, withDeliveryState, type InputDrop } from "./input-delivery.js";
 import type { Cursor, Event, InputImage, InputOrigin, RawEvent, RequestRecord, ResponseRecord, Session, Unsubscribe, UserMessage } from "../contracts/session.js";
 import { eventsOf, type KnownControl } from "./events.js";
 
@@ -33,7 +33,7 @@ export interface ConversationInput {
   readonly origin?: InputOrigin;
   /** `withdrawn`: an accepted withdraw took the held input back before it was sent, and no delivery attempt followed it. */
   readonly state: "pending" | "accepted" | "rejected" | "withdrawn" | "dropped" | "untracked";
-  /** Present only for dropped input. runtime_refused is a native refusal after acceptance; runtime_exited means no echo was observed before exit, not proof it was never read. */
+  /** Present only for dropped input. runtime_refused is a native refusal after acceptance; runtime_exited means no echo was observed before exit, not proof it was never read; never_sent is derived from an adapter-held queue attempt at exit, release, or a dispose request. */
   readonly reason?: "turn_interrupted" | "runtime_exited" | "runtime_refused" | "never_sent";
   /** Every request that targeted the input, in fold order: delivery attempts and withdraws, each with its observed response. */
   readonly attempts: readonly InputAttempt[];
@@ -141,6 +141,15 @@ export function reduceConversation(previous: ConversationState, record: RawEvent
         publish(withDeliveryState(target, attempts, drops.get(target.id)));
       }
       handled = true;
+    }
+  }
+  if ((record.kind === "response" && (record.body.kind === "exited" || record.body.kind === "released")) || (record.kind === "request" && record.body.kind === "dispose")) {
+    for (const input of inputs.current().values()) {
+      const heldIndex = heldQueueAttempt(input);
+      const attempt = heldIndex === undefined ? undefined : input.attempts[heldIndex];
+      if (attempt === undefined || attempt.streamId !== streamId || attempt.request.sessionId !== record.sessionId
+        || !record.agentPath.every((part, index) => attempt.request.agentPath[index] === part)) { continue; }
+      publishDrop(input, { attempts: (heldIndex ?? 0) + 1, reason: "never_sent" });
     }
   }
   if (record.kind === "response" && record.body.kind === "exited") {

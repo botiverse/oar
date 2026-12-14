@@ -1,5 +1,6 @@
 import { conversationOf, initialConversation, reduceConversation } from "./conversation.js";
 import { findCarriedInput } from "./input-carries.js";
+import { heldQueueAttempt } from "./input-delivery.js";
 import type { InputHandled } from "./turns.js";
 import type { FailureClass, RawEvent, TurnOutcome } from "../contracts/session.js";
 
@@ -64,6 +65,14 @@ export function inputWait(afterSeq: number, inputId?: string, boundRequest?: str
         if (dispatched && body.kind === "rejected") {
           waitingForInput = false; waitingForAdapter = false;
           if (record.seq > afterSeq) { return { kind: "failed", failure: "unknown", reason: body.reason }; }
+        }
+      }
+      if (((record.kind === "response" && (record.body.kind === "exited" || record.body.kind === "released")) || (record.kind === "request" && record.body.kind === "dispose")) && record.seq > afterSeq) {
+        for (const input of conversation.inputs.values()) {
+          const index = heldQueueAttempt(input);
+          const request = index === undefined ? undefined : input.attempts[index]?.request;
+          if (request === undefined || (boundRequest === undefined ? !attempts.has(request.id) : request.id !== boundRequest)) { continue; }
+          return droppedOutcome({ reason: "never_sent", message: "the session ended before the adapter sent this queued input" });
         }
       }
       if (record.kind !== "frame") { return null; }

@@ -3,6 +3,7 @@ import { setImmediate as settle } from "node:timers/promises";
 import { afterEach, expect, test, vi } from "vitest";
 import type { RpcCommand, RpcResponse } from "@earendil-works/pi-coding-agent";
 import { createPiRpcSession } from "../../packages/oar/src/runtimes/pi/rpc/session.js";
+import { initialSessionView, reduceSessionView } from "../../packages/oar/src/observe/session-view.js";
 import { fakeLineProcess } from "../fixtures/fake-line-process.js";
 
 const noop = (): void => {};
@@ -70,6 +71,7 @@ test("Pi RPC dispose after process exit answers without leaving a dangling dispo
   const holdStats = Promise.withResolvers<RpcResponse>();
   const { session, child, emit } = await openRpc({ holdStats });
   await session.prompt("run");
+  await session.queue("held");
   emit({ type: "agent_settled", aborted: false });
   child.end(1);
   // Dispose races while onExit is still awaiting pump/stats.
@@ -77,6 +79,8 @@ test("Pi RPC dispose after process exit answers without leaving a dangling dispo
   holdStats.resolve({ type: "response", command: "get_session_stats", success: false, error: "exited" });
   await disposing;
   await settle();
+  const view = session.records().reduce((state, record) => reduceSessionView(state, record, "stream"), initialSessionView());
+  expect(view.messages.find(message => message.kind === "input" && message.input.input === "held")).toMatchObject({ kind: "input", input: { state: "dropped", reason: "never_sent" } });
   const disposeReq = session.records().find(record => record.kind === "request" && record.body.kind === "dispose");
   expect(disposeReq?.kind).toBe("request");
   expect(session.records().some(record => record.kind === "response" && record.requestId === (disposeReq?.kind === "request" ? disposeReq.id : "") && (record.body.kind === "exited" || record.body.kind === "accepted"))).toBe(true);

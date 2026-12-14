@@ -322,20 +322,7 @@ export function createAcpTurns(deps: {
       if (active !== null) {
         closeTurn(active);
       }
-      for (const entry of held.splice(0)) {
-        kernel.frame({
-          type: "acp/held_never_sent",
-          native: null,
-          responseTo: entry.request.id,
-          events: [{
-            kind: "input_dropped",
-            reason: "never_sent",
-            requestId: entry.request.id,
-            ...(entry.inputId === undefined ? {} : { inputId: entry.inputId }),
-            message: "the session ended before the adapter sent this queued input",
-          }],
-        });
-      }
+      held.splice(0);
     },
   };
 }

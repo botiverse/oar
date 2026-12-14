@@ -52,7 +52,7 @@ test("exit drops accepted and unanswered inputs without rewriting control facts"
   const view = viewOf(k.records());
   expect(view.pendingInputs).toEqual([]);
   expect([...view.conversation.inputs.values()].slice(1).map((entry) => [entry.inputId, entry.state, entry.reason])).toEqual([
-    ["steer", "dropped", "runtime_exited"], ["held", "dropped", "runtime_exited"], ["unanswered", "dropped", "runtime_exited"],
+    ["steer", "dropped", "runtime_exited"], ["held", "dropped", "never_sent"], ["unanswered", "dropped", "runtime_exited"],
   ]);
 });
 

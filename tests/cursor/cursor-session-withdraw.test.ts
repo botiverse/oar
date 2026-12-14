@@ -1,6 +1,7 @@
 import { setImmediate as settle } from "node:timers/promises";
 import { expect, test } from "vitest";
 import { awaitTurnEnd } from "../../packages/oar/src/observe/turns.js";
+import { initialSessionView, reduceSessionView } from "../../packages/oar/src/observe/session-view.js";
 import { openFakeCursor } from "../fixtures/fake-cursor-sdk.js";
 import { inputIdOf, withdraw } from "../fixtures/withdraw.js";
 
@@ -33,6 +34,8 @@ test("a queue while idle is sent at once; after dispose a withdraw is refused di
   expect(agent.runs.map((run) => run.message)).toEqual(["idle"]);
   const held = await session.queue("held");
   await session.dispose();
+  const view = session.records().reduce((state, record) => reduceSessionView(state, record, "stream"), initialSessionView());
+  expect(view.messages.find(message => message.kind === "input" && message.input.input === "held")).toMatchObject({ kind: "input", input: { state: "dropped", reason: "never_sent" } });
   expect(await withdraw(session, inputIdOf(held))).toBe("disposed");
   expect(agent.runs.map((run) => run.message)).toEqual(["idle"]);
 });

@@ -140,8 +140,8 @@ export type RuntimeEventBody =
   | { readonly kind: "input_queued"; readonly inputId: string }
   /** The runtime discarded or refused an accepted input, established by native evidence. Returns ownership to the caller for resend; never inferred by a view from turn completion. */
   | ({ readonly kind: "input_dropped"; readonly reason: "turn_interrupted" } & InputReference)
-  /** The adapter proves non-delivery, or a native refusal's classification and explanation. */
-  | ({ readonly kind: "input_dropped"; readonly reason: "never_sent"; readonly message?: string } & InputReference) | ({ readonly kind: "input_dropped"; readonly reason: "runtime_refused"; readonly failure?: FailureClass; readonly message?: string } & InputReference)
+  /** A native refusal's classification and explanation, only when known. An input-scoped wait reads these as a failure, never as a turn_ended fact. */
+  | ({ readonly kind: "input_dropped"; readonly reason: "runtime_refused"; readonly failure?: FailureClass; readonly message?: string } & InputReference)
   /** Native handling of this delivery attempt without a model turn. Not success, model consumption, or a turn end. Handler errors remain separate native facts. */
   | { readonly kind: "input_handled"; readonly requestId: string; readonly inputId?: string }
   /** `messageId`: the runtime's id of the assistant message the text is part of (codex `agentMessage` item, claude API message), so two messages of one turn stay apart; absent when it names none (pi, cursor, ACP) and in older records. `phase` is a native message phase (Codex), never inferred. */

@@ -261,16 +261,15 @@ view: the records and flat events retain their original order.
 
 ## Dropped input
 
-`input_dropped` is a discard event with
-`reason: "turn_interrupted" | "runtime_refused" | "never_sent"`. It identifies the exact
+`input_dropped` is a native discard event with
+`reason: "turn_interrupted" | "runtime_refused"`. It identifies the exact
 attempt with `requestId`, or the logical input with `inputId` on older
 adapters. At least one reference is required; both may be present.
-For `runtime_refused`, optional `failure: FailureClass` and `message`
-retain the classification and explanation supplied by the adapter. A
-`never_sent` drop may carry an explanatory `message` but no fabricated failure
-class. An input-scoped wait returns a failed outcome using those fields,
-defaulting to `unknown` and `runtime refused the input` when absent; an interruption
-returns `aborted`. None synthesizes a `turn_ended`.
+For `runtime_refused` only, optional `failure: FailureClass` and `message`
+retain the classification and explanation supplied by the adapter. An
+input-scoped wait returns a failed outcome using those fields, defaulting
+to `unknown` and `runtime refused the input` when absent; an interruption
+returns `aborted`. Neither case synthesizes a `turn_ended`.
 Only an adapter with native evidence of discard emits it, on the frame
 that proves the discard. A turn ending alone says nothing about unread input.
 Codex emits it on an interrupted root `turn/completed`, before `turn_ended`,
@@ -301,11 +300,13 @@ the active turn, even when it arrives after that turn has already ended.
 A successful steer that replaces the native prompt (Antigravity) still
 contributes its own native turn outcome.
 
-On session exit, ACP also emits `input_dropped` with `reason: "never_sent"`
-for every accepted queue entry still held by the adapter. The entry was never
-written as a prompt, so the view must not leave it looking delivered. This is
-adapter-proved non-delivery, not native evidence of a refusal and not the
-`runtime_exited` drop inferred for an input still waiting for its echo.
+At `exited`, `released`, or a `dispose` request, the shared observation fold marks an accepted
+adapter-held queue attempt as `dropped` with `reason: "never_sent"` when its
+history proves no carrying prompt was dispatched. Accepted withdrawals and
+any prompt, including an unresolved one, exclude that attempt. This is a
+terminal observation over the adapter queue contract, not a fabricated native
+`input_dropped` frame or a runtime refusal. Input-scoped waits use the same
+terminal record so live and replayed outcomes agree.
 
 The conversation reducer sets the input's state to `dropped` and its `reason`
 to the event's reason. The caller owns that input again and may resend it.

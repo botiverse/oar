@@ -5,6 +5,8 @@ import { createAcpTurns } from "../../packages/oar/src/shared/acp/turns.js";
 import { createUsageUpdateGate } from "../../packages/oar/src/shared/acp/profile.js";
 import type { AcpProcess } from "../../packages/oar/src/shared/acp/process.js";
 import { initialSessionView, reduceSessionView } from "../../packages/oar/src/observe/session-view.js";
+import { initialConversation, reduceConversation } from "../../packages/oar/src/observe/conversation.js";
+import { inputWait } from "../../packages/oar/src/observe/input-wait.js";
 import { profile } from "../fixtures/acp-session-support.js";
 
 test.each([undefined, "11111111-1111-4111-8111-111111111111"])("ACP queue dispatch renders one logical input, inputId: %s", async inputId => {
@@ -52,17 +54,29 @@ test("ACP exit reports a held input as never sent instead of leaving it accepted
   // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- The real turn driver needs only this unopened transport slice.
   const runtime = { spawned: Promise.withResolvers<void>().promise, closed: false, connection: { agent: { request: send } } } as unknown as AcpProcess;
   const turns = createAcpTurns({ kernel, runtime, profile: profile(), usageGate: createUsageUpdateGate(), capabilities: { images: false }, promptUsage: () => null });
+  await kernel.control({ kind: "prompt", input: "dispatched" }, async request => turns.begin(request, "dispatched", undefined));
   const inputId = "33333333-3333-4333-8333-333333333333";
   const queued = await kernel.control({ kind: "queue", input: "never delivered", inputId }, async request => turns.hold("never delivered", undefined, inputId, request));
+  await kernel.control({ kind: "queue", input: "anonymous held" }, async request => turns.hold("anonymous held", undefined, undefined, request));
+  const withdrawnId = "44444444-4444-4444-8444-444444444444";
+  const withdrawn = kernel.control({ kind: "queue", input: "withdrawn", inputId: withdrawnId }, async request => turns.hold("withdrawn", undefined, withdrawnId, request));
+  await kernel.control({ kind: "withdraw", inputId: withdrawnId }, async () => turns.withdraw(withdrawnId));
+  await withdrawn;
   turns.onExit();
+  kernel.processExited(null);
   expect(send).not.toHaveBeenCalled();
-  expect(kernel.records().at(-1)).toMatchObject({
-    kind: "frame",
-    body: {
-      type: "acp/held_never_sent",
-      events: [{ kind: "input_dropped", reason: "never_sent", requestId: queued.request.id, inputId }],
-    },
-  });
+  expect(kernel.records().at(-1)).toMatchObject({ kind: "response", body: { kind: "exited" } });
   const view = kernel.records().reduce((state, record) => reduceSessionView(state, record, "stream"), initialSessionView());
-  expect(view.messages[0]).toMatchObject({ kind: "input", input: { input: "never delivered", state: "dropped", reason: "never_sent" } });
+  const byText = Object.fromEntries(view.messages.flatMap(message => message.kind === "input" ? [[message.input.input, message.input] as const] : []));
+  expect(byText).toMatchObject({
+    dispatched: { state: "accepted" },
+    "never delivered": { state: "dropped", reason: "never_sent" },
+    "anonymous held": { state: "dropped", reason: "never_sent" },
+  });
+  expect(byText.withdrawn).toBeUndefined();
+  const conversation = kernel.records().reduce((state, record) => reduceConversation(state, record, "stream"), initialConversation());
+  expect([...conversation.inputs.values()].find(input => input.input === "withdrawn")).toMatchObject({ state: "withdrawn" });
+  const waiting = inputWait(0, inputId, queued.request.id);
+  const outcomes = kernel.records().map(record => waiting.read(record)).filter(outcome => outcome !== null);
+  expect(outcomes).toEqual([{ kind: "failed", failure: "unknown", reason: "the session ended before the adapter sent this queued input" }]);
 });
