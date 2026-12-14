@@ -31,6 +31,7 @@
 
 - [Antigravity input size on agy 1.5.20](antigravity-input-size-2026-11-29/README.md) measures where the wrapped request loses metadata and user text.
 - [Antigravity worker exits](antigravity-worker-exit/README.md) records what agy answers on open, list and resume when its session worker dies, on macOS and Windows.
+- [A listing's answer before its process tree stops](windows-query-cleanup/README.md) measures Codex model listing on Windows with joined and background cleanup.
 - [Antigravity listing cleanup](antigravity-listing-cleanup/README.md) checks that `agy conversations clean` removes only the conversation a model listing opened, from which release, and on Windows.
 - [Antigravity quota notices and prompt usage](antigravity-prompt-usage/README.md) records Gemini account observations and two isolated agy 1.5.12 token controls.
 
