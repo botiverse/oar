@@ -1192,6 +1192,25 @@ RPC `sandbox` field and keep CLI precedence on `thread/start`, though on
 `thread/resume` Codex still restores persisted `readOnly`/`dangerFullAccess`
 rollout profiles ahead of CLI `-c` overrides.
 
+**Repository trust is persistent under write-capable bypass modes.** On Codex
+0.174.0, opening a session in a Git worktree with the default
+`sandbox_mode="danger-full-access"` writes `[projects."<repository root>"]`
+with `trust_level = "trusted"` to `CODEX_HOME/config.toml`, even when the
+caller opens and disposes without sending a prompt. The key is the main Git
+root, not necessarily `cwd`: opening a nested directory or a linked worktree
+writes the same root. An existing explicit `untrusted` entry stays unchanged.
+Repeating the open with `-c projects."<cwd>".trust_level="trusted"` does not
+suppress the write. A non-Git directory and `OAR_CODEX_SANDBOX=read-only`
+produced no `config.toml` in the same isolated-home probe, but explicit
+`workspace-write` also wrote the trust entry.
+
+`nativePermissions: "inherit"` follows the native configuration rather than
+suppressing that write: a fresh inherited home stayed unchanged, while
+inheriting `workspace-write` or `danger-full-access` wrote it. Hosts that must
+leave the user's own configuration untouched should use a separate
+`CODEX_HOME`, which isolates the write even when the session needs write
+access. A CLI `-c` override does not make the trust session-local.
+
 Inheriting native approvals does not add an interactive approval channel: when
 `config.toml` selects Codex's own reviewer (`approvals_reviewer = "guardian_subagent"`
 or `"auto_review"`), Codex settles requests natively; any approval request that
