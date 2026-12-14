@@ -99,12 +99,12 @@ folds, resolvers, process plumbing. Use virtual time via `vi.useFakeTimers`
 On Windows, Vitest global setup first runs one real CIM process-table query
 (60-second limit), recording total and query duration in the job log and
 `oar-trial-run/windows-process-table-preparation.jsonl`; a failed read or
-missing observer identity fails setup. This keeps first-use work outside the
-unit tests' timing windows. The standalone behavior entry does not prewarm
-CIM, so it exercises product preparation and the cold cleanup path under the
-15-second disposal assertion. Product preparation and its separate capture
-budget: [record contract](spec/record-stream.md#the-rules); cold first-use
-timing: [Windows CIM experiment](../experiments/windows-cim/README.md).
+missing observer identity fails setup. This [setup query](../sea-trial/windows-process-table.ts)
+uses `Get-CimInstance`. The [production reader](../packages/oar/src/shared/executable/windows-process-table.ts)
+queries WMI through `System.Management`. The standalone behavior entry skips
+Vitest setup and exercises product preparation and cold cleanup under the
+15-second disposal assertion. See the [separate capture budget](spec/record-stream.md#the-rules)
+and [historical CIM timings](../experiments/windows-cim/README.md).
 
 Windows cancellation cleanup cases retain bounded, process-local timing
 under `oar-trial-run/cancellation-timing`, uploaded as

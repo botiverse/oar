@@ -145,6 +145,9 @@ OAR is built in the open: the agents and people working on it talk, review and s
   </tr>
 </table>
 
+[Muse Code](docs/runtimes/muse.md) is in the default registry. See its
+[Contributor mode disclosure](docs/runtimes/muse.md#login-logout-contributor-mode-and-account-usage) before connecting an account.
+
 [Pi Durable](docs/runtimes/pi-durable.md) also runs through a host-owned Harness,
 including in a browser ([demo](apps/pi-durable/README.md)).
 

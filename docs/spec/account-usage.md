@@ -8,7 +8,7 @@ defines snapshots, reset timestamps and reader options.
 ## Environment
 
 `options.env` uses the [reader environment contract](orientation.md#environment).
-Antigravity, Claude, Codex and Grok run their native usage queries in that
+Antigravity, Claude, Codex, Grok and Muse run their native usage queries in that
 environment; Antigravity answers `unsupported_auth_storage` for a `GEMINI_HOME`
 other than its default. Kimi runs its provider CLI with the overlay, and Kimi
 and Factory resolve credential paths (`KIMI_CODE_HOME` and its home-directory
@@ -53,6 +53,7 @@ runtime exposes no display name:
 | devin | `authStatus` | `devin auth status` `Account:` `Plan:` display text | yes |
 | grok | `accountUsage` | ACP `_x.ai/billing/get_subscription_config` `subscription_tier` (e.g. `SuperGrok`) | yes |
 | kimi | `accountUsage` | `/me` `user_level_name` and native Web `user.userLevelName` (e.g. `Vivace`) | yes |
+| muse | `accountUsage` | MSP `usage/refresh` returns `tierName` or, as a fallback, `usage.tier` | yes (falls back to native code) |
 
 ## Windows
 
@@ -70,6 +71,7 @@ start, which an even-burn line needs. Sources:
 | codex | `<limitId>:primary` or `<limitId>:secondary` | `windowDurationMins` as reported |
 | factory | `standard.<bucket>` and `core.<bucket>` (`fiveHour`, `weekly`, `monthly`), droid's own bucket keys | 5 h for `fiveHour`, 7 days for `weekly`; none for `monthly` (droid gives its end, not its length) |
 | grok, kimi | none | none |
+| muse | `window`, `weekly` | Positive `windowDurationMins` converted to milliseconds for `window`, 7 days for `weekly` |
 | minimax-code (community) | `interval` (the native `current_interval_*` 5-hour window), `weekly` | 5 h for `interval`, 7 days for `weekly` |
 
 `scope` says what the runtime ties a window to: `{ kind: "account" }`,
@@ -92,6 +94,7 @@ usage can carry an account past a full subscription window.
 | factory | Standard Usage buckets | `models`: Droid Core buckets ("Droid Core") | none |
 | grok | included usage, pay-as-you-go | none | none |
 | kimi | timed windows, Extra Usage | none | a row with only a name |
+| muse | `window` and `weekly` when they report `usedPercent` | none | none |
 | minimax-code (community) | the `general` row's 5-hour and weekly windows | none | none |
 
 Top-level `rateLimited` is account-wide: it is true only when no model can run
@@ -99,6 +102,10 @@ on the account (account-level windows are exhausted without usable extra usage
 or credits, or every model group is exhausted). Single-model limits, individual
 model groups, and unknown-scope windows stay in `windows` without setting
 top-level `rateLimited`.
+
+For Muse Code, either account window reaching 100% sets `rateLimited`.
+The [MSP mapping](../runtimes/muse.md#login-logout-contributor-mode-and-account-usage)
+has fixture coverage. Live subscription windows remain unverified.
 
 For Codex, only the account bucket (`codex` or the legacy unnamed account view)
 contributes to `rateLimited`, when its native `rateLimitReachedType` is non-null

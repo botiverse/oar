@@ -208,9 +208,14 @@ version:
    persisted workspaces and sessions.
 5. **Ephemeral MCP and failures:** KAP sessions forward per-session
    `mcpServers` (including explicit `{}` clears on `:resume`) and
-   `appendSystemPrompt` on both create and `:resume`, fixing delayed/unbound MCP
-   discovery and stale tool schemas seen on 2.6.x ACP ([Pass 1 wire probes](../../experiments/kimi-kap-wire/README.md),
-   [Pass 2 patched probes](../../experiments/kimi-kap-wire/patched/README.md)).
+   `appendSystemPrompt` on both create and `:resume`. The [official 2.7.2
+   probe](../../experiments/kimi-kap-wire/README.md) and [early fork
+   probe](../../experiments/kimi-kap-wire/patched/README.md) predate the
+   adapter's KAP threshold. The early fork could still advertise a cleared
+   tool. On [2.7.2-botiverse.1](https://github.com/botiverse/oar/pull/1137),
+   the first prompt reached a delayed HTTP tool and, in a separate control,
+   a stdio tool. The provider saw
+   no removed tools after a cold resume without servers or an explicit clear.
    Structured `turn.ended` errors map through `kapFailedTurn` to `auth` (with
    401 `credential: "rejected"`), `rate_limited`, `overloaded`,
    `model_unavailable`, `model_refused`, `input_too_large`, and `limit_reached`.
@@ -688,7 +693,11 @@ answered.
 
 ### Session MCP servers
 
-`SessionOptions.mcpServers` is ACP's `mcpServers` on `session/new` and
+On KAP, [the adapter](../../packages/oar/src/runtimes/kimi/kap-negotiate.ts)
+omits `mcp_servers` when the host omits `mcpServers`. Pass `mcpServers: []`
+to send an explicit empty map. The observations below concern ACP.
+
+OAR sends `SessionOptions.mcpServers` as `mcpServers` on `session/new` and
 `session/resume`, in ACP's `McpServer` shape (stdio `{name, command, args,
 env}`, http `{type: "http", name, url, headers}`, `env` and `headers` as
 `{name, value}` lists; `args`, `env` and `headers` always sent;
@@ -737,8 +746,8 @@ configuration. Omitting `mcpServers` or passing an empty list leaves the old
 names advertised, but calls to them fail with `Tool ... not found`. New
 server names are executable without being listed to the model; the same
 names with new configuration execute against the new configuration (and
-receive the new credentials). To change the MCP server set on Kimi 2.5 or
-later, a host should start a fresh session. OAR does not filter the native declarations or refuse
+receive the new credentials). To change the MCP server set on affected ACP
+builds, a host should start a fresh session. OAR does not filter the native declarations or refuse
 the entire resumed MCP configuration. On 2.4.1 the same controls keep
 declarations and execution aligned. Evidence: fresh processes and local
 providers on Linux, not real models or other platforms

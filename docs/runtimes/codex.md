@@ -694,7 +694,7 @@ it forked during the aborted turn, the earlier background command and its new
 child survive; the next prompt completes. Without the option the child and the
 yielded command survive.
 
-**Windows ends nothing.** CIM reports no process groups, so a turn's commands
+**Windows ends nothing.** The Windows process table reader supplies no process groups, so a turn's commands
 cannot be told from codex's helpers or an MCP server's workers. The option is
 still accepted: no table is read for it, the interrupt goes out at once, and an
 interrupted turn records `cleanup` `failed` with that reason. A

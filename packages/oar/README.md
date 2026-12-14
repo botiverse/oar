@@ -1,6 +1,6 @@
 # @botiverse/oar
 
-Provider-independent TypeScript contracts and adapters for controlling and observing Antigravity, Bottega, Claude, Codex, CodeBuddy, DeepSeek Harness, Devin, Factory Droid, Grok, Kimi, OpenCode, Pi, Qwen Code, and Qoder (plus optional-peer Cursor and Pi Durable, and community Mister Morph, Cybion, Dim, Bub, MiniMax Code, fx, Mistral Vibe and oi).
+Provider-independent TypeScript contracts and adapters for controlling and observing Antigravity, Bottega, Claude, Codex, CodeBuddy, DeepSeek Harness, Devin, Factory Droid, Grok, Kimi, Muse Code, OpenCode, Pi, Qwen Code, and Qoder (plus optional-peer Cursor and Pi Durable, and community Mister Morph, Cybion, Dim, Bub, MiniMax Code, fx, Mistral Vibe and oi).
 
 ```ts
 import { defaultRuntimes, promptAndWait } from "@botiverse/oar";
@@ -98,14 +98,16 @@ absent field is unknown, not false
 `session.withdraw(inputId)` takes a queued input back before it is
 sent (`accepted`), or answers `not_queued` once it went; with it a UI offers
 withdraw, edit (withdraw, then `queue` again) and send now (withdraw, then
-`deliver`). It exists where OAR holds the queue itself (claude, pi, bottega, qwen, qoder, cursor,
-factory, kimi, morph, cybion, dim and the ACP runtimes), on pi-durable through native submission cancellation and on
-dsh through native inbox removal where its method inventory advertises it, not on codex.
+`deliver`). It exists where OAR holds the queue itself,
+on Pi Durable through native submission cancellation,
+on Muse through native turn removal and on DSH where its method inventory
+advertises inbox removal. Codex offers withdrawal only on ephemeral threads.
 `session.stopTask(taskId)` stops one native task without aborting its parent
-(claude, codex, qoder, kimi KAP, and dsh for backgrounded shell jobs where job controls are advertised); acceptance is the native acknowledgement, never a task
+(claude, codex, qoder, kimi KAP, muse, and dsh for backgrounded shell jobs where job controls are advertised); acceptance is the native acknowledgement, never a task
 end ([single-task stop](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#native-tasks-and-single-task-stop)).
 `session.compact()` is optional on Claude, Codex, Pi SDK/RPC, Grok, Qoder,
 Cursor, Factory, Kimi KAP, DSH (when supported) and OpenCode v2 sessions. Bottega, OpenCode v1 and Kimi ACP omit it.
+Muse exposes the method but leaves support undeclared pending live model verification.
 `runtime.manualCompaction` describes support and active-turn policy; these
 implementations require idle sessions. The result distinguishes native
 completion, failure, cancellation, rejection and an unconfirmed wait.
@@ -159,7 +161,7 @@ The package has these public entry points, plus `@botiverse/oar/pi-durable` ([be
 - `@botiverse/oar/browser`: portable contracts, registry, session kernel, observe helpers, agent report formatting, suggested-versions manifest and helpers, and branding. No Node adapters, process helpers or local image-file loaders.
 - `@botiverse/oar/brands`: browser-safe runtime names and SVG icons.
 - `@botiverse/oar/suggested-versions`: browser-safe per-runtime suggested minimum versions manifest and helpers (`SUGGESTED_VERSIONS_URL`, `suggestedVersions`, `parseSuggestedVersions`, `checkSuggestedVersion`; see [suggested minimum versions](https://github.com/botiverse/oar/blob/main/docs/spec/update.md#suggested-minimum-versions)). The underlying JSON manifest is also exported as `@botiverse/oar/assets/suggested-versions.json`.
-- `@botiverse/oar/runtimes/<id>` (`claude`, `codex`, `codebuddy`, `devin`, `dsh`, `factory`, `pi`, `cursor`, `opencode`, `kimi`, `grok`, `antigravity`, `qwen`, `qoder`, `bottega`): one built-in runtime (`claudeRuntime`, …; cursor's is `createCursorRuntime`) without the others, for a host that needs only some of them (plus `@botiverse/oar/runtimes/codex/installation-candidates` for Codex executable candidate probing, and experimental Codex-only WebRTC realtime helpers `experimentalCodexRealtime` / `experimentalCodexReadVoiceSettings` / `experimentalCodexWriteVoiceSettings` / `experimentalCodexListRealtimeVoices` on `@botiverse/oar/runtimes/codex`; `./runtimes/pi-durable` is blocked in favor of `@botiverse/oar/pi-durable`). Each entry stays at about 1 to 2.5 MB of heap where the root entry takes about 50 MB (Node 26, [#405](https://github.com/botiverse/oar/pull/405)): the ACP SDK (about 20 MB) loads only on the first call that speaks ACP (a session, a model list, a usage, sign-in or status read on an ACP entry, the Qwen provider facade), and the pi and cursor SDKs when theirs first run. Node-only.
+- `@botiverse/oar/runtimes/<id>` (`claude`, `codex`, `codebuddy`, `devin`, `dsh`, `factory`, `pi`, `cursor`, `opencode`, `kimi`, `muse`, `grok`, `antigravity`, `qwen`, `qoder`, `bottega`): one built-in runtime (`claudeRuntime`, …; cursor's is `createCursorRuntime`) without the others, for a host that needs only some of them (plus `@botiverse/oar/runtimes/codex/installation-candidates` for Codex executable candidate probing, and experimental Codex-only WebRTC realtime helpers `experimentalCodexRealtime` / `experimentalCodexReadVoiceSettings` / `experimentalCodexWriteVoiceSettings` / `experimentalCodexListRealtimeVoices` on `@botiverse/oar/runtimes/codex`; `./runtimes/pi-durable` is blocked in favor of `@botiverse/oar/pi-durable`). Each entry stays at about 1 to 2.5 MB of heap where the root entry takes about 50 MB (Node 26, [#405](https://github.com/botiverse/oar/pull/405)): the ACP SDK (about 20 MB) loads only on the first call that speaks ACP (a session, a model list, a usage, sign-in or status read on an ACP entry, the Qwen provider facade), and the pi and cursor SDKs when theirs first run. Node-only.
 - `@botiverse/oar/community/minimax-code` exports `createMiniMaxCodeRuntime` for hosts that load MiniMax Code individually.
 - `@botiverse/oar/observe`: the browser-safe pure derivations over `RawEvent`s and `Event`s (`eventsOf`, `graphOf`, `usageOf`, `observeAgent`, `reduceStatus`, `tasksOf`, `observeStalls`, `classifyTool`, `reduceConversation`, `reduceSessionView`, …) with no Node or adapter imports, so a browser or Electron-renderer bundle can import it directly. The root export re-exports all of them.
   It also supplies `failureAdvice` (recovery timing per `FailureClass`) and `noticeText`, `noticeTone`, `phaseLabel`, `failureText` and `taskStatusLabel`, alongside `toolActionLabel` and `toolGroupSummary`: English display wording for OAR types, usable in JavaScriptCore too. Wording may change in a minor release; hosts must use the typed values for decisions, not parse the text ([display wording](https://github.com/botiverse/oar/blob/main/docs/spec/conversation.md#display-wording)).
@@ -292,8 +294,9 @@ the user's app, holds it); codex reports both. See
 [unavailable resume targets](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#unavailable-resume-targets).
 
 `SessionOptions.name` is the session's display name in the runtime's own UI
-(claude, codex, pi, dsh, and cybion for new threads; other runtimes refuse it). A new session gets it; a
-resume never replaces a name the session has. See
+(Claude, Codex, Pi, DSH, Muse Code and, for new threads, Cybion).
+Omit the name when resuming Muse Code to avoid renaming an existing session.
+For the rules on new and resumed sessions, see
 [session name](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#session-name).
 
 `SessionOptions.fork` with `resume` opens a NEW session that starts as a
@@ -301,14 +304,14 @@ copy of the saved one, leaving the original untouched; `Session.id` is the
 copy's. `fork.through` keeps only the turns through one turn: pass the
 `forkAnchor` of that turn's root `turn_ended` event (`ViewTurn.forkAnchor` in
 the session view); a turn without one cannot be a cut point (claude names
-none for a turn that ends on a tool call or was aborted). Claude and Codex
+none for a turn that ends on a tool call or was aborted). Claude, Codex and Muse Code
 support anchored copies (`through` from Codex 0.143.0). OpenCode v2 supports
 whole-session copies when ACP advertises `fork` and refuses `through`. See
 [forking a session](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#forking-a-session).
 
 `SessionOptions.additionalDirectories` adds native workspace paths, resolved
 relative to `cwd`. Claude, Codex, Cursor, Kimi (new sessions only),
-OpenCode v2, Qwen, Qoder and DSH 0.2.2-rc.3+ (Linux and macOS) support it; other runtimes refuse it. Empty or omitted adds no
+Muse Code (except forks), OpenCode v2, Qwen, Qoder and DSH 0.2.2-rc.3+ (Linux and macOS) support it; other runtimes refuse it. Empty or omitted adds no
 override. It keeps the primary `cwd` and does not change the sandbox mode.
 Project rules or instruction files in those directories may or may not load:
 the option does not guarantee it. Resume and configuration rules differ by runtime; see
@@ -467,8 +470,9 @@ effective tier), while Cursor validates against `Cursor.models.list()` and
 keeps `Session.serviceTier()` at `null` (`serviceTierFallback` is refused). Use
 `default` to explicitly clear a tier; it is not a model catalog entry.
 Unsupported runtimes reject the option before opening.
-`runtime.accountUsage(installation, options?)` reads account quota on antigravity,
-claude, codex, factory, grok and kimi; its failure semantics are in the
+`runtime.accountUsage(installation, options?)` reads account quota where
+available. Check for the reader on the runtime. See the windows and failure
+semantics in the
 [account usage reference](https://github.com/botiverse/oar/blob/main/docs/spec/account-usage.md).
 On codex it also reports the account's limit resets, and
 `runtime.redeemLimitReset(installation, { idempotencyKey })` spends one.
@@ -483,7 +487,7 @@ updater would install and where that answer came from;
 `runtime.upgrade(installation)` runs that updater without a terminal and
 judges the result by the version the same executable reports afterwards,
 never by its exit code. oar never upgrades on its own. Claude, Codex, Factory, Grok, Kimi,
-Antigravity, and standalone Pi (`createPiRuntime({ execution: "subprocess", command: "pi" })`) have both; Bottega and Devin have only `checkUpdate`; OpenCode has only `upgrade`
+Antigravity, and standalone Pi (`createPiRuntime({ execution: "subprocess", command: "pi" })`) have both; Bottega, Devin and Muse Code have only `checkUpdate`; OpenCode has only `upgrade`
 (v2); CodeBuddy, DSH, Qwen, Qoder, bundled/SDK Pi, Cursor, Pi Durable,
 Mister Morph, Cybion, Dim, Bub, MiniMax Code, fx, Mistral Vibe and oi have neither (Pi's SDK is an optional dependency and
 Cursor's an exact peer dependency).
@@ -499,7 +503,7 @@ location configuration); `runtime.install()` runs
 it, without a terminal and never with sudo, when `installation()` finds no
 copy, and judges the result by `installation()` afterwards, never by the
 installer's exit code. oar never installs on its own. Claude, Codex, Factory, Grok,
-Kimi, OpenCode, Qwen, Qoder, Antigravity, Devin and community fx, Mistral Vibe and oi install through their vendors' macOS and Linux scripts;
+Kimi, Muse Code, OpenCode, Qwen, Qoder, Antigravity, Devin and community fx, Mistral Vibe and oi install through their vendors' macOS and Linux scripts;
 Bottega, CodeBuddy, DSH, standalone Pi (`command: "pi"`, passing `--ignore-scripts`) and community Dim and MiniMax Code use their official npm packages on Linux, macOS and Windows
 and check the configured global prefix; Bottega's, CodeBuddy's and standalone Pi's launchers are discovered even
 off PATH.
@@ -530,7 +534,7 @@ past its `timeoutMs` returns `unknown` without waiting for process cleanup.
 Claude, Codex, Cursor (through its SDK's own `Cursor.auth`), Kimi (`kimi
 login`, with `KimiLoginOptions.region`), Grok (`grok login --device-auth`),
 Antigravity (its own `agy acp --login`, with the person pasting the code
-back), Factory (droid's device pairing on its ACP entry), CodeBuddy and Qoder have both. Qwen and Devin have only `authStatus`:
+back), Factory (droid's device pairing on its ACP entry), CodeBuddy, Muse Code and Qoder have both. Qwen and Devin have only `authStatus`:
 Qwen checks local provider configuration (its provider settings are on
 `createQwenProviderAuth`), while Devin reads `devin auth status` and flags
 `WINDSURF_API_KEY`. Bottega, OpenCode, DSH and Pi have neither (Pi's
@@ -539,9 +543,9 @@ provider logins are on `createPiProviderAuth`, OpenCode 2's on
 supported interface rules (including ACP and headless CLI usage), see
 [login](https://github.com/botiverse/oar/blob/main/docs/runtimes/antigravity.md#login).
 `runtime.logout(installation)` signs Claude, Codex, Cursor, Kimi, Grok,
-Antigravity, Factory and CodeBuddy out through their own logout (`claude auth
+Antigravity, Factory, Muse Code and CodeBuddy out through their own logout (`claude auth
 logout`, `codex logout`, `Cursor.auth.logout`, Kimi's, Antigravity's and droid's ACP
-`logout`, `grok logout`, CodeBuddy's stream-json `logout`); Qoder has no
+`logout`, `grok logout`, `muse logout`, CodeBuddy's stream-json `logout`); Qoder has no
 non-interactive logout. It resolves `logged_out` when
 `authStatus` then reads logged out (or, when it cannot tell, on the
 runtime's own report of success); an API key in the environment is not
@@ -626,7 +630,7 @@ exposes independent skills and MCP configuration discovery; Pi exposes skills
 and registered tools with active membership. Pi commands include extension
 commands and prompt templates; Claude commands come from native initialize.
 Other core runtimes return unsupported for independent command discovery.
-Kimi and OpenCode expose native skill catalogs. Cursor discovers the measured
+Kimi, Muse Code and OpenCode expose native skill catalogs. Cursor discovers the measured
 SDK user/project skill directories with `view: "discovered"`, without loading
 hooks or MCP servers; malformed/unreadable metadata makes the result partial.
 Antigravity, Devin, DSH, Factory and Qwen expose `skills` (`commands`,
