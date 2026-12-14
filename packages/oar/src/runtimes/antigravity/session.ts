@@ -1,5 +1,6 @@
 /* oxlint-disable import/max-dependencies -- The ACP profile composes Antigravity launch, configuration, token and outcome readers. */
 import { antigravityQuotaError, antigravityQuotaNotice } from "./quota.js";
+import { antigravityOpenFailure } from "./open-failure.js";
 import { wholePromptTokenUsage } from "../../shared/acp/token-usage.js";
 import { configureAntigravityModel } from "./model-selection.js";
 import { antigravityEnvironment } from "./environment.js";
@@ -52,6 +53,7 @@ export const antigravityAcpProfile: AcpSessionProfile = {
   environment: (options) => antigravityEnvironment(options.env),
   resumeKeepsSessionCwd: true,
   normalizeListedCwd: normalizeAntigravityListedCwd,
+  openFailure: antigravityOpenFailure,
   // Subagent transport attribution remains unverified. A second native
   // prompt steers the same loop and settles the preceding prompt early.
   capabilities: { queue: { durable: false }, attribution: "opaque" },
