@@ -14,6 +14,7 @@ import {
   type TerminalOutputRequest,
   type WaitForTerminalExitRequest,
 } from "@agentclientprotocol/sdk";
+import type { SessionOptions } from "../../contracts/session.js";
 import type { JsonRecord } from "../json.js";
 import type { AcpTerminalHost } from "./terminal.js";
 
@@ -24,6 +25,8 @@ import type { AcpTerminalHost } from "./terminal.js";
  * notification the profile subscribed to. The terminal host stays pure.
  */
 export interface AcpClientHooks {
+  /** Scoped to the owning session, including its routed children. */
+  readonly nativePermissions?: SessionOptions["nativePermissions"];
   readonly update: (notification: SessionNotification, receivedAt?: number) => void;
   /** A runtime→app request arrived. */
   readonly requested: (id: string, method: string, params: unknown, receivedAt?: number) => void;
@@ -33,8 +36,17 @@ export interface AcpClientHooks {
   readonly extensionNotifications: readonly string[];
 }
 
-/** OAR's YOLO answer to a permission request: the broadest allow on offer, else cancel. */
-export function allowPermission(request: RequestPermissionRequest): RequestPermissionResponse {
+/** Never save a rejection for the user. An ambiguous ID could also select a grant. */
+export function answerPermission(request: RequestPermissionRequest, policy: SessionOptions["nativePermissions"]): RequestPermissionResponse {
+  if (policy === "inherit") {
+    const reject = request.options.find(option => option.kind === "reject_once");
+    if (reject === undefined || reject.optionId.trim() === ""
+      || request.options.some(option => option !== reject && option.optionId === reject.optionId)) {
+      return { outcome: { outcome: "cancelled" } };
+    }
+    return { outcome: { outcome: "selected", optionId: reject.optionId } };
+  }
+  // The default remains the broadest allow on offer, else cancel.
   const selected = request.options.find((option) => option.kind === "allow_always")
     ?? request.options.find((option) => option.kind === "allow_once");
   return selected === undefined
@@ -95,7 +107,7 @@ export function createRoutedAcpClientApp(routing: {
   // error) is the answered response.
   const observed = <Params, Reply>(
     method: string,
-    handle: (params: Params, terminal: AcpTerminalHost) => Reply | Promise<Reply>,
+    handle: (params: Params, terminal: AcpTerminalHost, hooks: AcpClientHooks) => Reply | Promise<Reply>,
   ) => async (context: { readonly params: Params; readonly requestId: JsonRpcId; readonly signal: AbortSignal }): Promise<Reply> => {
     const id = requestIdOf(context);
     const { terminal, hooks, receivedAt, active } = await routing.target(method, context.params, context.requestId);
@@ -103,7 +115,7 @@ export function createRoutedAcpClientApp(routing: {
     try {
       context.signal.throwIfAborted();
       if (active?.() === false) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
-      const reply = await handle(context.params, terminal);
+      const reply = await handle(context.params, terminal, hooks);
       hooks.answered(id, reply);
       return reply;
     } catch (error) {
@@ -112,7 +124,8 @@ export function createRoutedAcpClientApp(routing: {
     }
   };
   let app = createClient({ name: "oar" })
-    .onRequest(methods.client.session.requestPermission, observed(methods.client.session.requestPermission, allowPermission))
+    .onRequest(methods.client.session.requestPermission, observed(methods.client.session.requestPermission,
+      (request: RequestPermissionRequest, _terminal, hooks) => answerPermission(request, hooks.nativePermissions)))
     .onRequest(methods.client.terminal.create, observed(methods.client.terminal.create, (params: CreateTerminalRequest, terminal) => terminal.create(params)))
     .onRequest(methods.client.terminal.output, observed(methods.client.terminal.output, (params: TerminalOutputRequest, terminal) => terminal.output(params)))
     .onRequest(methods.client.terminal.waitForExit, observed(methods.client.terminal.waitForExit, (params: WaitForTerminalExitRequest, terminal) => terminal.waitForExit(params)))

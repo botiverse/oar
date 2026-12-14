@@ -36,6 +36,7 @@ export function createAcpSessionState(profile: AcpSessionProfile, options: Sessi
   const readiness = profile.openReadiness?.(options);
   const recorder = createAcpRecorder(usageGate, profile.attributeUpdate, tokenUsage, associations, profile.projectUpdate, profile.projectExtension, nativeTurns, profile);
   const hooks: AcpClientHooks = {
+    nativePermissions: options.nativePermissions,
     update: (notification, receivedAt) => {
       recorder.update(notification, receivedAt);
       configUpdates.observe(notification);

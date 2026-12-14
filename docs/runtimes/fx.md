@@ -45,6 +45,7 @@ prompt at a time; every session it creates is saved, listed by
 | --- | --- |
 | `FX_HOME`, provider, keys | `SessionOptions.env` (`FX_HOME`, `FX_PROVIDER`, `AI_GATEWAY_API_KEY`, ...), or the environment OAR runs in. OAR writes nothing of its own there. |
 | `fx acp --permission-mode full-access` | The session's process. `nativePermissions: "inherit"` starts `fx acp` without the flag, so fx's saved mode applies. |
+| ACP `session/request_permission` | If a request reaches OAR, the default prefers `allow_always`, then `allow_once`. With [inherited permissions](../spec/runtime-matrix.md#native-permissions) OAR selects only an unambiguous `reject_once`. Both paths return `cancelled` when no suitable option exists. |
 | Session | `Session.id` is the ACP session id; `resume` is ACP `session/resume`. |
 | Prompt | One ACP `session/prompt`, one turn. |
 | Steer | A text `session/prompt` with `_meta.fx.steer: true`, when `initialize` advertises `_meta.fx.steering`. |
@@ -164,6 +165,13 @@ fx publishes macOS and Linux builds only.
 
 ## Evidence and verification
 
+- Linux x64 fx 0.0.20 against aimock, 2026-12-14, with a fresh home per
+  session. The default `shell` call wrote a file in a temporary directory
+  without an ACP permission request. With `nativePermissions: "inherit"`,
+  fx requested permission, OAR selected `reject_once` and the file stayed
+  absent. The tool failed and the model completed the turn. The
+  [ACP peer tests](../../tests/acp/acp-permissions.test.ts) also cover
+  requests without a one-time rejection.
 - Raw ACP probe, 2026-12-10, against aimock: `initialize` capabilities, the
   config options, a shell tool turn, a provider 400 and 500, `session/list`,
   `session/close` then `session/resume` in another cwd, resume of an unknown
