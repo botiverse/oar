@@ -61,6 +61,7 @@ function findModel(models: readonly ModelListItem[], id: string): ModelListItem 
  * '--system-prompt'" (probed 2026-10-03), and there is no append.
  */
 export const cursorRefusedSessionOptions: RefusedSessionOptions = {
+  resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
   partialUserConfiguration: "Cursor settingSources controls user configuration as a group and cannot exclude individual categories",
   fork: "OAR has not verified a native Cursor fork that opens a copy of a saved session under a new id, cut after a chosen turn",

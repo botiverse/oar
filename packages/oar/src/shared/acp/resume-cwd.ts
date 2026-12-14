@@ -2,7 +2,14 @@
 import { ResumeCwdError, type ResumeCwdReason } from "../../contracts/resume-cwd-error.js";
 import { asRecord, asRecordList, type JsonRecord } from "../json.js";
 import { sameDirectory } from "../same-directory.js";
-import { type AcpProcess, methods, withAcpDeadline } from "./process.js";
+import { openDeadline, type OpenSteps } from "./open-steps.js";
+import { type AcpProcess, methods } from "./process.js";
+
+function validSessions(page: JsonRecord | null): readonly JsonRecord[] | undefined {
+  const sessions = asRecordList(page?.sessions);
+  return Array.isArray(page?.sessions) && sessions.length === page.sessions.length
+    && sessions.every(session => typeof session.sessionId === "string" && session.sessionId.length > 0) ? sessions : undefined;
+}
 
 /**
  * A resume is safe only after the saved cwd is positively confirmed. Absence
@@ -11,7 +18,7 @@ import { type AcpProcess, methods, withAcpDeadline } from "./process.js";
  * Listing failures retain their native error classification; no resume follows them.
  */
 export async function refuseResumeElsewhere(
-  process: AcpProcess, sessionId: string, cwd: string, timeoutMs: number, normalizeListedCwd?: (listedCwd: string) => string,
+  process: AcpProcess, sessionId: string, cwd: string, timeoutMs: number, normalizeListedCwd?: (listedCwd: string) => string, steps?: OpenSteps,
 ): Promise<void> {
   const method = methods.agent.session.list;
   let cursor: string | null = null;
@@ -19,10 +26,18 @@ export async function refuseResumeElsewhere(
   do {
     const params: JsonRecord = cursor === null ? {} : { cursor };
     // oxlint-disable-next-line no-await-in-loop -- pages are sequential by construction.
-    const page = asRecord(await withAcpDeadline(process, method, timeoutMs, (requestOptions) => process.connection.agent.request(method, params, requestOptions)));
-    const sessions = asRecordList(page?.sessions);
-    if (!Array.isArray(page?.sessions) || sessions.length !== page.sessions.length
-      || sessions.some((session) => typeof session.sessionId !== "string" || session.sessionId.length === 0)) {
+    const page = asRecord(await openDeadline(process, method, timeoutMs, (requestOptions) => process.connection.agent.request(method, params, requestOptions), {
+      steps,
+      details(response) {
+        const listed = asRecord(response);
+        const entries = validSessions(listed);
+        const next = listed?.nextCursor;
+        return entries === undefined || (next !== undefined && next !== null && typeof next !== "string")
+          ? {} : { count: entries.length, hasNextCursor: typeof next === "string" && next !== "" };
+      },
+    }));
+    const sessions = validSessions(page);
+    if (page === null || sessions === undefined) {
       throw unknownResumeCwd(sessionId, cwd, "listing_unavailable");
     }
     const found = sessions.find((session) => session.sessionId === sessionId);

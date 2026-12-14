@@ -152,8 +152,12 @@ const COVERED_CONTRACT_TIMER_OPTIONS: readonly string[] = [
   "login.ts:AuthStatusOptions.timeoutMs",
   "login.ts:LoginOptions.timeoutMs",
   "login.ts:LogoutOptions.timeoutMs",
+  "open-step.ts:OpenStep.timeoutMs", // Observed only.
   "orientation.ts:OrientOptions.timeoutMs",
   "provider-auth.ts:ProviderAuthReadOptions.timeoutMs",
+  "runtime.ts:RefusedSessionOptions.resumeCwdPageTimeoutMs", // Refusal metadata.
+  "runtime.ts:ResumedSessionOptions.resumeCwdPageTimeoutMs", // Resume metadata.
+  "session-options.ts:SessionOptions.resumeCwdPageTimeoutMs",
   "session.ts:EventsOptions.coalesceText.maxHoldMs",
   "shell-environment.ts:UserShellEnvironmentOptions.timeoutMs",
   "side-question.ts:SideQuestionOptions.timeoutMs",
@@ -175,7 +179,7 @@ function collectTimerOptionKeys(
   }
   for (const prop of node.type.getProperties()) {
     const name = prop.getName();
-    if (name === "timeoutMs" || name === "maxHoldMs") {
+    if (name === "timeoutMs" || name.endsWith("TimeoutMs") || name === "maxHoldMs") {
       found.add(`${node.prefix}.${name}`);
     } else if (name === "coalesceText" && prop.valueDeclaration !== undefined) {
       collectTimerOptionKeys(checker, found, {

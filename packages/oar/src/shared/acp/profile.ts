@@ -6,6 +6,7 @@ import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { methods } from "@agentclientprotocol/sdk";
 import type { ContextUsage, RawEvent, RuntimeEventBody, SessionCapabilities, SessionOptions, TokenTotals, TurnOutcome } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../json.js";
+import { openDeadline, type OpenSteps } from "./open-steps.js";
 import { initializeAcpConnection } from "./initialize.js";
 import type { AcpDerivedSessionHooks } from "./derived-sessions.js";
 import type { AcpRawToolOutputReader } from "./projection.js";
@@ -228,7 +229,7 @@ function openMethodTimeoutMs(profile: AcpSessionProfile, method: OpenedAcpSessio
 }
 
 async function createOrResume(
-  process: AcpProcess, profile: AcpSessionProfile, initialized: JsonRecord, options: SessionOptions, meta: JsonRecord | undefined,
+  process: AcpProcess, profile: AcpSessionProfile, initialized: JsonRecord, options: SessionOptions, meta: JsonRecord | undefined, steps?: OpenSteps,
 ): Promise<Pick<OpenedAcpSession, "response" | "sessionId" | "openMethod">> {
   const capabilities = asRecord(initialized.agentCapabilities);
   const sessionCapabilities = asRecord(capabilities?.sessionCapabilities);
@@ -239,16 +240,16 @@ async function createOrResume(
     const method = savedSessionMethod(options, profile, capabilities, sessionCapabilities);
     if (profile.resumeKeepsSessionCwd === true) {
       if (!hasAcpCapability(sessionCapabilities?.list)) { throw unknownResumeCwd(sessionId, options.cwd, "listing_unavailable"); }
-      await refuseResumeElsewhere(process, sessionId, options.cwd, timeoutMs, profile.normalizeListedCwd);
+      await refuseResumeElsewhere(process, sessionId, options.cwd, options.resumeCwdPageTimeoutMs ?? timeoutMs, profile.normalizeListedCwd, steps);
     }
     const params = { ...baseParams, sessionId };
-    const resumed = await withAcpDeadline(process, method, openMethodTimeoutMs(profile, method), (requestOptions) => process.connection.agent.request(method, params, requestOptions))
+    const resumed = await openDeadline(process, method, openMethodTimeoutMs(profile, method), (requestOptions) => process.connection.agent.request(method, params, requestOptions), { steps })
       .catch((error: unknown) => { throw acpResumeFailure(error, method, sessionId, (native) => profile.isResumeNotFound?.(native) === true, profile.openFailure); });
     const response = responseRecord(method, resumed);
     return { response, sessionId: method === methods.agent.session.fork ? openedSessionId(method, response, sessionId) : sessionId, openMethod: method };
   }
   const method = methods.agent.session.new;
-  const response = responseRecord(method, await withAcpDeadline(process, method, openMethodTimeoutMs(profile, method), (requestOptions) => process.connection.agent.request(method, baseParams, requestOptions)));
+  const response = responseRecord(method, await openDeadline(process, method, openMethodTimeoutMs(profile, method), (requestOptions) => process.connection.agent.request(method, baseParams, requestOptions), { steps }));
   return { response, sessionId: openedSessionId(method, response), openMethod: method };
 }
 
@@ -257,7 +258,7 @@ export async function openAcpSession(
   observe: AcpOpenObserver = () => {}, observers?: AcpOpenObservers, initializeStartedAt?: number,
 ): Promise<OpenedAcpSession> {
   // A refused login or model rejects the open as a RuntimeFailureError (failure.ts).
-  const initialized = await acpOpenStep(initializeAcpConnection(process, profile, options, observe, initializeStartedAt), "open", profile.openFailure);
+  const initialized = await acpOpenStep(initializeAcpConnection(process, profile, options, observe, initializeStartedAt, observers?.steps), "open", profile.openFailure);
   return openInitializedAcpSession(process, profile, options, initialized, observe, undefined, observers);
 }
 
@@ -269,17 +270,18 @@ export async function openInitializedAcpSession(
   if (profile.confirmConfigOptionUpdates === true && observers === undefined) {
     throw new Error("ACP configuration confirmation requires a session notification observer");
   }
+  const steps = observers?.steps;
   const updates = profile.confirmConfigOptionUpdates === true ? observers?.configUpdates : undefined;
   const startedAt = performance.now();
-  const opened = await acpOpenStep(createOrResume(process, profile, initialized, options, profile.sessionMeta?.(options, initialized)), "open", profile.openFailure);
+  const opened = await acpOpenStep(createOrResume(process, profile, initialized, options, profile.sessionMeta?.(options, initialized), steps), "open", profile.openFailure);
   bind(opened.sessionId);
   observe({ method: opened.openMethod, response: opened.response });
   await waitForOpenReadiness(process, observers?.readiness, opened.sessionId, openMethodTimeoutMs(profile, opened.openMethod), startedAt);
-  const setModelResponse = await configureAcpModel(process, profile, options, opened, observe, updates);
+  const setModelResponse = await configureAcpModel(process, profile, options, opened, observe, updates, steps);
   const configure = profile.configureSession;
   if (configure !== undefined) {
     await configure({
-      request: (method, params) => withAcpDeadline(process, method, profile.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS, (requestOptions) => process.connection.agent.request(method, params, requestOptions)),
+      request: (method, params) => openDeadline(process, method, profile.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS, (requestOptions) => process.connection.agent.request(method, params, requestOptions), { steps }),
       sessionId: opened.sessionId, response: opened.response, options,
     });
   }

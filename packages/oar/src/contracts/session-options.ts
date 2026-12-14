@@ -1,10 +1,7 @@
-/*
- * Session open options and attachable MCP servers. See `UnsupportedOptionError` and `Runtime.refusedSessionOptions` for refusals.
- */
+import type { OpenStep } from "./open-step.js";
 
 export type UserConfigurationCategory = "settings" | "mcp" | "instructions";
 export type McpTransport = "stdio" | "http";
-
 /**
  * One MCP server a session attaches (`SessionOptions.mcpServers`), in ACP's
  * `McpServer` shape: a stdio server the runtime starts (`command`, `args`,
@@ -24,7 +21,6 @@ export type McpServer =
   | { readonly name: string; readonly type: "http"; readonly url: string; readonly headers?: Readonly<Record<string, string>>;
       /** Set by serveMcpTools so the runtime can require the host's server during startup. */
       readonly origin?: "serveMcpTools" };
-
 /**
  * SessionOptions.fork. `through` cuts the copy after one turn: the
  * runtime-native anchor of that turn, read from its root `turn_ended`
@@ -35,9 +31,7 @@ export type McpServer =
  * meaningful (forks keep the source's anchors); one the runtime cannot find
  * rejects the open with its own error. A blank or NUL anchor is refused first.
  */
-export interface SessionFork {
-  readonly through?: string;
-}
+export interface SessionFork { readonly through?: string }
 
 /**
  * How a session opens. What a runtime cannot honor is refused, never
@@ -47,6 +41,10 @@ export interface SessionFork {
  * (docs/spec/runtime-matrix.md#refused-session-options).
  */
 export interface SessionOptions {
+  /** Local ACP opening observations. Return promptly. Throws and rejected promises are isolated. */
+  readonly telemetry?: { readonly onOpenStep?: (step: OpenStep) => unknown };
+  /** Per list page when verifying the saved directory on resume. Positive integer milliseconds within the signed 32-bit timer range. */
+  readonly resumeCwdPageTimeoutMs?: number;
   /** Keep the latest provider request attributed to this session's root agent. Capture is off by default. */
   readonly modelRequests?: "latest";
   /**

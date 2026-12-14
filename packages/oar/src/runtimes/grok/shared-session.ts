@@ -65,7 +65,7 @@ export function createGrokSharedSession(diagnostic: (entry: AcpUnattributed) => 
     if (installation.via !== "executable") { throw new Error("grok requires an executable installation"); }
     const refusal = grokSharedLaunchRefusal(installation.command, options);
     if (refusal !== null) {
-      if (context.requested === "auto") { const session = await grokSession(installation, options, { requested: "auto", placement: "isolated" }); return session; }
+      if (context.requested === "auto") { const session = await grokSession(installation, options, { ...context, placement: "isolated" }); return session; }
       throw new UnsupportedOptionError("placement", refusal);
     }
     const session = await open(installation, options, context); return session;

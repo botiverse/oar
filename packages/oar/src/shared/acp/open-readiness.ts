@@ -1,4 +1,5 @@
 import type { JsonRecord } from "../json.js";
+import type { OpenSteps } from "./open-steps.js";
 import type { AcpConfigUpdates } from "./config-updates.js";
 import { withAcpDeadline, type AcpProcess } from "./process.js";
 
@@ -10,6 +11,7 @@ export interface AcpOpenReadiness {
 }
 
 export interface AcpOpenObservers {
+  readonly steps?: OpenSteps | undefined;
   readonly configUpdates: AcpConfigUpdates;
   readonly readiness: AcpOpenReadiness | undefined;
 }

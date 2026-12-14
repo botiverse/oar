@@ -3,7 +3,8 @@ import { AcpError } from "./errors.js";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { asRecord, asRecordList, type JsonRecord } from "../json.js";
 import { acpReportedEffort, acpThoughtLevelOption } from "./model.js";
-import { type AcpProcess, withAcpDeadline } from "./process.js";
+import { openDeadline, type OpenSteps } from "./open-steps.js";
+import type { AcpProcess } from "./process.js";
 import type { AcpConfigUpdates } from "./config-updates.js";
 
 type ObserveStep = (step: { readonly method: string; readonly response: JsonRecord }) => void;
@@ -18,24 +19,25 @@ interface ConfigOptionResult { readonly response: JsonRecord | undefined; readon
  */
 async function setConfigOption(
   process: AcpProcess, sessionId: string, configId: string, value: string,
-  context: { readonly timeoutMs: number; readonly updates?: AcpConfigUpdates; readonly observe: ObserveStep },
+  context: { readonly steps?: OpenSteps | undefined; readonly timeoutMs: number; readonly updates?: AcpConfigUpdates; readonly observe: ObserveStep },
 ): Promise<ConfigOptionResult> {
   const method = "session/set_config_option";
   const { updates } = context;
   if (updates === undefined) {
-    const answer = await withAcpDeadline(process, method, context.timeoutMs, requestOptions =>
-      process.connection.agent.request(method, { sessionId, configId, value }, requestOptions));
+    const answer = await openDeadline(process, method, context.timeoutMs, requestOptions =>
+      process.connection.agent.request(method, { sessionId, configId, value }, requestOptions), { steps: context.steps });
     const response = asRecord(answer) ?? undefined;
     context.observe({ method, response: response ?? {} });
     return { response };
   }
   return updates.confirm(sessionId, configId, value, wait =>
-    withAcpDeadline(process, method, context.timeoutMs, async requestOptions => {
+    openDeadline(process, method, context.timeoutMs, async (requestOptions, answered) => {
       const response = asRecord(await process.connection.agent.request(method, { sessionId, configId, value }, requestOptions)) ?? undefined;
+      answered();
       context.observe({ method, response: response ?? {} });
       const signals = [process.connection.signal, ...(requestOptions?.cancellationSignal === undefined ? [] : [requestOptions.cancellationSignal])];
       return { response, confirmed: await wait(AbortSignal.any(signals)) };
-    }));
+    }, { steps: context.steps }));
 }
 
 /**
@@ -77,7 +79,7 @@ export async function applyAcpEffort(
   opened: { readonly response: JsonRecord; readonly sessionId: string; readonly openMethod: string },
   effort: string,
   context: {
-    readonly timeoutMs: number;
+    readonly steps?: OpenSteps | undefined; readonly timeoutMs: number;
     readonly updates?: AcpConfigUpdates;
     readonly observe: ObserveStep;
   },
@@ -117,7 +119,7 @@ export async function applyAcpModel(
   model: string,
   context: {
     readonly viaConfigOption: boolean;
-    readonly timeoutMs: number;
+    readonly steps?: OpenSteps | undefined; readonly timeoutMs: number;
     readonly updates?: AcpConfigUpdates;
     readonly observe: ObserveStep;
   },
@@ -126,11 +128,12 @@ export async function applyAcpModel(
     return reportedOptions(await setConfigOption(process, sessionId, "model", model, context), "model", model);
   }
   const method = "session/set_model";
-  const response = asRecord(await withAcpDeadline(
+  const response = asRecord(await openDeadline(
     process,
     method,
     context.timeoutMs,
     (requestOptions) => process.connection.agent.request(method, { sessionId, modelId: model }, requestOptions),
+    { steps: context.steps },
   )) ?? undefined;
   context.observe({ method, response: response ?? {} });
   return response;

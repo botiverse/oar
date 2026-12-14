@@ -3,6 +3,7 @@ import type { JsonRecord } from "../json.js";
 import type { AcpSessionProfile, AcpOpenObserver, OpenedAcpSession } from "./profile.js";
 import type { AcpProcess } from "./process.js";
 import type { AcpConfigUpdates } from "./config-updates.js";
+import type { OpenSteps } from "./open-steps.js";
 import { applyAcpModel, applyAcpEffort } from "./effort.js";
 import { acpOpenStep } from "./failure.js";
 
@@ -19,9 +20,9 @@ export type AcpModelConfiguration = (context: AcpModelConfigurationContext) => P
 export async function configureAcpModel(
   process: AcpProcess, profile: AcpSessionProfile, options: SessionOptions,
   opened: Pick<OpenedAcpSession, "response" | "sessionId" | "openMethod">,
-  observe: AcpOpenObserver, updates?: AcpConfigUpdates,
+  observe: AcpOpenObserver, updates?: AcpConfigUpdates, steps?: OpenSteps,
 ): Promise<JsonRecord | undefined> {
-  const context = { timeoutMs: profile.requestTimeoutMs ?? 15_000, observe, ...(updates === undefined ? {} : { updates }) };
+  const context = { steps, timeoutMs: profile.requestTimeoutMs ?? 15_000, observe, ...(updates === undefined ? {} : { updates }) };
   const setModel = async (model: string): Promise<JsonRecord | undefined> => {
     const result = await acpOpenStep(
     applyAcpModel(process, opened.sessionId, model, { ...context, viaConfigOption: profile.modelViaConfigOption === true }), "model", profile.openFailure);

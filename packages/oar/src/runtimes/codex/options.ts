@@ -39,6 +39,7 @@ export function codexEphemeralRefusal(method: string, options: SessionOptions, t
 }
 
 export const codexRefusedSessionOptions: RefusedSessionOptions = {
+  resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
   userConfiguration: "codex isolated homes can persist temporary history paths in the shared index, breaking resume after cleanup; user-configuration exclusion is not supported",

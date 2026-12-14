@@ -3,6 +3,7 @@ import type { RefusedSessionOptions } from "../../contracts/runtime.js";
 /* Declared refusals, apart from the session code so the runtime entry loads no ACP SDK until a session opens. */
 
 export const fxRefusedSessionOptions: RefusedSessionOptions = {
+  resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
   launchArgs: "fx acp takes --provider, --model, --effort, the speed flags and --log-file, but this adapter starts it with its own permission mode and has not wired or verified passing more; pick a provider with FX_PROVIDER in SessionOptions.env, and a model and effort with SessionOptions.model and effort",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
   mcpServerCredentials: "OAR has not verified MCP credential isolation for fx",

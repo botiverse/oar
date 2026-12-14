@@ -12,6 +12,7 @@ import { uuidv7 } from "./uuidv7.js";
 export type MuseOpenMethod = "session/start" | "session/resume" | "session/fork";
 
 export const museRefusedSessionOptions: RefusedSessionOptions = {
+  resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
   systemPrompt: "Muse Code MSP exposes developer instructions (`config.developerPrompt`, mapped to `appendSystemPrompt`), not a verified replacement for its base system prompt",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",

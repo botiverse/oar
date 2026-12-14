@@ -3,6 +3,7 @@ import type { SessionOptions } from "../../contracts/session.js";
 import { checkManagedLaunchArgs } from "../../shared/launch-args.js";
 
 export const codebuddyRefusedSessionOptions: RefusedSessionOptions = {
+  resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
   fork: "OAR has not verified a native CodeBuddy fork that opens a copy of a saved session under a new id, cut after a chosen turn",
   goals: "CodeBuddy ACP has no verified structured goal controls",

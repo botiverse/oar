@@ -8,6 +8,7 @@ import { reportedStderr } from "../executable/reported-stderr.js";
 import { cleanupFailureReason, appendCleanupFailure } from "../executable/process-cleanup.js";
 import { asRecord, type JsonRecord } from "../json.js";
 import { createProcessPool, type ProcessConfiguration } from "../process-pool.js";
+import { observeAcpOpen, openSteps, type OpenSteps } from "./open-steps.js";
 import { withSessionCredentials } from "../session-credentials.js";
 import { createRoutedAcpClientApp, type AcpClientTarget } from "./client-app.js";
 import { AcpError, acpProcessExitedError } from "./errors.js";
@@ -107,11 +108,11 @@ export function sharedAcpSession(profile: AcpSessionProfile, shared: AcpSharedOp
     const meta = asRecord(protocol?.initialize) ?? undefined;
     const capabilitiesMeta = asRecord(protocol?.clientCapabilities) ?? undefined;
     let initialized: Promise<{ response: JsonRecord; refusal: string | null }> | null = null;
-    const initialize = async (): Promise<{ response: JsonRecord; refusal: string | null }> => {
+    const initialize = async (steps: OpenSteps | undefined): Promise<{ response: JsonRecord; refusal: string | null }> => {
       initialized ??= (async (): Promise<{ response: JsonRecord; refusal: string | null }> => {
         try {
           const response = await acpOpenStep(initializeAcpConnection(runtime, { ...profile, initializeMeta: () => meta, clientCapabilitiesMeta: () => capabilitiesMeta },
-            { cwd: configuration.cwd ?? process.cwd() }, () => {}), "open", profile.openFailure);
+            { cwd: configuration.cwd ?? process.cwd() }, () => {}, undefined, steps), "open", profile.openFailure);
           const refusal = shared.initializationRefusal?.(response) ?? null;
           if (refusal !== null) { stop(); await runtime.exited; }
           return { response, refusal };
@@ -132,7 +133,7 @@ export function sharedAcpSession(profile: AcpSessionProfile, shared: AcpSharedOp
       },
     };
   });
-  return withSessionCredentials(async (installation, options, credentials, context) => {
+  return observeAcpOpen(withSessionCredentials(async (installation, options, credentials, context) => {
     if (installation.via !== "executable") { throw new Error("ACP runtimes require an executable installation"); }
     profile.validateOptions?.(options);
     const withoutCredentials = acpMcpOpenGuard(options.mcpServers, credentials.redact);
@@ -160,10 +161,10 @@ export function sharedAcpSession(profile: AcpSessionProfile, shared: AcpSharedOp
       if (context.requested === "auto") {
         // A concurrent fallback must not race a pool's first initialization
         // with a second cold process using the same native data directory.
-        try { await initialize(); }
+        try { await initialize(openSteps(context)); }
         catch { /* This controller needs an independent process, even if the shared one could not start. */ }
         finally { await lease.dispose(); }
-        return isolated(installation, options, { requested: "auto", placement: "isolated" });
+        return isolated(installation, options, { ...context, placement: "isolated" });
       }
       await lease.dispose();
       throw new UnsupportedOptionError("placement", refusal);
@@ -172,7 +173,7 @@ export function sharedAcpSession(profile: AcpSessionProfile, shared: AcpSharedOp
     if (options.resume !== undefined && routing.retired(options.resume)) {
       await lease.dispose();
       if (context.requested === "auto") {
-        return isolated(installation, options, { requested: "auto", placement: "isolated" });
+        return isolated(installation, options, { ...context, placement: "isolated" });
       }
       throw new UnsupportedOptionError("placement", "ACP native session id is retired on this shared connection; resume requires an isolated process");
     }
@@ -189,12 +190,12 @@ export function sharedAcpSession(profile: AcpSessionProfile, shared: AcpSharedOp
     };
     try {
       if (options.resume !== undefined) { owner.reserve(options.resume); nativeId = options.resume; }
-      const ready = await initialize();
+      const ready = await initialize(openSteps(context));
       initializationRefusal = ready.refusal;
       if (initializationRefusal !== null) { throw new UnsupportedOptionError("placement", initializationRefusal); }
       const opened = await openInitializedAcpSession(runtime, profile, options, ready.response,
         (step) => { state.recorder.step(step.method, step.response); },
-        (id) => { owner.bind(id); nativeId = id; owner.opened(); }, state);
+        (id) => { owner.bind(id); nativeId = id; owner.opened(); }, { ...state, steps: openSteps(context) });
       return finishAcpSession(profile, options, credentials, runtime, opened, state, {
         lease, cleanup, stopRequests: () => { owner.stopRequests(); }, detach: () => { owner.dispose(); }, redact: routing.redactValue,
       });
@@ -205,12 +206,12 @@ export function sharedAcpSession(profile: AcpSessionProfile, shared: AcpSharedOp
       owner.dispose();
       await lease.dispose();
       if (initializationRefusal !== null && context.requested === "auto") {
-        return isolated(installation, options, { requested: "auto", placement: "isolated" });
+        return isolated(installation, options, { ...context, placement: "isolated" });
       }
       const failure = safeError instanceof AcpError && safeError.kind === "process_exited"
         ? acpProcessExitedError(safeError.exitCode, runtime.diagnostics(), routing.redact) : safeError;
       const cleanupError = cleaned[0].status === "rejected" ? routing.redact(String(cleaned[0].reason)) : cleanupFailureReason(runtime.diagnostics().cleanup);
       throw withoutCredentials(appendCleanupFailure(failure, cleanupError));
     }
-  }, "shared");
+  }, "shared"), "shared");
 }

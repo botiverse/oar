@@ -134,6 +134,36 @@ resume.
 | DSH (`< 0.2.1-rc.5` or unreadable) | Refused at open (`UnsupportedOptionError("sessionLogUpload", ...)`), declared in `sessionCapabilities`. |
 | All other runtimes | Refused at open (`refusedSessionOptions.sessionLogUpload`): no verified switch. |
 
+## ACP opening observations
+
+Pass `SessionOptions.telemetry.onOpenStep` to collect local `OpenStep` values
+during ACP open. The callback runs before the call settles, even on failure.
+Return promptly. OAR isolates throws and rejected promises and never waits
+for observers. No callback is required. Other transports emit no ACP steps.
+
+- `seq` begins at 1 per session call. `prepare` measures from entry to the
+  first ACP dispatch, including lazy loading and waiting for process startup
+  or a shared connection. An error inside ACP before dispatch ends prepare.
+  A placement or adapter refusal before reaching ACP can yield no steps.
+- Each actual handshake, directory page, session open or configuration RPC
+  reports its method, monotonic duration, configured timeout and outcome.
+  A startup gate can already have used part of the initialize budget.
+  Shared initialize belongs only to its caller. Extension names are hidden.
+  An RPC success can precede a directory or model refusal. Record the
+  outcome of the whole call separately, including cleanup and retries.
+- Page numbering starts at 1. Only a well-formed list answer supplies a
+  count and next-cursor flag. No paths, cursors, identifiers, native errors
+  or configuration values are included. When confirmation is required,
+  the RPC and the extra wait share a deadline. An answered RPC gives both
+  durations even if the remaining wait times out.
+
+`SessionOptions.resumeCwdPageTimeoutMs` budgets each page independently
+when verifying a saved directory. Omit it for the adapter default. It
+does not change ordinary inventory, initialize, new, resume or config
+deadlines. A new session uses no pages. Check installed refusals first,
+including on Kimi installations that probe KAP. A timeout never authorizes
+resuming without a confirmed directory.
+
 ## Output token limit
 
 `SessionOptions.maxTokens` sets a positive safe integer maximum output token cap
@@ -1083,7 +1113,7 @@ reading the message.
 
 `Runtime.refusedSessionOptions` declares, before any session opens, the
 `SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer), each with that reason. The adapter checks the same map, so
+non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer; `resumeCwdPageTimeoutMs`: any supplied value), each with that reason. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even
