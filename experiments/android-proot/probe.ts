@@ -89,6 +89,7 @@ async function tempCheck(): Promise<Check> {
     return { ok: false, detail: "shared_storage" };
   }
   let directory: string | undefined = undefined;
+  let result = checkReport("temp", { ok: false });
   try {
     await access(base, constants.W_OK | constants.X_OK);
     directory = await mkdtemp(path.join(base, "oar-android-proot-"));
@@ -99,12 +100,16 @@ async function tempCheck(): Promise<Check> {
     await rename(source, renamed);
     await symlink("renamed", link);
     await readFile(link, "utf8");
-    return checkReport("temp", { ok: true });
+    result = checkReport("temp", { ok: true });
   } catch (error) {
-    return checkReport("temp", { ok: false, error });
+    result = checkReport("temp", { ok: false, error });
   } finally {
-    if (directory !== undefined) { await rm(directory, { recursive: true, force: true }); }
+    if (directory !== undefined) {
+      try { await rm(directory, { recursive: true, force: true }); }
+      catch (error) { result = checkReport("temp", { ok: false, error }); }
+    }
   }
+  return result;
 }
 
 async function loopbackCheck(): Promise<Check> {
