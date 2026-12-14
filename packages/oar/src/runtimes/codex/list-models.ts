@@ -108,6 +108,8 @@ const STATE_LOCATIONS: ReadonlySet<string> = new Set(["CODEX_HOME", "HOME", "USE
  * nobody removes after it returns: its app-server may finish stopping after the answer
  * (Windows: 1.56 s to 0.22 s, experiments/windows-query-cleanup). A cwd or a home the
  * caller passes may be deleted next, so those listings return only once the tree has stopped.
+ * Only the call's own overlay is read: a temporary home inherited from the host is not seen,
+ * so such a host passes it (or a cwd) to get the joined stop.
  */
 export function codexListingCleanup(options: ListModelsOptions, platform: NodeJS.Platform = process.platform): "joined" | "background" {
   if (options.cwd !== undefined) { return "joined"; }

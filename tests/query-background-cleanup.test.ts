@@ -97,3 +97,22 @@ test("an answer that came after the deadline does not switch to background clean
   late.resolve("catalog");
   tree.exit();
 });
+
+// oxlint-disable-next-line eslint/max-statements -- Two trees, an early failure, the deadline while one still stops, and the final release.
+test("one tree failing early keeps the deadline armed while another still stops", async () => {
+  vi.useFakeTimers();
+  const [first, second] = [child(), child()];
+  const host = new AbortController();
+  const listeners = vi.spyOn(host.signal, "removeEventListener");
+  const seen: { signal: AbortSignal | undefined } = { signal: undefined };
+  const read = withQueryDeadline("catalog", 500, async (signal, own) => { seen.signal = signal; own(first); own(second); return "catalog"; }, undefined, host.signal, "background");
+  await expect(read).resolves.toBe("catalog");
+  first.exit(new Error("first cleanup failed"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(listeners).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(500);
+  expect(seen.signal?.aborted).toBe(true);
+  second.exit();
+  await vi.waitFor(() => { expect(listeners).toHaveBeenCalledWith("abort", expect.any(Function)); });
+  expect(vi.getTimerCount()).toBe(0);
+});

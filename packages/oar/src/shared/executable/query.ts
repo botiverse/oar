@@ -57,9 +57,9 @@ export async function withQueryDeadline<T>(
   };
   const timer = setTimeout(stop, timeoutMs);
   const release = (): void => { clearTimeout(timer); signal?.removeEventListener("abort", stop); };
-  // A late cleanup failure is the trees' own to report; it cannot change an answer already given.
+  // Settles once every tree has stopped or failed to; a failure is the tree's own to report.
   const releaseAfter = async (stopping: Promise<unknown>): Promise<void> => {
-    try { await stopping; } catch { /* Reported by the process's own diagnostics. */ } finally { release(); }
+    try { await stopping; } finally { release(); }
   };
   // Set inside work(); a holder keeps the type checker from narrowing it to its initial value.
   const background: { stopping?: Promise<unknown> } = {};
@@ -84,7 +84,8 @@ export async function withQueryDeadline<T>(
         child.kill();
         exits.push(child.exited);
       }
-      if (answered && cleanup === "background") { background.stopping = Promise.all(exits); }
+      // allSettled: one tree failing early must not release the deadline while another still stops.
+      if (answered && cleanup === "background") { background.stopping = Promise.allSettled(exits); }
       else { await Promise.all(exits); }
     }
   };

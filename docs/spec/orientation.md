@@ -89,7 +89,10 @@ started when the caller passes no `cwd` and moves no Codex state (no
 `CODEX_HOME`, `HOME` or `USERPROFILE` in `env`). The tree stays OAR's to stop
 under the same deadline, including when the host exits, so the retry caveat
 above applies to it too. With a `cwd` or a relocated home, which a caller may
-delete next, it returns only after the stop. On Windows this cut a listing
+delete next, it returns only after the stop. OAR reads only the call's own
+options: a temporary home the host inherited in its environment is invisible
+to it, so a host about to delete one passes it (or a `cwd`) explicitly to get
+the joined stop. On Windows this cut a listing
 from 1.6 s to 0.22 s ([measurements](../../experiments/windows-query-cleanup/README.md)).
 
 ## Optional customization counts
