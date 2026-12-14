@@ -4,6 +4,7 @@ import type { SessionOptions } from "../../contracts/session.js";
 
 /** Each stays refused until `bottega serve` carries it and a test here shows it applied (docs/runtimes/bottega.md). */
 export const bottegaRefusedSessionOptions: RefusedSessionOptions = {
+  resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
   systemPrompt: "bottega's system prompt says how to read the screen its apps draw; a host's standing text goes after it, as appendSystemPrompt",
   mcpServers: "bottega takes an MCP server as an installed app; attaching one to a single session through serve is not built",
   disallowedTools: "bottega's tools are its apps' actions; a per-session denial through serve is not built",

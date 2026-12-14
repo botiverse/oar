@@ -199,3 +199,12 @@ test("orient keeps Pi Durable host catalog facts while direct readers refuse env
   expect(report.runtimes[0]?.installation).toMatchObject({ kind: "ok", value: { kind: "available", via: "bundled" } });
   expect(report.runtimes[0]?.models).toMatchObject({ kind: "ok", value: [{ id: "faux/reasoning" }, { id: "faux/plain" }] });
 });
+
+test("a resume page budget is refused before a durable lookup", async () => {
+  const { runtime } = await setup();
+  const installation = { kind: "available", via: "bundled" } as const;
+  const message = runtime.sessionCapabilities?.(installation).refusedSessionOptions?.resumeCwdPageTimeoutMs;
+  expect(message).toBeTypeOf("string");
+  await expect(runtime.session(installation, { cwd: process.cwd(), resume: "1", resumeCwdPageTimeoutMs: 60_000 }))
+    .rejects.toMatchObject({ option: "resumeCwdPageTimeoutMs", message });
+});

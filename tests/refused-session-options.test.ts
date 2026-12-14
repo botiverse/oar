@@ -33,7 +33,7 @@ const given: Readonly<Record<RefusableSessionOption, Partial<SessionOptions>>> =
   nativeMemoryDefault: { nativeMemoryDefault: "off" },
   sessionLogUpload: { sessionLogUpload: "off" },
   nativePermissions: { nativePermissions: "inherit" },
-  userQuestions: { userQuestions: "host" }, modelRequests: { modelRequests: "latest" }, maxTokens: { maxTokens: 256 },
+  userQuestions: { userQuestions: "host" }, modelRequests: { modelRequests: "latest" }, maxTokens: { maxTokens: 256 }, resumeCwdPageTimeoutMs: { resumeCwdPageTimeoutMs: 60_000 },
 };
 
 // A missing executable proves the adapter rejects the option with its declared reason before launch.
@@ -53,7 +53,7 @@ test("every declared refusal is what session() rejects with", async () => {
   const declaring = allRuntimes.list().filter((runtime) => runtime.refusedSessionOptions !== undefined);
   assert.deepEqual(declaring.map((runtime) => runtime.id).toSorted(), ["antigravity", "bottega", "claude", "codebuddy", "codex", "cursor", "devin", "dsh", "factory", "grok", "kimi", "muse", "opencode", "pi", "qoder", "qwen"]);
   for (const runtime of declaring) {
-    const keys = (["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "ephemeral", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "userQuestions", "maxTokens"] as const).filter((key) => runtime.refusedSessionOptions?.[key] !== undefined);
+    const keys = (["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "ephemeral", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "userQuestions", "maxTokens", "resumeCwdPageTimeoutMs"] as const).filter((key) => runtime.refusedSessionOptions?.[key] !== undefined);
     for (const key of keys) {
       const option = refusalNames[key] ?? key;
       const opening = runtime.session(nowhere(runtime.id), { cwd: "/tmp", ...given[key] });
@@ -69,21 +69,21 @@ test("the declarations say which options each runtime refuses", () => {
   const refused = Object.fromEntries(allRuntimes.list().map((runtime) => [runtime.id, Object.keys(runtime.refusedSessionOptions ?? {}).toSorted()]));
   assert.deepEqual(refused, {
     antigravity: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "mcpServerCredentials", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
-    bottega: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "launchArgs", "maxTokens", "mcpServers", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
-    claude: ["endTurnProcessesOnAbort", "ephemeral", "goals", "maxTokens", "nativeMemoryDefault", "nativePermissions", "sessionLogUpload"],
-    codebuddy: ["additionalDirectories", "appendSystemPrompt", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    codex: ["effortFallback", "maxTokens", "modelRequests", "nativeMemoryDefault", "sessionLogUpload", "userConfiguration"],
-    cursor: ["appendSystemPrompt", "effortFallback", "endTurnProcessesOnAbort", "env", "ephemeral", "fork", "goals", "launchArgs", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "partialUserConfiguration", "serviceTierFallback", "sessionLogUpload", "systemPrompt", "userQuestions"],
+    bottega: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "launchArgs", "maxTokens", "mcpServers", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
+    claude: ["endTurnProcessesOnAbort", "ephemeral", "goals", "maxTokens", "nativeMemoryDefault", "nativePermissions", "resumeCwdPageTimeoutMs", "sessionLogUpload"],
+    codebuddy: ["additionalDirectories", "appendSystemPrompt", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    codex: ["effortFallback", "maxTokens", "modelRequests", "nativeMemoryDefault", "resumeCwdPageTimeoutMs", "sessionLogUpload", "userConfiguration"],
+    cursor: ["appendSystemPrompt", "effortFallback", "endTurnProcessesOnAbort", "env", "ephemeral", "fork", "goals", "launchArgs", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "partialUserConfiguration", "resumeCwdPageTimeoutMs", "serviceTierFallback", "sessionLogUpload", "systemPrompt", "userQuestions"],
     devin: ["additionalDirectories", "appendSystemPrompt", "disallowedTools", "effortFallback", "ephemeral", "fork", "goals", "maxTokens", "mcpServerCredentials", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
-    dsh: ["effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "launchArgs", "modelRequests", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "userConfiguration", "userQuestions"],
-    factory: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    grok: ["additionalDirectories", "disallowedTools", "effortFallback", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    dsh: ["effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "launchArgs", "modelRequests", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "userConfiguration", "userQuestions"],
+    factory: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    grok: ["additionalDirectories", "disallowedTools", "effortFallback", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
     kimi: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
-    muse: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "goals", "maxTokens", "modelRequests", "nativeMemoryDefault", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration"],
+    muse: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "goals", "maxTokens", "modelRequests", "nativeMemoryDefault", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration"],
     opencode: ["disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    pi: ["additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "launchArgs", "maxTokens", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    qoder: ["effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-    qwen: ["effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    pi: ["additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "launchArgs", "maxTokens", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    qoder: ["effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
+    qwen: ["effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
   });
 });
 
@@ -240,7 +240,7 @@ test("subprocess Pi accepts credentialed mcpServers and declares only its non-cr
   const rpc = createPiRuntime({ execution: "subprocess" });
   expect(Object.keys(rpc.refusedSessionOptions ?? {}).toSorted()).toEqual([
     "additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "launchArgs",
-    "maxTokens", "modelRequests", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions",
+    "maxTokens", "modelRequests", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions",
   ]);
   expect(() => {
     refuseSessionOptions(rpc.refusedSessionOptions ?? {}, { cwd: "/tmp", ...given.mcpServerCredentials });

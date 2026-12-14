@@ -4,6 +4,7 @@ import { semverAtLeast } from "../../shared/semver.js";
 import type { RefusedSessionOptions } from "../../contracts/runtime.js";
 
 export const claudeRefusedSessionOptions: RefusedSessionOptions = {
+  resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
   goals: "Claude /goal is a prompt command, not a structured native goal control",
   ephemeral: "This adapter has not yet wired Claude's --no-session-persistence flag into SessionOptions.ephemeral",
   endTurnProcessesOnAbort: "OAR has not verified reading and ending one aborted Claude turn's processes while its session stays usable",

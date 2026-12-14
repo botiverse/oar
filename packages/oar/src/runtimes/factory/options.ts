@@ -5,6 +5,7 @@ import { isHttpMcpServer } from "../../shared/mcp-servers.js";
 import type { JsonRecord } from "../../shared/json.js";
 
 export const factoryRefusedSessionOptions: RefusedSessionOptions = {
+  resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
   fork: "OAR has not verified a native droid fork that opens a copy of a saved session under a new id, cut after a chosen turn",
   goals: "This runtime interface exposes no structured native goal controls",

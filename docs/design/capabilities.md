@@ -246,3 +246,18 @@ in-process `bundled` installation for the kill case), never by runtime name.
   compile failing instead ([test](../../tests/clean-install.ts)). Kysely
   takes the same line for database drivers: a dialect is handed the driver
   (`new PostgresDialect({ pool })`).
+
+## Opening observations and caller budgets
+
+A host can count actual open attempts before it has a session, including
+attempts that fail. An opt-in local observer sees bounded facts about work
+OAR did. It cannot answer requests, set policy or change the record stream.
+A successful RPC can still lead to an open refusal. Reusing an initialized
+connection creates no new initialize attempt. The host owns correlation,
+aggregation, sampling and export.
+
+A directory check may need several native list requests. A caller can
+budget each page independently where the adapter performs this check.
+The budget cannot weaken positive directory verification or affect any
+other call. A new session needs no pages. Adapters without this mechanism
+declare the option refused.

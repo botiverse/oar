@@ -6,8 +6,7 @@ import { sessionEnvironment } from "../environment.js";
 /* oxlint-disable typescript/promise-function-async -- SDK callbacks deliberately return the SDK's native promises. */
 import type { AvailableInstallation } from "../../contracts/installation.js";
 import type {
-  ControlResult,
-  InputOptions,
+  ControlResult, InputOptions,
   RequestBody,
   RequestRecord,
   ResponseBody,
@@ -19,6 +18,7 @@ import type {
 import { manualCompaction, type CompactionOperation } from "../manual-compaction.js";
 import { processSessionLifecycle } from "../process-session.js";
 import type { ProcessLease, PooledProcess } from "../process-pool.js";
+import { observeAcpOpen, openSteps } from "./open-steps.js";
 import { withSessionCredentials, type SessionCredentials } from "../session-credentials.js";
 import { createAcpClientApp } from "./client-app.js";
 import {
@@ -49,7 +49,7 @@ export { createAcpSessionState, type AcpSessionState } from "./session-state.js"
  */
 
 export function acpSession(profile: AcpSessionProfile): StartSession {
-  return withSessionCredentials(async (installation: AvailableInstallation, options: SessionOptions, credentials): Promise<Session> => {
+  return observeAcpOpen(withSessionCredentials(async (installation: AvailableInstallation, options: SessionOptions, credentials, context): Promise<Session> => {
     if (installation.via !== "executable") {
       throw new Error("ACP runtimes require an executable installation");
     }
@@ -73,7 +73,7 @@ export function acpSession(profile: AcpSessionProfile): StartSession {
       const opened = await openAcpSession(runtime, profile, options, (step) => {
         if (step.method === "initialize") { releaseStartup?.(); }
         recorder.step(step.method, step.response);
-      }, state, initializeStartedAt).catch(async (error: unknown) => {
+      }, { ...state, steps: openSteps(context) }, initializeStartedAt).catch(async (error: unknown) => {
         releaseStartup?.();
         runtime.kill();
         await runtime.exited;
@@ -85,7 +85,7 @@ export function acpSession(profile: AcpSessionProfile): StartSession {
       });
       return finishAcpSession(profile, options, credentials, runtime, opened, state);
     } finally { releaseStartup?.(); }
-  });
+  }));
 }
 
 export interface SharedAcpSessionOwnership {

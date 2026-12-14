@@ -105,6 +105,7 @@ export type { CredentialField, CredentialInterpolation, CredentialStore, Credent
 export type { CompactionEvents, McpToolsListChanged, RefusableSessionOption, RefusedSessionOptions, ResumeOptionSemantics, ResumedSessionOptions, Runtime, RuntimePlatform, SessionCapabilityDeclaration } from "./runtime.js";
 export type { ModelRequest } from "./model-request.js";
 export type { ContextUsageCapability } from "./context-usage.js";
+export type { OpenStep } from "./open-step.js";
 export type { McpTransport } from "./session-options.js";
 export type {
   AdapterSession,

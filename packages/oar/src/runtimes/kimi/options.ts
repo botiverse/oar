@@ -32,11 +32,14 @@ export const kimiAcpRefusedSessionOptions: RefusedSessionOptions = {
   appendSystemPrompt: KIMI_ACP_APPEND_SYSTEM_PROMPT_REFUSAL,
 };
 
+export const kimiKapPageRefusal = { resumeCwdPageTimeoutMs: "Kimi probes KAP first and cannot guarantee a paged directory check" } as const;
+
 const ACP_MANUAL_COMPACTION = { kind: "unsupported", reason: "The ACP transport reports compaction as ordinary text, without a structural completion signal." } as const;
 
 export function kimiSessionCapabilities(installation: AvailableInstallation): SessionCapabilityDeclaration {
   if (installation.via === "executable" && isKimiKapBotiverseVersion(installation.version)) {
     return {
+      refusedSessionOptions: kimiKapPageRefusal,
       taskEventTypes: ["agent", "shell"],
       subagentResults: { foreground: "parent_tool_result", background: "child_text" },
       steer: true,
@@ -50,6 +53,7 @@ export function kimiSessionCapabilities(installation: AvailableInstallation): Se
   }
   if (installation.via === "executable" && semverAtLeast(installation.version, "2.7.3")) {
     return {
+      refusedSessionOptions: kimiKapPageRefusal,
       subagentResults: { foreground: "parent_tool_result" },
       contextUsage: { tokens: true, contextWindow: true },
       mcpTransports: ["stdio", "http"],

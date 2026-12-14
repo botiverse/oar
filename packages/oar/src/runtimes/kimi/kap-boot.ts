@@ -7,7 +7,7 @@ import type { SessionCredentials } from "../../shared/session-credentials.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { assertAdditionalDirectoriesCreatable } from "./kap-errors.js";
 import { checkKimiKapLaunchArgs, checkKimiKapMcpServers, startKimiKapProcess, type KapBootInfo } from "./kap-protocol.js";
-import { kimiRefusedSessionOptions } from "./options.js";
+import { kimiKapPageRefusal, kimiRefusedSessionOptions } from "./options.js";
 
 export type BootKapResult =
   | { readonly kind: "fallback_acp" }
@@ -27,7 +27,7 @@ export async function bootKapServer(
   if (installation.via !== "executable") {
     return { kind: "fallback_acp" };
   }
-  refuseSessionOptions(kimiRefusedSessionOptions, options);
+  refuseSessionOptions({ ...kimiRefusedSessionOptions, ...kimiKapPageRefusal }, options);
   assertAdditionalDirectoriesCreatable(options);
   checkKimiKapLaunchArgs(options.launchArgs);
   checkKimiKapMcpServers(options.mcpServers);

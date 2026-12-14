@@ -10,6 +10,8 @@ export type SessionPlacement = "shared" | "isolated" | "in_process";
 /** Runtime-author context selected after checking the installation. */
 export interface SessionOpenContext {
   readonly requested: PlacementRequest;
+  /** Monotonic call boundary, only supplied for opt-in opening observations. */
+  readonly openStartedAt?: number;
   readonly placement: SessionPlacement;
 }
 
@@ -48,14 +50,12 @@ export interface SessionRelease {
 export function placementSession(isolated: StartSession, requested: PlacementRequest, options: RuntimePlacementOptions): StartSession {
   let shared: StartSession | undefined = undefined;
   return async (installation, sessionOptions) => {
+    const timing = sessionOptions.telemetry?.onOpenStep === undefined ? undefined : { openStartedAt: performance.now() };
     const placement = selectPlacement(installation, requested, options);
-    let open = isolated;
-    if (placement === "shared") {
-      shared ??= options.shared?.session();
-      if (shared === undefined) { throw new UnsupportedOptionError("placement", "Shared placement has no session implementation"); }
-      open = shared;
-    }
-    const context = placement === null ? undefined : { requested, placement };
+    if (placement === "shared") { shared ??= options.shared?.session(); }
+    const open = placement === "shared" ? shared : isolated;
+    if (open === undefined) { throw new UnsupportedOptionError("placement", "Shared placement has no session implementation"); }
+    const context = placement === null ? undefined : { requested, placement, ...timing };
     const session = await open(installation, sessionOptions, context);
     return session;
   };

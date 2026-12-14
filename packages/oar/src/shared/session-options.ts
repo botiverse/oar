@@ -1,3 +1,4 @@
+import { MAX_TIMER_MS } from "./timer.js";
 import type { RefusableSessionOption, RefusedSessionOptions } from "../contracts/runtime.js";
 import type { SessionOptions } from "../contracts/session.js";
 import { UnsupportedOptionError } from "../contracts/errors.js";
@@ -40,7 +41,7 @@ export function sessionOptionGiven(options: SessionOptions, key: RefusableSessio
  */
 export function refuseSessionOptions(refused: RefusedSessionOptions, options: SessionOptions): void {
   checkRetainedBytes(options.retainedBytes);
-  for (const key of ["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "ephemeral", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "modelRequests", "userQuestions", "maxTokens"] as const) {
+  for (const key of ["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "ephemeral", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "modelRequests", "userQuestions", "maxTokens", "resumeCwdPageTimeoutMs"] as const) {
     const reason = refused[key];
     if (reason === undefined || !sessionOptionGiven(options, key)) {
       continue;
@@ -50,6 +51,10 @@ export function refuseSessionOptions(refused: RefusedSessionOptions, options: Se
     }
     const option = key === "partialUserConfiguration" ? "userConfiguration" : key;
     throw new UnsupportedOptionError(option, key === "disallowedTools" ? `${reason}: ${JSON.stringify(options.disallowedTools)}` : reason);
+  }
+  const budget = options.resumeCwdPageTimeoutMs;
+  if (budget !== undefined && (!Number.isInteger(budget) || budget <= 0 || budget > MAX_TIMER_MS)) {
+    throw new UnsupportedOptionError("resumeCwdPageTimeoutMs", `The page timeout must be an integer from 1 to ${String(MAX_TIMER_MS)} milliseconds`);
   }
   checkResume(options);
   checkFork(options);

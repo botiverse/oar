@@ -5,6 +5,7 @@ import { checkManagedLaunchArgs } from "../../shared/launch-args.js";
 /* Declared refusals, apart from the session code so the runtime entry loads no ACP SDK until a session opens. */
 
 export const dimRefusedSessionOptions: RefusedSessionOptions = {
+  resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
   mcpServerCredentials: "OAR has not verified MCP credential isolation for Dim",
   fork: "OAR has not verified Dim's session/fork as a whole-session copy, and ACP session/fork cannot cut after a chosen turn",
