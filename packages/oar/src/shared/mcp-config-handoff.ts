@@ -108,7 +108,7 @@ function fifoHandoff(file: string, content: string, directory: PrivateTempDir): 
         } catch {
           // The runtime's own error is the report.
         } finally {
-          end();
+          try { end(); } catch { /* Direct end() callers still see the removal failure; exit cleanup retries. */ }
         }
       })();
     },

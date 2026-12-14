@@ -18,6 +18,7 @@ import { sweepAbandonedMcpConfigs } from "../../packages/oar/src/runtimes/claude
  */
 
 const launchUrl = pathToFileURL(path.join(import.meta.dirname, "../../packages/oar/src/runtimes/claude/launch.ts")).href;
+const handoffUrl = pathToFileURL(path.join(import.meta.dirname, "../../packages/oar/src/shared/mcp-config-handoff.ts")).href;
 const SECRET = "host-death-credential-value";
 
 const FAKE_CLAUDE = `#!/bin/sh
@@ -98,3 +99,32 @@ test.skipIf(process.platform === "win32")("a host SIGKILLed before claude reads 
   expect(await until(() => existsSync(out), 5000)).toBe(true);
   expect({ read: readFileSync(out, "utf8"), directory: existsSync(directory) }).toEqual({ read: "", directory: false });
 }, 30_000);
+
+test.skipIf(process.platform === "win32")("a FIFO cleanup failure does not reject the detached feed", () => {
+  const result = spawnSync(process.execPath, ["--experimental-test-module-mocks", "--import", "tsx", "--input-type=module", "-e", `
+    import fs from "node:fs";
+    import { mock } from "node:test";
+    import { setTimeout as delay } from "node:timers/promises";
+    let unhandled = 0;
+    process.on("unhandledRejection", () => { unhandled += 1; });
+    const failingRemove = mock.fn(() => { throw Object.assign(new Error("synthetic locked directory"), { code: "EBUSY" }); });
+    mock.module("node:fs", { namedExports: { ...fs, rmSync: failingRemove } });
+    const { handOverMcpConfigFile } = await import(${JSON.stringify(handoffUrl)});
+    const handoff = await handOverMcpConfigFile("oar-test-mcp-cleanup-", "${SECRET}");
+    console.log(handoff.path);
+    handoff.start();
+    await delay(20);
+    try { handoff.end(); } catch {}
+    await delay(50);
+    console.log(JSON.stringify({ unhandled }));
+    process.exit(0);
+  `], { timeout: 20_000, encoding: "utf8" });
+  const lines = result.stdout.trim().split("\n");
+  const fifo = lines[0] ?? "";
+  try {
+    expect(result.status).toBe(0);
+    expect(lines.at(-1)).toBe('{"unhandled":0}');
+  } finally {
+    rmSync(path.dirname(fifo), { recursive: true, force: true });
+  }
+});
