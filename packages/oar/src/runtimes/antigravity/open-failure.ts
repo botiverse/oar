@@ -13,7 +13,7 @@ const REASON_LIMIT = 1024;
  * (it starts a worker of its own). Nothing more of the cause reaches ACP.
  */
 const WORKER_EXITED = [
-  /^Failed to start a Antigravity process\b.*\bworker exited\b/su,
+  /^Failed to start a Antigravity process(?: for the session)?: initialize: worker exited \(code -32603\)/u,
   /^The Antigravity process serving this session exited unexpectedly\b/u,
 ];
 const OPEN_METHODS: ReadonlySet<unknown> = new Set(["session/new", "session/resume", "session/list"]);

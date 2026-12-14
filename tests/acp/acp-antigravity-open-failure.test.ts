@@ -65,6 +65,11 @@ test("the reason is redacted and bounded, and no copy of the secret survives on 
 test.each([
   { name: "a different internal error on session/new", method: "session/new", message: "Failed to read session saved-session; retry, or load it with session/load" },
   { name: "worker-exit words on initialize", method: "initialize", message: NEW_EXIT },
+  // The startup prefix with a different cause, and another worker exiting on a later line.
+  { name: "a startup failure that names another worker", method: "session/new",
+    message: "Failed to start a Antigravity process for the session: initialize: invalid configuration\nMCP worker exited before sending capabilities" },
+  { name: "the words quoted in a configuration error", method: "session/new",
+    message: 'Failed to start a Antigravity process for the session: initialize: invalid value "worker exited (code -32603)"' },
 ])("$name keeps its native error", async ({ method, message }) => {
   const failure = await openFailing(method, message);
   expect(failure).toBeInstanceOf(RequestError);
