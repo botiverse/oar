@@ -107,7 +107,6 @@ export const piRefusedSessionOptions: RefusedSessionOptions = {
   goals: "This runtime interface exposes no structured native goal controls",
   ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
   endTurnProcessesOnAbort: "pi has no verified per-turn process ownership: its SDK form runs in the host process and its RPC form was not probed for this",
-  userConfiguration: "pi has no verified per-session exclusion of user configuration while retaining its native login",
   outputSchema: "Pi SDK exposes no final-output schema option",
   additionalDirectories: "pi's SDK configures one cwd and exposes no additional workspace directory option",
   launchArgs: "pi runs in this process through its SDK; there is no runtime command line to add arguments to",
@@ -137,6 +136,9 @@ export function checkPiSystemPrompt(prompt: string | undefined): void {
  */
 export async function openPiAgentSession(options: SessionOptions, rememberKey?: (key: string | undefined) => void, project: PiProjectOptions = {}): Promise<PiAgentSession> {
   refuseSessionOptions(piRefusedSessionOptions, options);
+  if (options.userConfiguration !== undefined && options.userConfiguration !== "exclude") {
+    throw new UnsupportedOptionError("userConfiguration", "pi supports only userConfiguration: exclude; individual exclusion categories are not verified");
+  }
   checkSessionName(options);
   checkPiSystemPrompt(options.systemPrompt);
   validatePiMcpEnvironment(options);
@@ -167,13 +169,17 @@ export async function openPiAgentSession(options: SessionOptions, rememberKey?: 
     // replace (systemPrompt) and append (appendSystemPrompt). Replace swaps
     // pi's base prompt text only: pi's buildSystemPrompt (SDK 0.84.2
     // core/system-prompt.js) still puts its runtime-native additions AROUND
-    // the replaced prompt: the append seam, then the project context files
-    // (AGENTS.md), then the skills catalog of the agent dir and the host's
-    // ~/.agents/skills, then the `Current working directory:` line. Those
-    // are the runtime's, like codex's skills catalog around
-    // baseInstructions; `noSkills` would drop every skill (project ones
-    // included), which is more than a prompt replacement, so it is not set.
+    // the replaced prompt: the append seam, then project context files,
+    // skills and the cwd line. userConfiguration: exclude suppresses those
+    // native resources while the host's inline extensionFactories remain.
     resourceLoaderOptions: {
+      ...(options.userConfiguration === "exclude" ? {
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        noContextFiles: true,
+      } : {}),
       ...(options.systemPrompt === undefined ? {} : { systemPrompt: options.systemPrompt }),
       // An explicit source list suppresses native APPEND_SYSTEM.md discovery.
       ...(append === undefined || append === "" ? {} : { appendSystemPromptOverride: (configured: string[]): string[] => [...configured, append] }),

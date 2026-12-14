@@ -9,6 +9,7 @@ const sdk = vi.hoisted(() => ({
   SessionManager: { create: () => ({}) },
   createAgentSessionServices: vi.fn(),
   createAgentSessionFromServices: vi.fn(),
+  ModelRegistry: class { getApiKeyAndHeaders() { return { ok: false }; } },
 }));
 vi.mock("@earendil-works/pi-coding-agent", () => sdk);
 vi.mock("../../packages/oar/src/runtimes/pi/static-modules.js", () => ({ preparePi: vi.fn() }));
@@ -19,7 +20,7 @@ function fakeServices(model: { provider: string; id: string } | undefined) {
   const selected = { provider: "fixture", id: "requested" };
   const lookup = vi.fn(() => selected);
   sdk.createAgentSessionServices.mockResolvedValue({ modelRuntime: { getModel: lookup } });
-  const session = { model, dispose: vi.fn(), bindExtensions: vi.fn() };
+  const session = { model, dispose: vi.fn(), bindExtensions: vi.fn(), extensionRunner: { emit: vi.fn() }, subscribe: vi.fn(() => () => {}) };
   sdk.createAgentSessionFromServices.mockResolvedValue({ session });
   return { selected, lookup, session };
 }
@@ -44,4 +45,25 @@ test("an unregistered Pi model keeps model_unavailable rather than becoming a co
   await expect(opening).rejects.toBeInstanceOf(RuntimeFailureError);
   await expect(opening).rejects.toMatchObject({ failure: "model_unavailable" });
   expect(sdk.createAgentSessionFromServices).not.toHaveBeenCalled();
+});
+
+test("Pi host-only sessions exclude native resources while preserving settings and extension binding", async () => {
+  const { session } = fakeServices({ provider: "fixture", id: "requested" });
+  await createPiSession()({ kind: "available", via: "bundled" }, { cwd: "/work", userConfiguration: "exclude" });
+  expect(sdk.createAgentSessionServices.mock.calls[0]?.[0]).toMatchObject({
+    resourceLoaderOptions: {
+      noExtensions: true,
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      noContextFiles: true,
+    },
+  });
+  expect(sdk.createAgentSessionServices.mock.calls[0]?.[0]).toHaveProperty("settingsManager");
+  expect(session.bindExtensions).toHaveBeenCalledOnce();
+});
+
+test("Pi rejects an unverified user-configuration subset before opening", async () => {
+  await expect(createPiSession()({ kind: "available", via: "bundled" }, { cwd: "/work", userConfiguration: { exclude: ["mcp"] } })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "userConfiguration" });
+  expect(sdk.createAgentSessionServices).not.toHaveBeenCalled();
 });

@@ -938,8 +938,10 @@ catalog (`<available_skills>`: the agent dir's skills and the host's
 `~/.agents/skills` via `package-manager.js` `loadSkills`, when the read tool
 is present), then the `Current working directory:` line. The adapter leaves
 those in place, like codex's skills catalog around `baseInstructions`: the
-resource-loader `noSkills` option would drop every skill (project ones too),
-which is more than a prompt replacement. The vendor test checks prompt
+resource-loader `noSkills` can drop every skill (project ones too),
+which is more than a prompt replacement. `userConfiguration: "exclude"`
+uses that switch deliberately for a host-only session, with inline extension
+factories preserved for the host's own MCP and credential channels. The vendor test checks prompt
 configuration through threshold auto-compaction and cuts the host-skills
 block before its snapshot, since that block is the host's, present or absent
 per machine.
@@ -1463,10 +1465,12 @@ load failures, workspace changes, and no persisted session or trust grant.
 
 ## User configuration
 
-`userConfiguration: "exclude"` is declared refused with
-`UnsupportedOptionError` before opening a session. This adapter has no
-verified separation of user configuration from native login and session
-history. Omission and `"include"` retain existing behavior. See the
+`userConfiguration: "exclude"` opens a host-only session: native extensions,
+skills, prompt templates, themes and project context files are disabled, while
+`SettingsManager`, native login/session history and the host's inline extension
+factories remain. Other values and per-category exclusions remain refused with
+`UnsupportedOptionError` because their behavior is not verified. Omission and
+`"include"` retain existing behavior. See the
 [shared contract](../spec/runtime-matrix.md#user-configuration).
 
 ## Orientation query costs
