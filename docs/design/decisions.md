@@ -857,6 +857,24 @@ cannot be expressed through the retained contracts. Review the common need
 and native evidence before adding a public entrance; an internal helper's
 existence alone is not evidence that it belongs in the API.
 
+## Codex Desktop candidate discovery (2026-12-14)
+
+**Decided:** keep the synchronous
+[`codexInstalledExecutableCandidates`](../runtimes/codex.md#process-ownership-installation-and-account-usage)
+entry and make `desktopBuildExecutables` internal. The host that requested
+[the subpath](https://github.com/botiverse/oar/pull/743) confirmed it uses
+the complete list and the optional fourth argument for tests. The December
+consumer survey found no direct use of the folder reader in the checked
+hosts. Dynamic loading and unobserved consumers limit that evidence.
+
+This breaks imports of `desktopBuildExecutables`. For discovery, use the
+full list and apply host version selection to its candidates. The default
+reader still orders the builds within each folder. There is no public
+replacement for scanning an arbitrary directory.
+
+**What would reopen it:** a host needs to inspect a particular build folder
+and cannot use the ordered candidates for its platform and environment.
+
 ## Runtime pages keep what the code cannot say (2026-11-19)
 
 **Considered:** keeping each runtime page as a full prose description of its
