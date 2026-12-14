@@ -44,17 +44,19 @@ export function createMuseApprovals(
     const { approvalId, turnId } = params;
     const requirementId = asRecord(params.currentRequirementId);
     const choiceId = choiceOf(params, inherit);
-    const interrupt = (): void => {
-      fireMspRequest(client, "turn/interrupt", {
-        commandId: uuidv7(), sessionId, ...(typeof turnId === "string" ? { turnId } : {}),
-      });
+    const interrupt = (): JsonRecord => {
+      const command = {
+        method: "turn/interrupt",
+        params: { commandId: uuidv7(), sessionId, ...(typeof turnId === "string" ? { turnId } : {}) },
+      };
+      fireMspRequest(client, command.method, command.params);
+      return command;
     };
     if (choiceId === undefined || typeof approvalId !== "string" || approvalId.trim() === ""
       || requirementId?.approvalId !== approvalId || typeof requirementId.sourceIndex !== "number"
       || !Number.isSafeInteger(requirementId.sourceIndex) || requirementId.sourceIndex < 0) {
       arm();
-      interrupt();
-      return { declined: true, interruptRequested: true };
+      return interrupt();
     }
 
     // A replacement stage supersedes the earlier one. A late refusal must
@@ -62,12 +64,14 @@ export function createMuseApprovals(
     const release = arm();
     resolved(approvalId);
     pending.set(approvalId, release);
+    const command = {
+      method: "approval/decide",
+      params: { commandId: uuidv7(), sessionId, approvalId, requirementId, choiceId },
+    };
     const decide = async (): Promise<void> => {
       let reply: JsonRecord | null = null;
       try {
-        reply = await client.request("approval/decide", {
-          commandId: uuidv7(), sessionId, approvalId, requirementId, choiceId,
-        });
+        reply = await client.request(command.method, command.params);
       } catch {
         // A refused decision leaves this stage waiting for another answer.
       }
@@ -80,7 +84,7 @@ export function createMuseApprovals(
       }
     };
     void decide();
-    return { choiceId };
+    return command;
   }
   return { answer, resolved, clear: (): void => { pending.clear(); } };
 }

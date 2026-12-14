@@ -70,14 +70,17 @@ prefers `denied`, then `abort`. It never chooses a policy amendment. The
 [MSP decisions](https://github.com/meta-models/muse-code-sdk/blob/98e9647d51652e3cc0a8cffc28b360617f14fe2c/rust/clients/sdk-rs/src/msp/view/approval/decision.rs)
 distinguish a one-time refusal from saving a deny rule.
 
-Both paths record the native `toApp` request and one `answered` response.
-The empty JSON-RPC receipt only acknowledges presentation. OAR sends
-`approval/decide` separately with the offered ID and current requirement.
-It selects by decision, ignoring unknown values and ambiguous IDs. Without
-a usable choice or requirement, OAR records a decline and requests
-`turn/interrupt`. A refused decision also triggers interruption while the
-stage is pending. The session's ten-second abort fallback stops an
-unresponsive host if the approval or interruption stalls.
+The empty JSON-RPC receipt only acknowledges presentation. OAR answers
+separately with `approval/decide` using the offered ID and current
+requirement. It selects by decision, ignoring unknown values and ambiguous
+IDs. Without a usable choice or requirement, OAR sends `turn/interrupt`.
+
+Each native `toApp` request has one `answered` response. Its `native` field
+contains the actual `method` and `params` of the command sent as the answer.
+If Muse refuses a decision while the stage is pending, OAR interrupts the
+turn for cleanup. The record retains the attempted decision. The session's
+ten-second abort fallback stops an unresponsive host if the approval or
+interruption stalls.
 
 ## Session names
 

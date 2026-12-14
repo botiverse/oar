@@ -11,7 +11,7 @@ import { fakeAgentBinary } from "../fixtures/process-tree.js";
 const source = "019a0000-0000-7000-8000-000000000001";
 const copy = "019a0000-0000-7000-8000-0000000000f0";
 
-async function open(options: Omit<SessionOptions, "cwd">, check?: (session: Session) => Promise<void>): Promise<(JsonRecord | null)[]> {
+async function open(options: Omit<SessionOptions, "cwd">, check?: (session: Session) => Promise<void>): Promise<{ wire: (JsonRecord | null)[]; session: Session }> {
   const cwd = mkdtempSync(path.join(tmpdir(), "oar-muse-wire-"));
   try {
     const command = fakeAgentBinary(cwd, [path.resolve(import.meta.dirname, "fake-muse-serve.mjs")]);
@@ -23,7 +23,8 @@ async function open(options: Omit<SessionOptions, "cwd">, check?: (session: Sess
     } finally {
       await session.dispose();
     }
-    return readFileSync(path.join(cwd, "wire.jsonl"), "utf8").trim().split("\n").map(line => asRecord(parseJson(line)));
+    const wire = readFileSync(path.join(cwd, "wire.jsonl"), "utf8").trim().split("\n").map(line => asRecord(parseJson(line)));
+    return { session, wire };
   } finally {
     rmSync(cwd, { force: true, recursive: true });
   }
@@ -37,7 +38,7 @@ test.for([
   ["unrecognised", { resume: source }, { name: null }, []],
   ["fork", { resume: source, fork: {} }, { name: "Source" }, [copy]],
 ] as const)("Muse names only a new session or copy (%s)", async ([, options, session, expected]) => {
-  const wire = await open({ ...options, name: "Host", nativePermissions: "inherit", env: { FAKE_MUSE_SESSION: JSON.stringify(session) } });
+  const { wire } = await open({ ...options, name: "Host", nativePermissions: "inherit", env: { FAKE_MUSE_SESSION: JSON.stringify(session) } });
   const commands = wire.filter(m => m?.method === "session/rename").map(m => asRecord(m?.params));
   expect(commands.map(p => p?.sessionId)).toEqual(expected);
   for (const p of commands) { expect(p?.name).toBe("Host"); }
@@ -52,7 +53,14 @@ const rule = { decision: "deniedPolicyAmendment", choiceId: "persist" };
 const requirementId = { approvalId: "app-1", sourceIndex: 2 };
 const pendingApproval = { approvalId: "app-1", currentRequirementId: requirementId, availableChoices: [deny] };
 
-function assertApproval(session: Session, availableChoices: readonly unknown[], choiceId: string | null): void {
+function approvalActions(wire: (JsonRecord | null)[]): (JsonRecord | null)[] {
+  const relevant = wire.filter(m => m?.id === "srv-app-1" || m?.method === "approval/decide" || m?.method === "turn/interrupt");
+  expect(relevant.filter(m => m?.id === "srv-app-1").map(m => m?.result)).toEqual([{}]);
+  expect(relevant[0]?.id).toBe("srv-app-1");
+  return relevant.slice(1);
+}
+
+function assertApproval(session: Session, availableChoices: readonly unknown[], command: JsonRecord | null | undefined): void {
   const records = session.records();
   const requests = records.filter(record => record.kind === "request").filter(record => record.direction === "toApp");
   expect(requests).toHaveLength(1);
@@ -60,7 +68,7 @@ function assertApproval(session: Session, availableChoices: readonly unknown[], 
   expect(request).toMatchObject({ body: { type: "approval/request", native: { availableChoices } } });
   const responses = records.filter(record => record.kind === "response").filter(record => record.requestId === request?.id);
   expect(responses.map(r => r.body)).toEqual([
-    { kind: "answered", native: choiceId === null ? { declined: true, interruptRequested: true } : { choiceId } },
+    { kind: "answered", native: { method: command?.method, params: command?.params } },
   ]);
 }
 
@@ -84,7 +92,7 @@ test.for([
 ] as const)("Muse approval/request: %s", async ([scenario, inherit, availableChoices, choiceId]) => {
   const refused = scenario === "refused decision";
   const interrupted = choiceId === null || refused;
-  const wire = await open({
+  const { wire, session: recorded } = await open({
     ...(inherit ? { nativePermissions: "inherit" } : {}),
     env: {
       FAKE_MUSE_APPROVAL: JSON.stringify({ availableChoices, currentRequirementId: scenario === "invalid requirement" ? null : requirementId }),
@@ -92,16 +100,16 @@ test.for([
     },
   }, async session => {
     const turn = await promptAndWait(session, "needs approval", { timeoutMs: 3000 });
-    assertApproval(session, availableChoices, choiceId);
     expect(turn).toMatchObject({ kind: "ended", outcome: { kind: interrupted ? "aborted" : "completed" } });
     expect(await promptAndWait(session, "again", { timeoutMs: 3000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
   });
-  expect(wire.filter(m => m?.id === "srv-app-1").map(m => m?.result)).toEqual([{}]);
-  const actions = wire.filter(m => m?.method === "approval/decide" || m?.method === "turn/interrupt");
+  const actions = approvalActions(wire);
   expect(actions.map(m => m?.method)).toEqual([
     ...(choiceId === null ? [] : ["approval/decide"]),
     ...(interrupted ? ["turn/interrupt"] : []),
   ]);
+  // A refused decision is still the answer. A later interrupt is cleanup.
+  assertApproval(recorded, availableChoices, actions[0]);
   if (choiceId !== null) {
     expect(actions[0]?.params).toMatchObject({ sessionId: source, approvalId: "app-1", requirementId, choiceId });
   }
