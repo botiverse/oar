@@ -10,6 +10,8 @@
 
 - [The next request after an interrupted turn](abort-aftermath/README.md) compares model-visible history after stopping a stream or a running tool.
 
+- [Codex thread effort and the first Responses request](codex-effort/README.md) compares 75 settings on 0.177.4. Ten listed model and level pairs differed from the request's `reasoning.effort`.
+
 - [Codex thread instructions](codex-instruction-retention/README.md) traces what reaches the model after compaction and collaboration-mode changes.
 
 - [Session MCP credential isolation](mcp-credential-admission/README.md) checks delivery, tool environments and storage at the CI pins.
