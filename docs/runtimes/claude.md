@@ -834,7 +834,7 @@ Node uses the directory's inherited ACL. The native regression sends both
 replacement and appended multiline prompts longer than the Windows command
 line limit and checks the actual provider request, using Claude 2.1.309
 and a local scripted provider
-([files](../../packages/oar/src/runtimes/claude/prompt-files.ts),
+([files](../../packages/oar/src/shared/prompt-files.ts),
 [cleanup test](../../tests/claude/claude-prompt-files.test.ts),
 [native test](../../sea-trial/vendor/claude-prompt-files.vendor.test.ts)).
 
@@ -1346,7 +1346,7 @@ cancel can end a shell without hiding its already observed tool from later
 fallback or disposal. A root exit while that cancellation is active cleans
 those observed tools. Completing or refusing that turn clears the active
 marker; a subsequent unrelated natural exit leaves tools untouched.
-On Windows, the first tree-owning spawn starts a nonblocking CIM preparation.
+On Windows, the first tree-owning spawn starts a background process table read.
 Before disposal's EOF and immediate `taskkill`, capture waits at most five
 seconds total including queueing and any non-timeout retry. A timeout is not
 retried. Preparation never supplies cleanup identities; failed capture stays

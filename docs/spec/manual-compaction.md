@@ -196,6 +196,7 @@ its unit regressions use a controlled SDK stand-in.
 | DSH | Supported, idle only. Native `compactNow` receives a command id; its result and a matching start/end pair prove completion. An empty selection returns `not_compacted`. |
 | Bottega | Unsupported: bottega repaints its screen automatically when a step's cost calls for it; `bottega serve` exposes no command to request compaction. |
 | Pi Durable | Undeclared; no session member. |
+| Muse Code | Undeclared. The idle session method sends MSP `session/compact` and watches for a compaction item. The echo provider refused the operation. [Live model verification remains open](../runtimes/muse.md#models-skills-and-session-capabilities). |
 
 Claude's command-source read and dispatch are separate native messages, not
 an atomic server operation. OAR checks the current same-process catalog and

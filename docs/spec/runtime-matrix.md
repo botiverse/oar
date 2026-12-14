@@ -169,8 +169,8 @@ immediately declined so turns never hang.
 `SessionOptions.userQuestions: "host"` leaves the agent's questions to the
 host: each stays an open `toApp` request, with no deadline, until
 `Session.answerQuestion` answers or declines it, the runtime withdraws it
-(`app_request_cancelled`), or the runtime is gone. Questions only: approvals
-and MCP elicitations keep their automatic refusals. Omission keeps the
+(`app_request_cancelled`), or the runtime is gone. This option changes only
+questions. Approval and MCP elicitation policies stay in effect. Omission keeps the
 runtime's unattended behavior. Supply it again on resume and fork; it is not
 recorded. Evidence: [probe](../../experiments/user-questions-2026-11-25.md),
 [vendor test](../../sea-trial/vendor/user-questions.vendor.test.ts).
@@ -179,6 +179,7 @@ recorded. Evidence: [probe](../../experiments/user-questions-2026-11-25.md),
 |---|---|
 | Claude (`>= 2.1.274`) | Single choice, several choices and free text. Adds `--permission-prompt-tool stdio` and disallows `EnterPlanMode` and `ExitPlanMode`; every `can_use_tool` that is not `AskUserQuestion` is denied. Combines with `--permission-mode` `default`, `acceptEdits` or `plan` (omitting both bypass and `--permission-prompts none`); refused with `--permission-mode dontAsk` or `--permission-prompts` in `launchArgs`. |
 | Codex (`>= 0.107.0`) | Single choice and free text; several selected options are rejected `unsupported`. Sets `features.default_mode_request_user_input=true`, which Codex marks under development. |
+| Muse Code | Enables MSP `userInputDialogs`. The host answers or cancels a dialog by its request ID through [the question handler](../../packages/oar/src/runtimes/muse/user-questions.ts). |
 | All other runtimes, and older or unreported versions | Refused at open (`refusedSessionOptions.userQuestions`). |
 
 ## Session controls
@@ -209,6 +210,7 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 | devin (ACP) | yes where `initialize` advertises `cognition.ai/midTurnPrompts` (3000.14.30821): a second `session/prompt` joins the running turn, which answers both requests with its result and ends once ([mapping](../runtimes/devin.md#steering)) | yes | no |
 | kimi (KAP) | yes (`POST /sessions/{id}/steer`) | yes, while held | no |
 | kimi (ACP fallback) | no | yes | no |
+| muse | yes, `turn/steer` with `expectedTurnId` | `turn/unqueue` for queued turn IDs tracked by this open session | yes, `turn/start` with `ifBusy: "queue"` |
 | antigravity (CLI ACP) | yes | yes | no |
 | opencode v1 (ACP) | yes: a plain prompt RPC mid-turn, which joins the running loop at its next step; both prompts are answered at idle | yes | no |
 | opencode v2 (ACP) | yes where `initialize` advertises `_meta.steering.supported` (2.2.7 and later): `_session/steering`, `injected` is accepted into the running turn, `promptRequired` is `no_active_turn` ([mapping](../runtimes/opencode.md#v2-session-behavior); verified natively on 2.3.0, including that abort keeps an accepted steer and slash commands steer as text). Otherwise absent: concurrent native prompts are refused; `steerOrQueue` and `deliver` use the host queue | yes | no |
@@ -241,6 +243,7 @@ and the opened session stays authoritative.
 | factory | true | true | false | absent: HTTP MCP tool invocation unverified (only stdio is exercised in [factory.vendor.test.ts](../../sea-trial/vendor/factory.vendor.test.ts)) | `{ tokens: true, contextWindow: true }` | absent | absent | absent |
 | grok | true | true | false | `["stdio", "http"]` on `>= 1.0.46` ([mcp-servers-acp.vendor.test.ts](../../sea-trial/vendor/mcp-servers-acp.vendor.test.ts)); absent on older or unreadable versions | `{ tokens: true, contextWindow: false }` | absent | absent | absent |
 | kimi | true on botiverse `>= 2.7.2-botiverse.1` (KAP); false on unreadable versions or `< 2.7.3` non-botiverse (ACP fallback); absent on upstream `>= 2.7.3` (probe-dependent) | absent before open (true on botiverse KAP `>= 2.7.2-botiverse.1`) | true on botiverse KAP `>= 2.7.2-botiverse.1`; false on unreadable versions or `< 2.7.3` non-botiverse (ACP fallback); absent on upstream `>= 2.7.3` (probe-dependent) | `["stdio", "http"]` on `>= 2.1.1` ([mcp-servers-acp.vendor.test.ts](../../sea-trial/vendor/mcp-servers-acp.vendor.test.ts)); absent on older or unreadable versions | `{ tokens: true, contextWindow: true }` (except models whose catalog entry has no size) | absent | absent | absent |
+| muse | true | true | true | `["stdio", "http"]` ([MSP controls](../runtimes/muse.md#models-skills-and-session-capabilities)) | `{ tokens: true, contextWindow: true }` | absent | true | absent |
 | opencode | true on a v1 installation; absent on v2 or an unreadable version (`initialize` advertises steering) | absent: advertised by `initialize` | false | `["stdio", "http"]` on v1 `>= 1.18.30` and v2 `>= 2.0.26` ([mcp-servers-acp.vendor.test.ts](../../sea-trial/vendor/mcp-servers-acp.vendor.test.ts)); absent on older or unreadable versions | `{ tokens: true, contextWindow: true }` on readable v1/v2 versions; absent on unreadable versions | absent | absent | absent |
 | pi | true | true | false | `["stdio", "http"]` ([mcp-servers-pi.vendor.test.ts](../../sea-trial/vendor/mcp-servers-pi.vendor.test.ts)) | `{ tokens: true, contextWindow: true }` | absent | true | absent |
 | bottega | true | false | false | `[]`: `mcpServers` is refused | `{ tokens: true, contextWindow: true }` | absent | absent | absent |
@@ -386,6 +389,7 @@ Missing modes remain unknown. See [child result timing and version coverage](../
 | OpenCode 2.3.0 | `opencode/session/child_update` status `created`, `running`, `completed`, `failed`, `interrupted` | Absent. |
 | DSH | `subagent/start` / `subagent/end`; durable `job/registered` / `job/settled` for shell and other jobs, including foreground commands ([mapping and completion boundaries](../runtimes/dsh.md#root-completion-and-background-work)) | Native `jobs.kill` and `jobs.wait` for this session's explicitly backgrounded shell jobs. |
 | Kimi (KAP) | WebSocket `task` frames (`subagent` → `agent`, `shell` → `shell`, else `other`, with `toolCallId` and `background: detached`) on `>= 2.7.2-botiverse.1` | WebSocket `task.stop` for the task's `agent_id`. |
+| Muse Code | MSP `subagent` items produce agent tasks. | `subagent/stop` sends the task ID as `subagentId`. [Live multi-agent behavior remains unverified](../runtimes/muse.md). |
 | Other runtimes | Existing runtime-specific observations only | Absent. |
 
 The [contract](subagents.md#native-single-task-stop) distinguishes native
@@ -888,6 +892,7 @@ runtime and is not guaranteed by this option.
 | cursor | SDK `local.dirs`, cwd kept separately | Pass again to `Agent.resume`; current workspace metadata changes accordingly. Project-rule loading was not confirmed in the native probe. |
 | kimi (KAP) | `POST /workspaces` (`additional_dirs`) → `workspace_id` on `POST /sessions` | A non-empty list is refused before launch: KAP resume ignores it. |
 | kimi (ACP fallback) | ACP `session/new.additionalDirectories`, after capability advertisement | A non-empty list is refused before launch: the native resume ignores it. |
+| muse | `session/start.workspaceRoots`, primary directory first | `session/resume` takes the roots again. A fork refuses extra roots. |
 | opencode v2 | ACP `additionalDirectories`, after capability advertisement | Pass again; a cold resume without it does not restore the extra roots. |
 | qwen | `--include-directories` | Pass the list again for the new process. |
 | qoder | `--add-dir` | Pass the list again for the new process. |
@@ -951,17 +956,19 @@ anchors on the turns a fork copies, so an anchor read from the source also
 forks the fork.
 
 The fork's id is the runtime's own report, never assumed: claude must
-confirm the id OAR assigned at open. Codex and OpenCode name the new session in their replies.
+confirm the id OAR assigned at open. Codex, Muse Code and OpenCode name the new session in their replies.
 
 | runtime | native mapping | `through` anchor | missing anchor | token totals |
 |---|---|---|---|---|
 | claude | `--resume=<source> --fork-session --session-id=<OAR's new id>`, plus the hidden `--resume-session-at=<anchor>`; the open fails unless the private `get_status` answer reports that id | `uuid` of the turn's last root assistant message (an API-error failure's is the saved `API Error` message); none when that message holds a `tool_use` or a root `tool_result` follows it, on an aborted turn, or on one with no assistant message (a manual compaction) | `No message found with message.uuid of: <anchor>` at startup, an `Error` with that text | the fork's own, from the resume's `get_usage` baseline |
 | codex | `thread/fork { threadId: <source>, lastTurnId?, excludeTurns: true, cwd, model?, … }`; the reply's `thread.id` is `Session.id` (one naming the source fails the open); effort set afterwards as on a resume | the turn id (the records' `spanId`), on completed, failed and aborted turns, manual compaction turns and goal continuation turns | `codex thread/fork failed: turn not found: <anchor>` | unreported for the whole Session: the fork's total includes the source's turns and codex sends no re-report to baseline it |
+| muse | MSP `session/fork` returns the new `session.sessionId`. [The fork inherits configuration and workspace roots](../runtimes/muse.md#models-skills-and-session-capabilities). | `cutPoint.lastTurnId` from a completed root turn | native error shape unverified | root usage observed since open |
 | opencode v2 | Advertised ACP `session/fork` returns the copy's `sessionId`. The source remains usable. [Native controls](../../experiments/opencode-fork/README.md) | none, only whole sessions | any `through` is refused before copying | from the copy's own prompts where reported |
 | every other runtime and opencode v1 | refused | none | | |
 
-**Other options on a fork.** They behave as on a resume of the source, not
-as on a new session. A claude fork is a `--resume`, so `systemPrompt` and
+**Other options on a fork.** Muse Code refuses nonblank appended instructions,
+MCP server entries and extra directories on a fork. Claude and Codex otherwise
+follow the resume rules for the source session, except as noted below. A claude fork is a `--resume`, so `systemPrompt` and
 `appendSystemPrompt` follow claude's `Runtime.resumedSessionOptions`
 (a changed value takes effect at the next compaction; an omitted one keeps
 the saved value until then). Exceptions: `name` names the copy as a new
@@ -1109,12 +1116,12 @@ app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processe
 ([output token limit](#output-token-limit)),
 `nativePermissions: "inherit"` everywhere except Codex
 ([native permissions](#native-permissions)),
-and `userQuestions: "host"` everywhere except Claude and Codex
+and `userQuestions: "host"` everywhere except Claude, Codex and Muse Code
 ([user questions](#user-questions)),
 for want of a verified way to end one aborted turn's processes while the
 session stays usable (in the host process, no process tree of its own to
 read), a below-user default settings layer, a verified vendor session-log
-upload switch, a verified per-session native permissions inherit path, or a verified way for a host to answer questions. Claude and Codex accept forks through a chosen turn. OpenCode v2
+upload switch, a verified per-session native permissions inherit path, or a verified way for a host to answer questions. Claude, Codex and Muse Code accept forks through a chosen turn. OpenCode v2
 can copy a whole session. Other adapters refuse `fork`
 ([forking a session](#forking-a-session)). `modelRequests: "latest"` is accepted
 by Claude (`>= 2.1.274`) and Pi SDK, and refused elsewhere
@@ -1140,6 +1147,7 @@ in [user configuration](#user-configuration).
 | codebuddy | `appendSystemPrompt`, `serviceTier`, `additionalDirectories`, `outputSchema`, `name`, `userConfiguration: "exclude"` | no verified private prompt-append input; replacement uses a private file ([mapping](../runtimes/codebuddy.md)) |
 | devin | `mcpServerCredentials`, `systemPrompt`, `appendSystemPrompt`, `disallowedTools`, `serviceTier`, `additionalDirectories`, `outputSchema`, `name`, `userConfiguration: "exclude"` | `devin acp` has no verified prompt or tool-denial channel, and `initialize` advertises `sessionCapabilities.additionalDirectories` without verified primary-cwd and tool scoping ([mapping](../runtimes/devin.md)). Existing storage evidence covers only its SQLite database. [Isolation measurements](../../experiments/mcp-credential-admission/README.md) |
 | kimi | `systemPrompt`, `disallowedTools`, `serviceTier`, `outputSchema`, `name`, `userConfiguration: "exclude"` (and `appendSystemPrompt` conditionally on ACP fallback) | KAP sends `append_system_prompt` on `POST /sessions` and `:resume`; ACP fallback (`< 2.7.3` non-botiverse) refuses `appendSystemPrompt` via `sessionCapabilities` and lacks session prompt/agent-profile or tool-denylist overrides ([audit](../runtimes/kimi.md#models-instructions-and-context)) |
+| muse | `systemPrompt`, `disallowedTools`, `serviceTier`, `outputSchema`, `userConfiguration: "exclude"` | MSP accepts developer instructions. See [fork restrictions](../runtimes/muse.md#models-skills-and-session-capabilities). |
 | antigravity | `disallowedTools`, `systemPrompt`, `serviceTier`, `additionalDirectories`, `outputSchema`, `name`, `mcpServerCredentials`, `userConfiguration: "exclude"` | the CLI adapter has no verified system prompt replacement channel (append is supported) ([audit](../runtimes/antigravity.md#models-instructions-and-context)); it would store an entry's `env` and `headers` values in plain text in its conversation database ([antigravity](../runtimes/antigravity.md#session-mcp-servers)) |
 | grok | `disallowedTools`, `serviceTier`, `additionalDirectories`, `name`, `userConfiguration: "exclude"` | the top-level CLI denylist is not forwarded to `agent stdio`; replacing the selected agent profile is not a tool overlay |
 | opencode, both lines | `disallowedTools`, `serviceTier`, `outputSchema`, `name`, `userConfiguration: "exclude"` | agent permissions can override global denies; permission names do not consistently match tool names |
@@ -1166,6 +1174,7 @@ call an attached server's tool, with the evidence on its runtime page
 | codebuddy | ACP `mcpServers` on `session/new` and `session/load` | yes | yes | the param again | conflict precedence unverified; credentialed new/resumed calls and no native HOME persistence verified ([mapping](../runtimes/codebuddy.md)) |
 | devin | credential-free ACP `mcpServers` on `session/new` and `session/load` | yes | yes | the param again | conflict precedence unverified; HTTP/stdio env and credentials are not persisted in `~/.local/share/devin` SQLite ([devin](../runtimes/devin.md#session-mcp-servers)) |
 | kimi | `mcp_servers` on `POST /sessions` and `POST /sessions/{id}:resume` (KAP), or ACP `mcpServers` on `session/new` and `session/resume` (ACP fallback) | yes | yes | the param again | the session's replaces the user's `mcp.json` entry; the user's others stay ([kimi](../runtimes/kimi.md#session-mcp-servers)) |
+| muse | MSP `config.mcpServers` on `session/start` and `session/resume` with `sessionMcp` | yes | yes | supply again on resume, refused on fork | [Echo provider](../runtimes/muse.md) verified attachment. Name conflicts and live model calls remain unverified. |
 | opencode | ACP `mcpServers` on `session/new` and `session/resume`, held by that opencode process | yes | yes | the param again | the session's replaces the user's `mcp` entry for that process (a session server that fails to start removes it); the user's others stay ([opencode](../runtimes/opencode.md#session-mcp-servers)) |
 | antigravity | ACP `mcpServers` on `session/new` and `session/resume`; CLI worker mode exposes direct `mcp_<server>_<tool>` calls (user-configured servers remain lazy via `call_mcp_tool`). An entry with `env` or `headers` is refused (`mcpServerCredentials`, above) | yes | yes | the param again | the session's replaces the user's `mcp_config.json` entry; the user's others stay ([antigravity](../runtimes/antigravity.md#session-mcp-servers)) |
 | qwen | per-session `initialize.mcpServers` (stdio command/args/env, HTTP `httpUrl`/headers) | yes | yes | the entries again | see [qwen](../runtimes/qwen.md) |
@@ -1303,7 +1312,7 @@ this declaration; that is separate from changing the system prompt.
 | Bottega, `effort` | Immediate | Saved | Declared; 0.3.0 ([details](../runtimes/bottega.md#where-bottega-differs-from-the-contract)) |
 | Pi Durable, `appendSystemPrompt` | Immediate | Saved, including after compaction | Declared; 1.5.2, native automatic compaction. Changing settings while adopting an active run is refused. Replacement is always refused. |
 | Cursor | Both refused | Not applicable | Refusals declared, no resume entries |
-| Kimi | KAP: `systemPrompt` refused; `appendSystemPrompt` sent on `POST /sessions/{id}:resume`, omission and compaction untested. ACP fallback: both refused | Refusals declared, no resume entries | `systemPrompt` refused across both transports; ACP fallback refuses `appendSystemPrompt` in `sessionCapabilities` ([audit](../runtimes/kimi.md#models-instructions-and-context)) |
+| Kimi | KAP: `systemPrompt` refused; `appendSystemPrompt` sent on `POST /sessions/{id}:resume`. The [2.7.2-botiverse.0 probe](../../experiments/kimi-kap-wire/patched/README.md#appended-system-instructions) retained the root instruction across omission and compaction. ACP fallback: both refused | Refusals declared, no resume entries | `systemPrompt` refused across both transports; ACP fallback refuses `appendSystemPrompt` in `sessionCapabilities` ([audit](../runtimes/kimi.md#models-instructions-and-context)) |
 | Grok | Replacement and append together apply immediately; append-only resume is refused | Saved; append-only retention also verified across native compaction (1.0.70) | Conditional; no resume entries; host rule below. [Details](../runtimes/grok.md#models-and-instructions) |
 | OpenCode v1 | Both reapplied through native inline configuration | Omission across compaction untested | Version-dependent; no resume entries. [Details](../runtimes/opencode.md#models-effort-instructions-and-context) |
 | OpenCode v2 | Both apply immediately, a resume included | An omitted append stays in the saved system text with a native retraction ("no longer apply"); omitted replacement untested | Version floors (2.0.30 append, 2.2.0 replacement); no resume entries. [Details](../runtimes/opencode.md#v2-prompt-options) |

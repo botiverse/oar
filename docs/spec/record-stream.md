@@ -324,9 +324,8 @@ Further rules:
   predating this cancellation. An underlying query shared with other callers
   may continue within its own budget, without extending the abort's wait.
   The existing ten-second fallback starts when cancel is sent.
-  The first abort on a cold Windows host is likely to exceed this observation
-  limit while PowerShell or CIM initializes; cancellation still proceeds at
-  the same one-second limit.
+  On a cold Windows host, starting PowerShell and reading the process table
+  can exceed this budget. Cancellation still proceeds at the one-second limit.
   The observation belongs to the current turn, including a resumed turn.
   OAR holds its queued input only during this observation window. New prompt
   and steer calls wait for this window, then use the existing post-cancel
@@ -513,7 +512,7 @@ Further rules:
   Whole-process disposal capture completes before its first native
   cancellation, EOF or signal; the per-turn user abort budget is separate
   as described above.
-  Each ps/CIM query retains its five-second limit. On Windows, before-EOF
+  Each `ps` or Windows process query has a five-second limit. On Windows, before-EOF
   capture has one five-second total waiting budget including the current
   batch's queue and any retry. A timeout is not retried; another failure can
   retry once using only the remaining time while the root is alive. Timer
@@ -528,7 +527,7 @@ Further rules:
   there is no promised worst-case duration for complete disposal. Other
   platforms retain up to two capture reads and per-query limits.
   After the first actual Windows `spawnLineProcess` spawn with `killTree`, OAR starts
-  one background CIM preparation using the same serial reader. It has a
+  one background preparation using the same serial [Windows process reader](../../packages/oar/src/shared/executable/windows-process-table.ts). It has a
   five-second total caller budget, never delays `spawned`, and is not retried.
   Preparation alone does not keep the host event loop alive: its timer and
   query handles are unreferenced. A foreground caller joining the same batch
