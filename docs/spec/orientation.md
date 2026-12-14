@@ -113,11 +113,27 @@ installed version.
 ## Readiness is host policy
 
 `orient()` reports facts and missing evidence. It does not say whether a
-runtime is usable or pick one. A configured key is not proof it works, and
+runtime is usable or pick one. In particular, `installation.kind: "available"`
+means the selected executable or bundled SDK passed discovery, readiness and
+any adapter version floor. It does not prove authentication, session startup,
+model generation, tool execution or process cleanup. `verifiedPlatforms`
+records operating systems covered by OAR's CI, not CPU architectures,
+containers, Android compatibility layers or the caller's host integration;
+an absent declaration is unknown, not unsupported. Bundled installations are
+deliberately versionless because the embedding application pins their SDK.
+Hosts that need a "ready" label should define it from the evidence they
+actually require, including a separate session open/dispose observation where
+appropriate, and keep those stages distinct in their UI.
+
+A configured key is not proof it works, and
 absent evidence is not a logout. A result describes the account selected by
 that call's environment, not every account using the runtime, so a host
 that pauses work on `rate_limited` scopes that to the runtime and its own
 account key ([account scope](account-usage.md#environment)).
+
+For a measured restricted-host example, including reduced PATH, private temp,
+loopback and `/proc` checks, browser-free login and long-lived process
+ownership, see [Android Linux/proot readiness](../../experiments/android-proot/README.md).
 
 ## CLI and verification
 
