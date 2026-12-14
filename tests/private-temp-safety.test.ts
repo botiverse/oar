@@ -102,3 +102,38 @@ test("a failed synchronous removal stays registered for the host-exit backstop",
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("a cleanup failure does not hide a disk-space error or block fallback", () => {
+  const base = mkdtempSync(path.join(tmpdir(), "oar-populate-cleanup-"));
+  const fallback = path.join(base, "fallback");
+  const prefix = freshPrefix();
+  const result = spawnSync(process.execPath, ["--no-warnings", "--experimental-test-module-mocks", "--import", "tsx", "--input-type=module", "-e", `
+    import fs from "node:fs";
+    import { mock } from "node:test";
+    const remove = fs.rmSync;
+    let first = true;
+    const failingRemove = mock.fn((...args) => {
+      if (first) { first = false; throw Object.assign(new Error("synthetic cleanup failure"), { code: "EBUSY" }); }
+      return remove(...args);
+    });
+    mock.module("node:fs", { namedExports: { ...fs, rmSync: failingRemove } });
+    process.env.TMPDIR = ${JSON.stringify(path.join(base, "full"))};
+    process.env.OAR_FALLBACK_TEMP_DIR = ${JSON.stringify(fallback)};
+    const { withPrivateTempDir } = await import(${JSON.stringify(moduleUrl)});
+    const chosen = await withPrivateTempDir(${JSON.stringify(prefix)}, async directory => {
+      if (path.dirname(directory.path) !== ${JSON.stringify(fallback)}) {
+        throw Object.assign(new Error("synthetic disk full"), { code: "ENOSPC" });
+      }
+      return directory.path;
+    });
+    console.log(chosen);
+    process.exit(0);
+  `], { timeout: 20_000, encoding: "utf8" });
+  try {
+    expect(result.status, result.stderr).toBe(0);
+    expect(path.dirname(result.stdout.trim())).toBe(fallback);
+    expect(result.stderr).not.toContain("synthetic cleanup failure");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
