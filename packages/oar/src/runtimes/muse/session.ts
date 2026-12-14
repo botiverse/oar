@@ -18,6 +18,7 @@ import { sessionFileLocator } from "../../shared/native-session-file.js";
 import { withSessionCredentials } from "../../shared/session-credentials.js";
 import { newSessionLinks } from "../../shared/session-links.js";
 import { createUserQuestions } from "../../shared/user-questions.js";
+import { createMuseApprovals } from "./approvals.js";
 import { museCompaction } from "./compaction.js";
 import { initializeMspClient, startMspClient, type MspRpcOutcome } from "./msp-client.js";
 import { applyMuseOpenSettings, leaveMuseSessionBounded, translateOpenError } from "./open-apply.js";
@@ -116,6 +117,7 @@ export const museSession: StartSession = withSessionCredentials(async (installat
     });
     const busy = (): boolean => nativeBusy() || compaction.busy();
     const abortFallback = createAbortFallback(() => { client.kill(); });
+    const approvals = createMuseApprovals(client, sessionId, options.nativePermissions === "inherit", () => abortFallback.arm());
 
     recordOpen = (): void => {
       kernel.frame({ type: openMethod, native: started, events: readback.events });
@@ -125,25 +127,21 @@ export const museSession: StartSession = withSessionCredentials(async (installat
       const targetSessionId = typeof params.sessionId === "string" ? params.sessionId : sessionId;
       const isRoot = targetSessionId === sessionId;
 
-      if (isRoot && method === "turn/started") {
-        const startedTurnId = typeof params.turnId === "string" ? params.turnId : null;
-        if (!busy()) { state.spontaneous = true; }
-        if (startedTurnId !== null) {
-          state.museTurnId = startedTurnId;
-          for (const [key, value] of state.queuedTurnIds) {
-            if (value === startedTurnId) { state.queuedTurnIds.delete(key); }
-          }
+      if (isRoot && (method === "turn/started" || method === "turn/unqueued")) {
+        const turnId = typeof params.turnId === "string" ? params.turnId : null;
+        if (method === "turn/started") {
+          if (!busy()) { state.spontaneous = true; }
+          if (turnId !== null) { state.museTurnId = turnId; }
+        }
+        for (const [key, value] of state.queuedTurnIds) {
+          if (value === turnId) { state.queuedTurnIds.delete(key); }
         }
       }
-      if (isRoot && method === "turn/unqueued") {
-        const unqueuedTurnId = typeof params.turnId === "string" ? params.turnId : null;
-        if (unqueuedTurnId !== null) {
-          for (const [key, value] of state.queuedTurnIds) {
-            if (value === unqueuedTurnId) { state.queuedTurnIds.delete(key); }
-          }
-        }
+      if (isRoot && method === "approval/resolved" && typeof params.approvalId === "string") {
+        approvals.resolved(params.approvalId);
       }
       if (isRoot && method === "turn/completed") {
+        approvals.clear();
         abortFallback.clear();
         state.active = null;
         state.spontaneous = false;
@@ -172,10 +170,11 @@ export const museSession: StartSession = withSessionCredentials(async (installat
     client.handle({
       onNotification,
       onServerRequest: (id, method, params) => {
-        handleMuseServerRequest(kernel, client, sessionId, options, userInputHandler, id, method, params);
+        handleMuseServerRequest(kernel, client, approvals.answer, userInputHandler, id, method, params);
       },
     });
     client.onExit((code, reason) => {
+      approvals.clear();
       abortFallback.clear();
       kernel.processExited(code, reason);
       state.active = null;

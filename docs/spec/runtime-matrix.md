@@ -155,14 +155,18 @@ instead of injecting OAR's default bypass flags. Omission preserves OAR's
 default noninteractive bypass; there is no `"bypass"` value, and any defined
 value other than `"inherit"` is refused with `UnsupportedOptionError` on
 `nativePermissions`. Supply it again on resume and fork; the launch choice is
-not recorded. Inheriting native approvals does not add an interactive approval
-channel: any server approval request that still reaches OAR is recorded and
-immediately declined so turns never hang.
+not recorded. Inheritance does not reset a saved bypass mode or add an
+interactive approval channel. Codex and Muse record and decline approval
+requests that reach OAR. Muse interrupts the turn when it cannot decline
+through an offered choice.
 
 | Runtime | `nativePermissions: "inherit"` |
 |---|---|
 | Codex | Omits `-c sandbox_mode=...`, `approvalPolicy`, and `sandbox` on `thread/start`, `thread/resume`, and `thread/fork` (winning over `OAR_CODEX_SANDBOX` in `SessionOptions.env` or `process.env` for that session). `thread/start` reads `sandbox_mode`, `approval_policy`, and `approvals_reviewer` from `CODEX_HOME/config.toml` (or `~/.codex/config.toml`); `thread/resume` and `thread/fork` follow Codex's native precedence (persisted rollout permissions before `config.toml`), so omission on a subsequent open is what restores OAR's bypass over a persisted restricted rollout (`read-only` or Windows `workspace-write`) by sending `sandbox` alongside `approvalPolicy: "never"`. Host `launchArgs` (such as `-c sandbox_mode=...`) suppress OAR's RPC `sandbox` override and take CLI precedence on `thread/start` (`thread/resume` restores persisted rollout profiles ahead of CLI `-c`). Requests routed to Codex's own reviewer (`guardian_subagent` / `auto_review`) settle natively; requests reaching OAR (such as `approvals_reviewer = "user"`) are recorded as `toApp` and immediately declined ([details](../runtimes/codex.md#tools-permissions-and-client-callbacks), [vendor test](../../sea-trial/vendor/codex-native-permissions.vendor.test.ts)). |
-| All other runtimes | Refused at open (`refusedSessionOptions.nativePermissions`): no verified per-session inherit switch. |
+| Muse Code | Omits `--disable-sandbox`, `--trust-workspace` and approval mode overrides on start, resume and fork. Muse can restore a saved `allowAll`. OAR selects only an explicit `denied` or `abort` decision. [MSP handling and fallback](../runtimes/muse.md#native-permissions). |
+| Other core runtimes and Pi Durable | Refused at open through `refusedSessionOptions.nativePermissions`. |
+| Community fx and oi | [fx](../runtimes/fx.md) omits `--permission-mode full-access` and [oi](../runtimes/oi.md) omits `--yolo`. The ACP client still selects an offered allow option if a permission request reaches it. |
+| Community Bub, Cybion, Dim, MiniMax Code, Morph and Mistral Vibe | Refused at open through `refusedSessionOptions.nativePermissions`. |
 
 ## User questions
 
@@ -922,6 +926,8 @@ nothing. A blank name, or one with a NUL character, is refused with
 | claude | `--name` at launch | Left alone: `--name` on a resume replaces the session's name, and claude reports that name only once it has started (`session_title_changed`). |
 | codex | `thread/name/set` once the thread is open | Set only when the `thread/resume` reply shows no name. |
 | pi | a `session_info` entry, as pi's own `--name` writes it | Set only when the session never had one, so a name the user cleared stays cleared. |
+| muse | MSP `session/rename` on the new session or fork | Always preserved. The [resume metadata](../runtimes/muse.md#session-names) can omit the name. |
+| community Cybion | `title` when creating a thread | A resumed thread keeps its title. |
 | dsh | native `sessionTitle.rename` after opening checks | Preserve any native title; set only when none exists. |
 | bottega, cursor, devin, factory, kimi, grok, antigravity, opencode, codebuddy, qwen, qoder, pi-durable | Refused with `UnsupportedOptionError` | Same refusal. |
 
@@ -1114,7 +1120,7 @@ app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processe
 ([session log upload](#session-log-upload)),
 `maxTokens` everywhere except DSH `>= 0.2.1-rc.5`
 ([output token limit](#output-token-limit)),
-`nativePermissions: "inherit"` everywhere except Codex
+`nativePermissions: "inherit"` by core runtimes other than Codex and Muse Code and by community adapters other than fx and oi
 ([native permissions](#native-permissions)),
 and `userQuestions: "host"` everywhere except Claude, Codex and Muse Code
 ([user questions](#user-questions)),

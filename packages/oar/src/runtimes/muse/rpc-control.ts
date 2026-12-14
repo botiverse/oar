@@ -4,11 +4,10 @@ import type {
   RequestRecord,
   ResponseBody,
   ResponseRecord,
-  SessionOptions,
 } from "../../contracts/session.js";
 import { carriesRefusal, emptyInputRefusal } from "../../shared/control-input.js";
 import type { LoadedImage } from "../../shared/input-images.js";
-import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
+import type { JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { MspClient } from "./msp-client.js";
 import type { MuseUserInputHandler } from "./user-questions.js";
@@ -83,7 +82,7 @@ export function buildTurnInputParts(text: string, images: readonly LoadedImage[]
 }
 
 /** Best-effort fire-and-forget MSP request whose failure should not reject the caller. */
-export function fireMspRequest(client: MspClient, method: string, params: JsonRecord): void {
+export function fireMspRequest(client: Pick<MspClient, "request">, method: string, params: JsonRecord): void {
   const run = async (): Promise<void> => {
     try {
       await client.request(method, params);
@@ -94,21 +93,11 @@ export function fireMspRequest(client: MspClient, method: string, params: JsonRe
   void run();
 }
 
-function pickApprovalChoice(choices: readonly JsonRecord[], inherit: boolean): JsonRecord | undefined {
-  if (inherit) {
-    return choices.find((choice) => choice.decision === "denied" || choice.decision === "deniedPolicyAmendment" || choice.decision === "abort")
-      ?? choices.at(-1);
-  }
-  return choices.find((choice) => choice.decision === "approved" || choice.decision === "approvedForSession")
-    ?? choices[0];
-}
-
 /** Handle server-initiated MSP requests (`approval/request`, `userInput/request`, or unknown methods). */
 export function handleMuseServerRequest(
   kernel: SessionKernel,
   client: MspClient,
-  sessionId: string,
-  options: SessionOptions,
+  answerApproval: (params: JsonRecord) => JsonRecord,
   userInputHandler: MuseUserInputHandler,
   id: string,
   method: string,
@@ -121,22 +110,9 @@ export function handleMuseServerRequest(
   }
   const request = kernel.request("toApp", { kind: "native", type: method, native: params });
   if (method === "approval/request") {
-    const choices = asRecordList(params.availableChoices);
-    const approvalId = typeof params.approvalId === "string" ? params.approvalId : undefined;
-    const requirementId = asRecord(params.currentRequirementId);
-    const picked = pickApprovalChoice(choices, options.nativePermissions === "inherit");
-    const choiceId = typeof picked?.choiceId === "string" ? picked.choiceId : undefined;
+    // This receipt only acknowledges presentation. The decision is a separate command.
     client.respond(id, { result: {} });
-    if (approvalId !== undefined && requirementId !== null && choiceId !== undefined) {
-      fireMspRequest(client, "approval/decide", {
-        commandId: uuidv7(),
-        sessionId,
-        approvalId,
-        requirementId,
-        choiceId,
-      });
-    }
-    kernel.respond(request.id, { kind: "answered", native: { choiceId } });
+    kernel.respond(request.id, { kind: "answered", native: answerApproval(params) });
     return;
   }
   client.respond(id, { error: { code: -32_601, message: `OAR does not handle server request ${method}` } });

@@ -295,7 +295,6 @@ the user's app, holds it); codex reports both. See
 
 `SessionOptions.name` is the session's display name in the runtime's own UI
 (Claude, Codex, Pi, DSH, Muse Code and, for new threads, Cybion).
-Omit the name when resuming Muse Code to avoid renaming an existing session.
 For the rules on new and resumed sessions, see
 [session name](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#session-name).
 

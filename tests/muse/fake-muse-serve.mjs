@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* oxlint-disable eslint/max-statements, eslint/no-continue, eslint/complexity, eslint/max-lines, eslint/max-lines-per-function, eslint/max-params, eslint/no-loop-func, eslint/no-nested-ternary, import/no-nodejs-modules, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-argument, typescript/no-unsafe-return, typescript/no-unnecessary-condition, typescript/strict-boolean-expressions -- Standalone untyped fixture executable. */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import path from "node:path";
 
@@ -47,7 +47,6 @@ const authMarker = process.env.XDG_CONFIG_HOME ? path.join(process.env.XDG_CONFI
 let loggedInState = authMarker && existsSync(authMarker)
   ? "accountLogin"
   : (process.env.FAKE_MUSE_AUTH ?? (process.env.META_API_KEY ? "envKey" : "accountLogin"));
-const recordedRequests = [];
 
 function startTurn(commandId, text) {
   turnCounter += 1;
@@ -87,12 +86,14 @@ function startTurn(commandId, text) {
         method: "approval/request",
         params: {
           sessionId,
+          turnId,
           approvalId: "app-1",
           currentRequirementId: { approvalId: "app-1", sourceIndex: 0 },
           availableChoices: [
             { choiceId: "deny-once", decision: "denied", label: "Deny", scope: "once" },
             { choiceId: "allow-once", decision: "approved", label: "Allow", scope: "once" },
           ],
+          ...JSON.parse(process.env.FAKE_MUSE_APPROVAL ?? "{}"),
         },
       });
       return;
@@ -136,9 +137,11 @@ function finishTurn(terminal, reason, error) {
 for await (const line of createInterface({ input: process.stdin })) {
   if (!line.trim()) { continue; }
   const msg = JSON.parse(line);
+  if (process.env.FAKE_MUSE_TRACE === "1") {
+    appendFileSync("wire.jsonl", `${line}\n`);
+  }
   if (msg.method === undefined) { continue; }
   const { id, method, params = {} } = msg;
-  recordedRequests.push({ method, params });
 
   if (method === "initialize") {
     send({ id, result: { serverInfo: { name: "muse-fake", version: "1.4.25" }, protocolVersion: 1, experimentalApi: true } });
@@ -216,6 +219,7 @@ for await (const line of createInterface({ input: process.stdin })) {
           activeTurnId: null,
           path: sessionFile,
           asked: { method, params, args },
+          ...JSON.parse(process.env.FAKE_MUSE_SESSION ?? "{}"),
         },
       },
     });
@@ -285,6 +289,10 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     send({ id, result: { commandId: params.commandId, status: "accepted" } });
   } else if (method === "approval/decide") {
+    if (process.env.FAKE_MUSE_REFUSE_DECISION === "1") {
+      fail(id, -32_052, "invalid choice", { kind: "approvalChoiceInvalid" });
+      continue;
+    }
     if (typeof params.requirementId?.approvalId !== "string" || typeof params.requirementId?.sourceIndex !== "number") {
       fail(id, -32_602, "invalid requirementId", { kind: "invalidParams" });
       continue;
