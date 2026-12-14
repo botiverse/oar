@@ -2271,6 +2271,40 @@ app-server, so `CODEX_API_KEY` alone does not override its stored account.
 This statement concerns the native account resolver, not a custom provider's
 separately configured `env_key`.
 
+**A session-scoped API key through a custom provider.** A host that cannot use
+the native account store can select its own Responses provider and name the
+environment variable that holds its key. This does not require writing the key
+to `auth.json`:
+
+```ts
+const session = await codexRuntime.session(installation, {
+  cwd,
+  model: "gpt-5",
+  env: { CODEX_HOME, CODEX_API_KEY: key },
+  launchArgs: [
+    "-c", 'model_provider="host"',
+    "-c", 'model_providers.host.name="Host"',
+    "-c", 'model_providers.host.base_url="https://api.openai.com/v1"',
+    "-c", 'model_providers.host.wire_api="responses"',
+    "-c", 'model_providers.host.env_key="CODEX_API_KEY"',
+  ],
+});
+```
+
+Change `base_url` to the intended OpenAI-compatible Responses endpoint and
+choose a model that endpoint offers. The variable **name** belongs in
+`launchArgs`; the secret belongs only in `SessionOptions.env`, never in a
+`-c` value, command line or `config.toml`. Use an isolated `CODEX_HOME` when
+the host also wants to keep native account and thread state separate. The
+session environment is inherited by tools too, so OAR's error redaction does
+not stop a model or tool from printing a secret it was given.
+
+On Codex 0.174.0, this configuration was verified against a loopback Responses
+endpoint with a synthetic key: the request carried `Authorization: Bearer
+<key>` and no `auth.json` was created. Native configuration may still write
+other state, so this is a credential-scoping recipe, not a claim that the whole
+session is read-only.
+
 ## Idle model catalog refresh
 
 Codex 0.169.0's app-server refreshes its model catalog in the background,
