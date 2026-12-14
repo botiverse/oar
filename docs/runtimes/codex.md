@@ -942,47 +942,68 @@ Windows 0.165.0 unknown-model run (2026-10-28) reached the test deadline
 without a retained case trace; its cause and completion behavior are
 unconfirmed, and the regression passed afterwards.
 
-**Effort (mapped):** `SessionOptions.effort` governs every turn of the
-thread, a turn codex starts from its own queue included ([env] 0.155.1). A
-new thread takes it as the config override `config: {model_reasoning_effort}`
-on `thread/start`; each Responses request then carries `reasoning: {effort}`,
-and the reply's `reasoningEffort`, codex's word, is the open frame's `effort`
-event. A resume takes no config override, because any `config` on
-`thread/resume` rebuilds the thread's settings from `config.toml` and the
-rebuild stays with the thread (live: a `gpt-6-luna` thread resumed without
-`model` came back as `gpt-6-astra`, and a later plain resume with no turn
-between still answered the config's model;
-[experiment](../../experiments/effort-channels.ts); the
-[vendor test](../../sea-trial/vendor/effort.vendor.test.ts) pins it with a
-thread opened off the aimock default). A resume instead reads the level off
-its reply and, when it is not the requested one, sends
-`thread/settings/update {threadId, effort}` (experimental API, which OAR
-enables); codex answers `{}` and pushes `thread/settings/updated
-{threadSettings: {model, effort, ...}}`, read as `model` and `effort` events.
-Live 2026-09-29: `thread/resume` reported `gpt-6-luna` / `low`, the pushed
-settings `gpt-6-luna` / `medium`, and the rollout's `turn_context` recorded
-`low`, then `medium`; on codex-aimock the wire read `low, low` over two turns
-and `high` after a resume asking for it, on the thread's own model.
+**Effort (mapped):** `session.effort().value` reports the thread setting
+Codex confirmed. On a new thread OAR passes `SessionOptions.effort` as
+`config.model_reasoning_effort` on `thread/start`. The reply's
+`reasoningEffort` supplies the open frame's `effort` event.
 
-The open is refused when a start reply keeps another level (`codex
+**The provider request can differ even for a listed level.** With Codex
+0.177.4 on Linux and a local Responses provider, the native reply and OAR
+both reported the selected level in all 75 new sessions. The first
+request's `reasoning.effort` depended on the model.
+
+| Model | Selected and reported | First request |
+| --- | --- | --- |
+| `gpt-5.5` | `high` | `high` |
+| `gpt-6.3-astra` | `ultra` | `xhigh` |
+| `gpt-6-sol` | `ultra` | `max` |
+| `gpt-6.3-astra` | `persistent` | `disabled` |
+| `gpt-5.1`, `oar-test-unknown-343` (absent from the picker) | `ultra` | `medium` |
+
+The first four pairs appeared in `model/list`. For the value sent in a
+specific request, inspect `reasoning.effort` at the provider. The client
+metadata in these same requests reflected the thread setting. These
+observations do not predict a fallback or establish how much reasoning
+occurred. In particular, `disabled` describes one request field only.
+[All 69 listed pairs and six other cases](../../experiments/codex-effort/README.md).
+
+OAR omits the effort override on resume. On Codex 0.155.1, passing
+`config` on `thread/resume` rebuilt the thread's settings from `config.toml`.
+In a live run a `gpt-6-luna` thread resumed without `model` came back as
+`gpt-6-astra`. A later plain resume with no turn between still answered
+with the configured model ([experiment](../../experiments/effort-channels.ts),
+[vendor test](../../sea-trial/vendor/effort.vendor.test.ts)).
+
+Instead, OAR reads the resumed level from the reply. If it differs from
+the requested level, OAR sends `thread/settings/update {threadId, effort}`
+through the experimental API. Codex answers `{}` and pushes
+`thread/settings/updated {threadSettings: {model, effort, ...}}`, read as
+`model` and `effort` events. In a live run on 2026-09-29, `thread/resume`
+reported `gpt-6-luna` / `low`, the pushed settings `gpt-6-luna` / `medium`,
+and the rollout's `turn_context` recorded `low`, then `medium`. On
+codex-aimock, `gpt-5.5` sent `low` over two turns and `high` after a
+resume asking for it.
+
+OAR refuses the open when a start reply keeps another level (`codex
 thread/start kept effort medium although effort low was requested`), or when
 the resume update is refused, unconfirmed within 10 s, or pushes another
-level. Without an effort, when `model_reasoning_effort` is unset in config,
-`thread/start` answers `reasoningEffort: null` (the model default applies) and
-yields no `effort` event (when `model_reasoning_effort` is configured,
-`thread/start` answers that configured effort instead), and a resume runs and
-reports the level and model the thread last ran with (live: `medium`,
-although `config.toml` says `model_reasoning_effort = "low"`). codex validates
-no level: it echoes an unknown one as `reasoningEffort` and forwards it, so
-the open succeeds and the provider refuses the first turn (`turn_ended`
+level. Without an explicit effort, `thread/start` reports the configured
+`model_reasoning_effort` if set. Otherwise it answers `reasoningEffort: null`
+(the model default applies) and yields no `effort` event. A resume with no
+effort reported the thread's last level and model in a live run (`medium`
+although `config.toml` said `model_reasoning_effort = "low"`).
+
+An open can succeed even when a provider will reject the level. In an
+earlier live run Codex echoed `oar-no-such-effort` as `reasoningEffort`
+and forwarded it. The provider refused the first turn (`turn_ended`
 failed, `invalid_request`: "[ReasoningEffortParam] [reasoning.effort]
 [invalid_enum_value] Invalid value: 'oar-no-such-effort'. Supported values
-are: 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', and 'max'."). The
-per-turn `turn/start {effort}` ("for this turn and subsequent turns") is not
-used: a submission codex drains from its queue starts a turn without one.
-Live changes on a running thread are **not exposed**
-([native surfaces](live-configure.md)). [Open request and
-read-back][oar-open], [unit test](../../tests/codex/codex-session-effort.test.ts).
+are: 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', and 'max'.").
+
+OAR sets effort on the thread because Codex can start a queued turn
+without a per-turn `turn/start {effort}` ([env] 0.155.1). Live changes on
+a running thread are **not exposed** ([native surfaces](live-configure.md)).
+[Open request and read-back][oar-open], [unit test](../../tests/codex/codex-session-effort.test.ts).
 
 **Instructions:** `systemPrompt` maps to `baseInstructions` (replaces codex's
 base prompt) and `appendSystemPrompt` to `developerInstructions` (appended as
