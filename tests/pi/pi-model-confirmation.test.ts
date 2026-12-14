@@ -113,3 +113,12 @@ test("Pi RPC keeps user configuration refusal before launch", async () => {
   expect(runtime.refusedSessionOptions?.userConfiguration).toBeTypeOf("string");
   await expect(runtime.session({ kind: "available", via: "bundled" }, { cwd: "/work", userConfiguration: "exclude" })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "userConfiguration" });
 });
+
+test("Pi applies a settings-only exclusion without disabling inline MCP", async () => {
+  const { session } = fakeServices({ provider: "fixture", id: "requested" });
+  await createPiSession()({ kind: "available", via: "bundled" }, { cwd: "/work", userConfiguration: { exclude: ["settings"] } });
+  expect(sdk.SettingsManager.inMemory).toHaveBeenCalledOnce();
+  expect(sdk.createAgentSessionServices.mock.calls[0]?.[0]).toMatchObject({ resourceLoaderOptions: { noThemes: true } });
+  expect(sdk.createAgentSessionServices.mock.calls[0]?.[0]?.resourceLoaderOptions).not.toHaveProperty("noExtensions");
+  expect(session.bindExtensions).toHaveBeenCalledOnce();
+});
