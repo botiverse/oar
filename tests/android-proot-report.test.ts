@@ -1,6 +1,10 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { checkReport, loopbackCheck, publicInstallation, publicRuntimeReport, publicSession, versionToken } from "../experiments/android-proot/probe.js";
-import type { Socket } from "node:net";
+import net, { type Socket } from "node:net";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 const MARKER = "SYNTHETIC_SHARE_MARKER /private/launcher/account-secret";
 
@@ -53,6 +57,55 @@ test("loopback checks fail closed within their deadline", async () => {
   const socket = Object.assign(new EventTarget(), { destroy: vi.fn() });
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/consistent-type-assertions -- A silent EventTarget simulates a peer that never connects.
   const connect = () => socket as unknown as Socket;
-  await expect(loopbackCheck(5, connect)).resolves.toEqual({ ok: false, detail: "loopbackIpv4_failed" });
+  await expect(loopbackCheck(100, connect)).resolves.toEqual({ ok: false, detail: "loopbackIpv4_failed" });
   expect(socket.destroy).toHaveBeenCalledOnce();
+});
+
+test("a late listener is closed and does not prevent subsequent probes", async () => {
+  let delayed: net.Server | undefined = undefined;
+  // oxlint-disable-next-line typescript/unbound-method -- The original overload is invoked with the delayed server below.
+  const { listen } = net.Server.prototype;
+  const createServer = (): net.Server => {
+    const server = net.createServer();
+    delayed = server;
+    vi.spyOn(server, "listen").mockImplementation(function delayedListen(this: net.Server, ...args) {
+      setTimeout(() => { listen.apply(this, args); }, 60).unref();
+      return this;
+    });
+    return server;
+  };
+  await expect(loopbackCheck(10, net.createConnection, createServer)).resolves.toEqual({ ok: false, detail: "loopbackIpv4_failed" });
+  await vi.waitFor(() => { expect(delayed?.listening).toBe(false); });
+  await expect(loopbackCheck(100)).resolves.toMatchObject({ ok: true });
+});
+
+test("a stalled close returns the fixed failure and later probes still run", async () => {
+  const stalled = net.createServer();
+  const close = vi.spyOn(stalled, "close").mockImplementation(() => stalled);
+  await expect(loopbackCheck(100, net.createConnection, () => stalled)).resolves.toEqual({ ok: false, detail: "loopbackIpv4_failed" });
+  await expect(loopbackCheck(100)).resolves.toMatchObject({ ok: true });
+  close.mockRestore();
+  const closed = once(stalled, "close");
+  stalled.close();
+  await closed;
+});
+
+// oxlint-disable-next-line eslint/max-statements -- Both synchronous failures must be checked for late rejections.
+test("synchronous listen and close errors do not escape or leave unhandled rejections", async () => {
+  const unhandled = vi.fn();
+  const recordUnhandled = (): void => { unhandled(); };
+  process.on("unhandledRejection", recordUnhandled);
+  try {
+    vi.spyOn(net.Server.prototype, "listen").mockImplementation(() => { throw new Error(MARKER); });
+    await expect(loopbackCheck(100)).resolves.toEqual({ ok: false, detail: "loopbackIpv4_failed" });
+    vi.restoreAllMocks();
+    await expect(loopbackCheck(100)).resolves.toMatchObject({ ok: true });
+    vi.spyOn(net.Server.prototype, "close").mockImplementation(() => { throw new Error(MARKER); });
+    await expect(loopbackCheck(100)).resolves.toEqual({ ok: false, detail: "loopbackIpv4_failed" });
+    await delay(20);
+    expect(unhandled).not.toHaveBeenCalled();
+  } finally {
+    process.off("unhandledRejection", recordUnhandled);
+    vi.restoreAllMocks();
+  }
 });
