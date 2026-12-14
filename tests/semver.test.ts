@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { compareSemver, extractSemver, parseSemver } from "../packages/oar/src/shared/semver.js";
+import { codexRuntime } from "../packages/oar/src/runtimes/codex/index.js";
 
 test.each([
   ["1.2.3", "1.2.3"],
@@ -23,6 +24,10 @@ test.each([
   "1.2.3+build..1",
   "1.2.3.4",
   "1.2.3+meta+other",
+  "0.169.0_preview",
+  "_0.169.0",
+  "0.169.0-rc_1",
+  "0.169.0+build_x",
 ])("invalid version %s is rejected rather than truncated to a valid prefix", (input) => {
   expect(parseSemver(input)).toBeNull();
   expect(extractSemver(`runtime ${input}`)).toBeUndefined();
@@ -31,4 +36,9 @@ test.each([
 test("build metadata does not affect precedence", () => {
   expect(compareSemver("1.2.3+one", "1.2.3+two")).toBe(0);
   expect(compareSemver("1.2.3-rc.1+one", "1.2.3+two")).toBeLessThan(0);
+});
+test("an invalid banner cannot enable a version-gated capability", () => {
+  for (const version of ["0.169.0_preview", "_0.169.0", "0.169.0-rc_1", "0.169.0+build_x"]) {
+    expect(codexRuntime.sessionCapabilities({ kind: "available", via: "executable", command: "codex", version }).nativeSessionFile).toBeUndefined();
+  }
 });
