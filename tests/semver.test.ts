@@ -8,6 +8,7 @@ test.each([
   ["1.2.3+build.01", "1.2.3+build.01"],
   ["1.2.3-rc.1+build.7", "1.2.3-rc.1+build.7"],
   ["1.2.3-0", "1.2.3-0"],
+  ["0.105.0+1.2.3", "0.105.0+1.2.3"],
 ])("extractSemver accepts and preserves a valid token from %s", (input, expected) => {
   expect(parseSemver(input)).not.toBeNull();
   expect(extractSemver(`runtime ${input}`)).toBe(expected);
@@ -28,6 +29,8 @@ test.each([
   "_0.169.0",
   "0.169.0-rc_1",
   "0.169.0+build_x",
+  "0.105.0+meta+1.2.3",
+  "0.105.0+ (node 24.0.0)",
 ])("invalid version %s is rejected rather than truncated to a valid prefix", (input) => {
   expect(parseSemver(input)).toBeNull();
   expect(extractSemver(`runtime ${input}`)).toBeUndefined();
@@ -38,7 +41,7 @@ test("build metadata does not affect precedence", () => {
   expect(compareSemver("1.2.3-rc.1+one", "1.2.3+two")).toBeLessThan(0);
 });
 test("an invalid banner cannot enable a version-gated capability", () => {
-  for (const version of ["0.169.0_preview", "_0.169.0", "0.169.0-rc_1", "0.169.0+build_x"]) {
+  for (const version of ["0.169.0_preview", "_0.169.0", "0.169.0-rc_1", "0.169.0+build_x", "0.105.0+meta+1.2.3", "0.105.0+ (node 24.0.0)"]) {
     expect(codexRuntime.sessionCapabilities({ kind: "available", via: "executable", command: "codex", version }).nativeSessionFile).toBeUndefined();
   }
 });
