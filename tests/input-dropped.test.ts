@@ -3,11 +3,12 @@ import type { RequestRecord, RuntimeEventBody } from "../packages/oar/src/contra
 import { createSessionKernel, type SessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 import { conversationOf } from "../packages/oar/src/observe/conversation.js";
 import { turnEndAfter } from "../packages/oar/src/observe/turns.js";
+import { inputWait } from "../packages/oar/src/observe/input-wait.js";
 import { viewOf } from "../packages/oar/src/observe/session-view.js";
 
-function input(k: SessionKernel, id: string, options: { kind?: "prompt" | "steer" | "queue"; accepted?: boolean } = {}): RequestRecord {
+function input(k: SessionKernel, id: string, options: { kind?: "prompt" | "steer" | "queue"; accepted?: boolean; adapter?: boolean } = {}): RequestRecord {
   const request = k.request("toRuntime", { kind: options.kind ?? "steer", inputId: id, input: `text ${id}` });
-  if (options.accepted !== false) { k.respond(request.id, { kind: "accepted" }); }
+  if (options.accepted !== false) { k.respond(request.id, { kind: "accepted", ...(options.adapter === true ? { queued: "adapter" } : {}) }); }
   return request;
 }
 function frame(k: SessionKernel, events: readonly RuntimeEventBody[]): void {
@@ -52,7 +53,7 @@ test("exit drops accepted and unanswered inputs without rewriting control facts"
   const view = viewOf(k.records());
   expect(view.pendingInputs).toEqual([]);
   expect([...view.conversation.inputs.values()].slice(1).map((entry) => [entry.inputId, entry.state, entry.reason])).toEqual([
-    ["steer", "dropped", "runtime_exited"], ["held", "dropped", "never_sent"], ["unanswered", "dropped", "runtime_exited"],
+    ["steer", "dropped", "runtime_exited"], ["held", "dropped", "runtime_exited"], ["unanswered", "dropped", "runtime_exited"],
   ]);
 });
 
@@ -105,4 +106,24 @@ test.each([
   frame(k, [{ kind: "input_dropped", inputId: "owned", reason: "runtime_refused", ...detail }]);
   expect(turnEndAfter(k.records(), request.seq, "root", "owned")).toEqual({ kind: "failed", failure, reason });
   expect(turnEndAfter(k.records(), request.seq, "root")).toBeNull();
+});
+
+test("a native queue keeps runtime_exited rather than becoming never_sent", () => {
+  const k = start();
+  const held = input(k, "held", { kind: "queue" });
+  k.respond("", { kind: "exited", code: 9 });
+  expect([...viewOf(k.records()).conversation.inputs.values()].find(entry => entry.inputId === "held")).toMatchObject({ state: "dropped", reason: "runtime_exited" });
+  expect(turnEndAfter(k.records(), held.seq, "thread-1", "held")).toEqual({ kind: "failed", failure: "runtime_exited", reason: "runtime exited" });
+});
+
+test("a retry in a later ownership interval is not settled by the earlier held attempt", () => {
+  const k = createSessionKernel("root");
+  input(k, "retry", { kind: "queue", adapter: true });
+  k.respond("", { kind: "released", reason: "abort_fallback", nativeTurnMayContinue: true, workStartedAfterCleanupMayContinue: true });
+  expect([...viewOf(k.records()).conversation.inputs.values()].find(entry => entry.inputId === "retry")).toMatchObject({ state: "dropped", reason: "never_sent" });
+  const retry = input(k, "retry", { kind: "queue", adapter: true });
+  k.respond("", { kind: "released", reason: "abort_fallback", nativeTurnMayContinue: true, workStartedAfterCleanupMayContinue: true });
+  expect([...viewOf(k.records()).conversation.inputs.values()].find(entry => entry.inputId === "retry")).toMatchObject({ state: "dropped", reason: "never_sent" });
+  const waiting = inputWait(retry.seq, "retry", retry.id);
+  expect(k.records().map(record => waiting.read(record)).filter(outcome => outcome !== null)).toEqual([{ kind: "failed", failure: "unknown", reason: "the session ended before the adapter sent this queued input" }]);
 });

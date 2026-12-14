@@ -9,13 +9,14 @@ export interface InputDrop {
 /** The queue attempt still held by the adapter, or undefined after a dispatch, withdrawal or native admission. */
 export function heldQueueAttempt(input: ConversationInput): number | undefined {
   if (input.disposition !== undefined) { return undefined; }
-  return input.attempts.findIndex((attempt, index) => {
-    if (attempt.request.body.kind !== "queue" || attempt.state !== "accepted") { return false; }
-    return !input.attempts.slice(index + 1).some((later) => {
-      if (later.request.body.kind === "prompt") { return true; }
-      return later.request.body.kind === "withdraw" && later.state === "accepted";
-    });
+  const index = input.attempts.findLastIndex((attempt) => attempt.request.body.kind === "queue" && attempt.state === "accepted"
+    && attempt.response?.body.kind === "accepted" && attempt.response.body.queued === "adapter");
+  if (index === -1) { return undefined; }
+  const dispatched = input.attempts.slice(index + 1).some((later) => {
+    if (later.request.body.kind === "prompt") { return true; }
+    return later.request.body.kind === "withdraw" && later.state === "accepted";
   });
+  return dispatched ? undefined : index;
 }
 
 /** Only attempts after the latest withdrawal or drop can own the input again. */
@@ -42,7 +43,6 @@ export function awaitsEcho(input: ConversationInput, conversation: Pick<Conversa
   if (input.turn?.state === "queued" && input.state !== "dropped" && input.state !== "withdrawn" && input.state !== "rejected") { return true; }
   if (input.turn?.state === "active") { return false; }
   if (input.observations.length > 0 || input.state === "rejected" || input.state === "withdrawn" || input.state === "dropped") { return false; }
-  if (input.attempts.some((attempt) => attempt.request.body.kind === "withdraw" && attempt.state === "accepted")) { return false; }
   if (input.attempts.some((attempt) => attempt.request.body.kind === "prompt" && attempt.state !== "rejected")) { return false; }
   for (const known of conversation.inputs.values()) {
     if (known.observations.length > 0) { return true; }
