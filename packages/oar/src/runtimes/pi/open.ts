@@ -4,6 +4,7 @@ import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { ModelConfirmationError } from "../../contracts/model-confirmation-error.js";
 import { checkSessionName, refuseSessionOptions } from "../../shared/session-options.js";
 import { sessionEnvironment } from "../../shared/environment.js";
+import { configurationExclusions } from "../../shared/user-configuration.js";
 import type { AgentSession as PiAgentSession, CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
 import { piCredentialExtension, rememberPiKey } from "./credentials.js";
 import { preparePi } from "./static-modules.js";
@@ -136,11 +137,9 @@ export function checkPiSystemPrompt(prompt: string | undefined): void {
  */
 export async function openPiAgentSession(options: SessionOptions, rememberKey?: (key: string | undefined) => void, project: PiProjectOptions = {}): Promise<PiAgentSession> {
   refuseSessionOptions(piRefusedSessionOptions, options);
-  if (options.userConfiguration !== undefined && options.userConfiguration !== "exclude") {
-    throw new UnsupportedOptionError("userConfiguration", "pi supports only userConfiguration: exclude; individual exclusion categories are not verified");
-  }
+  const excluded = configurationExclusions(options.userConfiguration);
   checkSessionName(options);
-  checkPiSystemPrompt(options.systemPrompt);
+  if (!excluded.has("instructions")) { checkPiSystemPrompt(options.systemPrompt); }
   validatePiMcpEnvironment(options);
   const thinkingLevel = options.effort === undefined ? undefined : piThinkingLevel(options.effort);
   const sdk = await import("@earendil-works/pi-coding-agent");
@@ -152,7 +151,9 @@ export async function openPiAgentSession(options: SessionOptions, rememberKey?: 
   // The proxy plane before anything can reach a provider, from the same
   // settings manager the services get, so no second one is built (see
   // http.ts).
-  const settingsManager = sdk.SettingsManager.create(options.cwd, agentDir, { projectTrusted: project.projectTrusted ?? true });
+  const settingsManager = excluded.has("settings")
+    ? sdk.SettingsManager.inMemory()
+    : sdk.SettingsManager.create(options.cwd, agentDir, { projectTrusted: project.projectTrusted ?? true });
   await checkPiProjectPackages(options.cwd, agentDir, settingsManager, project);
   await reportMissingPiPackages(options.cwd, agentDir, settingsManager);
   await preparePi(settingsManager);
@@ -170,16 +171,18 @@ export async function openPiAgentSession(options: SessionOptions, rememberKey?: 
     // pi's base prompt text only: pi's buildSystemPrompt (SDK 0.84.2
     // core/system-prompt.js) still puts its runtime-native additions AROUND
     // the replaced prompt: the append seam, then project context files,
-    // skills and the cwd line. userConfiguration: exclude suppresses those
-    // native resources while the host's inline extensionFactories remain.
+    // skills and the cwd line. Exclusion categories map to their native
+    // controls while the host's inline extensionFactories remain.
     resourceLoaderOptions: {
-      ...(options.userConfiguration === "exclude" ? {
-        noExtensions: true,
+      ...(excluded.has("mcp") ? { noExtensions: true } : {}),
+      ...(excluded.has("instructions") ? {
         noSkills: true,
         noPromptTemplates: true,
-        noThemes: true,
         noContextFiles: true,
+        systemPrompt: options.systemPrompt ?? "",
+        appendSystemPrompt: [],
       } : {}),
+      ...(excluded.has("settings") ? { noThemes: true } : {}),
       ...(options.systemPrompt === undefined ? {} : { systemPrompt: options.systemPrompt }),
       // An explicit source list suppresses native APPEND_SYSTEM.md discovery.
       ...(append === undefined || append === "" ? {} : { appendSystemPromptOverride: (configured: string[]): string[] => [...configured, append] }),

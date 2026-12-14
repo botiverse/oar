@@ -240,7 +240,7 @@ test("subprocess Pi accepts credentialed mcpServers and declares only its non-cr
   const rpc = createPiRuntime({ execution: "subprocess" });
   expect(Object.keys(rpc.refusedSessionOptions ?? {}).toSorted()).toEqual([
     "additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "launchArgs",
-    "maxTokens", "modelRequests", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userQuestions",
+    "maxTokens", "modelRequests", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions",
   ]);
   expect(() => {
     refuseSessionOptions(rpc.refusedSessionOptions ?? {}, { cwd: "/tmp", ...given.mcpServerCredentials });
