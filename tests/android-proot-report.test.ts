@@ -1,5 +1,6 @@
-import { expect, test } from "vitest";
-import { checkReport, publicInstallation, publicRuntimeReport, publicSession, versionToken } from "../experiments/android-proot/probe.js";
+import { expect, test, vi } from "vitest";
+import { checkReport, loopbackCheck, publicInstallation, publicRuntimeReport, publicSession, versionToken } from "../experiments/android-proot/probe.js";
+import type { Socket } from "node:net";
 
 const MARKER = "SYNTHETIC_SHARE_MARKER /private/launcher/account-secret";
 
@@ -46,4 +47,12 @@ test("invalid version banners are omitted and supported prerelease tokens surviv
   expect(publicInstallation({ kind: "available", via: "executable", command: MARKER, version: MARKER })).toEqual({ kind: "available", via: "executable" });
   expect(versionToken("dsh 0.2.2-rc.5")).toBe("0.2.2-rc.5");
   expect(versionToken(`1.2.3.4 ${MARKER}`)).toBeUndefined();
+});
+
+test("loopback checks fail closed within their deadline", async () => {
+  const socket = Object.assign(new EventTarget(), { destroy: vi.fn() });
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/consistent-type-assertions -- A silent EventTarget simulates a peer that never connects.
+  const connect = () => socket as unknown as Socket;
+  await expect(loopbackCheck(5, connect)).resolves.toEqual({ ok: false, detail: "loopbackIpv4_failed" });
+  expect(socket.destroy).toHaveBeenCalledOnce();
 });
