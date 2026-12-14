@@ -67,7 +67,10 @@ export async function applyMuseOpenSettings(
   if (readback.needsEffortSet && options.effort !== undefined) {
     await client.request("session/setReasoningEffort", { commandId: uuidv7(), sessionId, reasoningEffort: options.effort });
   }
-  if (options.name !== undefined && options.name.length > 0) {
+  // The metadata-only resume can omit Session.name. That does not prove
+  // the user has no name to preserve. Only name a new session or copy.
+  const fresh = options.resume === undefined || (options.fork !== undefined && sessionId !== options.resume);
+  if (fresh && options.name !== undefined) {
     try { await client.request("session/rename", { commandId: uuidv7(), sessionId, name: options.name }); } catch { /* Best-effort session naming. */ }
   }
 }

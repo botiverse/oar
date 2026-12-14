@@ -26,7 +26,7 @@ OAR speaks MSP directly with zero added runtime dependencies:
 
 - Handshake: `initialize` with `capabilities: { experimentalApi: true, requestedCapabilities: ["sessionMcp", "sessionRename"], userInputDialogs: options.userQuestions === "host" }`, followed by `initialized`.
 - Session open: `session/start`, `session/resume`, or `session/fork` (`cutPoint: { lastTurnId }`).
-- Post-open sync: `session/setApprovalMode`, `session/setModel`, `session/setReasoningEffort`, and `session/rename` when requested on resume/fork or when naming a new session.
+- After open, OAR applies approval, model and effort settings as needed. Only new sessions and forks receive a requested [session name](#session-names).
 - Turns: `turn/start` (`ifBusy: "queue"` for `queue()`), `turn/steer` (passing `expectedTurnId`), `turn/unqueue` (`withdraw()`), `turn/interrupt` (`abort()`), `subagent/stop` (`stopTask()`), and `session/compact` (`compact()`).
 - Clean shutdown: `session/leave` when idle, then closing stdin; process tree kill when disposing during an active turn.
 
@@ -51,10 +51,54 @@ OAR speaks MSP directly with zero added runtime dependencies:
 - `skills`: runs `muse skills list --enabled-only --workspace <cwd> --trust-workspace --json` without opening a session or making model requests, mapping `bundled` -> `builtin`, `project` -> `project`, `user` -> `user`, and `plugin` -> `other`.
 - `mcpServers`: passed in `session/start` and `session/resume` under `config.mcpServers` using `stdio` and `streamableHttp` transports (requires `sessionMcp` in `requestedCapabilities`). Verified on `muse 1.4.25` with both local HTTP (custom headers redacted from records) and stdio MCP servers.
 - `userQuestions`: when `userQuestions: "host"`, OAR negotiates `userInputDialogs: true` and routes MSP `userInput/request` and `userInput/requested` through `userQuestionOf` / `answerQuestion` (`userInput/answer`, `userInput/cancel`, `userInput/settled`). Otherwise OAR passes `--disable-request-user-input` and `userInputDialogs: false`.
-- `nativePermissions`: by default OAR passes `--disable-sandbox --trust-workspace` and `approvalMode: "allowAll"` and accepts `approval/request` server requests. Under `nativePermissions: "inherit"`, OAR omits those flags and declines unexpected `approval/request` prompts.
+- `nativePermissions` controls the [launch flags and approval responses](#native-permissions) for this open.
 - `manualCompaction`: `session.compact()` wires MSP `session/compact` and observes `item/completed` (`kind: "compaction"`), but `manualCompaction` stays undeclared on `museRuntime` until measured on a live Meta model (`--provider echo` rejects with `compaction_unavailable`).
 - Refused session options: `systemPrompt` (use `appendSystemPrompt` mapped to `config.developerPrompt`), `modelRequests`, `effortFallback`, `serviceTier`, `outputSchema`, `disallowedTools`, `userConfiguration`, `goals`, `endTurnProcessesOnAbort`, `nativeMemoryDefault`, `sessionLogUpload`, and `maxTokens`.
-- Forking caveats: `session/fork` supports whole-session forks and `fork.through` (`cutPoint: { lastTurnId }`). Post-fork `model`, `effort`, `nativePermissions`, and `name` are applied via MSP setters (`session/setModel`, `session/setReasoningEffort`, `session/setApprovalMode`, `session/rename`); `appendSystemPrompt`, `mcpServers`, and `additionalDirectories` are rejected with `UnsupportedOptionError` on `session/fork` because MSP `SessionForkParams` carries no `config` or `workspaceRoots` override.
+- Forking caveats: `session/fork` supports whole-session forks and `fork.through` (`cutPoint: { lastTurnId }`). OAR can set the model, effort, approval mode and name on the copy. OAR refuses nonblank `appendSystemPrompt`, nonempty `mcpServers` and extra `additionalDirectories` on a fork. It sends neither a configuration override nor workspace roots in `session/fork`.
+
+## Native permissions
+
+By default OAR passes `--disable-sandbox --trust-workspace`, requests
+`approvalMode: "allowAll"` on start and sets that mode on resume or fork
+when needed. For an MSP `approval/request` it prefers an offered `approved`
+choice, then `approvedForSession`.
+
+Pass `nativePermissions: "inherit"` on each open to omit both flags and both
+mode overrides. **This preserves saved policy, including `allowAll`.** Muse
+can run actions without asking OAR. For requests that reach OAR, the adapter
+prefers `denied`, then `abort`. It never chooses a policy amendment. The
+[MSP decisions](https://github.com/meta-models/muse-code-sdk/blob/98e9647d51652e3cc0a8cffc28b360617f14fe2c/rust/clients/sdk-rs/src/msp/view/approval/decision.rs)
+distinguish a one-time refusal from saving a deny rule.
+
+Both paths record the native `toApp` request and one `answered` response.
+The empty JSON-RPC receipt only acknowledges presentation. OAR sends
+`approval/decide` separately with the offered ID and current requirement.
+It selects by decision, ignoring unknown values and ambiguous IDs. Without
+a usable choice or requirement, OAR records a decline and requests
+`turn/interrupt`. A refused decision also triggers interruption while the
+stage is pending. The session's ten-second abort fallback stops an
+unresponsive host if the approval or interruption stalls.
+
+## Session names
+
+OAR sends `session/rename` for `name` after opening checks on a new session
+or a fork, using the new ID. A plain resume never renames the session. Its
+metadata can omit `session.name`, so OAR preserves custom and automatic names
+even when it cannot read one back.
+
+## Verification on December 14, 2026
+
+The experimental JSON schema exported by Linux x64 Muse Code 1.4.28
+(`1.4.28-R10562.1`) matched the [published MSP schema](https://github.com/meta-models/muse-code-sdk/blob/98e9647d51652e3cc0a8cffc28b360617f14fe2c/schema/msp/experimental/msp.schema.json).
+With a temporary home and `muse serve --provider echo`, an inherited start
+reported `onRequest`. An inherited resume of a session started in
+`allowAll` reported `allowAll` with source `replay`. Reopening after a
+conflicting name confirmed that both custom and automatic names survived.
+Naming a fork left the source unchanged.
+
+Echo issued no approval challenges. The [MSP fixture tests](../../tests/muse/permissions-and-name.test.ts)
+cover decision selection, receipts, failed or missing replies and name
+omission. These checks used no Meta account.
 
 ## Known upstream issues to track
 
