@@ -1,7 +1,11 @@
 type Identifier = number | string;
 interface Parsed { readonly release: readonly [number, number, number]; readonly prerelease: readonly Identifier[] }
 
-const SEMVER = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/u;
+const NUMERIC = String.raw`(?:0|[1-9]\d*)`;
+const PRERELEASE_IDENTIFIER = String.raw`(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)`;
+const BUILD_IDENTIFIER = String.raw`[0-9A-Za-z-]+`;
+const SEMVER = new RegExp(String.raw`^v?(${NUMERIC})\.(${NUMERIC})\.(${NUMERIC})(?:-(${PRERELEASE_IDENTIFIER}(?:\.${PRERELEASE_IDENTIFIER})*))?(?:\+${BUILD_IDENTIFIER}(?:\.${BUILD_IDENTIFIER})*)?$`, "u");
+const SEMVER_IN_TEXT = /(?<![A-Za-z0-9._+])v?\d+\.\d+\.\d+[A-Za-z0-9._+-]*/u;
 
 export function parseSemver(version: string): Parsed | null {
   const match = SEMVER.exec(version.trim());
@@ -38,7 +42,10 @@ export function compareSemver(left: string, right: string): number | null {
 
 /** First semver token inside a `--version` line, or undefined when none is present. */
 export function extractSemver(versionText: string | undefined): string | undefined {
-  return versionText === undefined ? undefined : /\bv?(\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)\b/u.exec(versionText)?.[1];
+  if (versionText === undefined) { return undefined; }
+  const candidate = SEMVER_IN_TEXT.exec(versionText)?.[0];
+  if (candidate === undefined || parseSemver(candidate) === null) { return undefined; }
+  return candidate.startsWith("v") ? candidate.slice(1) : candidate;
 }
 
 /** Whether a `--version` line contains a semver at or above `floor` (prereleases sort below their release). */
