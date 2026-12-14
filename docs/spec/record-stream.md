@@ -1113,7 +1113,7 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   absent fields yield `unknown` / `runtime refused the input`. An interruption
   yields `aborted`. See [dropped input](conversation.md#dropped-input).
   `never_sent` is instead a derived drop reason assigned by the shared
-  observation fold at `exited`, `released`, or a `dispose` request; it adds no runtime event.
+  observation fold at `exited`, `released`, or an accepted dispose response; it adds no runtime event.
 - `text_delta`, `reasoning`, `tool_call_started`, `tool_call_ended`,
   `turn_ended`, `usage`, `model`: every shipped adapter, except that
   antigravity sent no reasoning and no usage in any probe ([env]

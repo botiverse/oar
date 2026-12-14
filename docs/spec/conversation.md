@@ -300,7 +300,7 @@ the active turn, even when it arrives after that turn has already ended.
 A successful steer that replaces the native prompt (Antigravity) still
 contributes its own native turn outcome.
 
-At `exited`, `released`, or a `dispose` request, the shared observation fold marks an accepted
+At `exited`, `released`, or the accepted response to a `dispose` request, the shared observation fold marks an accepted
 adapter-held queue attempt as `dropped` with `reason: "never_sent"` when its
 history proves no carrying prompt was dispatched. Accepted withdrawals and
 any prompt, including an unresolved one, exclude that attempt. This is a

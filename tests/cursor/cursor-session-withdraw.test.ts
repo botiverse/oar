@@ -2,6 +2,8 @@ import { setImmediate as settle } from "node:timers/promises";
 import { expect, test } from "vitest";
 import { awaitTurnEnd } from "../../packages/oar/src/observe/turns.js";
 import { initialSessionView, reduceSessionView } from "../../packages/oar/src/observe/session-view.js";
+import { initialConversation, reduceConversation } from "../../packages/oar/src/observe/conversation.js";
+import { inputWait } from "../../packages/oar/src/observe/input-wait.js";
 import { openFakeCursor } from "../fixtures/fake-cursor-sdk.js";
 import { inputIdOf, withdraw } from "../fixtures/withdraw.js";
 
@@ -45,4 +47,25 @@ test("a cursor session has no resources(): it has no process of its own", async 
   const { session } = await openFakeCursor();
   expect("resources" in session).toBe(false);
   await session.dispose();
+});
+
+// oxlint-disable-next-line eslint/max-statements -- Verify both dispose races in one lifecycle.
+test("dispose and withdraw races preserve their distinct outcomes", async () => {
+  const { session } = await openFakeCursor();
+  await session.prompt("active");
+  const withdrawn = await session.queue("withdrawn");
+  await Promise.all([withdraw(session, inputIdOf(withdrawn)), session.dispose()]);
+  const withdrawnWait = inputWait(0, inputIdOf(withdrawn));
+  expect(session.records().map(record => withdrawnWait.read(record)).filter(outcome => outcome !== null)).toEqual([{ kind: "aborted" }]);
+  const conversation = session.records().reduce((state, record) => reduceConversation(state, record, "stream"), initialConversation());
+  expect([...conversation.inputs.values()].find(input => input.input === "withdrawn")).toMatchObject({ state: "withdrawn" });
+
+  const other = await openFakeCursor();
+  await other.session.prompt("active");
+  const held = await other.session.queue("held");
+  await Promise.all([other.session.queue("held"), other.session.dispose()]);
+  const heldWait = inputWait(0, inputIdOf(held));
+  expect(other.session.records().map(record => heldWait.read(record)).filter(outcome => outcome !== null)).toEqual([{ kind: "failed", failure: "unknown", reason: "the session ended before the adapter sent this queued input" }]);
+  const view = other.session.records().reduce((state, record) => reduceSessionView(state, record, "stream"), initialSessionView());
+  expect(view.messages.find(message => message.kind === "input" && message.input.input === "held")).toMatchObject({ input: { state: "dropped", reason: "never_sent" } });
 });
