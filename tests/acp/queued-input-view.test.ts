@@ -45,3 +45,24 @@ test("ACP queue held before runtime.spawned settles is immediately withdrawable 
   expect(send).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledWith("session/prompt", { sessionId: "root", prompt: [{ type: "text", text: "kept" }] }, undefined);
 });
+
+test("ACP exit reports a held input as never sent instead of leaving it accepted", async () => {
+  const kernel = createSessionKernel("root");
+  const send = vi.fn(async () => ({ stopReason: "end_turn" }));
+  // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- The real turn driver needs only this unopened transport slice.
+  const runtime = { spawned: Promise.withResolvers<void>().promise, closed: false, connection: { agent: { request: send } } } as unknown as AcpProcess;
+  const turns = createAcpTurns({ kernel, runtime, profile: profile(), usageGate: createUsageUpdateGate(), capabilities: { images: false }, promptUsage: () => null });
+  const inputId = "33333333-3333-4333-8333-333333333333";
+  const queued = await kernel.control({ kind: "queue", input: "never delivered", inputId }, async request => turns.hold("never delivered", undefined, inputId, request));
+  turns.onExit();
+  expect(send).not.toHaveBeenCalled();
+  expect(kernel.records().at(-1)).toMatchObject({
+    kind: "frame",
+    body: {
+      type: "acp/held_never_sent",
+      events: [{ kind: "input_dropped", reason: "never_sent", requestId: queued.request.id, inputId }],
+    },
+  });
+  const view = kernel.records().reduce((state, record) => reduceSessionView(state, record, "stream"), initialSessionView());
+  expect(view.messages[0]).toMatchObject({ kind: "input", input: { input: "never delivered", state: "dropped", reason: "never_sent" } });
+});
