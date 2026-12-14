@@ -83,6 +83,15 @@ Shutdown has a bounded grace period and escalates to forced termination.
 An immediate retry against the same runtime can encounter a port or file
 lock that the previous process has yet to release.
 
+Otherwise a reader returns only after its process tree has stopped, with one
+exception: Codex `listModels` returns a successful answer once the stop has
+started when the caller passes no `cwd` and moves no Codex state (no
+`CODEX_HOME`, `HOME` or `USERPROFILE` in `env`). The tree stays OAR's to stop
+under the same deadline, including when the host exits, so the retry caveat
+above applies to it too. With a `cwd` or a relocated home, which a caller may
+delete next, it returns only after the stop. On Windows this cut a listing
+from 1.6 s to 0.22 s ([measurements](../../experiments/windows-query-cleanup/README.md)).
+
 ## Optional customization counts
 
 `include: ["customization"]` runs the native skill, command, MCP and tool

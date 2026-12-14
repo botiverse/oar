@@ -1018,7 +1018,9 @@ was incomplete and does not justify refusing an append on resume.
 [Vendor test](../../sea-trial/vendor/codex.vendor.test.ts).
 
 **Model listing:** `listModels` opens a bounded app-server connection and
-paginates `model/list`. `model` is the selectable identity, `displayName` is
+paginates `model/list`. With no `cwd` and no relocated Codex home, it returns
+before the app-server has finished stopping
+([native reader deadlines](../spec/orientation.md#native-reader-deadlines)). `model` is the selectable identity, `displayName` is
 presentation, hidden entries are omitted, and reasoning levels plus
 `serviceTiers[].id` / `defaultServiceTier` come from that same native picker.
 `effortLevels` preserves the order of `supportedReasoningEfforts[].reasoningEffort`.

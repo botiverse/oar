@@ -20,6 +20,14 @@ export function assertQueryTimeout(timeoutMs: number): void {
  * caller gets its answer immediately while the process trees finish stopping.
  * An operation promising joined cleanup to its caller, such as logout, owns
  * its process separately.
+ *
+ * `cleanup: "background"` lets a demonstrated pure reader return a successful
+ * answer as soon as the stop has started. Each tree stays owned by its process
+ * (host exit still ends it), the deadline and abort listener stay armed until
+ * the trees have stopped, and a late failure cannot change the answer. Errors
+ * and timeouts still join. Only for a read whose caller can rely on nothing
+ * being released on return: never with a caller's explicit cwd or temporary
+ * home, a write, a restoration, or a lock the caller may take next.
  */
 export async function withQueryDeadline<T>(
   name: string,
@@ -27,6 +35,7 @@ export async function withQueryDeadline<T>(
   query: (signal: AbortSignal, own: OwnQueryProcess) => Promise<T>,
   timeoutResult?: T,
   signal?: AbortSignal,
+  cleanup: "joined" | "background" = "joined",
 ): Promise<T> {
   assertQueryTimeout(timeoutMs);
   const controller = new AbortController();
@@ -47,13 +56,24 @@ export async function withQueryDeadline<T>(
     controller.abort(error);
   };
   const timer = setTimeout(stop, timeoutMs);
+  const release = (): void => { clearTimeout(timer); signal?.removeEventListener("abort", stop); };
+  // A late cleanup failure is the trees' own to report; it cannot change an answer already given.
+  const releaseAfter = async (stopping: Promise<unknown>): Promise<void> => {
+    try { await stopping; } catch { /* Reported by the process's own diagnostics. */ } finally { release(); }
+  };
+  // Set inside work(); a holder keeps the type checker from narrowing it to its initial value.
+  const background: { stopping?: Promise<unknown> } = {};
   const work = async (): Promise<T> => {
+    let answered = false;
     try {
       if (signal?.aborted === true) { stop(); return await deadline.promise; }
       signal?.addEventListener("abort", stop, { once: true });
       const reading = query(controller.signal, own);
-      try { return await Promise.race([reading, deadline.promise]); }
-      finally {
+      try {
+        const answer = await Promise.race([reading, deadline.promise]);
+        answered = !controller.signal.aborted;
+        return answer;
+      } finally {
         // A slow shutdown cannot erase an answer the runtime already gave.
         if (!controller.signal.aborted) { settledRead = reading; }
       }
@@ -64,9 +84,14 @@ export async function withQueryDeadline<T>(
         child.kill();
         exits.push(child.exited);
       }
-      await Promise.all(exits);
+      if (answered && cleanup === "background") { background.stopping = Promise.all(exits); }
+      else { await Promise.all(exits); }
     }
   };
   try { return await Promise.race([work(), deadline.promise]); }
-  finally { clearTimeout(timer); signal?.removeEventListener("abort", stop); }
+  finally {
+    // Every stop has started; a background one keeps the deadline armed until it ends.
+    if (background.stopping === undefined) { release(); }
+    else { void releaseAfter(background.stopping); }
+  }
 }

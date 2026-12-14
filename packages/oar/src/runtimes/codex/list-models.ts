@@ -1,5 +1,5 @@
 import { withQueryDeadline } from "../../shared/executable/query.js";
-import type { ModelEntry, ModelLister, ModelOptionDetail } from "../../contracts/list-models.js";
+import type { ListModelsOptions, ModelEntry, ModelLister, ModelOptionDetail } from "../../contracts/list-models.js";
 import { asRecord, asRecordList } from "../../shared/json.js";
 import { listingCwd } from "../../shared/listing-cwd.js";
 import { startAppServerClient } from "./app-server-client.js";
@@ -101,6 +101,20 @@ export function codexDefaultEffort(models: readonly ModelEntry[], configured: st
   });
 }
 
+const STATE_LOCATIONS: ReadonlySet<string> = new Set(["CODEX_HOME", "HOME", "USERPROFILE"]);
+
+/**
+ * A listing that names no cwd and moves no Codex state reads only the person's own home, which
+ * nobody removes after it returns: its app-server may finish stopping after the answer
+ * (Windows: 1.56 s to 0.22 s, experiments/windows-query-cleanup). A cwd or a home the
+ * caller passes may be deleted next, so those listings return only once the tree has stopped.
+ */
+export function codexListingCleanup(options: ListModelsOptions, platform: NodeJS.Platform = process.platform): "joined" | "background" {
+  if (options.cwd !== undefined) { return "joined"; }
+  const names = Object.keys(options.env ?? {}).map((name) => (platform === "win32" ? name.toUpperCase() : name));
+  return names.some((name) => STATE_LOCATIONS.has(name)) ? "joined" : "background";
+}
+
 export const codexListModels: ModelLister = async (installation, options = {}) => {
   if (installation.via !== "executable") {
     return { kind: "unsupported", reason: "codex model listing requires the codex executable" };
@@ -137,7 +151,7 @@ export const codexListModels: ModelLister = async (installation, options = {}) =
           text(config?.model_reasoning_effort),
         ),
       };
-    });
+    }, undefined, undefined, codexListingCleanup(options));
   } catch (error) {
     throw new Error(error instanceof DOMException && error.name === "TimeoutError" ? `Failed to list Codex models: timed out after ${String(timeoutMs)} ms` : "Failed to list Codex models", { cause: error });
   }
