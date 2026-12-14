@@ -47,7 +47,7 @@ export async function refuseResumeElsewhere(
 
 /** No filesystem or history inference can substitute for the native directory. */
 export function unknownResumeCwd(sessionId: string, cwd: string, reason: Exclude<ResumeCwdReason, "other_cwd">): ResumeCwdError {
-  return new ResumeCwdError(`cannot confirm the saved directory of session ${sessionId}; this runtime resumes in its saved directory, so open a new session instead`, {
+  return new ResumeCwdError(`could not verify the saved directory of session ${sessionId}, so it was not resumed; this runtime resumes a session only in its saved directory`, {
     sessionId, requestedCwd: cwd, reason,
   });
 }

@@ -1685,7 +1685,13 @@ Optional fields appear only when the runtime explicitly reports them:
 redacted `{ method, native }` on ACP open/model failures or underlying SDK/transport errors) when the adapter has a structured auth, model or
 policy refusal at open (`shared/acp/failure.ts`, `devin/session.ts`,
 `kimi/kap-errors.ts`, `dsh/session.ts`, `cursor/failure.ts`, `codex/refusal.ts`,
-`pi/`, `pi-durable/options.ts`). Other open errors keep their own error types.
+`pi/`, `pi-durable/options.ts`). Antigravity also rejects with
+`failure: "runtime_exited"` when the session worker agy starts for
+`session/new`, `session/resume` or a resume's `session/list` dies before
+answering, recognized only by agy's two exact worker-exit messages
+(`antigravity/open-failure.ts`,
+[measurements](../../experiments/antigravity-worker-exit/README.md)).
+Other open errors keep their own error types.
 `failureAdvice(failure)` turns any `FailureClass` into a retry policy.
 
 **Per-runtime classifiers and failure observations:**

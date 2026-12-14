@@ -17,7 +17,8 @@ import type { UtcInstant } from "./account-usage.js";
  * - `invalid_request`: the runtime or provider rejected the request itself.
  * - `overloaded`: the provider is temporarily overloaded.
  * - `provider`: another provider-side error (a 5xx).
- * - `runtime_exited`: the runtime process ended before the turn did.
+ * - `runtime_exited`: the runtime process ended before the turn did (from
+ *   `session()`, before the open did).
  * - `limit_reached`: the turn stopped at a limit the host set for it (claude's
  *   max turns or max budget).
  * - `output_schema`: the runtime could not produce output matching the
