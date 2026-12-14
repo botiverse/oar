@@ -1492,9 +1492,10 @@ had 0.165.0): set `OAR_CODEX_BIN` to choose, and see [refusals](#refusals)
 for what an old release cannot do. A host that arbitrates versions itself
 can list these fallbacks without probing or loading the runtime:
 `@botiverse/oar/runtimes/codex/installation-candidates` exports
-`codexInstalledExecutableCandidates(platform?, home?, env?)` and
-`desktopBuildExecutables(bin)`, both synchronous, reading only the Desktop
-`bin` folders; the list leaves out `OAR_CODEX_BIN` and PATH, which
+`codexInstalledExecutableCandidates(platform?, home?, env?, builds?)`.
+It runs synchronously and reads only the Desktop `bin` folders. Tests can
+supply `builds(bin)` to return the build paths for each folder without disk
+access. The list leaves out `OAR_CODEX_BIN` and PATH, which
 `codexRuntime.installation` tries first
 ([candidates](../../packages/oar/src/runtimes/codex/installation-candidates.ts)).
 Every candidate requires
