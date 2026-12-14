@@ -42,7 +42,9 @@ export function publicSession(outcome: SessionOutcome, _error?: unknown): Sessio
 }
 
 export function versionToken(raw: string | undefined): string | undefined {
-  return extractSemver(raw);
+  const token = extractSemver(raw);
+  if (token === undefined || raw === undefined) { return undefined; }
+  return raw.split(/\s+/u).some((field) => field === token || field === `v${token}`) ? token : undefined;
 }
 
 export function publicInstallation(installation: InstallationSnapshot | "failed" | undefined): Record<string, unknown> | undefined | "failed" {
