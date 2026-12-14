@@ -171,6 +171,7 @@ function cleanSurvivors(label: string, owned: readonly ProcessEntry[], remaining
 }
 
 const failures: string[] = [];
+if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") { await import("./startup.mjs"); }
 try { await queries(); } catch (error) { failures.push("queries"); observations.push({ label: "queries-failure", error: sanitizeAntigravityLog(String(error), [], ["aimock"]) }); }
 for (const label of ["direct", "junction", ...(process.platform === "win32" ? ["cmd-shim"] : [])]) {
   try { await lifecycle(label); } catch { failures.push(label); }
