@@ -32,8 +32,16 @@ function project(value: unknown): SkillEntry[] {
 
 /** Snapshot sorted relative paths while keeping symlink entries and never following them. */
 export async function snapshotDirectory(root: string): Promise<string[]> {
-  const entries = await readdir(root, { recursive: true, withFileTypes: true });
-  return entries.map((entry) => relative(root, join(entry.parentPath, entry.name)).replaceAll("\\", "/")).toSorted();
+  const entries: string[] = [];
+  async function visit(directory: string): Promise<void> {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const absolute = join(directory, entry.name);
+      entries.push(relative(root, absolute).replaceAll("\\", "/"));
+      if (entry.isDirectory() && !entry.isSymbolicLink()) { await visit(absolute); }
+    }
+  }
+  await visit(root);
+  return entries.toSorted();
 }
 
 /** Real CLI, synthetic local provider, no model prompt or user configuration. */
