@@ -50,7 +50,11 @@ does not need it.
 ## Session open/dispose results
 
 These are protocol-startup observations with existing native configuration,
-not model-generation, tool-use or long-running-session certification.
+not model-generation, tool-use or long-running-session certification. The
+JSONL reports only `session: "failed"` without native error text. The two
+explanations below come from separately reviewed native output and are not
+copied into the shareable report. Installation versions are emitted only as
+validated semver tokens; invalid banners are omitted.
 
 | Runtime | Native version observed | Installation | Open/dispose | Total probe elapsed |
 | --- | --- | --- | --- | --- |
