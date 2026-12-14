@@ -270,6 +270,26 @@ a saved session. Sessions closed before their first prompt were absent from
 `session/list` but could also be reopened. OAR therefore retains the cwd
 check and reports `ResumeCwdError` with reason `not_listed` for an unlisted id.
 
+On 1.5.29, `session/list` also omitted conversations whose saved database was
+corrupt or unreadable, so they get the same `not_listed` refusal. OAR sends
+neither `session/load` nor `session/resume` for an unlisted id: load can reopen
+an unprompted session in a directory nobody verified. The refusal says that
+OAR could not verify the saved directory and did not resume.
+
+With `--process-per-session`, `session/new`, `session/resume` and the
+`session/list` a resume checks first each start a session worker. When that
+worker dies before answering, agy 1.5.29 and 1.5.30 return `-32603` with one
+of two messages, depending on when it died: "Failed to start a Antigravity
+process [for the session]: initialize: worker exited" during the worker's own
+startup, or "The Antigravity process serving this session exited
+unexpectedly" once it served the session. `session()` rejects with a `RuntimeFailureError` whose `failure`
+is `runtime_exited` and whose reason is agy's own message, redacted and capped
+at 1,024 characters, with `{ method, native }` as its cause. The cause itself
+(a signal, a resource limit) reaches only agy's private front log, which OAR
+does not read. Any other `-32603`, and these words on another method, keep
+their native error
+([measurements](../../experiments/antigravity-worker-exit/README.md)).
+
 ### Prompt, steering, queueing, and abort
 
 `prompt()` accepts once the RPC is sent, or rejects `busy` while an active
