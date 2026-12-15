@@ -1,9 +1,11 @@
-/* oxlint-disable import/max-dependencies -- CLI tests compose the parser, both entrypoints, and runtime fixtures. */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+/* oxlint-disable import/max-dependencies, eslint/max-lines -- CLI lifecycle cases share the same entrypoint and stream fixtures. */
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Writable } from "node:stream";
 import { afterEach, expect, test, vi } from "vitest";
-import { executeBackend, runAll } from "../sea-trial/all.js";
+import { runAll } from "../sea-trial/all.js";
+import { executeBackend } from "../sea-trial/harness/backend-process.js";
 import { parseAllArgs, parseSeaTrialArgs } from "../sea-trial/cli.js";
 import { runSeaTrial, type SeaTrialDependencies } from "../sea-trial/main.js";
 import type { Backend } from "../sea-trial/harness/backends.js";
@@ -77,6 +79,8 @@ test("multi-backend arguments deduplicate targets and retain case filters", () =
   expect(parseAllArgs(["mock", "--backend", "scripted", "mock", "--case", "one", "--case", "one", "--concurrency", "2"], {})).toEqual({
     kind: "run", backends: ["mock", "scripted"], cases: ["one"], concurrency: 2, requireAvailable: false,
   });
+  expect(parseAllArgs([], { OAR_TEST_CONCURRENCY: "" })).toMatchObject({ kind: "run", concurrency: undefined });
+  expect(parseAllArgs([], { OAR_TEST_CONCURRENCY: "3" })).toMatchObject({ kind: "run", concurrency: undefined });
 });
 
 test.each(["0", "-1", "1.5", "nope", "9007199254740992"])("invalid concurrency %s is rejected before backend startup", async concurrency => {
@@ -180,6 +184,20 @@ test.each(["--help", "--list"])("all %s creates no run directory", async flag =>
   expect(out.stdout()).toContain(flag === "--help" ? "Usage:" : "mock");
 });
 
+test.each([
+  { name: "unknown backend", args: ["mock", "not-real", "--case", "installation.snapshot"], env: {} },
+  { name: "unknown case", args: ["mock", "--case", "not-real"], env: {} },
+  { name: "inherited case concurrency", args: ["mock"], env: { OAR_TEST_CONCURRENCY: "0" } },
+])("an invalid $name prevents every artifact and child launch", async ({ args, env }) => {
+  const out = output();
+  const resolveRunDir = vi.fn(() => tempDir());
+  const execute = vi.fn(async (target: string) => ({ target, code: 0, summary: [] }));
+  expect(await runAll(args, env, out.io, { resolveRunDir, execute })).toBe(1);
+  expect(resolveRunDir).not.toHaveBeenCalled();
+  expect(execute).not.toHaveBeenCalled();
+  expect(out.stderr()).toMatch(/^sea-trial all: /u);
+});
+
 test("all propagates case and availability options once and reports every result", async () => {
   const out = output();
   const runDir = tempDir();
@@ -214,6 +232,50 @@ test("a real all invocation forwards options to a mock child and closes its repo
   const report: unknown = JSON.parse(readFileSync(path.join(runDir, "report.json"), "utf8"));
   expect(report).toMatchObject({ results: [{ target: "mock", code: 0, summary: ["mock: 1 passed, 0 skipped, 0 failed"] }] });
   expect(readFileSync(path.join(runDir, "mock", "output.log"), "utf8")).toContain("mock: 1 passed, 0 skipped, 0 failed");
+}, 30_000);
+
+test("all accepts fixture selectors and registry runtimes beyond the default list", async () => {
+  const out = output();
+  const targets = ["antigravity-aimock", "dim-aimock", "opencode-shared", "claude", "cursor"];
+  expect(await runAll(targets, {}, out.io, {
+    resolveRunDir: () => tempDir(),
+    execute: async target => ({ target, code: 0, summary: [] }),
+  })).toBe(0);
+});
+
+test("one output log that cannot open does not prevent a healthy backend or the report", async () => {
+  const out = output();
+  const runDir = tempDir();
+  mkdirSync(path.join(runDir, "mock", "output.log"), { recursive: true });
+  expect(await runAll([
+    "mock", "scripted", "--case", "installation.snapshot", "--concurrency", "1",
+  ], process.env, out.io, { resolveRunDir: () => runDir })).toBe(1);
+  const report: unknown = JSON.parse(readFileSync(path.join(runDir, "report.json"), "utf8"));
+  expect(report).toMatchObject({ results: [
+    { target: "mock", code: null, summary: [expect.stringContaining("error:")] },
+    { target: "scripted", code: 0, summary: ["scripted: 1 passed, 0 skipped, 0 failed"] },
+  ] });
+  expect(out.stdout()).toContain("FAILED: mock");
+}, 30_000);
+
+test("a later output write failure waits for the child and fails only its backend", async () => {
+  const runDir = tempDir();
+  const result = await executeBackend("mock", {
+    runDir, env: process.env, cases: ["installation.snapshot"], requireAvailable: false,
+  }, () => {
+    const log = new Writable({
+      // oxlint-disable-next-line promise/prefer-await-to-callbacks -- Writable reports write failure through this callback.
+      write(_chunk, _encoding, callback) { callback(new Error("disk full")); },
+    });
+    queueMicrotask(() => { log.emit("open", 0); });
+    return log;
+  });
+  expect(result).toMatchObject({
+    target: "mock", code: null, summary: [
+      expect.stringContaining("error: output log: disk full"),
+      "mock: 1 passed, 0 skipped, 0 failed",
+    ],
+  });
 }, 30_000);
 
 test("a native spawn failure retains its diagnostic and finalizes the log", async () => {

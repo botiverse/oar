@@ -110,6 +110,7 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
   if (values.help === true) { return { kind: "help" }; }
   if (values.list === true) { return { kind: "list" }; }
   const backends = unique([...positionals, ...values.backend ?? []]);
+  environmentConcurrency(env.OAR_TEST_CONCURRENCY);
   return {
     kind: "run",
     backends: backends.length === 0 ? [...defaultBackends] : backends,

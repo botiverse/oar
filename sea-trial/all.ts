@@ -3,26 +3,15 @@
 // One invocation = one run directory (see harness/trace.ts): every backend's
 // trace and full output land together, plus a machine-readable report.json.
 // Stdout carries only grouped per-backend summaries.
-import { spawn } from "node:child_process";
-import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { trialCases } from "./cases/suite.js";
 import { allHelp, defaultBackends, parseAllArgs } from "./cli.js";
+import { isBackendId } from "./harness/backend-ids.js";
+import { executeBackend, type BackendProcessOptions, type BackendProcessResult } from "./harness/backend-process.js";
 import { resolveRunDir } from "./harness/trace.js";
 import { runBackends } from "./harness/parallel-backends.js";
-
-export interface BackendProcessResult {
-  readonly target: string;
-  readonly code: number | null;
-  readonly summary: readonly string[];
-}
-
-export interface BackendProcessOptions {
-  readonly runDir: string;
-  readonly env: NodeJS.ProcessEnv;
-  readonly cases: readonly string[];
-  readonly requireAvailable: boolean;
-}
 
 interface Output {
   readonly stdout: { write(text: string): unknown };
@@ -41,77 +30,6 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-interface SummaryReader {
-  readonly summary: string[];
-  write(chunk: Buffer | string): void;
-}
-
-function summaryReader(): SummaryReader {
-  const summary: string[] = [];
-  const maximumLineLength = 64 * 1024;
-  let buffer = "";
-  let skippingLine = false;
-  const include = (line: string): void => {
-    if (/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { summary.push(line); }
-  };
-  return {
-    summary,
-    write(chunk: Buffer | string): void {
-      let text = chunk.toString();
-      if (skippingLine) {
-        const newline = text.indexOf("\n");
-        if (newline === -1) { return; }
-        text = text.slice(newline + 1);
-        skippingLine = false;
-      }
-      const lines = `${buffer}${text}`.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (line.length <= maximumLineLength) { include(line); }
-      }
-      if (buffer.length > maximumLineLength) {
-        buffer = "";
-        skippingLine = true;
-      }
-    },
-  };
-}
-
-export async function executeBackend(target: string, options: BackendProcessOptions): Promise<BackendProcessResult> {
-  const backendDir = path.join(options.runDir, target);
-  mkdirSync(backendDir, { recursive: true });
-  const log = createWriteStream(path.join(backendDir, "output.log"));
-  const result = await new Promise<BackendProcessResult>((resolve) => {
-    const args = ["run", "sea-trial"];
-    if (options.requireAvailable) { args.push("--require-available"); }
-    for (const testCase of options.cases) { args.push("--case", testCase); }
-    const child = spawn("pnpm", args, {
-      env: { ...options.env, OAR_TEST: target, OAR_TRIAL_RUN_DIR: options.runDir },
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: process.platform === "win32",
-    });
-    const output = summaryReader();
-    let spawnError: string | null = null;
-    child.stdout.on("data", (chunk: Buffer | string) => {
-      const text = chunk.toString();
-      log.write(text);
-      output.write(text);
-    });
-    child.stderr.on("data", (chunk: Buffer | string) => { log.write(chunk.toString()); });
-    child.once("error", (error) => {
-      spawnError = errorText(error);
-      log.write(`sea-trial launcher: ${spawnError}\n`);
-    });
-    child.once("close", (code, signal) => {
-      output.write("\n");
-      if (spawnError !== null) { output.summary.unshift(`error: ${spawnError}`); }
-      if (signal !== null) { output.summary.push(`terminated by ${signal}`); }
-      log.end(() => { resolve({ target, code: spawnError === null ? code : null, summary: output.summary }); });
-    });
-  });
-  return result;
-}
-
 export async function runAll(
   args: readonly string[] = process.argv.slice(2),
   env: NodeJS.ProcessEnv = process.env,
@@ -121,7 +39,15 @@ export async function runAll(
   const deps = { ...production, ...overrides };
   const selection = ((): ReturnType<typeof parseAllArgs> | null => {
     try {
-      return parseAllArgs(args, env);
+      const parsed = parseAllArgs(args, env);
+      if (parsed.kind === "run") {
+        const knownCases = new Set(trialCases.map(testCase => testCase.id));
+        const unknownCases = parsed.cases.filter(testCase => !knownCases.has(testCase));
+        if (unknownCases.length > 0) { throw new Error(`unknown sea-trial case: ${unknownCases.join(", ")}`); }
+        const unknownBackends = parsed.backends.filter(target => !isBackendId(target));
+        if (unknownBackends.length > 0) { throw new Error(`unknown sea-trial backend: ${unknownBackends.join(", ")}`); }
+      }
+      return parsed;
     } catch (error) {
       io.stderr.write(`sea-trial all: ${errorText(error)}\n`);
       return null;

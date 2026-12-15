@@ -32,9 +32,13 @@ a concise diagnostic without a stack trace.
 
 `pnpm tsx sea-trial/all.ts [<backend>...]` retains its bounded multi-process
 execution and accepts repeated `--backend`, `--case`, `--concurrency`, and
-`--require-available` options. Backend ids are deduplicated. Case and
-availability options reach every child, one failed launch does not cancel the
-others, and `report.json` records launch failures with a null exit code. A
+`--require-available` options. Backend ids are deduplicated. Every case and
+backend id, including selectors outside the default list, plus inherited case
+concurrency, is validated before creating a run directory or launching a child.
+Case and availability options reach every child, one failed launch does not
+cancel the others, and `report.json` records launch failures with a null exit
+code. Each output log opens before its child starts; later log errors retain a
+diagnostic, wait for that child, and do not discard other backend results. A
 backend finishes only after its stdio closes and its output log is finalized.
 Both commands return through `process.exitCode`, allowing buffered output to
 flush; all selected backends stop their fixtures on success and failure.
