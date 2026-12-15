@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import { codexUpgrade } from "../packages/oar/src/runtimes/codex/update.js";
 import type { AvailableInstallation } from "../packages/oar/src/contracts/installation.js";
-import { fakeRuntime as makeFakeRuntime } from "./fixtures/update-fixtures.js";
+import { fakeRuntime as makeFakeRuntime, printingExecutable } from "./fixtures/update-fixtures.js";
 
 let dir = "";
 
@@ -73,4 +73,42 @@ test("codexUpgrade keeps unrelated codex update failures as failed", async () =>
     exitCode: 3,
     output: "Error: network unreachable\n",
   });
+});
+
+test("codexUpgrade keeps exit-0 unreadable version read-back as failed", async () => {
+  const unreadable = printingExecutable({
+    dir,
+    name: "codex-exit0-unreadable",
+    line: "Error: Could not detect the Codex installation method.",
+    exitCode: 0,
+  });
+  const result = await codexUpgrade(executable(unreadable, "codex-cli 0.167.0-alpha.4.1"));
+  assert.equal(result.kind, "failed");
+  assert.equal(result.exitCode, 0);
+});
+
+test("codexUpgrade keeps permission_denied failures even when output contains the unmanaged line", async () => {
+  const output = "npm error code EACCES\nError: Could not detect the Codex installation method.\n";
+  const fake = makeFakeRuntime(dir, "codex-eacces-and-phrase", {
+    version: "0.167.0-alpha.4.1",
+    target: "0.177.0",
+    mode: "fail",
+    doctorOutput: "not json",
+    failureOutput: output,
+  });
+  const result = await codexUpgrade(executable(fake.command, "codex-cli 0.167.0-alpha.4.1"));
+  assert.deepEqual(result, { kind: "failed", reason: "permission_denied", exitCode: 3, output });
+});
+
+test("codexUpgrade keeps errors that only quote the unmanaged phrase mid-line as failed", async () => {
+  const output = "wrapper failed: Error: Could not detect the Codex installation method.\n";
+  const fake = makeFakeRuntime(dir, "codex-quoted-phrase", {
+    version: "0.167.0-alpha.4.1",
+    target: "0.177.0",
+    mode: "fail",
+    doctorOutput: "not json",
+    failureOutput: output,
+  });
+  const result = await codexUpgrade(executable(fake.command, "codex-cli 0.167.0-alpha.4.1"));
+  assert.deepEqual(result, { kind: "failed", reason: "unknown", exitCode: 3, output });
 });

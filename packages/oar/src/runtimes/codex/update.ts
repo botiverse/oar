@@ -17,7 +17,7 @@ const UNMANAGED_DETAIL = "codex update cannot update this copy";
  * install method it does not recognize (for example a copied binary or IDE-managed
  * copy on Windows). Checked only after `codex doctor --json` could not short-circuit.
  */
-const CODEX_UNMANAGED_UPDATE_OUTPUT = /Could not detect the Codex installation method/u;
+const CODEX_UNMANAGED_UPDATE_OUTPUT = /^Error: Could not detect the Codex installation method\./mu;
 
 /**
  * Codex's own check is the `updates.status` row of `codex doctor --json`
@@ -75,8 +75,9 @@ export async function codexUpgrade(installation: AvailableInstallation | Version
   const result = await upgradeExecutable(installation, { check: codexCheckUpdate, args: ["update"] }, options);
   if (
     result.kind === "failed"
-    && result.reason !== "timed_out"
+    && result.reason === "unknown"
     && result.exitCode !== null
+    && result.exitCode !== 0
     && CODEX_UNMANAGED_UPDATE_OUTPUT.test(result.output)
   ) {
     return { kind: "unsupported", reason: "unsupported_installation", detail: UNMANAGED_DETAIL };
