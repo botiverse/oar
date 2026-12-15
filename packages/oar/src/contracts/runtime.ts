@@ -10,6 +10,7 @@ import { type PlacementRequest, type RuntimePlacementOptions, placementSession }
 import type { UpdateChecker, Upgrader } from "./update.js";
 import type { AskSideQuestion } from "./side-question.js";
 import type { ContextUsageCapability } from "./context-usage.js";
+import type { Dictation } from "./dictation.js";
 import type { ManualCompaction } from "./compaction.js";
 import type { ModelLister } from "./list-models.js";
 import type { ProviderAuthReader } from "./provider-auth.js";
@@ -205,6 +206,8 @@ export interface Runtime extends RuntimeInventories {
    */
   readonly inspectLimitResets?: LimitResetInspector;
   readonly listModels?: ModelLister;
+  /** Absent without native standalone speech recognition. Check sources for this installation before recording. */
+  readonly dictation?: Dictation;
   /** Read only: the version the runtime's own updater would install. */
   readonly checkUpdate?: UpdateChecker;
   /** Runs the runtime's own updater; changes the machine, so only on the host's explicit call. */

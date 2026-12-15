@@ -44,6 +44,10 @@ export const dshRuntime = defineRedactedRuntime({
     maxTokens: { provided: "immediate", omitted: "default" },
   },
   installation: dshInstallation, install: dshInstall, installPlan: dshInstallPlan,
+  dictation: {
+    sources: onFirstCall(async () => { const { sources } = await import("./dictation.js"); return sources; }),
+    transcribe: onFirstCall(async () => { const { transcribe } = await import("./dictation.js"); return transcribe; }),
+  },
   listModels: onFirstCall(async () => { const { dshListModels } = await import("./list-models.js"); return dshListModels; }),
   skills: onFirstCall(async () => { const { dshSkills } = await import("./skills.js"); return dshSkills; }),
   session: onFirstCall(async () => { const { dshSession } = await import("./session.js"); return dshSession; }),

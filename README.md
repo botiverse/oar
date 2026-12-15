@@ -274,7 +274,16 @@ from `@botiverse/oar/runtimes/codex` to connect a browser over WebRTC.
 Subscribe with `onEvent()` before calling `startWebrtc({ sdp })` to display
 partial (`transcript_delta`) and final (`transcript_done`) transcripts as
 Codex sends them. ASR here is part of the experimental Codex voice session.
-OAR has no standalone audio transcription API.
+
+For a draft the user can edit before sending, check `runtime.dictation`.
+[DeepSeek Harness](docs/runtimes/dsh.md#standalone-dictation) can transcribe
+a complete recording without starting an agent turn. List sources first,
+then select the recognizer and where the audio will be processed.
+
+```sh
+oar dictation dsh
+oar dictation dsh note.wav --source sensevoice-local --location host-local
+```
 
 ## Without a session
 

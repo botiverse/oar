@@ -1,6 +1,7 @@
 import type { AvailableInstallation, InstallationProbe } from "../contracts/installation.js";
 import type { RuntimeLogin } from "../contracts/login.js";
 import type { RuntimePlacementOptions } from "../contracts/placement.js";
+import type { Dictation } from "../contracts/dictation.js";
 import type { ProviderLoginInteraction, ProviderLoginPrompt } from "../contracts/provider-auth.js";
 import { defineRuntime, type DefinedRuntime, type RuntimeDefinition } from "../contracts/runtime.js";
 import type { SessionOptions } from "../contracts/session-options.js";
@@ -86,6 +87,18 @@ function redactRuntimeLogin(login: RuntimeLogin): RuntimeLogin {
   };
 }
 
+function redactDictation(service: Dictation): Dictation {
+  const transcribe = redactEnvQuery(service.transcribe);
+  return {
+    sources: redactEnvQuery(service.sources),
+    async transcribe(installation, options) {
+      // Capture the chosen destination before a lazy adapter import can yield.
+      const result = await transcribe(installation, { ...options, source: { ...options.source } });
+      return result;
+    },
+  };
+}
+
 /**
  * Wrap every non-session `options.env` method present on a runtime definition
  * before handing it to `defineRuntime`, so `withPlacement()` keeps the same
@@ -95,6 +108,7 @@ export function redactRuntimeReaders<const T extends RuntimeDefinition>(runtime:
   return {
     ...runtime,
     ...(runtime.installation === undefined ? {} : { installation: redactInstallation(runtime.installation) }),
+    ...(runtime.dictation === undefined ? {} : { dictation: redactDictation(runtime.dictation) }),
     ...(runtime.listModels === undefined ? {} : { listModels: redactEnvQuery(runtime.listModels) }),
     ...(runtime.skills === undefined ? {} : { skills: redactEnvQuery(runtime.skills) }),
     ...(runtime.commands === undefined ? {} : { commands: redactEnvQuery(runtime.commands) }),
@@ -113,7 +127,7 @@ export function redactRuntimeReaders<const T extends RuntimeDefinition>(runtime:
 
 /**
  * Build a runtime whose non-session `options.env` methods (`installation`,
- * `listModels`, `skills`, `commands`, `mcpServers`, `tools`, `accountUsage`,
+ * `dictation`, `listModels`, `skills`, `commands`, `mcpServers`, `tools`, `accountUsage`,
  * `redeemLimitReset`, `inspectLimitResets`, `authStatus`, `providers`,
  * `login`, `logout`, `sideQuestion`) redact explicit env credentials from
  * resolved results, login interaction callbacks, and thrown errors.

@@ -28,6 +28,7 @@ const SESSION_LOG_PLUGIN_ID = "session-log-deepseek";
 const SESSION_LOG_PLUGIN_NAME = "@deepseek-ai/dsh-session-log-deepseek";
 
 export interface DshLaunchOptions {
+  readonly speechPlugins?: readonly object[];
   readonly disableSessionLogUpload?: boolean;
   readonly signal?: AbortSignal;
   readonly profileWait?: DshProfileWait;
@@ -47,7 +48,7 @@ export async function launchDsh(command: string, cwd: string, env: NodeJS.Proces
     const bridgeConfig = disableSessionLogUpload ? { sessionLogPlugin: { id: SESSION_LOG_PLUGIN_ID, name: SESSION_LOG_PLUGIN_NAME } } : {};
     const patchRows: readonly unknown[] = [
       { id: "acp", disabled: true },
-      { insert: [{ id: "oar-dsh-bridge", name: pathToFileURL(bridge).href, config: bridgeConfig }] },
+      { insert: [...(options.speechPlugins ?? []), { id: "oar-dsh-bridge", name: pathToFileURL(bridge).href, config: bridgeConfig }] },
       ...(disableSessionLogUpload ? [{ id: SESSION_LOG_PLUGIN_ID, name: SESSION_LOG_PLUGIN_NAME, config: { enabled: false } }] : []),
     ];
     await writeFile(patchPath, JSON.stringify(patchRows), { mode: 0o600, flag: "wx" });
@@ -58,7 +59,7 @@ export async function launchDsh(command: string, cwd: string, env: NodeJS.Proces
     const finish = await acquireDshProfile(env, cwd, signal, options.profileWait);
     release = finish;
     signal?.throwIfAborted();
-    const child = spawnLineProcess(command, ["--profile", "acp", "--patch", patch], { cwd, env, killTree: true, shutdown: "stdin" });
+    const child = spawnLineProcess(command, ["--profile", "acp", "--patch", patch], { cwd, env, killTree: true, shutdown: "stdin", ...(options.speechPlugins === undefined ? {} : { inheritStderr: false }) });
     child.onExit(() => { finish(); directory.remove(); });
     await child.spawned;
     return { child, profileLoaded: finish, directory };

@@ -19,6 +19,23 @@ describe.skipIf(!dshEnabled)("DSH native sessions", () => {
     assert.ok((compareSemver(installation.version, DSH_MINIMUM_VERSION) ?? -1) >= 0, installation.version);
   }, 30_000);
 
+  test("standalone speech reports missing local assets and login without preparing or sending", async () => {
+    const installation = await dshInstallation();
+    assert.ok(installation.kind === "available" && installation.via === "executable");
+    await withKeylessDshHome(async ({ cwd, env }) => {
+      const catalog = await dshRuntime.dictation.sources(installation, { cwd, env });
+      if ((compareSemver(installation.version ?? "", "0.3.0-rc.2") ?? -1) < 0) {
+        expect(catalog.kind).toBe("unsupported");
+        return;
+      }
+      assert.ok(catalog.kind === "ok");
+      expect(catalog.sources).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: "sensevoice-local", location: "host-local", state: "needs_preparation" }),
+        expect.objectContaining({ id: "deepseek-asr", location: "cloud", state: "sign_in_required" }),
+      ]));
+    });
+  }, 60_000);
+
   test("listModels reads the native catalog of the configured route, with its effort menu and default", async () => {
     await withDshFixture(() => say("never"), async ({ aimock, installation, provider }) => {
       const listed = await dshRuntime.listModels(installation, { cwd: aimock.cwd, env: aimock.env });

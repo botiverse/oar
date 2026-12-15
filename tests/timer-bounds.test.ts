@@ -145,6 +145,8 @@ const COVERED_CONTRACT_TIMER_OPTIONS: readonly string[] = [
   "account-usage.ts:LimitResetInspectOptions.timeoutMs",
   "account-usage.ts:LimitResetOptions.timeoutMs",
   "compaction.ts:CompactionOptions.timeoutMs",
+  "dictation.ts:DictationOptions.timeoutMs",
+  "dictation.ts:TranscribeOptions.timeoutMs",
   "install.ts:InstallOptions.timeoutMs",
   "installation.ts:InstallationProbeOptions.timeoutMs",
   "inventory.ts:InventoryOptions.timeoutMs",
