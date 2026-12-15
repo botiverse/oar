@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import { devinRuntime, type LoginResult } from "../../packages/oar/src/index.js";
 import { parseDevinAuthStatus } from "../../packages/oar/src/runtimes/devin/auth.js";
 
 const SYNTHETIC_AUTH_CODE = "synthetic-pkce-authorization-code";
@@ -555,12 +556,68 @@ async function main(): Promise<void> {
     assert.equal(parseDevinAuthStatus(afterLogoutStatusRun.stdout).kind, "logged_out");
     assert.equal(state.browserPageLoads, 0);
 
+    // Repeat through the public host contract and the system script utility.
+    const installation = { kind: "available", via: "executable", command: devinCommand, version: versionRun.stdout.split(" ")[1] ?? "" } as const;
+    const overlay = { ...env, WINDSURF_API_KEY: null };
+    const options = { env: overlay, openBrowser: false, timeoutMs: 20_000 };
+    const launches = countLauncherIntercepts(markerFile);
+    let links = 0;
+    const login = async (): Promise<LoginResult> => {
+      const result = await devinRuntime.login(installation, {
+        onEvent(event) {
+          assert.equal(event.kind, "auth_url");
+          const url = new URL(event.url);
+          assert.equal(url.origin, `http://localhost:${state.port}`);
+          const qs = url.searchParams;
+          state.expected = {
+            state: qs.get("state") ?? "", challenge: qs.get("code_challenge") ?? "",
+            method: qs.get("code_challenge_method") ?? "", marker: qs.get("cli_pkce_marker") ?? "",
+          };
+          links += 1;
+        },
+        async prompt(prompt) {
+          assert.equal(prompt.kind, "manual_code");
+          await Promise.resolve();
+          return SYNTHETIC_AUTH_CODE;
+        },
+      }, options);
+      return result;
+    };
+    state.pkceVerified = false;
+    const initialLogin = await login();
+    assert.equal(initialLogin.kind, "logged_in");
+    assert.equal(links, 1);
+    assert.ok(state.pkceVerified);
+    const existingLogin = await login();
+    assert.equal(existingLogin.kind, "logged_in");
+    const fresh = readFileSync(credsPath, "utf8");
+    const rejected = fresh.replace(VALID_STORED_KEY, REJECTED_STORED_KEY);
+    writeFileSync(credsPath, rejected);
+    const refused = await login();
+    assert.ok(refused.kind === "failed" && refused.reason === "not_logged_in");
+    assert.equal(readFileSync(credsPath, "utf8"), rejected);
+    assert.equal(links, 1);
+    const loggedOut = await devinRuntime.logout(installation, { env: overlay });
+    assert.equal(loggedOut.kind, "logged_out");
+    assert.ok(!existsSync(credsPath));
+    const abort = new AbortController();
+    const cancelled = await devinRuntime.login(installation, {
+      signal: abort.signal,
+      onEvent() { abort.abort(); },
+      prompt() { throw new Error("never prompt after abort"); },
+    }, options);
+    assert.equal(cancelled.kind, "cancelled");
+    assert.equal(countLauncherIntercepts(markerFile), launches);
+    assert.equal(state.browserPageLoads, 0);
+    assert.ok(!existsSync(credsPath));
+
     const summary = {
       platform: process.platform,
       version: versionRun.stdout.trim(),
       browserOpens: state.browserPageLoads,
       launcherIntercepts: countLauncherIntercepts(markerFile),
       checks: {
+        oarLoginStatusLogoutAndCancel: true,
         initialLoggedOut: true,
         detachedNonTtyRejected: true,
         ptyManualPkceLogin: true,
