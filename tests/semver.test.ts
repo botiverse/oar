@@ -36,6 +36,13 @@ test.each([
   expect(extractSemver(`runtime ${input}`)).toBeUndefined();
 });
 
+test("numeric identifiers retain precedence beyond the safe-integer range", () => {
+  expect(compareSemver("9007199254740993.0.0", "9007199254740992.0.0")).toBeGreaterThan(0);
+  expect(compareSemver("1.0.0-9007199254740992", "1.0.0-9007199254740993")).toBeLessThan(0);
+  expect(compareSemver("1.0.0-9007199254740993", "1.0.0-alpha")).toBeLessThan(0);
+  expect(compareSemver("9007199254740993.0.0", "9007199254740993.0.0")).toBe(0);
+});
+
 test("build metadata does not affect precedence", () => {
   expect(compareSemver("1.2.3+one", "1.2.3+two")).toBe(0);
   expect(compareSemver("1.2.3-rc.1+one", "1.2.3+two")).toBeLessThan(0);
