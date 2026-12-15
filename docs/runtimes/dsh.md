@@ -18,6 +18,7 @@ The later rows list the platforms and controls measured for those releases.
 | 0.2.2-rc.1 (`latest` and `next` on November 5) | 18 passed | 18 passed, 1 skipped by capability |
 | 0.2.2-rc.3 | All 15 [file and shell controls](../../experiments/dsh-option-boundaries/README.md#session-scoped-writable-roots-and-shell-jobs) passed on Linux x64 and macOS arm64, including writable roots on open and resume. | Focused probes only |
 | 0.2.2-rc.5 | All 15 writable-root controls passed on Linux x64. On Linux, [automatic and manual compaction](../../experiments/dsh-option-boundaries/README.md#image-input-and-compaction) reported matching boundaries. | Focused probes only |
+| 0.3.0-rc.2 | Linux x64 [local provider checks](../../experiments/runtime-version-checks/2026-12-14.md) passed 63 vendor tests and failed seven on resumed prompts, unknown tool names, error reporting and default log upload. | 19 passed, 1 skipped |
 
 The [daily version inventory](../../experiments/runtime-versions.ts) compares
 `@deepseek-ai/dsh`'s npm `latest` with `OAR_DSH_BIN` or `dsh` on PATH. Each new
@@ -388,10 +389,13 @@ those autonomous hooks.
 `disallowedTools` calls native `agent.scope.ctx.tools.restrict({ deny })` in
 setup. Denied tools disappear from model declarations and a forged call is
 rejected by the native tool lookup. OAR checks after creation hooks that the
-requested tools remain unavailable before queued input can run. Unknown,
-scope-only or reserved transport names are refused with
-`UnsupportedOptionError`; use native global tool names such as `bash` or
+requested tools remain unavailable before queued input can run. On 0.2.2-rc.5,
+unknown, scope-only or reserved transport names are refused with
+`UnsupportedOptionError`. Use native global tool names such as `bash` or
 `pwsh`. A creation hook that shadows a denied tool also causes refusal.
+On 0.3.0-rc.2, denying an unknown name instead allowed the session to open.
+A scripted call to that name failed with an unknown tool error. A denied
+`bash` remained unavailable on both versions.
 Supply the list again on resume. Omission or an empty list adds no OAR
 restriction. Native children have separate scopes; this is tool selection,
 not an OS sandbox or an inherited security boundary.
@@ -402,6 +406,13 @@ forged calls, opening failures and two agents in one process. Windows native
 execution is not part of this observation.
 
 ## System prompts
+
+**Hosts that replace system prompts on resume should avoid DSH 0.3.0-rc.2.**
+In [Linux loopback tests](../../experiments/runtime-version-checks/2026-12-14.md#dsh-resume-roles),
+0.2.2-rc.5 sent the replacement as the system message. With 0.3.0-rc.2,
+the provider received the old system message and the new text in a user
+message. Both versions recorded the new marker in a native `system/message`
+event. Check the outgoing message roles when verifying resume behavior.
 
 The bridge registers a literal section in the agent's own native scope, inside
 DSH's setup barrier before creation hooks can start a turn. `systemPrompt` is a
@@ -418,8 +429,9 @@ contribution survives. A native complete prompt that conflicts with replacement
 or suppresses an append is refused at open with `UnsupportedOptionError`, before
 a provider request. It is not silently combined with a competing complete prompt.
 
-On ordinary resume, supplied text takes effect at the first resumed request;
-omitting both options restores the native default prompt. The scoped registration
+On 0.2.1-rc.5 and 0.2.2-rc.1, supplied text takes effect on the first
+request after ordinary resume. Omitting both options restores the native
+default prompt. The scoped registration
 is rebuilt on every open, not recovered from the saved prompt event. Hosts must
 supply their intended options on each resume. Native sibling agents in the same
 process keep independent prompts. A native `subagent` starts with its own default
