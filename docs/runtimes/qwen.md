@@ -13,7 +13,7 @@ observed on Linux with a local scripted OpenAI provider on 2026-10-23.
 The source's `packages/cli/src/nonInteractive/session.ts` and
 `control/controllers/systemController.ts` define this interface.
 
-The latest Linux check used npm **0.28.0** on 2026-11-18. Qwen reported
+The 2026-11-18 Linux check used npm **0.28.0**. Qwen reported
 measured context usage on fresh and resumed turns. OAR model listing returned
 `unauthenticated` with no auth type selected and returned the native catalog
 with a settings-backed provider. See the [context usage](../../experiments/qwen-native/context-usage-2026-11-18.md)
@@ -231,8 +231,8 @@ to the October 25 MCP observations. Both mechanisms predate 0.26.5.
 factory exported by the root and `@botiverse/oar/runtimes/qwen`. It returns
 `listProviders()` and `connect(options)`, not the Pi facade's OAuth, logout
 or credential-status methods: Qwen's native extensions expose none of those.
-Each operation starts `qwen --acp`, initializes it, sends exactly one provider
-request, then terminates its process tree and awaits exit. No conversation or
+For each operation OAR starts `qwen --acp`, initializes it, sends one ACP
+provider request, then terminates its process tree and awaits exit. No conversation or
 prompt is created. The default 30-second total budget covers initialization
 and the request; bounded process cleanup follows. The factory itself starts
 no process. `cwd` defaults to the host's directory; `env` has the same overlay
@@ -259,14 +259,23 @@ to user settings when scope was omitted**; that is not an OAR default.
 Qwen owns validation and writes through its native install plan. OAR never
 edits settings files or clears credentials before connecting.
 
-The result's `success: true` means Qwen completed configuration, **not that
-the provider accepted the key**. The local endpoint received zero requests
-in the probe, even though it would reject authentication. Run a turn if the
-host needs to verify provider acceptance. Keys supplied to connect travel
-only on ACP stdin, never in argv or an added environment variable. Stderr is
-not forwarded, including with `OAR_CHILD_STDERR=inherit`. There is no OAR
-record stream for these calls. Native settings store the key; workspace scope
-therefore intentionally writes a credential into the workspace configuration.
+**A successful connect confirms configuration only.** OAR passes a supplied
+key to Qwen on ACP stdin and keeps it out of argv and added environment
+variables. Qwen stores the key in native settings. Workspace scope therefore
+writes a credential into the workspace. OAR suppresses stderr even with
+`OAR_CHILD_STDERR=inherit` and creates no record stream for these calls.
+
+**Qwen itself can send authenticated HTTP requests before any prompt.**
+In the Linux loopback [comparison](../../experiments/runtime-version-checks/2026-12-15.md#qwen-local-provider-requests),
+0.30.1 made zero HTTP requests during setup, model listing and session open.
+With the same custom OpenAI-compatible provider, 0.30.2 and 0.30.3 sent
+`GET /v1/models` and `GET /props`, both with an `Authorization` header.
+The endpoint returned 401 to every GET. Both initial configuration and
+reconnection still succeeded, so neither result establishes key validity.
+The probes also ran during `listProviders()`, `listModels()` and session open.
+Among these checks, only `qwenRuntime.authStatus` guarantees
+a local check. It reports user and system credential presence without
+contacting the provider.
 
 Failures throw `QwenProviderAuthError`. `kind: "native"` preserves Qwen's
 numeric ACP `code` (observed `-32602` for invalid parameters and `-32603` for
@@ -345,6 +354,9 @@ the cost regression disables that background feature only in its isolated
 fixture and requires exactly one provider request per root turn. The same
 adapter control passed on 0.27.4. CI now pins 0.30.1 after the
 [three-platform candidate run](https://github.com/botiverse/oar/actions/runs/49481007152).
+On 0.30.2 and 0.30.3, the same three turns across two processes produced
+eight additional startup GETs. All three `get_context_usage` windows still
+had zero provider requests in the [local control](../../experiments/runtime-version-checks/2026-12-15.md#qwen-local-provider-requests).
 See [native frames, cost and reproduction](../../experiments/qwen-native/context-usage-2026-11-18.md).
 
 ### Turn work and failures
@@ -409,6 +421,11 @@ probe reproduces this on every checked release through 0.27.4 (1,534 ms
 Upstream's [source analysis](https://github.com/QwenLM/qwen-code/issues/15796#issuecomment-6469876861)
 confirms that initialization readiness follows the SDK initialize reply;
 it is not a released fix.
+
+On 0.30.2 and 0.30.3 the [lock probe](../../experiments/runtime-version-checks/2026-12-15.md#qwen-local-provider-requests)
+counted four metadata GETs by initialization and failed its zero-request
+assertion. The vendor case still reported `Extension store is busy` before
+any chat POST.
 
 Serializing launches only through the initialize response is insufficient.
 Therefore this failure can arrive at the **first prompt**, as
