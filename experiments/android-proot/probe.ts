@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { defaultRuntimes, type InstallationSnapshot, type Session } from "../../packages/oar/src/index.js";
+import { extractSemver } from "../../packages/oar/src/shared/semver.js";
 
 interface Check { readonly ok: boolean; readonly detail: string }
 type CheckStage = "temp" | "loopbackIpv4" | "procfs";
@@ -41,8 +42,9 @@ export function publicSession(outcome: SessionOutcome, _error?: unknown): Sessio
 }
 
 export function versionToken(raw: string | undefined): string | undefined {
-  if (raw === undefined) { return undefined; }
-  return /(?:^|\s)v?(?<version>(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[A-Za-z\d.-]+)?)(?=\s|$)/u.exec(raw)?.groups?.version;
+  const token = extractSemver(raw);
+  if (token === undefined || raw === undefined) { return undefined; }
+  return raw.split(/\s+/u).some((field) => field === token || field === `v${token}`) ? token : undefined;
 }
 
 export function publicInstallation(installation: InstallationSnapshot | "failed" | undefined): Record<string, unknown> | undefined | "failed" {

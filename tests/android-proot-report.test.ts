@@ -45,5 +45,9 @@ test("serialized reports retain outcomes and structured codes without native tex
 test("invalid version banners are omitted and supported prerelease tokens survive", () => {
   expect(publicInstallation({ kind: "available", via: "executable", command: MARKER, version: MARKER })).toEqual({ kind: "available", via: "executable" });
   expect(versionToken("dsh 0.2.2-rc.5")).toBe("0.2.2-rc.5");
+  expect(versionToken("codex-cli 0.174.0+build.7")).toBe("0.174.0+build.7");
+  expect(versionToken("codex-cli 0.105.0+meta+1.2.3")).toBeUndefined();
+  expect(versionToken("codex-cli 0.174.0-PRIVATE-MARKER@example.test")).toBeUndefined();
+  expect(versionToken("launcher /private/1.2.3-PRIVATE-MARKER/bin")).toBeUndefined();
   expect(versionToken(`1.2.3.4 ${MARKER}`)).toBeUndefined();
 });
