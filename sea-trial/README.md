@@ -19,6 +19,31 @@
 Layer rule (see docs/development.md): the assertion channel decides where a test
 lives. Artifacts land under ./oar-trial-run/ per run.
 
+## Command-line selection
+
+`pnpm sea-trial` runs the mock backend by default. Positional arguments and
+repeated `--case <id>` select cases; duplicates run once, and unknown ids fail
+before a fixture starts. `--backend <id>` overrides `OAR_TEST`,
+`--concurrency <n>` overrides `OAR_TEST_CONCURRENCY`, and
+`--require-available` has the same effect as `OAR_TEST_REQUIRE_AVAILABLE=1`.
+Concurrency must be a positive safe integer. `--list` prints case ids and
+`--help` prints all options; neither starts a backend. Invalid invocations print
+a concise diagnostic without a stack trace.
+
+`pnpm tsx sea-trial/all.ts [<backend>...]` retains its bounded multi-process
+execution and accepts repeated `--backend`, `--case`, `--concurrency`, and
+`--require-available` options. Backend ids are deduplicated. Every case and
+backend id, including selectors outside the default list, plus inherited case
+concurrency, is validated before creating a run directory or launching a child.
+Case and availability options reach every child, one failed launch does not
+cancel the others, and `report.json` records launch failures with a null exit
+code. Each output log opens before its child starts; later log errors retain a
+diagnostic, wait for that child, and do not discard other backend results. A
+backend finishes only after its stdio closes and its output log is finalized.
+Both commands return through `process.exitCode`, allowing buffered output to
+flush; all selected backends stop their fixtures on success and failure.
+`all.ts --list` prints the default backend set without creating a run directory.
+
 A rejected session open records `session_open_failed` with the case ID and the
 adapter's error. When the ACP process exits during startup, this preserves
 its exit code or signal and bounded, redacted stderr tail. A standalone

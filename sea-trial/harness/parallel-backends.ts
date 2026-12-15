@@ -5,8 +5,10 @@ export async function runBackends<T>(
   targets: readonly string[],
   run: (target: string) => Promise<T>,
   cores = availableParallelism(),
+  requestedConcurrency?: number,
 ): Promise<T[]> {
-  const concurrency = Math.max(1, Math.min(4, Math.floor(cores / 2)));
+  const concurrency = requestedConcurrency ?? Math.max(1, Math.min(4, Math.floor(cores / 2)));
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) { throw new RangeError("backend concurrency must be a positive safe integer"); }
   const results: T[] = [];
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(concurrency, targets.length) }, async () => {

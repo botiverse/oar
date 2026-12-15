@@ -3,62 +3,86 @@
 // One invocation = one run directory (see harness/trace.ts): every backend's
 // trace and full output land together, plus a machine-readable report.json.
 // Stdout carries only grouped per-backend summaries.
-// Usage: tsx sea-trial/all.ts [backend...]   (default: mock + the aimocks)
-import { spawn } from "node:child_process";
-import { createWriteStream, mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { trialCases } from "./cases/suite.js";
+import { allHelp, defaultBackends, parseAllArgs } from "./cli.js";
+import { isBackendId } from "./harness/backend-ids.js";
+import { executeBackend, type BackendProcessOptions, type BackendProcessResult } from "./harness/backend-process.js";
 import { resolveRunDir } from "./harness/trace.js";
 import { runBackends } from "./harness/parallel-backends.js";
 
-const backends = process.argv.slice(2);
-const targets = backends.length > 0 ? backends : ["mock", "mock-shared", "mock-isolated", "claude-aimock", "codex-aimock", "pi-aimock", "pi-rpc-aimock", "pi-durable-aimock", "qwen-aimock", "qoder-native", "codebuddy-aimock", "dsh-aimock", "factory-aimock", "grok-aimock", "kimi-aimock", "opencode-aimock", "bottega-aimock"];
-const runDir = resolveRunDir();
-
-const results = await runBackends(targets, async (target) => {
-  const backendDir = path.join(runDir, target);
-  mkdirSync(backendDir, { recursive: true });
-  const log = createWriteStream(path.join(backendDir, "output.log"));
-  const result = await new Promise<{ target: string; code: number | null; summary: string[] }>((resolve) => {
-    const child = spawn("pnpm", ["run", "sea-trial"], {
-      env: { ...process.env, OAR_TEST: target, OAR_TRIAL_RUN_DIR: runDir },
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: process.platform === "win32",
-    });
-    const summary: string[] = [];
-    let buffer = "";
-    child.stdout.on("data", (chunk: Buffer | string) => {
-      const text = chunk.toString();
-      log.write(text);
-      buffer += text;
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) {
-          summary.push(line);
-        }
-      }
-    });
-    child.stderr.on("data", (chunk: Buffer | string) => {
-      log.write(chunk.toString());
-    });
-    child.on("exit", (code) => {
-      log.end();
-      resolve({ target, code, summary });
-    });
-  });
-  return result;
-});
-
-writeFileSync(path.join(runDir, "report.json"), `${JSON.stringify({ runDir, results }, null, 2)}\n`);
-for (const result of results) {
-  process.stdout.write(`── ${result.target} ${result.code === 0 ? "✓" : "✗"}\n`);
-  for (const line of result.summary) {
-    process.stdout.write(`   ${line}\n`);
-  }
+interface Output {
+  readonly stdout: { write(text: string): unknown };
+  readonly stderr: { write(text: string): unknown };
 }
-const failed = results.filter((result) => result.code !== 0);
-process.stdout.write(`artifacts: ${runDir}\n`);
-process.stdout.write(failed.length === 0
-  ? `all ${results.length} backends clean\n`
-  : `FAILED: ${failed.map((result) => result.target).join(", ")}\n`);
-process.exit(failed.length === 0 ? 0 : 1);
+
+export interface AllDependencies {
+  readonly execute: (target: string, options: BackendProcessOptions) => Promise<BackendProcessResult>;
+  readonly resolveRunDir: typeof resolveRunDir;
+  readonly runBackends: typeof runBackends;
+}
+
+const production: AllDependencies = { execute: executeBackend, resolveRunDir, runBackends };
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export async function runAll(
+  args: readonly string[] = process.argv.slice(2),
+  env: NodeJS.ProcessEnv = process.env,
+  io: Output = process,
+  overrides: Partial<AllDependencies> = {},
+): Promise<number> {
+  const deps = { ...production, ...overrides };
+  const selection = ((): ReturnType<typeof parseAllArgs> | null => {
+    try {
+      const parsed = parseAllArgs(args, env);
+      if (parsed.kind === "run") {
+        const knownCases = new Set(trialCases.map(testCase => testCase.id));
+        const unknownCases = parsed.cases.filter(testCase => !knownCases.has(testCase));
+        if (unknownCases.length > 0) { throw new Error(`unknown sea-trial case: ${unknownCases.join(", ")}`); }
+        const unknownBackends = parsed.backends.filter(target => !isBackendId(target));
+        if (unknownBackends.length > 0) { throw new Error(`unknown sea-trial backend: ${unknownBackends.join(", ")}`); }
+      }
+      return parsed;
+    } catch (error) {
+      io.stderr.write(`sea-trial all: ${errorText(error)}\n`);
+      return null;
+    }
+  })();
+  if (selection === null) { return 1; }
+  if (selection.kind !== "run") {
+    io.stdout.write(selection.kind === "help" ? allHelp : `${defaultBackends.join("\n")}\n`);
+    return 0;
+  }
+
+  const runDir = deps.resolveRunDir();
+  const results = await deps.runBackends(selection.backends, async target => {
+    try {
+      return await deps.execute(target, {
+        runDir, env, cases: selection.cases, requireAvailable: selection.requireAvailable,
+      });
+    } catch (error) {
+      return { target, code: null, summary: [`error: ${errorText(error)}`] };
+    }
+  }, undefined, selection.concurrency);
+
+  writeFileSync(path.join(runDir, "report.json"), `${JSON.stringify({ runDir, results }, null, 2)}\n`);
+  for (const result of results) {
+    io.stdout.write(`── ${result.target} ${result.code === 0 ? "✓" : "✗"}\n`);
+    for (const line of result.summary) { io.stdout.write(`   ${line}\n`); }
+  }
+  const failed = results.filter(result => result.code !== 0);
+  io.stdout.write(`artifacts: ${runDir}\n`);
+  io.stdout.write(failed.length === 0
+    ? `all ${results.length} backends clean\n`
+    : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);
+  return failed.length === 0 ? 0 : 1;
+}
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  process.exitCode = await runAll();
+}

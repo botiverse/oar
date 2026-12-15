@@ -1,0 +1,339 @@
+/* oxlint-disable import/max-dependencies, eslint/max-lines -- CLI lifecycle cases share the same entrypoint and stream fixtures. */
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Writable } from "node:stream";
+import { afterEach, expect, test, vi } from "vitest";
+import { runAll } from "../sea-trial/all.js";
+import { executeBackend } from "../sea-trial/harness/backend-process.js";
+import { fixtureBackendIds } from "../sea-trial/harness/backend-ids.js";
+import { parseAllArgs, parseSeaTrialArgs } from "../sea-trial/cli.js";
+import { runSeaTrial, type SeaTrialDependencies } from "../sea-trial/main.js";
+import type { Backend } from "../sea-trial/harness/backends.js";
+import { LLMock } from "@copilotkit/aimock";
+import type { Outcome, TrialCase } from "../sea-trial/harness/runner.js";
+import { scriptedRuntime } from "../packages/oar/src/testing/index.js";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) { rmSync(dir, { recursive: true, force: true }); }
+  vi.restoreAllMocks();
+});
+
+function output() {
+  let stdout = "";
+  let stderr = "";
+  return {
+    io: {
+      stdout: { write: (text: string) => { stdout += text; return true; } },
+      stderr: { write: (text: string) => { stderr += text; return true; } },
+    },
+    stdout: () => stdout,
+    stderr: () => stderr,
+  };
+}
+
+function tempDir(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "oar-sea-trial-cli-"));
+  dirs.push(dir);
+  return dir;
+}
+
+function fakeAimock(stop: () => Promise<void>): Backend["aimock"] {
+  return { mock: new LLMock({ port: 0 }), raw: [], stop };
+}
+
+function fakeBackend(overrides: Partial<Backend> = {}): Backend {
+  return {
+    runtime: {
+      ...scriptedRuntime({ id: "fake", turn: () => {} }),
+      installation: async () => ({ kind: "available", via: "bundled" }),
+    },
+    aimock: null,
+    ...overrides,
+  };
+}
+
+function dependencies(overrides: Partial<SeaTrialDependencies> = {}): SeaTrialDependencies {
+  return {
+    selectBackend: async () => fakeBackend(),
+    openTrace: () => "/tmp/unused-trace.jsonl",
+    runSuite: async (cases: readonly TrialCase[]) => cases.map((testCase): Outcome => ({ kind: "pass", caseId: testCase.id })),
+    ...overrides,
+  };
+}
+
+test("single-backend arguments support explicit selection, repeated cases, and strict precedence", () => {
+  expect(parseSeaTrialArgs([
+    "--backend", "scripted", "--case", "one", "two", "--case", "one", "--concurrency", "2", "--require-available",
+  ], {
+    OAR_TEST: "mock", OAR_TEST_CONCURRENCY: "9", OAR_TEST_REQUIRE_AVAILABLE: "0",
+  })).toEqual({
+    kind: "run", backend: "scripted", cases: ["two", "one"], concurrency: 2, requireAvailable: true,
+  });
+  expect(parseSeaTrialArgs([], { OAR_TEST: "mock", OAR_TEST_CONCURRENCY: "3", OAR_TEST_REQUIRE_AVAILABLE: "1" })).toEqual({
+    kind: "run", backend: "mock", cases: [], concurrency: 3, requireAvailable: true,
+  });
+});
+
+test("multi-backend arguments deduplicate targets and retain case filters", () => {
+  expect(parseAllArgs(["mock", "--backend", "scripted", "mock", "--case", "one", "--case", "one", "--concurrency", "2"], {})).toEqual({
+    kind: "run", backends: ["mock", "scripted"], cases: ["one"], concurrency: 2, requireAvailable: false,
+  });
+  expect(parseAllArgs([], { OAR_TEST_CONCURRENCY: "" })).toMatchObject({ kind: "run", concurrency: undefined });
+  expect(parseAllArgs([], { OAR_TEST_CONCURRENCY: "3" })).toMatchObject({ kind: "run", concurrency: undefined });
+});
+
+test.each(["0", "-1", "1.5", "nope", "9007199254740992"])("invalid concurrency %s is rejected before backend startup", async concurrency => {
+  const out = output();
+  const selectBackend = vi.fn(dependencies().selectBackend);
+  const code = await runSeaTrial([], { OAR_TEST_CONCURRENCY: concurrency }, out.io, dependencies({ selectBackend }));
+  expect(code).toBe(1);
+  expect(selectBackend).not.toHaveBeenCalled();
+  expect(out.stderr()).toBe("sea-trial: OAR_TEST_CONCURRENCY must be a positive safe integer\n");
+  expect(out.stderr()).not.toContain("at ");
+});
+
+test.each([{ args: ["not-a-case"] }, { args: ["--not-a-flag"] }])("unknown case or malformed flag $args fails before backend startup", async ({ args }) => {
+  const out = output();
+  const selectBackend = vi.fn(dependencies().selectBackend);
+  expect(await runSeaTrial(args, {}, out.io, dependencies({ selectBackend }))).toBe(1);
+  expect(selectBackend).not.toHaveBeenCalled();
+  expect(out.stderr()).toMatch(/^sea-trial: /u);
+  expect(out.stderr()).not.toMatch(/\n\s+at /u);
+});
+
+test.each(["--help", "--list"])("%s needs no installation or fixture", async flag => {
+  const out = output();
+  const deps = dependencies({
+    selectBackend: async () => { throw new Error("must not select"); },
+    openTrace: () => { throw new Error("must not trace"); },
+  });
+  expect(await runSeaTrial([flag], { OAR_TEST: "missing" }, out.io, deps)).toBe(0);
+  expect(out.stdout()).toContain(flag === "--help" ? "Usage:" : "installation.snapshot");
+  expect(out.stderr()).toBe("");
+});
+
+test("duplicate case arguments execute once in suite order", async () => {
+  const out = output();
+  const selected: string[] = [];
+  const runSuite = vi.fn(async (cases: readonly TrialCase[]) => {
+    selected.push(...cases.map(testCase => testCase.id));
+    return cases.map((testCase): Outcome => ({ kind: "pass", caseId: testCase.id }));
+  });
+  expect(await runSeaTrial(["installation.snapshot", "--case", "installation.snapshot"], {}, out.io, dependencies({ runSuite }))).toBe(0);
+  expect(selected).toEqual(["installation.snapshot"]);
+  expect(out.stdout()).toContain("mock: 1 passed, 0 skipped, 0 failed");
+});
+
+test.each(["installation", "beforeSuite", "suite"])("every started fixture closes after %s failure", async stage => {
+  const stop = vi.fn(async () => {});
+  const close = vi.fn(async () => {});
+  const backend = fakeBackend({
+    aimock: fakeAimock(stop),
+    close,
+    ...(stage === "beforeSuite" ? { beforeSuite: async () => { throw new Error("preparation failed"); } } : {}),
+  });
+  const out = output();
+  const deps = dependencies({
+    selectBackend: async () => backend.runtime.installation === undefined || stage !== "installation"
+      ? backend
+      : fakeBackend({ ...backend, runtime: { ...backend.runtime, installation: async () => { throw new Error("probe failed"); } } }),
+    runSuite: async () => { throw new Error(stage === "suite" ? "suite failed" : "must not run"); },
+  });
+  expect(await runSeaTrial([], {}, out.io, deps)).toBe(1);
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledTimes(1);
+  const expected = { installation: "probe failed", beforeSuite: "preparation failed", suite: "suite failed" }[stage];
+  expect(out.stderr()).toContain(expected);
+});
+
+test("an unavailable backend still cleans up and honors required availability", async () => {
+  const stop = vi.fn(async () => {});
+  const close = vi.fn(async () => {});
+  const backend = fakeBackend({
+    runtime: { ...fakeBackend().runtime, installation: async () => ({ kind: "not_found" }) },
+    aimock: fakeAimock(stop), close,
+  });
+  const optional = output();
+  expect(await runSeaTrial([], {}, optional.io, dependencies({ selectBackend: async () => backend }))).toBe(0);
+  const required = output();
+  expect(await runSeaTrial(["--require-available"], {}, required.io, dependencies({ selectBackend: async () => backend }))).toBe(1);
+  expect(stop).toHaveBeenCalledTimes(2);
+  expect(close).toHaveBeenCalledTimes(2);
+});
+
+test.each([false, true])("cleanup errors turn a run red while retaining primary failure=%s", async primary => {
+  const out = output();
+  const deps = dependencies({
+    selectBackend: async () => fakeBackend({ close: async () => { throw new Error("close failed"); } }),
+    runSuite: async () => {
+      if (primary) { throw new Error("primary failed"); }
+      return [];
+    },
+  });
+  expect(await runSeaTrial([], {}, out.io, deps)).toBe(1);
+  expect(out.stderr()).toContain("close failed");
+  if (primary) { expect(out.stderr()).toContain("primary failed"); }
+});
+
+test.each(["--help", "--list"])("all %s creates no run directory", async flag => {
+  const out = output();
+  const resolveRunDir = vi.fn(() => tempDir());
+  expect(await runAll([flag], {}, out.io, { resolveRunDir })).toBe(0);
+  expect(resolveRunDir).not.toHaveBeenCalled();
+  expect(out.stdout()).toContain(flag === "--help" ? "Usage:" : "mock");
+});
+
+test.each([
+  { name: "unknown backend", args: ["mock", "not-real", "--case", "installation.snapshot"], env: {} },
+  { name: "unknown case", args: ["mock", "--case", "not-real"], env: {} },
+  { name: "inherited case concurrency", args: ["mock"], env: { OAR_TEST_CONCURRENCY: "0" } },
+])("an invalid $name prevents every artifact and child launch", async ({ args, env }) => {
+  const out = output();
+  const resolveRunDir = vi.fn(() => tempDir());
+  const execute = vi.fn(async (target: string) => ({ target, code: 0, summary: [] }));
+  expect(await runAll(args, env, out.io, { resolveRunDir, execute })).toBe(1);
+  expect(resolveRunDir).not.toHaveBeenCalled();
+  expect(execute).not.toHaveBeenCalled();
+  expect(out.stderr()).toMatch(/^sea-trial all: /u);
+});
+
+test("all propagates case and availability options once and reports every result", async () => {
+  const out = output();
+  const runDir = tempDir();
+  const calls: { target: string; cases: readonly string[]; requireAvailable: boolean }[] = [];
+  const code = await runAll([
+    "mock", "mock", "--backend", "scripted", "--case", "installation.snapshot", "--require-available",
+  ], {}, out.io, {
+    resolveRunDir: () => runDir,
+    execute: async (target, options) => {
+      calls.push({ target, cases: options.cases, requireAvailable: options.requireAvailable });
+      return { target, code: target === "mock" ? 1 : 0, summary: [`${target} summary`] };
+    },
+  });
+  expect(code).toBe(1);
+  expect(calls).toEqual([
+    { target: "mock", cases: ["installation.snapshot"], requireAvailable: true },
+    { target: "scripted", cases: ["installation.snapshot"], requireAvailable: true },
+  ]);
+  const report: unknown = JSON.parse(readFileSync(path.join(runDir, "report.json"), "utf8"));
+  expect(report).toMatchObject({
+    results: [{ target: "mock", code: 1 }, { target: "scripted", code: 0 }],
+  });
+  expect(out.stdout()).toContain("FAILED: mock");
+});
+
+test("a real all invocation forwards options to a mock child and closes its report", async () => {
+  const out = output();
+  const runDir = tempDir();
+  expect(await runAll([
+    "--backend", "mock", "--case", "installation.snapshot", "--require-available", "--concurrency", "1",
+  ], process.env, out.io, { resolveRunDir: () => runDir })).toBe(0);
+  const report: unknown = JSON.parse(readFileSync(path.join(runDir, "report.json"), "utf8"));
+  expect(report).toMatchObject({ results: [{ target: "mock", code: 0, summary: ["mock: 1 passed, 0 skipped, 0 failed"] }] });
+  expect(readFileSync(path.join(runDir, "mock", "output.log"), "utf8")).toContain("mock: 1 passed, 0 skipped, 0 failed");
+}, 30_000);
+
+test("all accepts fixture selectors and registry runtimes beyond the default list", async () => {
+  const out = output();
+  const targets = ["antigravity-aimock", "dim-aimock", "opencode-shared", "claude", "cursor"];
+  expect(await runAll(targets, {}, out.io, {
+    resolveRunDir: () => tempDir(),
+    execute: async target => ({ target, code: 0, summary: [] }),
+  })).toBe(0);
+});
+
+test("fixture preflight ids cover every selector in selectBackend", () => {
+  const source = readFileSync(new URL("../sea-trial/harness/backends.ts", import.meta.url), "utf8");
+  const selectors = [...source.matchAll(/case "(?<id>[^"]+)"/gu)].map(match => match.groups?.id);
+  expect(new Set(selectors)).toEqual(new Set(fixtureBackendIds));
+});
+
+test("one output log that cannot open does not prevent a healthy backend or the report", async () => {
+  const out = output();
+  const runDir = tempDir();
+  mkdirSync(path.join(runDir, "mock", "output.log"), { recursive: true });
+  expect(await runAll([
+    "mock", "scripted", "--case", "installation.snapshot", "--concurrency", "1",
+  ], process.env, out.io, { resolveRunDir: () => runDir })).toBe(1);
+  const report: unknown = JSON.parse(readFileSync(path.join(runDir, "report.json"), "utf8"));
+  expect(report).toMatchObject({ results: [
+    { target: "mock", code: null, summary: [expect.stringContaining("error:")] },
+    { target: "scripted", code: 0, summary: ["scripted: 1 passed, 0 skipped, 0 failed"] },
+  ] });
+  expect(out.stdout()).toContain("FAILED: mock");
+}, 30_000);
+
+test("a later output write failure waits for the child and fails only its backend", async () => {
+  const runDir = tempDir();
+  const result = await executeBackend("mock", {
+    runDir, env: process.env, cases: ["installation.snapshot"], requireAvailable: false,
+  }, () => {
+    const log = new Writable({
+      // oxlint-disable-next-line promise/prefer-await-to-callbacks -- Writable reports write failure through this callback.
+      write(_chunk, _encoding, callback) { callback(new Error("disk full")); },
+    });
+    queueMicrotask(() => { log.emit("open", 0); });
+    return log;
+  });
+  expect(result).toMatchObject({
+    target: "mock", code: null, summary: [
+      expect.stringContaining("error: output log: disk full"),
+      "mock: 1 passed, 0 skipped, 0 failed",
+    ],
+  });
+}, 30_000);
+
+test("a finalization failure after child exit cannot report backend success", async () => {
+  const result = await executeBackend("mock", {
+    runDir: tempDir(), env: process.env, cases: ["installation.snapshot"], requireAvailable: false,
+  }, () => {
+    const log = new Writable({
+      // oxlint-disable-next-line promise/prefer-await-to-callbacks -- Writable reports accepted writes through this callback.
+      write(_chunk, _encoding, callback) { callback(); },
+      // oxlint-disable-next-line promise/prefer-await-to-callbacks -- Writable reports finalization failure through this callback.
+      final(callback) { callback(new Error("close failed")); },
+    });
+    queueMicrotask(() => { log.emit("open", 0); });
+    return log;
+  });
+  expect(result).toMatchObject({
+    target: "mock", code: null, summary: [
+      expect.stringContaining("error: output log: close failed"),
+      "mock: 1 passed, 0 skipped, 0 failed",
+    ],
+  });
+}, 30_000);
+
+test("a native spawn failure retains its diagnostic and finalizes the log", async () => {
+  const runDir = tempDir();
+  const result = await executeBackend("missing", {
+    runDir, env: { ...process.env, PATH: "" }, cases: [], requireAvailable: false,
+  });
+  expect(result.code).not.toBe(0);
+  if (process.platform !== "win32") {
+    expect(result.code).toBeNull();
+    expect(result.summary[0]).toContain("spawn pnpm ENOENT");
+    expect(readFileSync(path.join(runDir, "missing", "output.log"), "utf8")).toContain("spawn pnpm ENOENT");
+  }
+});
+
+test("one rejected backend launch does not prevent other results or the report", async () => {
+  const out = output();
+  const runDir = tempDir();
+  const code = await runAll(["mock", "scripted"], {}, out.io, {
+    resolveRunDir: () => runDir,
+    execute: async target => {
+      if (target === "mock") { throw new Error("spawn failed"); }
+      return { target, code: 0, summary: [] };
+    },
+  });
+  expect(code).toBe(1);
+  const report: unknown = JSON.parse(readFileSync(path.join(runDir, "report.json"), "utf8"));
+  expect(report).toMatchObject({ results: [
+    { target: "mock", code: null, summary: ["error: spawn failed"] },
+    { target: "scripted", code: 0, summary: [] },
+  ] });
+  expect(out.stdout()).toContain("error: spawn failed");
+});

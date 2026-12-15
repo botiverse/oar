@@ -1,6 +1,8 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "vitest";
 import { scriptedRuntime } from "../packages/oar/src/testing/index.js";
 import { runSuite } from "../sea-trial/harness/runner.js";
+import { runBackends } from "../sea-trial/harness/parallel-backends.js";
 import { runtimeUnderTest } from "../sea-trial/harness/subject.js";
 
 function controlledCases() {
@@ -40,4 +42,19 @@ test("bounded behavior workers preserve every outcome, including a failure", asy
     { kind: "pass", caseId: "3" },
   ]);
   expect(peak()).toBe(2);
+});
+
+test("an explicit backend limit bounds processes without reordering results", async () => {
+  let active = 0;
+  let peak = 0;
+  const targets = ["zero", "one", "two", "three", "four"];
+  const results = await runBackends(targets, async target => {
+    active += 1;
+    peak = Math.max(peak, active);
+    await delay(5);
+    active -= 1;
+    return target;
+  }, 100, 2);
+  expect(results).toEqual(targets);
+  expect(peak).toBe(2);
 });

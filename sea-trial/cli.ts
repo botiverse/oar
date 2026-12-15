@@ -1,0 +1,121 @@
+import { parseArgs } from "node:util";
+
+export const defaultBackends = [
+  "mock", "mock-shared", "mock-isolated", "claude-aimock", "codex-aimock", "pi-aimock", "pi-rpc-aimock",
+  "pi-durable-aimock", "qwen-aimock", "qoder-native", "codebuddy-aimock", "dsh-aimock", "factory-aimock",
+  "grok-aimock", "kimi-aimock", "opencode-aimock", "bottega-aimock",
+] as const;
+
+export const seaTrialHelp = `Usage: pnpm sea-trial [<case>...] [options]
+
+Run the shared behavior suite against OAR_TEST (default: mock).
+
+Options:
+  --backend <id>       select a backend instead of OAR_TEST
+  --case <id>          run a case; repeatable and combinable with positional ids
+  --concurrency <n>    maximum concurrent cases (overrides OAR_TEST_CONCURRENCY)
+  --require-available  fail instead of skipping an unavailable backend
+  --list               list case ids without starting a backend
+  --help               show this help without starting a backend
+`;
+
+export const allHelp = `Usage: pnpm tsx sea-trial/all.ts [<backend>...] [options]
+
+Run isolated backend processes and write one combined report.
+
+Options:
+  --backend <id>       select a backend; repeatable and combinable with positional ids
+  --case <id>          run only this case in every backend; repeatable
+  --concurrency <n>    maximum concurrent backend processes (default: half the cores, capped at 4)
+  --require-available  fail instead of skipping an unavailable backend
+  --list               list the default backends without starting them
+  --help               show this help without starting a backend
+`;
+
+interface RunSelection {
+  readonly kind: "run";
+  readonly cases: readonly string[];
+  readonly concurrency: number | undefined;
+  readonly requireAvailable: boolean;
+}
+
+export interface SeaTrialSelection extends RunSelection {
+  readonly backend: string;
+}
+
+export interface AllSelection extends RunSelection {
+  readonly backends: readonly string[];
+}
+
+export type SeaTrialArgs = SeaTrialSelection | { readonly kind: "help" | "list" };
+export type AllArgs = AllSelection | { readonly kind: "help" | "list" };
+
+function unique(values: readonly string[]): string[] {
+  return [...new Set(values)];
+}
+
+function positiveInteger(value: string, source: string): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw new RangeError(`${source} must be a positive safe integer`);
+  }
+  return parsed;
+}
+
+function environmentConcurrency(value: string | undefined): number | undefined {
+  return value === undefined || value === "" ? undefined : positiveInteger(value, "OAR_TEST_CONCURRENCY");
+}
+
+export function parseSeaTrialArgs(args: readonly string[], env: NodeJS.ProcessEnv): SeaTrialArgs {
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    strict: true,
+    options: {
+      backend: { type: "string" },
+      case: { type: "string", multiple: true },
+      concurrency: { type: "string" },
+      "require-available": { type: "boolean" },
+      list: { type: "boolean" },
+      help: { type: "boolean" },
+    },
+  });
+  if (values.help === true) { return { kind: "help" }; }
+  if (values.list === true) { return { kind: "list" }; }
+  return {
+    kind: "run",
+    backend: values.backend ?? env.OAR_TEST ?? "mock",
+    cases: unique([...positionals, ...values.case ?? []]),
+    concurrency: values.concurrency === undefined
+      ? environmentConcurrency(env.OAR_TEST_CONCURRENCY)
+      : positiveInteger(values.concurrency, "--concurrency"),
+    requireAvailable: values["require-available"] === true || env.OAR_TEST_REQUIRE_AVAILABLE === "1",
+  };
+}
+
+export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): AllArgs {
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    strict: true,
+    options: {
+      backend: { type: "string", multiple: true },
+      case: { type: "string", multiple: true },
+      concurrency: { type: "string" },
+      "require-available": { type: "boolean" },
+      list: { type: "boolean" },
+      help: { type: "boolean" },
+    },
+  });
+  if (values.help === true) { return { kind: "help" }; }
+  if (values.list === true) { return { kind: "list" }; }
+  const backends = unique([...positionals, ...values.backend ?? []]);
+  environmentConcurrency(env.OAR_TEST_CONCURRENCY);
+  return {
+    kind: "run",
+    backends: backends.length === 0 ? [...defaultBackends] : backends,
+    cases: unique(values.case ?? []),
+    concurrency: values.concurrency === undefined ? undefined : positiveInteger(values.concurrency, "--concurrency"),
+    requireAvailable: values["require-available"] === true || env.OAR_TEST_REQUIRE_AVAILABLE === "1",
+  };
+}

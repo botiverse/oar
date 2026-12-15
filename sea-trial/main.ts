@@ -11,48 +11,110 @@
  *   OAR_TEST=claude-aimock pnpm sea-trial # real binary, scripted provider, zero tokens
  *   OAR_TEST=codex-aimock pnpm sea-trial
  */
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { trialCases } from "./cases/suite.js";
-import { selectBackend } from "./harness/backends.js";
+import { parseSeaTrialArgs, seaTrialHelp } from "./cli.js";
+import { selectBackend, type Backend } from "./harness/backends.js";
 import { runSuite } from "./harness/runner.js";
 import { openTrace } from "./harness/trace.js";
 import { runtimeUnderTest } from "./harness/subject.js";
 
-const requested = process.argv.slice(2);
-const cases = requested.length === 0 ? trialCases : trialCases.filter(testCase => requested.includes(testCase.id));
-const unknown = requested.filter(id => !cases.some(testCase => testCase.id === id));
-if (unknown.length > 0) { throw new Error(`Unknown sea-trial case: ${unknown.join(", ")}`); }
-
-const target = process.env.OAR_TEST ?? "mock";
-const { runtime, aimock: aimockEnv, concurrency, beforeSuite, close } = await selectBackend(target);
-
-const installation = await runtime.installation?.();
-if (installation === undefined || installation.kind !== "available") {
-  const required = process.env.OAR_TEST_REQUIRE_AVAILABLE === "1";
-  process.stdout.write(`${target}: not available (${installation?.kind ?? "no probe"}), ${required ? "failing" : "skipping"}\n`);
-  await aimockEnv?.stop();
-  await close?.();
-  process.exit(required ? 1 : 0);
+interface Output {
+  readonly stdout: { write(text: string): unknown };
+  readonly stderr: { write(text: string): unknown };
 }
 
-// Vendor error-edge tests live in sea-trial/vendor/*.vendor.test.ts (vitest,
-// OAR_TEST-gated). The behavior CI job runs them right after this suite.
-const tracePath = openTrace(target);
-try { await beforeSuite?.(installation); }
-catch (error) { await aimockEnv?.stop(); await close?.(); throw error; }
-const limit = process.env.OAR_TEST_CONCURRENCY;
-const outcomes = await runSuite(cases, runtimeUnderTest(runtime, aimockEnv?.env), concurrency ?? (limit === undefined || limit === "" ? undefined : Number(limit)));
-let failures = 0;
-for (const outcome of outcomes) {
-  if (outcome.kind === "fail") {
-    failures += 1;
-    process.stdout.write(`FAIL ${outcome.caseId}: ${outcome.reason}\n`);
-  } else {
-    process.stdout.write(`${outcome.kind.toUpperCase().padEnd(7)} ${outcome.caseId}${outcome.kind === "skipped" ? ` (missing: ${outcome.missing.join(", ")})` : ""}\n`);
+export interface SeaTrialDependencies {
+  readonly selectBackend: typeof selectBackend;
+  readonly openTrace: typeof openTrace;
+  readonly runSuite: typeof runSuite;
+}
+
+const production: SeaTrialDependencies = { selectBackend, openTrace, runSuite };
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export async function runSeaTrial(
+  args: readonly string[] = process.argv.slice(2),
+  env: NodeJS.ProcessEnv = process.env,
+  io: Output = process,
+  deps: SeaTrialDependencies = production,
+): Promise<number> {
+  const selection = ((): ReturnType<typeof parseSeaTrialArgs> | null => {
+    try {
+      return parseSeaTrialArgs(args, env);
+    } catch (error) {
+      io.stderr.write(`sea-trial: ${errorText(error)}\n`);
+      return null;
+    }
+  })();
+  if (selection === null) { return 1; }
+  if (selection.kind !== "run") {
+    io.stdout.write(selection.kind === "help" ? seaTrialHelp : `${trialCases.map(testCase => testCase.id).join("\n")}\n`);
+    return 0;
   }
+
+  let backend: Backend | undefined = undefined;
+  let exitCode = 0;
+  try {
+    const requested = new Set(selection.cases);
+    const cases = selection.cases.length === 0 ? trialCases : trialCases.filter(testCase => requested.has(testCase.id));
+    const known = new Set(trialCases.map(testCase => testCase.id));
+    const unknown = selection.cases.filter(id => !known.has(id));
+    if (unknown.length > 0) { throw new Error(`unknown sea-trial case: ${unknown.join(", ")}`); }
+
+    const target = selection.backend;
+    backend = await deps.selectBackend(target);
+    const installation = await backend.runtime.installation?.();
+    if (installation === undefined || installation.kind !== "available") {
+      const required = selection.requireAvailable;
+      io.stdout.write(`${target}: not available (${installation?.kind ?? "no probe"}), ${required ? "failing" : "skipping"}\n`);
+      exitCode = required ? 1 : 0;
+    } else {
+      const tracePath = deps.openTrace(target);
+      await backend.beforeSuite?.(installation);
+      const outcomes = await deps.runSuite(
+        cases,
+        runtimeUnderTest(backend.runtime, backend.aimock?.env),
+        backend.concurrency ?? selection.concurrency,
+      );
+      let failures = 0;
+      for (const outcome of outcomes) {
+        if (outcome.kind === "fail") {
+          failures += 1;
+          io.stdout.write(`FAIL ${outcome.caseId}: ${outcome.reason}\n`);
+        } else {
+          io.stdout.write(`${outcome.kind.toUpperCase().padEnd(7)} ${outcome.caseId}${outcome.kind === "skipped" ? ` (missing: ${outcome.missing.join(", ")})` : ""}\n`);
+        }
+      }
+      const skipped = outcomes.filter(outcome => outcome.kind === "skipped").length;
+      io.stdout.write(`${target}: ${outcomes.length - failures - skipped} passed, ${skipped} skipped, ${failures} failed\n`);
+      io.stdout.write(`trace: ${tracePath}\n`);
+      exitCode = failures === 0 ? 0 : 1;
+    }
+  } catch (error) {
+    io.stderr.write(`sea-trial: ${errorText(error)}\n`);
+    exitCode = 1;
+  }
+
+  if (backend !== undefined) {
+    const cleanup = [backend.aimock?.stop.bind(backend.aimock), backend.close];
+    for (const close of cleanup) {
+      try {
+        // eslint-disable-next-line no-await-in-loop -- Preserve the fixture's stop-before-close ordering.
+        await close?.();
+      } catch (error) {
+        io.stderr.write(`sea-trial cleanup: ${errorText(error)}\n`);
+        exitCode = 1;
+      }
+    }
+  }
+  return exitCode;
 }
-const skipped = outcomes.filter((outcome) => outcome.kind === "skipped").length;
-process.stdout.write(`${target}: ${outcomes.length - failures - skipped} passed, ${skipped} skipped, ${failures} failed\n`);
-process.stdout.write(`trace: ${tracePath}\n`);
-await aimockEnv?.stop();
-await close?.();
-process.exit(failures === 0 ? 0 : 1);
+
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  process.exitCode = await runSeaTrial();
+}
