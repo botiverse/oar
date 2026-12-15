@@ -64,8 +64,16 @@ test("codex keeps installed and latest on a copy codex update cannot update", ()
     detail: "codex update cannot update this copy",
     source: "codex doctor --json",
   });
-  // No latest at all is a lookup failure, without either field.
-  const missing = projectCodexUpdateStatus("0.162.0", { checks: { "updates.status": { details: { "update action": "manual or unknown" } } } });
+  // Even when doctor omits latest version, manual or unknown is still unmanaged_installation (without installed/latest).
+  const missingLatestManual = projectCodexUpdateStatus("0.162.0", { checks: { "updates.status": { details: { "update action": "manual or unknown" } } } });
+  assert.deepEqual(missingLatestManual, {
+    kind: "unavailable",
+    reason: "unmanaged_installation",
+    detail: "codex update cannot update this copy",
+    source: "codex doctor --json",
+  });
+  // Without manual or unknown, missing latest version remains a lookup failure.
+  const missing = projectCodexUpdateStatus("0.162.0", { checks: { "updates.status": { details: { "update action": "standalone installer" } } } });
   assert.deepEqual(missing, { kind: "unavailable", reason: "lookup_failed", detail: "codex doctor --json reports no latest version", source: "codex doctor --json" });
 });
 
