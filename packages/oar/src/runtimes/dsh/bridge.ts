@@ -1,5 +1,6 @@
 import { dshInputSource } from "./bridge-input.js";
 import { dshControlSource } from "./bridge-controls.js";
+import { dshDictationSource } from "./bridge-dictation.js";
 import { dshGoalSource } from "./bridge-goal.js";
 import { dshPromptSource } from "./bridge-prompt.js";
 
@@ -22,7 +23,6 @@ export const name = "oar-dsh-bridge";
 const PROTOCOL = ${String(DSH_BRIDGE_PROTOCOL)};
 const AGENT_METHODS = ["followup", "steer", "cancel"];
 const INBOX_METHODS = ["remove"];
-
 function write(value) { process.stdout.write(JSON.stringify(value) + "\n"); }
 
 // A native error object can hold anything; only what JSON can carry crosses, so a report never throws into the runtime.
@@ -244,7 +244,7 @@ ${dshGoalSource}
       requireMethod(skills, "snapshot", "listing skills");
       return await skills.snapshot({ cwd: request.cwd });
     },
-    async models() {
+${dshDictationSource}    async models() {
       const llm = ctx.get("llm");
       requireMethod(llm, "listProviders", "listing models");
       requireMethod(llm, "listModels", "listing models");

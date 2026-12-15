@@ -19,7 +19,7 @@ When a runtime either can or cannot do a whole thing, the thing is an
 optional member and its presence is the capability. `Runtime.accountUsage`,
 `redeemLimitReset`, `inspectLimitResets`, `listModels`, `installPlan`,
 `install`, `checkUpdate`, `upgrade`, `login`, `logout`, `authStatus`,
-`providers` and `sideQuestion` work this way, and so do the optional `Session` members
+`providers`, `dictation` and `sideQuestion` work this way, and so do the optional `Session` members
 (`steer`, `withdraw`, `stopTask`, `compact`, `resources`,
 `contextBreakdown`, `goal`, `answerQuestion`, `lastModelRequest`, `nativeSessionFile`). A session that cannot steer has no `steer`;
 one whose queue OAR does not hold has no `withdraw`; one OAR has no memory
@@ -31,6 +31,17 @@ same for a runtime chosen at run time: it reads the member, not a name.
 
 No flag sits beside such a member. A flag could disagree with the member; the
 member cannot disagree with itself.
+
+### Dictation returns a draft
+
+A host asks `runtime.dictation?.sources` where a recording will be processed
+before recording it. The host chooses one source. The adapter checks its
+identity, processing location and readiness again before transcription.
+A missing or changed source cannot authorize a different one. Listing never
+prepares a model. Transcription returns text to the caller without opening a
+coding session, appending history or submitting a turn. Only the host can
+decide to deliver the draft. Captions from a live conversation and audio
+submitted as model input cannot implement this contract.
 
 ## 2. An option nobody can drop is refused with a typed error
 

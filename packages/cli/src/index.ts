@@ -6,6 +6,7 @@ import type { InstallationSnapshot, Runtime } from "@botiverse/oar";
 import { isRuntimeFailure, readEach, type RuntimeFailure } from "./each-runtime.js";
 import { readUsage, renderUsageReport } from "./usage.js";
 import { readModels, renderModels } from "./models.js";
+import { registerDictationCommand } from "./dictation.js";
 import { registerInstallCommand } from "./install.js";
 import { registerUpgradeCommand } from "./upgrade.js";
 import { registerLoginCommand, registerLogoutCommand, registerStatusCommand } from "./login.js";
@@ -192,6 +193,7 @@ program
     }
   });
 
+registerDictationCommand(program);
 registerMcpCommand(program, packageVersion());
 registerRunCommand(program, packageVersion());
 

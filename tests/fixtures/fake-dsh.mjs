@@ -164,6 +164,36 @@ const attachments = process.env.FAKE_DSH_IMAGES === "1" ? {
   saveImages: async (imgs) => { await new Promise((resolve) => { setTimeout(resolve, 30); }); return imgs.map((_, index) => ({ id: `att-${index}` })); },
 } : undefined;
 const services = { agents, sessions: sessionStore, sessionPersistence: persistence, llm, skills, ...(attachments === undefined ? {} : { attachments }), ...(mode === "no-default" ? {} : { agentDefaultModel: { currentSelection: () => ({ provider: "local", model: "thinks" }) } }) };
+if (patch[1].insert.some(row => row.id === "api-speech-to-text") && mode !== "no-speech") {
+  const marker = process.env.FAKE_DSH_SPEECH;
+  const catalog = () => ({
+    providers: [
+      { id: "local", name: "Local", location: "host-local", preparation: { phase: "standby" } },
+      { id: "remote", name: "Cloud", location: "cloud", preparation: { phase: "unavailable", reason: "sign-in-required" } },
+    ],
+    maxAudioBytes: 1024, maxDurationSeconds: 1,
+  });
+  services.speechController = {
+    async *follow() {
+      const first = catalog();
+      first.providers[0].preparation.phase = "checking";
+      yield first;
+      yield catalog();
+    },
+    catalog() {
+      const next = catalog();
+      if (mode === "moved") { next.providers[0].location = "cloud"; }
+      return next;
+    },
+    async transcribe({ providerId, audioBase64 }) {
+      if (marker) { appendFileSync(marker, providerId + "\n"); }
+      if (mode === "speech-hang") { await new Promise(() => {}); }
+      if (mode === "speech-error") { process.stderr.write("private-speech-diagnostic"); throw new Error(audioBase64); }
+      return { text: process.env.DEEPSEEK_API_KEY ?? "draft" };
+    },
+  };
+  agents.create = () => { throw new Error("unexpected coding session"); };
+}
 const sessionLogPatch = patch.find((row) => row.id === "session-log-deepseek");
 const sessionLogEntry = missing.has("session-log-deepseek") ? [] : [{
   options: {

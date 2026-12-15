@@ -457,6 +457,43 @@ reasoning efforts. When no provider lists any model and the provider DSH names a
 its `default` is present with zero models and no failure, OAR answers
 `unauthenticated` naming that default provider rather than `ok` with an empty list.
 
+## Standalone dictation
+
+DSH 0.3.0-rc.2 on Linux x64 ships a speech controller and recognizers in its
+experimental voice input bundle. OAR mounts them for each explicit dictation
+operation in a private process. It leaves the user profile and running coding
+sessions alone. Earlier versions return `unsupported`. Select a source before
+recording. The host supplies a canonical mono 16 kHz PCM16 WAV file and decides
+whether to edit, discard or deliver the draft.
+
+```ts
+import type { Runtime, AvailableInstallation } from "@botiverse/oar";
+
+async function localDraft(runtime: Runtime, installation: AvailableInstallation,
+  cwd: string, record: (limitSeconds: number) => Promise<Uint8Array>, signal: AbortSignal) {
+  const speech = runtime.dictation;
+  if (!speech) return;
+  const catalog = await speech.sources(installation, { cwd, signal });
+  if (catalog.kind !== "ok") return catalog;
+  const source = catalog.sources.find(s => s.location === "host-local" && s.state === "ready");
+  if (!source) return;
+  const wav = await record(catalog.maxDurationSeconds);
+  return speech.transcribe(installation, { cwd, source, wav, signal });
+}
+```
+
+SenseVoice needs model files prepared in DSH. OAR never requests their
+download. DeepSeek cloud ASR can send audio off the machine and incur usage.
+Its readiness reflects native credential checks, without verifying quota.
+The selected source and location must still match at transcription time.
+A provider failure cannot trigger a retry with a different recognizer.
+Cancellation stops the private process. It cannot recall submitted audio.
+The CLI prints the result as JSON, including the draft on success.
+
+Offline checks on 0.3.0-rc.2 returned Mandarin, Cantonese and English drafts
+with local weights. An empty home reported `needs_preparation` locally and
+`sign_in_required` for cloud recognition. Paid transcription was not tested.
+
 ## Installation and configuration
 
 `installation` uses `OAR_DSH_BIN` alone when non-empty, otherwise `dsh` on PATH, falling back to the DeepSeek Harness Desktop bundled launcher on macOS (`/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh` and `~/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh`) and Windows (`%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`). `installPlan` and

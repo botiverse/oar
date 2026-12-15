@@ -5,13 +5,13 @@ import { environmentHome } from "../../shared/environment-home.js";
 import { environmentValue } from "../../shared/environment.js";
 
 /** DSH expands tilde against the child home and resolves relative overrides against its cwd. */
-function profileDirectory(env: NodeJS.ProcessEnv, cwd: string): string {
+export function dshHome(env: NodeJS.ProcessEnv, cwd: string): string {
   const userHome = environmentHome(env);
   const configured = environmentValue(env, "DSH_HOME");
   let home = configured === undefined || configured.trim() === "" ? path.join(userHome, ".dsh") : configured;
   if (home === "~") { home = userHome; }
   else if (home.startsWith("~/") || home.startsWith("~\\")) { home = path.join(userHome, home.slice(2)); }
-  return path.resolve(cwd, home, "profiles", "acp");
+  return path.resolve(cwd, home);
 }
 
 /** Shared with the caller so its deadline can describe the current stage of the read. */
@@ -29,7 +29,7 @@ export function profileWaitReason(state: DshProfileWait): string | undefined {
  * The empty database stays in place. Closing the connection or losing the owner releases the lock. */
 export async function acquireDshProfile(env: NodeJS.ProcessEnv, cwd: string, signal?: AbortSignal, state: DshProfileWait = {}): Promise<() => void> {
   signal?.throwIfAborted();
-  const directory = profileDirectory(env, cwd);
+  const directory = path.join(dshHome(env, cwd), "profiles", "acp");
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(path.join(directory, ".oar-startup.sqlite"));
