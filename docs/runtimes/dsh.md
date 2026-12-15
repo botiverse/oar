@@ -18,7 +18,7 @@ The later rows list the platforms and controls measured for those releases.
 | 0.2.2-rc.1 (`latest` and `next` on November 5) | 18 passed | 18 passed, 1 skipped by capability |
 | 0.2.2-rc.3 | All 15 [file and shell controls](../../experiments/dsh-option-boundaries/README.md#session-scoped-writable-roots-and-shell-jobs) passed on Linux x64 and macOS arm64, including writable roots on open and resume. | Focused probes only |
 | 0.2.2-rc.5 | All 15 writable-root controls passed on Linux x64. On Linux, [automatic and manual compaction](../../experiments/dsh-option-boundaries/README.md#image-input-and-compaction) reported matching boundaries. | Focused probes only |
-| 0.3.0-rc.2 | Linux x64 [local provider checks](../../experiments/runtime-version-checks/2026-12-14.md) passed 63 vendor tests and failed seven on resumed prompts, unknown tool names, error reporting and default log upload. | 19 passed, 1 skipped |
+| 0.3.0-rc.2 | Linux x64 [local provider checks](../../experiments/runtime-version-checks/2026-12-14.md) passed 63 vendor tests and failed seven on system prompts, unknown tool names, error reporting and default log upload. | 19 passed, 1 skipped |
 
 The [daily version inventory](../../experiments/runtime-versions.ts) compares
 `@deepseek-ai/dsh`'s npm `latest` with `OAR_DSH_BIN` or `dsh` on PATH. Each new
