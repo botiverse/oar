@@ -1,0 +1,2741 @@
+{
+  "window": {
+    "windowStart": "2026-12-13T21:08:00Z",
+    "windowEnd": "2026-12-14T21:07:59Z"
+  },
+  "sourceCommit": "d436c4b76638c9349d8054a5f2f54b20c1e0fb44",
+  "inventoryCheckedAt": "2026-12-15T12:46:55.918Z",
+  "inventoryTiming": "Collected after the window. Inventory and Linux probes include December 15 releases. Workflows grouped by run creation, including retries observed at collection.",
+  "inventory": [
+    {
+      "runtime": "antigravity",
+      "source": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json",
+      "latest": "1.5.31",
+      "installed": "1.5.31",
+      "installation": "available",
+      "status": "current",
+      "previous": "1.5.30"
+    },
+    {
+      "runtime": "bottega",
+      "source": "https://registry.npmjs.org/@botiverse/bottega/latest",
+      "latest": "0.3.11",
+      "installed": "0.3.0",
+      "installation": "available",
+      "status": "different",
+      "previous": "0.3.11"
+    },
+    {
+      "runtime": "claude",
+      "source": "https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
+      "latest": "2.1.347",
+      "installed": "2.1.347",
+      "installation": "available",
+      "status": "current",
+      "previous": "2.1.346"
+    },
+    {
+      "runtime": "codex",
+      "source": "https://registry.npmjs.org/@openai/codex/latest",
+      "latest": "0.177.4",
+      "installed": "0.177.4",
+      "installation": "available",
+      "status": "current",
+      "previous": "0.177.4"
+    },
+    {
+      "runtime": "cursor",
+      "source": "https://registry.npmjs.org/@cursor/sdk/latest",
+      "latest": "1.6.0",
+      "installed": "1.5.3",
+      "installation": "available",
+      "status": "different",
+      "previous": "1.6.0"
+    },
+    {
+      "runtime": "devin",
+      "source": "https://static.devin.ai/cli/current/manifest.json",
+      "latest": "3000.17.20",
+      "installed": null,
+      "installation": "not_found",
+      "status": "unavailable",
+      "previous": "3000.17.16"
+    },
+    {
+      "runtime": "dsh",
+      "source": "https://registry.npmjs.org/@deepseek-ai/dsh/latest",
+      "latest": "0.3.0-rc.2",
+      "installed": "0.3.0-rc.2",
+      "installation": "available",
+      "status": "current",
+      "previous": "0.2.2-rc.5"
+    },
+    {
+      "runtime": "factory",
+      "source": "https://registry.npmjs.org/droid/latest",
+      "latest": "1.34.0",
+      "installed": null,
+      "installation": "not_found",
+      "status": "unavailable",
+      "previous": "1.33.0"
+    },
+    {
+      "runtime": "grok",
+      "source": "https://x.ai/cli/stable",
+      "latest": "1.0.112",
+      "installed": null,
+      "installation": "not_found",
+      "status": "unavailable",
+      "previous": "1.0.112"
+    },
+    {
+      "runtime": "kimi",
+      "source": "https://registry.npmjs.org/@moonshot-ai/kimi-code/latest",
+      "latest": "2.10.0",
+      "installed": null,
+      "installation": "not_found",
+      "status": "unavailable",
+      "previous": "2.10.0"
+    },
+    {
+      "runtime": "muse",
+      "source": "https://api.meta.ai/muse-code/channels/muse-stable",
+      "latest": "1.4.28",
+      "installed": null,
+      "installation": "not_found",
+      "status": "unavailable",
+      "previous": "1.4.28"
+    },
+    {
+      "runtime": "opencode",
+      "line": "v1",
+      "source": "https://registry.npmjs.org/opencode-ai/latest",
+      "latest": "1.19.6",
+      "installed": null,
+      "installation": "not_found",
+      "status": "unavailable",
+      "previous": "1.19.6"
+    },
+    {
+      "runtime": "opencode",
+      "line": "v2",
+      "source": "https://registry.npmjs.org/@opencode/cli/latest",
+      "latest": "2.5.1",
+      "installed": null,
+      "installation": "not_found",
+      "status": "unavailable",
+      "previous": "2.5.1"
+    },
+    {
+      "runtime": "codebuddy",
+      "source": "https://registry.npmjs.org/@tencent-ai/codebuddy-code/latest",
+      "latest": "2.191.3",
+      "installed": null,
+      "installation": "not_found",
+      "status": "unavailable",
+      "previous": "2.191.1"
+    },
+    {
+      "runtime": "qoder",
+      "source": "https://registry.npmjs.org/@qoder-ai/qodercli/latest",
+      "latest": "1.1.113",
+      "installed": null,
+      "installation": "not_found",
+      "status": "unavailable",
+      "candidateProbe": "no_offline_replay_requires_real_account",
+      "previous": "1.1.111"
+    },
+    {
+      "runtime": "qwen",
+      "source": "https://registry.npmjs.org/@qwen-code/qwen-code/latest",
+      "latest": "0.30.1",
+      "installed": null,
+      "installation": "not_found",
+      "status": "unavailable",
+      "previous": "0.30.0"
+    },
+    {
+      "runtime": "pi",
+      "source": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest",
+      "latest": "1.10.0",
+      "installed": "1.9.0",
+      "installation": "available",
+      "status": "different",
+      "previous": "1.10.0"
+    },
+    {
+      "runtime": "pi-durable",
+      "source": "https://registry.npmjs.org/@earendil-works/pi-durable/latest",
+      "latest": "1.10.0",
+      "installed": "1.9.0",
+      "installation": "host_supplied",
+      "status": "different",
+      "previous": "1.10.0"
+    }
+  ],
+  "workflowStats": {
+    "ci.yml": {
+      "runs": 49,
+      "attempts": 50,
+      "uniqueJobs": 1190,
+      "outcomes": {
+        "success": 1107,
+        "skipped": 46,
+        "failure": 7,
+        "cancelled": 30
+      },
+      "zeroJobAttempts": []
+    },
+    "acp-windows.yml": {
+      "runs": 13,
+      "attempts": 13,
+      "uniqueJobs": 26,
+      "outcomes": {
+        "success": 25,
+        "failure": 1
+      },
+      "zeroJobAttempts": []
+    },
+    "runtime-latest.yml": {
+      "runs": 1,
+      "attempts": 1,
+      "uniqueJobs": 46,
+      "outcomes": {
+        "success": 22,
+        "failure": 24
+      },
+      "zeroJobAttempts": []
+    },
+    "platform-matrix.yml": {
+      "runs": 1,
+      "attempts": 1,
+      "uniqueJobs": 7,
+      "outcomes": {
+        "success": 7
+      },
+      "zeroJobAttempts": []
+    }
+  },
+  "failedJobs": [
+    {
+      "workflow": "ci.yml",
+      "run": 49375468633,
+      "attempt": 1,
+      "name": "acp-behavior (windows-latest, opencode-v2-aimock, opencode-aimock, opencode-cleanup)",
+      "failedSteps": [
+        "Run pnpm run sea-trial"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49375468633/artifacts/16801447675"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49375468633/job/151959588123",
+      "retainedArtifactFiles": 9,
+      "laterAttempts": [
+        {
+          "attempt": 2,
+          "outcome": "success",
+          "job": "https://github.com/botiverse/oar/actions/runs/49375468633/job/152413587872"
+        }
+      ],
+      "sourceCommit": "3add5c98fdd653511b5fd0ff66b4d9954ecfb256",
+      "trigger": "pull_request",
+      "failedBehavior": [
+        "session.dispose-is-recorded"
+      ],
+      "database": {
+        "rejectedAfterMs": 683,
+        "present": [
+          "opencode.db",
+          "opencode.db-wal",
+          "opencode.db-shm"
+        ],
+        "errors": [
+          {
+            "timestamp": "2026-12-14T19:42:11.533Z",
+            "operations": [
+              "configure database"
+            ],
+            "reasons": [
+              "disk I/O error"
+            ],
+            "codes": [],
+            "peers": {
+              "opening": 0,
+              "open": 0,
+              "closing": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "workflow": "ci.yml",
+      "run": 49337884139,
+      "attempt": 1,
+      "name": "check",
+      "failedSteps": [
+        "Run pnpm run check"
+      ],
+      "artifacts": [],
+      "job": "https://github.com/botiverse/oar/actions/runs/49337884139/job/151824627952",
+      "retainedArtifactFiles": 0,
+      "laterAttempts": [],
+      "sourceCommit": "7e21e606bcbe00d2e91463e27fd78242058ba59a",
+      "trigger": "pull_request",
+      "failedTests": [
+        "tests/deliver-interrupt.test.ts > an unexpected exit while waiting returns every held input without a replacement prompt"
+      ]
+    },
+    {
+      "workflow": "ci.yml",
+      "run": 49337884139,
+      "attempt": 1,
+      "name": "check-windows (2)",
+      "failedSteps": [
+        "Windows unit tests (shard 2/2)"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49337884139/artifacts/16781304878"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49337884139/job/151824628080",
+      "retainedArtifactFiles": 33,
+      "laterAttempts": [],
+      "sourceCommit": "7e21e606bcbe00d2e91463e27fd78242058ba59a",
+      "trigger": "pull_request",
+      "failedTests": [
+        "tests/deliver-interrupt.test.ts > an unexpected exit while waiting returns every held input without a replacement prompt"
+      ]
+    },
+    {
+      "workflow": "ci.yml",
+      "run": 49327931632,
+      "attempt": 1,
+      "name": "check",
+      "failedSteps": [
+        "Run pnpm run check"
+      ],
+      "artifacts": [],
+      "job": "https://github.com/botiverse/oar/actions/runs/49327931632/job/151788801898",
+      "retainedArtifactFiles": 0,
+      "laterAttempts": [],
+      "sourceCommit": "270379dd46530728347d5936c0c678af9556ba8f",
+      "trigger": "pull_request",
+      "failedTests": [
+        "tests/deliver-interrupt.test.ts > an unexpected exit while waiting returns every held input without a replacement prompt"
+      ]
+    },
+    {
+      "workflow": "ci.yml",
+      "run": 49327931632,
+      "attempt": 1,
+      "name": "check-windows (2)",
+      "failedSteps": [
+        "Windows unit tests (shard 2/2)"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49327931632/artifacts/16777710218"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49327931632/job/151788801983",
+      "retainedArtifactFiles": 33,
+      "laterAttempts": [],
+      "sourceCommit": "270379dd46530728347d5936c0c678af9556ba8f",
+      "trigger": "pull_request",
+      "failedTests": [
+        "tests/deliver-interrupt.test.ts > an unexpected exit while waiting returns every held input without a replacement prompt"
+      ]
+    },
+    {
+      "workflow": "ci.yml",
+      "run": 49325480919,
+      "attempt": 1,
+      "name": "check-windows (2)",
+      "failedSteps": [
+        "Windows unit tests (shard 2/2)"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49325480919/artifacts/16775850198"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49325480919/job/151780029262",
+      "retainedArtifactFiles": 33,
+      "laterAttempts": [],
+      "sourceCommit": "33eeb4e0ef8675e42484cbac11726f196be78f40",
+      "trigger": "pull_request",
+      "failedTests": [
+        "tests/deliver-interrupt.test.ts > an unexpected exit while waiting returns every held input without a replacement prompt",
+        "tests/session-view-withdraw.test.ts > re-queued after a withdraw, the input waits in the tray again"
+      ]
+    },
+    {
+      "workflow": "ci.yml",
+      "run": 49325480919,
+      "attempt": 1,
+      "name": "check",
+      "failedSteps": [
+        "Run pnpm run check"
+      ],
+      "artifacts": [],
+      "job": "https://github.com/botiverse/oar/actions/runs/49325480919/job/151780029352",
+      "retainedArtifactFiles": 0,
+      "laterAttempts": [],
+      "sourceCommit": "33eeb4e0ef8675e42484cbac11726f196be78f40",
+      "trigger": "pull_request",
+      "failedTests": [
+        "tests/deliver-interrupt.test.ts > an unexpected exit while waiting returns every held input without a replacement prompt",
+        "tests/session-view-withdraw.test.ts > re-queued after a withdraw, the input waits in the tray again"
+      ]
+    },
+    {
+      "workflow": "acp-windows.yml",
+      "run": 49319696428,
+      "attempt": 1,
+      "name": "acp-windows (windows-latest, kimi-aimock)",
+      "failedSteps": [
+        "Run pnpm run sea-trial"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49319696428/artifacts/16766974606"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49319696428/job/151759188727",
+      "retainedArtifactFiles": 2,
+      "laterAttempts": [],
+      "sourceCommit": "85be9774b6358dde020cdf236990bc865436ca99",
+      "trigger": "push",
+      "failedBehavior": [
+        "session.query-readbacks-carry-stream-seq"
+      ],
+      "observation": "Session open failed with Internal error."
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "sdk (cursor, ubuntu-latest, cursor-skills, all)",
+      "failedSteps": [
+        "Cursor offline native skill parity"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16725023628"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041092",
+      "retainedArtifactFiles": 49,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "sea-trial/vendor/cursor-skills.vendor.test.ts > Cursor SDK native skill discovery parity > same fixtures in a Git workspace: false",
+        "sea-trial/vendor/cursor-skills.vendor.test.ts > Cursor SDK native skill discovery parity > same fixtures in a Git workspace: true"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "sdk (pi, macos-latest, pi-aimock, all)",
+      "failedSteps": [
+        "Pi vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724633942"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041105",
+      "retainedArtifactFiles": 49,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "sea-trial/vendor/pi-system-prompt.vendor.test.ts > Pi system prompt boundary > system prompt replace+append land and SURVIVE threshold auto-compaction, and compaction is in the stream"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "sdk (pi, macos-latest, pi-rpc-aimock, all)",
+      "failedSteps": [
+        "Pi vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724704180"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041114",
+      "retainedArtifactFiles": 7,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "sea-trial/vendor/pi-system-prompt.vendor.test.ts > Pi system prompt boundary > system prompt replace+append land and SURVIVE threshold auto-compaction, and compaction is in the stream"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "sdk (pi, windows-latest, pi-rpc-aimock, vendor)",
+      "failedSteps": [
+        "Windows Pi RPC vendor native extensions"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724986235"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041141",
+      "retainedArtifactFiles": 160,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "sea-trial/vendor/pi-system-prompt.vendor.test.ts > Pi system prompt boundary > system prompt replace+append land and SURVIVE threshold auto-compaction, and compaction is in the stream"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "sdk (pi, ubuntu-latest, pi-rpc-aimock, all)",
+      "failedSteps": [
+        "Pi vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16725062209"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041146",
+      "retainedArtifactFiles": 7,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "sea-trial/vendor/pi-system-prompt.vendor.test.ts > Pi system prompt boundary > system prompt replace+append land and SURVIVE threshold auto-compaction, and compaction is in the stream"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "sdk (cursor, windows-latest, cursor-skills, all)",
+      "failedSteps": [
+        "Cursor offline native skill parity"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16725046727"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041149",
+      "retainedArtifactFiles": 58,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "sea-trial/vendor/cursor-skills.vendor.test.ts > Cursor SDK native skill discovery parity > same fixtures in a Git workspace: false",
+        "sea-trial/vendor/cursor-skills.vendor.test.ts > Cursor SDK native skill discovery parity > same fixtures in a Git workspace: true"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "sdk (cursor, macos-latest, cursor-skills, all)",
+      "failedSteps": [
+        "Cursor offline native skill parity"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724373027"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041159",
+      "retainedArtifactFiles": 49,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "sea-trial/vendor/cursor-skills.vendor.test.ts > Cursor SDK native skill discovery parity > same fixtures in a Git workspace: false",
+        "sea-trial/vendor/cursor-skills.vendor.test.ts > Cursor SDK native skill discovery parity > same fixtures in a Git workspace: true"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "sdk (pi, windows-latest, pi-aimock, all)",
+      "failedSteps": [
+        "Pi vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16725446217"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041181",
+      "retainedArtifactFiles": 58,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "sea-trial/vendor/pi-system-prompt.vendor.test.ts > Pi system prompt boundary > system prompt replace+append land and SURVIVE threshold auto-compaction, and compaction is in the stream"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "sdk (pi, ubuntu-latest, pi-aimock, all)",
+      "failedSteps": [
+        "Pi vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724844579"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041186",
+      "retainedArtifactFiles": 49,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "sea-trial/vendor/pi-system-prompt.vendor.test.ts > Pi system prompt boundary > system prompt replace+append land and SURVIVE threshold auto-compaction, and compaction is in the stream"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (claude-aimock, macos-latest, behavior)",
+      "failedSteps": [
+        "Native vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724464360"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041408",
+      "retainedArtifactFiles": 6,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "session fork cases > claude: in a compacted source, an anchor before the compaction fails the open; one after it forks"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (claude-aimock, windows-latest, behavior)",
+      "failedSteps": [
+        "Native vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724208760"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041416",
+      "retainedArtifactFiles": 7,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "session fork cases > claude: in a compacted source, an anchor before the compaction fails the open; one after it forks"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (codex-aimock, windows-latest, behavior)",
+      "failedSteps": [
+        "Native vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16725052371"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041426",
+      "retainedArtifactFiles": 25,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "session fork cases > codex: a manual compaction turn and a goal continuation turn carry anchors, and a fork through one carries what the source's next prompt carried",
+        "codex vendor error edges > system prompt replace+append land on the provider request",
+        "Codex native goal controls > native continuation and completion need no OAR prompt loop"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (codex-aimock, ubuntu-latest, behavior)",
+      "failedSteps": [
+        "Native vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724598984"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041441",
+      "retainedArtifactFiles": 24,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "session fork cases > codex: a manual compaction turn and a goal continuation turn carry anchors, and a fork through one carries what the source's next prompt carried",
+        "codex vendor error edges > system prompt replace+append land on the provider request",
+        "Codex native goal controls > native continuation and completion need no OAR prompt loop"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (factory-aimock, macos-latest, behavior)",
+      "failedSteps": [
+        "Native behavior",
+        "Native vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16725525372"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041460",
+      "retainedArtifactFiles": 5,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "factory-aimock appends after global AGENTS.md",
+        "tools run without a permission prompt, and an attached MCP server's tool is called",
+        "an unknown resume id is SessionNotFoundError, and a model droid would not run refuses the open"
+      ],
+      "failedBehavior": [
+        "session.effort-listed-levels-apply-across-resume"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (claude-aimock, ubuntu-latest, behavior)",
+      "failedSteps": [
+        "Native vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724773225"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041518",
+      "retainedArtifactFiles": 6,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "session fork cases > claude: in a compacted source, an anchor before the compaction fails the open; one after it forks"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (factory-aimock, ubuntu-latest, behavior)",
+      "failedSteps": [
+        "Native behavior",
+        "Native vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724632754"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041523",
+      "retainedArtifactFiles": 5,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "factory-aimock appends after global AGENTS.md",
+        "tools run without a permission prompt, and an attached MCP server's tool is called",
+        "an unknown resume id is SessionNotFoundError, and a model droid would not run refuses the open"
+      ],
+      "failedBehavior": [
+        "session.effort-listed-levels-apply-across-resume"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (kimi-login, ubuntu-latest, kimi-login)",
+      "failedSteps": [
+        "Kimi login and reused workspace"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724822857"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041559",
+      "retainedArtifactFiles": 9,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "Kimi native expired-token usage > skill discovery leaves expired OAuth untouched before a later usage read",
+        "Kimi native expired-token usage > a native refresh timeout preserves the deadline and stops the owned processes",
+        "Kimi native expired-token usage > disabling the native lock leaves the credential unchanged and makes no HTTP request",
+        "CLI usage and account orientation follow the process account home"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (kimi-login, windows-latest, kimi-login)",
+      "failedSteps": [
+        "Kimi login and reused workspace"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16725375502"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041564",
+      "retainedArtifactFiles": 10,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "Kimi native expired-token usage > 1 concurrent readers leave credential refresh to native locking",
+        "Kimi native expired-token usage > 2 concurrent readers leave credential refresh to native locking",
+        "Kimi native expired-token usage > skill discovery leaves expired OAuth untouched before a later usage read",
+        "Kimi native expired-token usage > native refresh rejected preserves the auth/failure distinction",
+        "Kimi native expired-token usage > disabling the native lock leaves the credential unchanged and makes no HTTP request",
+        "Kimi native Web skill inventory > discovery preserves an existing user workspace with the same root",
+        "CLI usage and account orientation follow the process account home"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (kimi-skills, windows-latest, kimi-skills)",
+      "failedSteps": [
+        "Kimi fresh workspace skills"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724377074"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041629",
+      "retainedArtifactFiles": 3,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "Kimi native Web skill inventory > discovery preserves an existing user workspace with the same root"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (antigravity-aimock, macos-latest, acp)",
+      "failedSteps": [
+        "Native ACP vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16725267265"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041644",
+      "retainedArtifactFiles": 13,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "antigravity-aimock mcpServers > a stdio and an http server attach, the agent calls both, and a resume attaches them again",
+        "antigravity-aimock mcpServers > a server named like one of the user's runs as the session's; the user's other servers stay",
+        "agy native ACP > a steer supersedes the early prompt reply and stays in the same native model loop",
+        "antigravity-aimock tools/list_changed > a running session takes a change to the served tools as the runtime declares"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (antigravity-aimock, ubuntu-latest, acp)",
+      "failedSteps": [
+        "Native ACP vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16723954735"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041655",
+      "retainedArtifactFiles": 13,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "antigravity-aimock mcpServers > a stdio and an http server attach, the agent calls both, and a resume attaches them again",
+        "antigravity-aimock mcpServers > a server named like one of the user's runs as the session's; the user's other servers stay",
+        "antigravity-aimock tools/list_changed > a running session takes a change to the served tools as the runtime declares",
+        "agy native ACP > a steer supersedes the early prompt reply and stays in the same native model loop"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (antigravity-aimock, windows-latest, acp)",
+      "failedSteps": [
+        "Native ACP vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16724982827"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041683",
+      "retainedArtifactFiles": 14,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "antigravity-aimock mcpServers > a stdio and an http server attach, the agent calls both, and a resume attaches them again",
+        "antigravity-aimock mcpServers > a server named like one of the user's runs as the session's; the user's other servers stay",
+        "antigravity-aimock tools/list_changed > a running session takes a change to the served tools as the runtime declares",
+        "agy native ACP > a steer supersedes the early prompt reply and stays in the same native model loop"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (kimi-login, macos-latest, kimi-login)",
+      "failedSteps": [
+        "Kimi login and reused workspace"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16726015725"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041714",
+      "retainedArtifactFiles": 9,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "Kimi native expired-token usage > skill discovery leaves expired OAuth untouched before a later usage read",
+        "Kimi native expired-token usage > a native refresh timeout preserves the deadline and stops the owned processes",
+        "Kimi native expired-token usage > disabling the native lock leaves the credential unchanged and makes no HTTP request",
+        "CLI usage and account orientation follow the process account home"
+      ]
+    },
+    {
+      "workflow": "runtime-latest.yml",
+      "run": 49230147858,
+      "attempt": 1,
+      "name": "native (codex-aimock, macos-latest, behavior)",
+      "failedSteps": [
+        "Native vendor contracts"
+      ],
+      "artifacts": [
+        "https://github.com/botiverse/oar/actions/runs/49230147858/artifacts/16725797424"
+      ],
+      "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041970",
+      "retainedArtifactFiles": 24,
+      "laterAttempts": [],
+      "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+      "trigger": "schedule",
+      "failedTests": [
+        "session fork cases > codex: a manual compaction turn and a goal continuation turn carry anchors, and a fork through one carries what the source's next prompt carried",
+        "codex vendor error edges > system prompt replace+append land on the provider request",
+        "Codex native goal controls > native continuation and completion need no OAR prompt loop"
+      ]
+    }
+  ],
+  "retryAccounting": [
+    {
+      "run": 49375468633,
+      "attempt": 2,
+      "newJobIds": 25,
+      "sameSuccessfulStepsAndTimestamps": 23,
+      "skipped": 1,
+      "rerun": "acp-behavior (windows-latest, opencode-v2-aimock, opencode-aimock, opencode-cleanup)",
+      "startedAt": "2026-12-15T09:25:54Z"
+    }
+  ],
+  "scheduledFreeze": {
+    "url": "https://github.com/botiverse/oar/actions/runs/49230147858",
+    "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+    "generatedAt": "2026-12-14T06:49:59.013Z",
+    "manifestSha256": "84f80797a4823fe41b98a3fc3cb0f400e2fefc35238eeaa1df39cb99bed23e12",
+    "baselineSha256": "105f0a46bb00dbec7b2bdfead009af09ca5eb7e57f6102db1e2c55422c5f4442",
+    "attempt": 1,
+    "jobCounts": {
+      "published-host": {
+        "success": 1,
+        "failure": 0
+      },
+      "codebuddy-installer": {
+        "success": 3,
+        "failure": 0
+      },
+      "discover": {
+        "success": 1,
+        "failure": 0
+      },
+      "cursor": {
+        "success": 0,
+        "failure": 3
+      },
+      "pi": {
+        "success": 4,
+        "failure": 6
+      },
+      "claude-aimock": {
+        "success": 0,
+        "failure": 3
+      },
+      "codex-aimock": {
+        "success": 0,
+        "failure": 3
+      },
+      "qwen-aimock": {
+        "success": 3,
+        "failure": 0
+      },
+      "factory-aimock": {
+        "success": 0,
+        "failure": 2
+      },
+      "kimi-aimock": {
+        "success": 3,
+        "failure": 0
+      },
+      "kimi-login": {
+        "success": 0,
+        "failure": 3
+      },
+      "codebuddy-aimock": {
+        "success": 2,
+        "failure": 0
+      },
+      "opencode-cleanup": {
+        "success": 3,
+        "failure": 0
+      },
+      "kimi-skills": {
+        "success": 2,
+        "failure": 1
+      },
+      "antigravity-aimock": {
+        "success": 0,
+        "failure": 3
+      }
+    },
+    "runtimes": {
+      "claude-aimock": {
+        "version": "2.1.346",
+        "acceptedVersion": "2.1.336"
+      },
+      "codex-aimock": {
+        "version": "0.177.4",
+        "acceptedVersion": "0.175.0"
+      },
+      "qwen-aimock": {
+        "version": "0.30.0",
+        "acceptedVersion": "0.29.10"
+      },
+      "factory-aimock": {
+        "version": "1.33.0",
+        "acceptedVersion": "1.12.1"
+      },
+      "kimi-aimock": {
+        "version": "2.10.0",
+        "acceptedVersion": "2.6.3"
+      },
+      "grok-aimock": {
+        "version": "1.0.112",
+        "acceptedVersion": "1.0.112"
+      },
+      "codebuddy-aimock": {
+        "version": "2.191.1",
+        "acceptedVersion": "2.191.0"
+      },
+      "opencode-aimock": {
+        "version": "1.19.6",
+        "acceptedVersion": "1.19.6"
+      },
+      "opencode-cleanup": {
+        "version": "2.5.1",
+        "acceptedVersion": "2.2.7"
+      },
+      "kimi-login": {
+        "version": "2.10.0",
+        "acceptedVersion": "2.6.3"
+      },
+      "kimi-skills": {
+        "version": "2.10.0",
+        "acceptedVersion": "2.6.2"
+      },
+      "antigravity-aimock": {
+        "version": "1.5.30",
+        "acceptedVersion": "1.5.25"
+      }
+    },
+    "sdks": {
+      "cursor": {
+        "packages": {
+          "@cursor/sdk": {
+            "version": "1.6.0",
+            "acceptedVersion": "1.5.3",
+            "dist": {
+              "url": "https://registry.npmjs.org/@cursor/sdk/-/sdk-1.6.0.tgz",
+              "integrity": "sha512-NFjzd+zV7S564ryQi0zronpfOjM9bErY+V/urebS1txXfR4ggyHjhSUi2bI/xeZ/PD8k1Zjb6vjRuwzSqTt66w=="
+            }
+          }
+        },
+        "changed": true
+      },
+      "pi": {
+        "packages": {
+          "@earendil-works/pi-coding-agent": {
+            "version": "1.10.0",
+            "acceptedVersion": "1.9.0",
+            "dist": {
+              "url": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.10.0.tgz",
+              "integrity": "sha512-9300XHCA+1ZeRH8QeDhA2JVKhDhRAtyUZ5/goIzDMy0dfmNH+K4/wtLZczrSy10KyULW3c2a6E8XLmHqr6rArg=="
+            }
+          },
+          "undici": {
+            "version": "8.12.4",
+            "acceptedVersion": "8.12.4",
+            "dist": {
+              "url": "https://registry.npmjs.org/undici/-/undici-8.12.4.tgz",
+              "integrity": "sha512-8Mx+uNKKER2bA4AdtedkqRbwUCIJFr2nJckXRe5yrDqzePqwLP7VNcctN8/XdmDSbF7mS+jJKIszlL+vbam1VA=="
+            }
+          },
+          "@earendil-works/pi-ai": {
+            "version": "1.10.0",
+            "acceptedVersion": "1.9.0",
+            "dist": {
+              "url": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.10.0.tgz",
+              "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
+            }
+          },
+          "@earendil-works/pi-durable": {
+            "version": "1.10.0",
+            "acceptedVersion": "1.9.0",
+            "dist": {
+              "url": "https://registry.npmjs.org/@earendil-works/pi-durable/-/pi-durable-1.10.0.tgz",
+              "integrity": "sha512-CrKWDomWRsxL+ees2uGbxNr31buKq+Pe1e4+dXMUwuH+MJfWloUQ+hB4Kb4ZmiclHG8UJYWBnwn25bV8mJA3bQ=="
+            }
+          },
+          "@earendil-works/chord": {
+            "version": "1.10.0",
+            "acceptedVersion": "1.9.0",
+            "dist": {
+              "url": "https://registry.npmjs.org/@earendil-works/chord/-/chord-1.10.0.tgz",
+              "integrity": "sha512-RSRSoswPhKkkSTTjQ7l7P0HfG+SDwbvLxWUmvZDu27AAhO4uHt1aZWxgXNSdhPMtuK5zKTMscU/vi/MEw7nWfg=="
+            }
+          }
+        },
+        "changed": true
+      }
+    },
+    "piUltraPromptAndCancel": [
+      {
+        "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041114",
+        "platform": "macos-latest",
+        "result": "passed"
+      },
+      {
+        "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041141",
+        "platform": "windows-latest",
+        "result": "skipped"
+      },
+      {
+        "job": "https://github.com/botiverse/oar/actions/runs/49230147858/job/151452041146",
+        "platform": "ubuntu-latest",
+        "result": "passed"
+      }
+    ]
+  },
+  "laterFreeze": {
+    "url": "https://github.com/botiverse/oar/actions/runs/49481007152",
+    "sourceCommit": "13d4b5ff3b29fc8936d2379d0978fa79aebcd4cb",
+    "generatedAt": "2026-12-15T06:38:54.837Z",
+    "manifestSha256": "459b43b9a4be14370fd69b867485608827f57350e50978d2bc6bdc2cfe053625",
+    "baselineSha256": "3b8c8f57721b64c5cb4e1fae30b8cd4a70cc218125ac422cb9d07c623ae3e1a6",
+    "attempt": 1,
+    "jobCounts": {
+      "published-host": {
+        "success": 1,
+        "failure": 0
+      },
+      "discover": {
+        "success": 1,
+        "failure": 0
+      },
+      "codebuddy-installer": {
+        "success": 3,
+        "failure": 0
+      },
+      "pi": {
+        "success": 4,
+        "failure": 6
+      },
+      "cursor": {
+        "success": 0,
+        "failure": 3
+      },
+      "claude-aimock": {
+        "success": 0,
+        "failure": 3
+      },
+      "qwen-aimock": {
+        "success": 3,
+        "failure": 0
+      },
+      "kimi-aimock": {
+        "success": 3,
+        "failure": 0
+      },
+      "codex-aimock": {
+        "success": 0,
+        "failure": 3
+      },
+      "kimi-login": {
+        "success": 0,
+        "failure": 3
+      },
+      "factory-aimock": {
+        "success": 0,
+        "failure": 2
+      },
+      "kimi-skills": {
+        "success": 2,
+        "failure": 1
+      },
+      "opencode-cleanup": {
+        "success": 3,
+        "failure": 0
+      },
+      "antigravity-aimock": {
+        "success": 0,
+        "failure": 3
+      }
+    },
+    "runtimes": {
+      "claude-aimock": {
+        "version": "2.1.347",
+        "acceptedVersion": "2.1.336"
+      },
+      "codex-aimock": {
+        "version": "0.177.4",
+        "acceptedVersion": "0.175.0"
+      },
+      "qwen-aimock": {
+        "version": "0.30.1",
+        "acceptedVersion": "0.30.0"
+      },
+      "factory-aimock": {
+        "version": "1.33.0",
+        "acceptedVersion": "1.12.1"
+      },
+      "kimi-aimock": {
+        "version": "2.10.0",
+        "acceptedVersion": "2.6.3"
+      },
+      "grok-aimock": {
+        "version": "1.0.112",
+        "acceptedVersion": "1.0.112"
+      },
+      "codebuddy-aimock": {
+        "version": "2.191.1",
+        "acceptedVersion": "2.191.1"
+      },
+      "opencode-aimock": {
+        "version": "1.19.6",
+        "acceptedVersion": "1.19.6"
+      },
+      "opencode-cleanup": {
+        "version": "2.5.1",
+        "acceptedVersion": "2.2.7"
+      },
+      "kimi-login": {
+        "version": "2.10.0",
+        "acceptedVersion": "2.6.3"
+      },
+      "kimi-skills": {
+        "version": "2.10.0",
+        "acceptedVersion": "2.6.2"
+      },
+      "antigravity-aimock": {
+        "version": "1.5.31",
+        "acceptedVersion": "1.5.25"
+      }
+    },
+    "sdks": {
+      "cursor": {
+        "packages": {
+          "@cursor/sdk": {
+            "version": "1.6.0",
+            "acceptedVersion": "1.5.3",
+            "dist": {
+              "url": "https://registry.npmjs.org/@cursor/sdk/-/sdk-1.6.0.tgz",
+              "integrity": "sha512-NFjzd+zV7S564ryQi0zronpfOjM9bErY+V/urebS1txXfR4ggyHjhSUi2bI/xeZ/PD8k1Zjb6vjRuwzSqTt66w=="
+            }
+          }
+        },
+        "changed": true
+      },
+      "pi": {
+        "packages": {
+          "@earendil-works/pi-coding-agent": {
+            "version": "1.10.0",
+            "acceptedVersion": "1.9.0",
+            "dist": {
+              "url": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.10.0.tgz",
+              "integrity": "sha512-9300XHCA+1ZeRH8QeDhA2JVKhDhRAtyUZ5/goIzDMy0dfmNH+K4/wtLZczrSy10KyULW3c2a6E8XLmHqr6rArg=="
+            }
+          },
+          "undici": {
+            "version": "8.12.4",
+            "acceptedVersion": "8.12.4",
+            "dist": {
+              "url": "https://registry.npmjs.org/undici/-/undici-8.12.4.tgz",
+              "integrity": "sha512-8Mx+uNKKER2bA4AdtedkqRbwUCIJFr2nJckXRe5yrDqzePqwLP7VNcctN8/XdmDSbF7mS+jJKIszlL+vbam1VA=="
+            }
+          },
+          "@earendil-works/pi-ai": {
+            "version": "1.10.0",
+            "acceptedVersion": "1.9.0",
+            "dist": {
+              "url": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.10.0.tgz",
+              "integrity": "sha512-hLqgzg3X5kNHgNAHo38LX/er0U3nDpsoO/bWRpGu79LcHzXv95oN1kuGx3xJBBIOu4TdEWhbZ0os2Bz7DEon8g=="
+            }
+          },
+          "@earendil-works/pi-durable": {
+            "version": "1.10.0",
+            "acceptedVersion": "1.9.0",
+            "dist": {
+              "url": "https://registry.npmjs.org/@earendil-works/pi-durable/-/pi-durable-1.10.0.tgz",
+              "integrity": "sha512-CrKWDomWRsxL+ees2uGbxNr31buKq+Pe1e4+dXMUwuH+MJfWloUQ+hB4Kb4ZmiclHG8UJYWBnwn25bV8mJA3bQ=="
+            }
+          },
+          "@earendil-works/chord": {
+            "version": "1.10.0",
+            "acceptedVersion": "1.9.0",
+            "dist": {
+              "url": "https://registry.npmjs.org/@earendil-works/chord/-/chord-1.10.0.tgz",
+              "integrity": "sha512-RSRSoswPhKkkSTTjQ7l7P0HfG+SDwbvLxWUmvZDu27AAhO4uHt1aZWxgXNSdhPMtuK5zKTMscU/vi/MEw7nWfg=="
+            }
+          }
+        },
+        "changed": true
+      }
+    },
+    "piUltraPromptAndCancel": [
+      {
+        "job": "https://github.com/botiverse/oar/actions/runs/49481007152/job/152324302118",
+        "platform": "macos-latest",
+        "result": "passed"
+      },
+      {
+        "job": "https://github.com/botiverse/oar/actions/runs/49481007152/job/152324302131",
+        "platform": "ubuntu-latest",
+        "result": "passed"
+      },
+      {
+        "job": "https://github.com/botiverse/oar/actions/runs/49481007152/job/152324302146",
+        "platform": "windows-latest",
+        "result": "skipped"
+      }
+    ]
+  },
+  "opencodeV2LinuxControl": {
+    "version": "2.5.1",
+    "passed": 1,
+    "failed": 1,
+    "firstSystemMissing": "tools.probe.oar_probe_alpha()"
+  },
+  "platformMatrix": {
+    "url": "https://github.com/botiverse/oar/actions/runs/49206209577",
+    "sourceCommit": "cc68c454a639f0d70f332edb447cc5ce3913059f",
+    "passed": 7
+  },
+  "antigravity": {
+    "release": {
+      "html_url": "https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.31",
+      "tag_name": "1.5.31",
+      "published_at": "2026-12-15T01:51:04Z"
+    },
+    "manifests": {
+      "Linux-X64": {
+        "source": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json",
+        "version": "1.5.31",
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.31-6688508300099584/linux-x64/cli_linux_x64.tar.gz",
+        "sha512": "b9ac5518d117a83a2e785a9d8e82f923a3b90fc2babf412fce90d374d82627a1b40e3b54896420e70b2cb2ecbdd92ba83f14b1400ca543d377da1ade3437bb9b"
+      },
+      "macOS-ARM64": {
+        "source": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json",
+        "version": "1.5.31",
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.31-6688508300099584/darwin-arm/cli_mac_arm64.tar.gz",
+        "sha512": "2020075cd98915b64e9dbeb2344ad774e6b1119b568473b492e94c7943f2524d80d2f9b31f685b1c1a84e55d89c8648d9ef8dc6b25221bd3e3968b7b01fce76b"
+      },
+      "macOS-X64": {
+        "source": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_amd64.json",
+        "version": "1.5.31",
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.31-6688508300099584/darwin-x64/cli_mac_x64.tar.gz",
+        "sha512": "02c0d1ba73a8f0b8f5971463d8188aad4f9a21cf29d159b90ec0f3f2166e4ecbb8943734b3dbd4c29255f7882eb524ddde77fabd82be305334e7b7093ed5dcf4"
+      },
+      "Windows-X64": {
+        "source": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/windows_amd64.json",
+        "version": "1.5.31",
+        "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.31-6688508300099584/windows-x64/cli_windows_x64.exe",
+        "sha512": "3908c615d207cade5a119d94c91dfd00de7e23013fffa5fc7892911991de0fe9a24bd4b0a68a191fdf0cc510d44eb03dfd1ddd801973ee62bc5218986782a65f"
+      }
+    },
+    "unchangedManifests": false,
+    "archives": {
+      "Linux-X64": {
+        "verifiedSha512": "b9ac5518d117a83a2e785a9d8e82f923a3b90fc2babf412fce90d374d82627a1b40e3b54896420e70b2cb2ecbdd92ba83f14b1400ca543d377da1ade3437bb9b",
+        "bytes": 125675469,
+        "executableSha256": "e7d3e36a732ab4feca4021f6443ed154999314ae6674a250c7fee2c8acb05aec",
+        "installedMatches": true
+      },
+      "macOS-ARM64": {
+        "verifiedSha512": "2020075cd98915b64e9dbeb2344ad774e6b1119b568473b492e94c7943f2524d80d2f9b31f685b1c1a84e55d89c8648d9ef8dc6b25221bd3e3968b7b01fce76b",
+        "bytes": 102184103
+      },
+      "macOS-X64": {
+        "verifiedSha512": "02c0d1ba73a8f0b8f5971463d8188aad4f9a21cf29d159b90ec0f3f2166e4ecbb8943734b3dbd4c29255f7882eb524ddde77fabd82be305334e7b7093ed5dcf4",
+        "bytes": 109273394
+      },
+      "Windows-X64": {
+        "verifiedSha512": "3908c615d207cade5a119d94c91dfd00de7e23013fffa5fc7892911991de0fe9a24bd4b0a68a191fdf0cc510d44eb03dfd1ddd801973ee62bc5218986782a65f",
+        "bytes": 308200680
+      }
+    },
+    "linuxModelComparison": {
+      "version": "1.5.31",
+      "matchesDecember13": true,
+      "models": [
+        {
+          "id": "gemini-4-neon",
+          "displayName": "Gemini 4 Neon",
+          "effortLevels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        {
+          "id": "gemini-4-carbon",
+          "displayName": "Gemini 4 Carbon",
+          "effortLevels": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "displayName": "Gemini 4 Hydrogen",
+          "effortLevels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        {
+          "id": "gemini-4-argon",
+          "displayName": "Gemini 4 Argon",
+          "effortLevels": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "displayName": "Gemini 3.8 Flash",
+          "effortLevels": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        {
+          "id": "gemini-3.7-flash",
+          "displayName": "Gemini 3.7 Flash",
+          "effortLevels": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        {
+          "id": "gemini-3.6-flash",
+          "displayName": "Gemini 3.6 Flash",
+          "effortLevels": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        {
+          "id": "gemini-3.1-pro",
+          "displayName": "Gemini 3.1 Pro",
+          "default": true,
+          "effortLevels": [
+            "low",
+            "high"
+          ],
+          "defaultEffort": "low"
+        }
+      ],
+      "providerRequests": 0,
+      "settingsEqualAfterOarListing": true,
+      "selectedThoughtLevelAllModels": "low"
+    },
+    "steer": {
+      "steerOutcome": {
+        "error": {
+          "name": "RequestError",
+          "message": "Invalid prompt: prompt[0]: image: data is required",
+          "code": -32602
+        }
+      },
+      "originalOutcome": {
+        "result": {
+          "stopReason": "end_turn"
+        }
+      },
+      "rootClosed": false
+    },
+    "catalogOnResume": [
+      {
+        "version": "1.5.25",
+        "observations": [
+          {
+            "phase": "original",
+            "cumulativeLists": 1,
+            "systemNames": [
+              "oar_probe_alpha"
+            ],
+            "direct": [
+              "mcp_probe_oar_probe_alpha"
+            ],
+            "dispatcher": false
+          },
+          {
+            "phase": "after replacement",
+            "cumulativeLists": 1,
+            "systemNames": [
+              "oar_probe_alpha"
+            ],
+            "direct": [
+              "mcp_probe_oar_probe_alpha"
+            ],
+            "dispatcher": false
+          },
+          {
+            "phase": "resumed",
+            "cumulativeLists": 2,
+            "systemNames": [
+              "oar_probe_beta"
+            ],
+            "direct": [
+              "mcp_probe_oar_probe_beta"
+            ],
+            "dispatcher": false
+          },
+          {
+            "phase": "fresh",
+            "cumulativeLists": 3,
+            "systemNames": [
+              "oar_probe_beta"
+            ],
+            "direct": [
+              "mcp_probe_oar_probe_beta"
+            ],
+            "dispatcher": false
+          }
+        ]
+      },
+      {
+        "version": "1.5.31",
+        "observations": [
+          {
+            "phase": "original",
+            "cumulativeLists": 1,
+            "systemNames": [
+              "oar_probe_alpha"
+            ],
+            "direct": [],
+            "dispatcher": true
+          },
+          {
+            "phase": "after replacement",
+            "cumulativeLists": 1,
+            "systemNames": [
+              "oar_probe_alpha"
+            ],
+            "direct": [],
+            "dispatcher": true
+          },
+          {
+            "phase": "resumed",
+            "cumulativeLists": 2,
+            "systemNames": [
+              "oar_probe_beta"
+            ],
+            "direct": [],
+            "dispatcher": true
+          },
+          {
+            "phase": "fresh",
+            "cumulativeLists": 3,
+            "systemNames": [
+              "oar_probe_beta"
+            ],
+            "direct": [],
+            "dispatcher": true
+          }
+        ]
+      }
+    ],
+    "usage": {
+      "newCommand": "usage",
+      "inputs": [
+        "/usage",
+        "Reply ok",
+        "/usage"
+      ],
+      "nativeProviderRequests": [
+        0,
+        2,
+        0
+      ],
+      "oarProviderRequests": [
+        0,
+        2,
+        0
+      ],
+      "nativeAndOarTextMatch": true,
+      "apiKeyQuotaAvailable": false
+    }
+  },
+  "linuxCandidateProbes": {
+    "antigravity": {
+      "version": "1.5.31",
+      "sourceCommit": "d436c4b76638c9349d8054a5f2f54b20c1e0fb44",
+      "exits": {
+        "version": 0,
+        "behavior": 0,
+        "vendor": 1,
+        "contract": 1
+      },
+      "behavior": {
+        "passed": 18,
+        "skipped": 2,
+        "failed": 0
+      },
+      "vendor": {
+        "failed": 4,
+        "passed": 18,
+        "skipped": 620
+      },
+      "failedTests": [
+        "sea-trial/vendor/antigravity-acp.vendor.test.ts > agy native ACP > a steer supersedes the early prompt reply and stays in the same native model loop",
+        "sea-trial/vendor/mcp-servers-acp.vendor.test.ts > antigravity-aimock mcpServers > a stdio and an http server attach, the agent calls both, and a resume attaches them again",
+        "sea-trial/vendor/mcp-servers-acp.vendor.test.ts > antigravity-aimock mcpServers > a server named like one of the user's runs as the session's; the user's other servers stay",
+        "sea-trial/vendor/mcp-tools-list-changed.vendor.test.ts > antigravity-aimock tools/list_changed > a running session takes a change to the served tools as the runtime declares"
+      ],
+      "syntheticContract": [
+        {
+          "id": "basic",
+          "status": "fail"
+        },
+        {
+          "id": "multi-turn",
+          "status": "pass"
+        },
+        {
+          "id": "tool-detail",
+          "status": "fail"
+        },
+        {
+          "id": "busy-and-late-control",
+          "status": "pass"
+        },
+        {
+          "id": "steer",
+          "status": "timeout"
+        },
+        {
+          "id": "queue",
+          "status": "timeout"
+        },
+        {
+          "id": "abort",
+          "status": "timeout"
+        },
+        {
+          "id": "dispose-mid-turn",
+          "status": "timeout"
+        },
+        {
+          "id": "cursor",
+          "status": "pass"
+        },
+        {
+          "id": "resume",
+          "status": "fail"
+        },
+        {
+          "id": "subagent",
+          "status": "pass"
+        },
+        {
+          "id": "kill-runtime",
+          "status": "timeout"
+        },
+        {
+          "id": "bad-model",
+          "status": "pass"
+        }
+      ],
+      "contractComparison": {
+        "previousVersion": "1.5.30",
+        "sameVerdicts": true
+      }
+    },
+    "claude": {
+      "version": "2.1.347",
+      "sourceCommit": "d436c4b76638c9349d8054a5f2f54b20c1e0fb44",
+      "exits": {
+        "version": 0,
+        "behavior": 0,
+        "vendor": 1,
+        "contract": 1
+      },
+      "behavior": {
+        "passed": 18,
+        "skipped": 2,
+        "failed": 0
+      },
+      "vendor": {
+        "failed": 1,
+        "passed": 118,
+        "skipped": 523
+      },
+      "failedTests": [
+        "sea-trial/vendor/session-fork-cases.vendor.test.ts > session fork cases > claude: in a compacted source, an anchor before the compaction fails the open; one after it forks"
+      ],
+      "package": {
+        "name": "@anthropic-ai/claude-code",
+        "version": "2.1.347",
+        "published": "2026-12-14T17:01:17.947Z",
+        "dist": {
+          "integrity": "sha512-+0F1CvWmu5Rdo3tQdp7VdIOksVmgmFeUYgQwncRtxwmFfJ6ZzNaajEw738TXZyKoLzC8BimuZYYqN7JGIpyOGw==",
+          "tarball": "https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.347.tgz"
+        }
+      },
+      "syntheticContract": [
+        {
+          "id": "basic",
+          "status": "fail"
+        },
+        {
+          "id": "multi-turn",
+          "status": "pass"
+        },
+        {
+          "id": "tool-detail",
+          "status": "fail"
+        },
+        {
+          "id": "busy-and-late-control",
+          "status": "pass"
+        },
+        {
+          "id": "steer",
+          "status": "timeout"
+        },
+        {
+          "id": "queue",
+          "status": "timeout"
+        },
+        {
+          "id": "abort",
+          "status": "timeout"
+        },
+        {
+          "id": "dispose-mid-turn",
+          "status": "timeout"
+        },
+        {
+          "id": "cursor",
+          "status": "pass"
+        },
+        {
+          "id": "resume",
+          "status": "fail"
+        },
+        {
+          "id": "subagent",
+          "status": "pass"
+        },
+        {
+          "id": "kill-runtime",
+          "status": "timeout"
+        },
+        {
+          "id": "bad-model",
+          "status": "pass"
+        }
+      ],
+      "contractComparison": {
+        "previousVersion": "2.1.346 (Claude Code)",
+        "sameVerdicts": true
+      },
+      "browserProbe": [
+        {
+          "mode": "default",
+          "browserOpens": 1,
+          "verified": true,
+          "exchanges": 1
+        },
+        {
+          "mode": "suppressed",
+          "browserOpens": 0,
+          "verified": true,
+          "exchanges": 1
+        },
+        {
+          "mode": "failing-browser",
+          "browserOpens": 1,
+          "verified": true,
+          "exchanges": 1
+        }
+      ],
+      "release": {
+        "html_url": "https://github.com/anthropics/claude-code/releases/tag/v2.1.347",
+        "tag_name": "v2.1.347",
+        "published_at": "2026-12-14T19:55:28Z"
+      }
+    },
+    "codebuddy": {
+      "version": "2.191.3",
+      "sourceCommit": "d436c4b76638c9349d8054a5f2f54b20c1e0fb44",
+      "exits": {
+        "version": 0,
+        "behavior": 0,
+        "vendor": 0,
+        "contract": 1
+      },
+      "behavior": {
+        "passed": 17,
+        "skipped": 3,
+        "failed": 0
+      },
+      "vendor": {
+        "passed": 9,
+        "skipped": 633
+      },
+      "package": {
+        "name": "@tencent-ai/codebuddy-code",
+        "version": "2.191.3",
+        "published": "2026-12-15T08:55:32.556Z",
+        "dist": {
+          "integrity": "sha512-/fqF9a50fx2OfAUa0g99TKjvnXpd67QQa3LbPsZw6BFgAOZyWVxSRab9kpmYcnpGUknVabx8uiXj+9h6i7KqPQ==",
+          "tarball": "https://registry.npmjs.org/@tencent-ai/codebuddy-code/-/codebuddy-code-2.191.3.tgz"
+        }
+      },
+      "syntheticContract": [
+        {
+          "id": "basic",
+          "status": "fail"
+        },
+        {
+          "id": "multi-turn",
+          "status": "pass"
+        },
+        {
+          "id": "tool-detail",
+          "status": "fail"
+        },
+        {
+          "id": "busy-and-late-control",
+          "status": "pass"
+        },
+        {
+          "id": "steer",
+          "status": "skip"
+        },
+        {
+          "id": "queue",
+          "status": "timeout"
+        },
+        {
+          "id": "abort",
+          "status": "timeout"
+        },
+        {
+          "id": "dispose-mid-turn",
+          "status": "timeout"
+        },
+        {
+          "id": "cursor",
+          "status": "pass"
+        },
+        {
+          "id": "resume",
+          "status": "fail"
+        },
+        {
+          "id": "subagent",
+          "status": "pass"
+        },
+        {
+          "id": "kill-runtime",
+          "status": "timeout"
+        },
+        {
+          "id": "bad-model",
+          "status": "pass"
+        }
+      ],
+      "contractComparison": {
+        "previousVersion": "2.191.1",
+        "sameVerdicts": true
+      },
+      "modelComparison": {
+        "comparedWith": "2.191.1",
+        "allMenusIdentical": true,
+        "providerRequestsPerListing": 0,
+        "models": [
+          {
+            "id": "default-model",
+            "displayName": "Auto",
+            "default": true,
+            "effortLevels": [
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "id": "fast-model",
+            "displayName": "Fast"
+          },
+          {
+            "id": "balanced-model",
+            "displayName": "Balanced"
+          },
+          {
+            "id": "primary-model",
+            "displayName": "Primary"
+          },
+          {
+            "id": "deep-model",
+            "displayName": "Deep"
+          },
+          {
+            "id": "hy4-preview",
+            "displayName": "Hy4 preview"
+          },
+          {
+            "id": "hy3",
+            "displayName": "Hy3"
+          },
+          {
+            "id": "deepseek-v4.1-flash",
+            "displayName": "Deepseek-V4.1-Flash"
+          },
+          {
+            "id": "gpt-6-astra",
+            "displayName": "GPT-6-Astra"
+          },
+          {
+            "id": "gpt-5.6-sol",
+            "displayName": "GPT-5.6-Sol"
+          },
+          {
+            "id": "gpt-5.6-terra",
+            "displayName": "GPT-5.6-Terra"
+          },
+          {
+            "id": "gpt-5.6-luna",
+            "displayName": "GPT-5.6-Luna"
+          },
+          {
+            "id": "gpt-5.5",
+            "displayName": "GPT-5.5"
+          },
+          {
+            "id": "gpt-5.4",
+            "displayName": "GPT-5.4"
+          },
+          {
+            "id": "gemini-3.5-flash",
+            "displayName": "Gemini-3.5-Flash"
+          },
+          {
+            "id": "glm-5.3-flash",
+            "displayName": "GLM-5.3-Flash"
+          },
+          {
+            "id": "glm-5.3",
+            "displayName": "GLM-5.3"
+          },
+          {
+            "id": "glm-5.2",
+            "displayName": "GLM-5.2"
+          },
+          {
+            "id": "kimi-k3",
+            "displayName": "Kimi-K3"
+          },
+          {
+            "id": "kimi-k2.6",
+            "displayName": "Kimi-K2.6"
+          },
+          {
+            "id": "kimi-k2.8-preview",
+            "displayName": "Kimi-K2.8-Preview"
+          }
+        ]
+      },
+      "twoTurnsThenResume": {
+        "results": [
+          "completed",
+          "completed",
+          "completed"
+        ],
+        "usageTotals": [
+          null,
+          null,
+          null
+        ]
+      },
+      "syntheticAccountShape": "object"
+    },
+    "dsh": {
+      "version": "0.3.0-rc.2",
+      "sourceCommit": "d436c4b76638c9349d8054a5f2f54b20c1e0fb44",
+      "exits": {
+        "version": 0,
+        "behavior": 0,
+        "vendor": 1,
+        "contract": 1
+      },
+      "behavior": {
+        "passed": 19,
+        "skipped": 1,
+        "failed": 0
+      },
+      "vendor": {
+        "failed": 7,
+        "passed": 63,
+        "skipped": 572
+      },
+      "failedTests": [
+        "sea-trial/vendor/dsh-controls.vendor.test.ts > DSH native controls > provider failures keep the runtime's words and its class",
+        "sea-trial/vendor/dsh-name-tools.vendor.test.ts > DSH native titles and denied tools > unknown or reserved denial missing_oar_tool fails before inference",
+        "sea-trial/vendor/dsh-session-log-upload.vendor.test.ts > DSH sessionLogUpload > default official DeepSeek launch sends dsh_session_log and records delivery-accepted",
+        "sea-trial/vendor/dsh-system-prompt.vendor.test.ts > DSH scoped system prompts > 'replacement' is literal at first turn and resume; omission returns to native defaults",
+        "sea-trial/vendor/dsh-system-prompt.vendor.test.ts > DSH scoped system prompts > 'append' is literal at first turn and resume; omission returns to native defaults",
+        "sea-trial/vendor/dsh-system-prompt.vendor.test.ts > DSH scoped system prompts > 'both' is literal at first turn and resume; omission returns to native defaults",
+        "sea-trial/vendor/dsh-system-prompt.vendor.test.ts > DSH scoped system prompts > a creation hook's queued input sees the prompt before the open or resume returns"
+      ],
+      "package": {
+        "name": "@deepseek-ai/dsh",
+        "version": "0.3.0-rc.2",
+        "published": "2026-12-14T08:54:51.188Z",
+        "dist": {
+          "integrity": "sha512-BJ0uIr5IzKTt3ngON6wwzl1SNTTmU4PMFmPO3lpaxOGgfk7Mrk765Xie+Wptmm7lK9wWVs004+iVaTmuPkAM/A==",
+          "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.3.0-rc.2.tgz"
+        }
+      },
+      "syntheticContract": [
+        {
+          "id": "basic",
+          "status": "fail"
+        },
+        {
+          "id": "multi-turn",
+          "status": "pass"
+        },
+        {
+          "id": "tool-detail",
+          "status": "fail"
+        },
+        {
+          "id": "busy-and-late-control",
+          "status": "pass"
+        },
+        {
+          "id": "steer",
+          "status": "timeout"
+        },
+        {
+          "id": "queue",
+          "status": "timeout"
+        },
+        {
+          "id": "abort",
+          "status": "timeout"
+        },
+        {
+          "id": "dispose-mid-turn",
+          "status": "timeout"
+        },
+        {
+          "id": "cursor",
+          "status": "pass"
+        },
+        {
+          "id": "resume",
+          "status": "fail"
+        },
+        {
+          "id": "subagent",
+          "status": "pass"
+        },
+        {
+          "id": "kill-runtime",
+          "status": "timeout"
+        },
+        {
+          "id": "bad-model",
+          "status": "pass"
+        }
+      ],
+      "contractComparison": {
+        "previousVersion": "0.2.2-rc.5",
+        "sameVerdicts": true
+      },
+      "controls": [
+        {
+          "version": "0.2.2-rc.5",
+          "focusedTests": {
+            "passed": 41
+          },
+          "denial": [
+            {
+              "version": "0.2.2-rc.5",
+              "name": "missing_oar_tool",
+              "open": "UnsupportedOptionError",
+              "option": "disallowedTools",
+              "openRequests": 0
+            },
+            {
+              "version": "0.2.2-rc.5",
+              "name": "run_code",
+              "open": "UnsupportedOptionError",
+              "option": "disallowedTools",
+              "openRequests": 0
+            },
+            {
+              "version": "0.2.2-rc.5",
+              "name": "bash",
+              "open": "accepted",
+              "openRequests": 0,
+              "openToolEvents": 0,
+              "turn": "completed",
+              "listed": false,
+              "requests": 2,
+              "marker": false,
+              "callResult": "unknown tool"
+            }
+          ],
+          "roles": [
+            {
+              "version": "0.2.2-rc.5",
+              "mode": "ordinary",
+              "nativeSystem": [
+                [
+                  "OAR_FIRST_001"
+                ],
+                [
+                  "OAR_SECOND_002"
+                ]
+              ],
+              "original": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_FIRST_001"
+                }
+              ],
+              "resumed": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_SECOND_002"
+                }
+              ]
+            },
+            {
+              "version": "0.2.2-rc.5",
+              "mode": "hook",
+              "nativeSystem": [
+                [
+                  "OAR_FIRST_001"
+                ],
+                [
+                  "OAR_SECOND_002"
+                ]
+              ],
+              "original": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_FIRST_001"
+                }
+              ],
+              "resumed": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_SECOND_002"
+                }
+              ]
+            },
+            {
+              "version": "0.2.2-rc.5",
+              "mode": "hookWait",
+              "nativeSystem": [
+                [
+                  "OAR_FIRST_001"
+                ],
+                [
+                  "OAR_SECOND_002"
+                ]
+              ],
+              "original": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_FIRST_001"
+                }
+              ],
+              "resumed": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_SECOND_002"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "version": "0.3.0-rc.2",
+          "focusedTests": {
+            "failed": 7,
+            "passed": 34
+          },
+          "denial": [
+            {
+              "version": "0.3.0-rc.2",
+              "name": "missing_oar_tool",
+              "open": "accepted",
+              "openRequests": 0,
+              "openToolEvents": 0,
+              "turn": "completed",
+              "listed": false,
+              "requests": 2,
+              "marker": false,
+              "callResult": "unknown tool"
+            },
+            {
+              "version": "0.3.0-rc.2",
+              "name": "run_code",
+              "open": "UnsupportedOptionError",
+              "option": "disallowedTools",
+              "openRequests": 0
+            },
+            {
+              "version": "0.3.0-rc.2",
+              "name": "bash",
+              "open": "accepted",
+              "openRequests": 0,
+              "openToolEvents": 0,
+              "turn": "completed",
+              "listed": false,
+              "requests": 2,
+              "marker": false,
+              "callResult": "unknown tool"
+            }
+          ],
+          "roles": [
+            {
+              "version": "0.3.0-rc.2",
+              "mode": "ordinary",
+              "nativeSystem": [
+                [
+                  "OAR_FIRST_001"
+                ],
+                [
+                  "OAR_SECOND_002"
+                ]
+              ],
+              "original": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_FIRST_001"
+                }
+              ],
+              "resumed": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_FIRST_001"
+                },
+                {
+                  "index": 4,
+                  "role": "user",
+                  "marker": "OAR_SECOND_002"
+                }
+              ]
+            },
+            {
+              "version": "0.3.0-rc.2",
+              "mode": "hook",
+              "nativeSystem": [
+                [
+                  "OAR_FIRST_001"
+                ],
+                [
+                  "OAR_SECOND_002"
+                ]
+              ],
+              "original": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_FIRST_001"
+                }
+              ],
+              "resumed": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_FIRST_001"
+                },
+                {
+                  "index": 4,
+                  "role": "user",
+                  "marker": "OAR_SECOND_002"
+                }
+              ]
+            },
+            {
+              "version": "0.3.0-rc.2",
+              "mode": "hookWait",
+              "nativeSystem": [
+                [
+                  "OAR_FIRST_001"
+                ],
+                [
+                  "OAR_SECOND_002"
+                ]
+              ],
+              "original": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_FIRST_001"
+                }
+              ],
+              "resumed": [
+                {
+                  "index": 0,
+                  "role": "system",
+                  "marker": "OAR_FIRST_001"
+                },
+                {
+                  "index": 4,
+                  "role": "user",
+                  "marker": "OAR_SECOND_002"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "factory": {
+      "version": "1.34.0",
+      "sourceCommit": "d436c4b76638c9349d8054a5f2f54b20c1e0fb44",
+      "exits": {
+        "version": 0,
+        "behavior": 1,
+        "vendor": 1,
+        "native": 0,
+        "contract": 1
+      },
+      "behavior": {
+        "passed": 19,
+        "skipped": 0,
+        "failed": 1
+      },
+      "vendor": {
+        "failed": 3,
+        "passed": 10,
+        "skipped": 629
+      },
+      "failedTests": [
+        "sea-trial/vendor/configured-append.vendor.test.ts > factory-aimock appends after global AGENTS.md",
+        "sea-trial/vendor/factory.vendor.test.ts > tools run without a permission prompt, and an attached MCP server's tool is called",
+        "sea-trial/vendor/factory.vendor.test.ts > an unknown resume id is SessionNotFoundError, and a model droid would not run refuses the open"
+      ],
+      "package": {
+        "name": "droid",
+        "version": "1.34.0",
+        "published": "2026-12-15T08:29:18.324Z",
+        "dist": {
+          "integrity": "sha512-mHVnkeYLsbj//l+a36QJ3+PuJoYIn07FI9qidb+ZC6kGc/KvJeeF348Zo1514kKg5DQ5o4i8qTjuJpDIV7EKFQ==",
+          "tarball": "https://registry.npmjs.org/droid/-/droid-1.34.0.tgz"
+        }
+      },
+      "syntheticContract": [
+        {
+          "id": "basic",
+          "status": "fail"
+        },
+        {
+          "id": "multi-turn",
+          "status": "pass"
+        },
+        {
+          "id": "tool-detail",
+          "status": "fail"
+        },
+        {
+          "id": "busy-and-late-control",
+          "status": "pass"
+        },
+        {
+          "id": "steer",
+          "status": "timeout"
+        },
+        {
+          "id": "queue",
+          "status": "timeout"
+        },
+        {
+          "id": "abort",
+          "status": "timeout"
+        },
+        {
+          "id": "dispose-mid-turn",
+          "status": "timeout"
+        },
+        {
+          "id": "cursor",
+          "status": "pass"
+        },
+        {
+          "id": "resume",
+          "status": "fail"
+        },
+        {
+          "id": "subagent",
+          "status": "pass"
+        },
+        {
+          "id": "kill-runtime",
+          "status": "timeout"
+        },
+        {
+          "id": "bad-model",
+          "status": "pass"
+        }
+      ],
+      "contractComparison": {
+        "previousVersion": "1.33.0",
+        "sameVerdicts": true
+      },
+      "nativeChecks": {
+        "steerQueuedAs": "end_of_turn",
+        "interrupt": "cancelled",
+        "resumed": "completed",
+        "models": {
+          "listedBeforeSession": true,
+          "customListed": true,
+          "requestedHighOnNoneOnlyModelReported": "high",
+          "unknownModelReported": "claude-opus-5-5",
+          "contextStatsKeys": [
+            "accuracy",
+            "limit",
+            "remaining",
+            "updatedAt",
+            "used"
+          ]
+        },
+        "compacted": true
+      }
+    },
+    "qwen": {
+      "version": "0.30.1",
+      "sourceCommit": "d436c4b76638c9349d8054a5f2f54b20c1e0fb44",
+      "exits": {
+        "version": 0,
+        "behavior": 0,
+        "vendor": 0,
+        "plain": 0,
+        "tools": 0,
+        "lock": 0,
+        "contract": 1
+      },
+      "behavior": {
+        "passed": 17,
+        "skipped": 3,
+        "failed": 0
+      },
+      "vendor": {
+        "passed": 27,
+        "skipped": 615
+      },
+      "package": {
+        "name": "@qwen-code/qwen-code",
+        "version": "0.30.1",
+        "published": "2026-12-15T05:33:11.461Z",
+        "dist": {
+          "integrity": "sha512-LsusZx7bFpvStdxH+5gAXvzafW8ucX7y77rX9ctxJZ2FQujWk2ZMahV6LD+PYgwK0o8dtbKA82YDQTHXz+22vg==",
+          "tarball": "https://registry.npmjs.org/@qwen-code/qwen-code/-/qwen-code-0.30.1.tgz"
+        }
+      },
+      "syntheticContract": [
+        {
+          "id": "basic",
+          "status": "fail"
+        },
+        {
+          "id": "multi-turn",
+          "status": "pass"
+        },
+        {
+          "id": "tool-detail",
+          "status": "fail"
+        },
+        {
+          "id": "busy-and-late-control",
+          "status": "pass"
+        },
+        {
+          "id": "steer",
+          "status": "skip"
+        },
+        {
+          "id": "queue",
+          "status": "timeout"
+        },
+        {
+          "id": "abort",
+          "status": "timeout"
+        },
+        {
+          "id": "dispose-mid-turn",
+          "status": "timeout"
+        },
+        {
+          "id": "cursor",
+          "status": "pass"
+        },
+        {
+          "id": "resume",
+          "status": "fail"
+        },
+        {
+          "id": "subagent",
+          "status": "pass"
+        },
+        {
+          "id": "kill-runtime",
+          "status": "timeout"
+        },
+        {
+          "id": "bad-model",
+          "status": "pass"
+        }
+      ],
+      "contractComparison": {
+        "previousVersion": "0.30.0",
+        "sameVerdicts": true
+      }
+    }
+  },
+  "qwen": {
+    "version": "0.30.1",
+    "native": {
+      "native-plain": {
+        "fresh": true,
+        "resumed": true
+      },
+      "native-tools": {
+        "fresh": true,
+        "resumed": true
+      },
+      "permission": {
+        "fresh": true,
+        "resumed": true
+      },
+      "catalog": {
+        "fresh": true,
+        "resumed": true
+      },
+      "reply-blocks": {
+        "fresh": true,
+        "resumed": true
+      }
+    },
+    "lock": [
+      {
+        "phase": "warm-home initialize with held lock",
+        "elapsedMs": 828,
+        "requests": 0
+      },
+      {
+        "phase": "first prompt blocked after initialize",
+        "lockHeld": true,
+        "requests": 0
+      },
+      {
+        "phase": "first prompt after releasing lock",
+        "outcome": "completed"
+      },
+      {
+        "phase": "ordinary later prompt with held lock",
+        "outcome": "completed"
+      }
+    ],
+    "providerCatalogsIdentical": 15,
+    "comparedWith": "0.30.0",
+    "audit": {
+      "revision": "e893912bda0c4f6e48b91789255e1da5cf28116c",
+      "presetFiles": 15,
+      "presetKeys": [
+        "BAILIAN_CODING_PLAN_API_KEY",
+        "BAILIAN_TOKEN_PLAN_API_KEY",
+        "DASHSCOPE_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "IDEALAB_API_KEY",
+        "MINIMAX_API_KEY",
+        "MODELSCOPE_API_KEY",
+        "MOONSHOT_API_KEY",
+        "OPENROUTER_API_KEY",
+        "QWENCLOUD_API_KEY",
+        "QWENCLOUD_TOKEN_PLAN_API_KEY",
+        "REQUESTY_API_KEY",
+        "XAI_API_KEY",
+        "ZAI_API_KEY"
+      ],
+      "nativePreflightKeys": [
+        "ANTHROPIC_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "OPENAI_API_KEY"
+      ],
+      "missing": []
+    },
+    "snapshot": {
+      "fresh": {
+        "order": [
+          "start",
+          "thinking",
+          "text"
+        ],
+        "thinkingUsesStartId": true,
+        "textHasDistinctId": true
+      },
+      "resume": {
+        "order": [
+          "start",
+          "thinking",
+          "text"
+        ],
+        "thinkingUsesStartId": true,
+        "textHasDistinctId": true
+      }
+    },
+    "upstream": [
+      {
+        "html_url": "https://github.com/QwenLM/qwen-code/issues/15796",
+        "state": "open",
+        "updated_at": "2026-10-28T13:14:10Z"
+      },
+      {
+        "html_url": "https://github.com/QwenLM/qwen-code/issues/15875",
+        "state": "open",
+        "updated_at": "2026-11-08T03:54:29Z"
+      },
+      {
+        "html_url": "https://github.com/QwenLM/qwen-code/pull/16586",
+        "state": "open",
+        "updated_at": "2026-12-14T17:16:00Z"
+      }
+    ],
+    "release": {
+      "html_url": "https://github.com/QwenLM/qwen-code/releases/tag/v0.30.1",
+      "tag_name": "v0.30.1",
+      "published_at": "2026-12-15T05:10:06Z"
+    }
+  },
+  "qoder": [
+    {
+      "version": "1.1.112",
+      "status": "no_offline_replay_requires_real_account",
+      "submittedPrompts": 0,
+      "published": "2026-12-14T10:51:38.812Z"
+    },
+    {
+      "version": "1.1.113",
+      "status": "no_offline_replay_requires_real_account",
+      "submittedPrompts": 0,
+      "published": "2026-12-15T11:57:25.234Z"
+    }
+  ],
+  "devin": {
+    "version": "devin 3000.17.20 (5f23852263c1)",
+    "archiveSha256": "a78743a1469192f4d747a6bda4b20781b86d1c7820a4f85012eccb0e11edec18",
+    "protocol": 1,
+    "loggedOutConfig": [
+      {
+        "id": "mode",
+        "category": "mode",
+        "currentValue": "accept-edits",
+        "optionCount": 5
+      },
+      {
+        "id": "model",
+        "category": "model",
+        "currentValue": "",
+        "optionCount": 0
+      }
+    ],
+    "setModelError": -32601,
+    "missingSessionLoadError": -32016,
+    "localLogin": {
+      "oarLoginStatusLogoutAndCancel": true,
+      "initialLoggedOut": true,
+      "detachedNonTtyRejected": true,
+      "ptyManualPkceLogin": true,
+      "authenticatedStatusSections": true,
+      "alreadyLoggedInValidKeyExitZero": true,
+      "alreadyLoggedInRejectedKeyExitZero": true,
+      "rejectedKeyStatusLoggedOut": true,
+      "logoutAndLoggedOutAfter": true
+    },
+    "browserOpens": 0,
+    "launcherIntercepts": 2
+  },
+  "dshConsumer": {
+    "previousHead": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
+    "head": "5cbf6b8d614020bb10f4c1343b0f26c61a40767f",
+    "oarDependency": "0.67.0",
+    "oarPatchBlobs": {
+      "patches/@botiverse__oar@0.67.0.patch": "d2c671a3e233f33534ec4df90bb4f98067d7c47f"
+    },
+    "packageVersions": {
+      "subagent-oar": "0.3.0-rc.2",
+      "tool-subagent-oar": "0.3.0-rc.2"
+    },
+    "unchangedSourceTrees": {
+      "packages/experimental/subagent-oar/src": "d66ae28a0556819221b4980013a8252327d77887",
+      "packages/experimental/tool-subagent-oar/src": "e7f62b22b6e82ea608774f79b9fdc2e0a2947a9a"
+    }
+  },
+  "oarRelease": {
+    "html_url": "https://github.com/botiverse/oar/releases/tag/v0.154.0",
+    "tag_name": "v0.154.0",
+    "published_at": "2026-12-14T13:34:23Z"
+  }
+}
