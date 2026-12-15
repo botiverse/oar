@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, expect, test, vi } from "vitest";
@@ -12,7 +13,7 @@ const source = { id: "local", location: "host-local" } as const;
 const wav = new Uint8Array(64).fill(42);
 const { dictation } = dshRuntime;
 const env = { DSH_HOME: cwd, DEEPSEEK_API_KEY: null };
-afterAll(() => { rmSync(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
+afterAll(async () => { await rm(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
 
 test("dictation waits for the native check and returns a draft from the selected provider only", async () => {
   const marker = path.join(cwd, "sent");
