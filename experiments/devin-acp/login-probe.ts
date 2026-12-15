@@ -293,7 +293,7 @@ async function handleMockRequest(state: MockState, req: IncomingMessage, res: Se
   sendJson(res, 200, {});
 }
 
-async function startMockServer(): Promise<{ readonly server: Server; readonly state: MockState }> {
+async function startMockServer(): Promise<{ readonly servers: readonly Server[]; readonly state: MockState }> {
   const state: MockState = {
     port: 0,
     expected: null,
@@ -314,15 +314,27 @@ async function startMockServer(): Promise<{ readonly server: Server; readonly st
       }
     })();
   };
-  const server = createServer(listener);
-  const listening = Promise.withResolvers<void>();
-  server.once("error", listening.reject);
-  server.listen({ port: 0, host: "::", ipv6Only: false }, listening.resolve);
-  await listening.promise;
-  const addr = server.address();
-  assert.ok(addr !== null && typeof addr === "object", "expected bound TCP address");
-  state.port = addr.port;
-  return { server, state };
+  // localhost can resolve to either family. Bind only the two loopback
+  // addresses, never a wildcard exposing the synthetic endpoints to peers.
+  const servers: Server[] = [];
+  try {
+    for (const host of ["127.0.0.1", "::1"]) {
+      const server = createServer(listener);
+      const listening = Promise.withResolvers<void>();
+      server.once("error", listening.reject);
+      server.listen({ port: state.port, host }, listening.resolve);
+      // oxlint-disable-next-line no-await-in-loop -- The second listener needs the port assigned to the first.
+      await listening.promise;
+      servers.push(server);
+      const addr = server.address();
+      assert.ok(addr !== null && typeof addr === "object" && addr.address === host);
+      state.port = addr.port;
+    }
+    return { servers, state };
+  } catch (error) {
+    await Promise.all(servers.map(async server => { await closeServer(server); }));
+    throw error;
+  }
 }
 
 async function closeServer(server: Server): Promise<void> {
@@ -430,7 +442,7 @@ async function main(): Promise<void> {
   const devinCommand = resolveDevinCommand();
   const rawRoot = mkdtempSync(path.join(tmpdir(), "oar-devin-login-probe-"));
   const root = realpathSync(rawRoot);
-  const { server, state } = await startMockServer();
+  const { servers, state } = await startMockServer();
   try {
     const home = path.join(root, "home");
     const binDir = path.join(root, "bin");
@@ -638,7 +650,7 @@ async function main(): Promise<void> {
     };
     process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
   } finally {
-    await closeServer(server);
+    await Promise.all(servers.map(async server => { await closeServer(server); }));
     rmSync(root, { recursive: true, force: true });
   }
 }
