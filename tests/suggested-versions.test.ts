@@ -144,6 +144,7 @@ test("the suggested-versions entry bundles for browsers with no externals or Nod
     entryPoints: ["packages/oar/src/suggested-versions.ts"],
     bundle: true,
     platform: "browser",
+    target: "safari15",
     format: "esm",
     write: false,
     metafile: true,
@@ -164,4 +165,6 @@ test("the suggested-versions entry bundles for browsers with no externals or Nod
     "packages/oar/src/suggested-versions.ts",
   ]);
   expect(result.outputFiles[0]?.text).toContain("checkSuggestedVersion");
+  // esbuild can lower a lookbehind literal to new RegExp, which still fails on Safari 15.
+  expect(result.outputFiles[0]?.text).not.toMatch(/\(\?<[=!]/u);
 });

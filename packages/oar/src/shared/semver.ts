@@ -9,7 +9,7 @@ const NUMERIC = String.raw`(?:0|[1-9]\d*)`;
 const PRERELEASE_IDENTIFIER = String.raw`(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)`;
 const BUILD_IDENTIFIER = String.raw`[0-9A-Za-z-]+`;
 const SEMVER = new RegExp(String.raw`^v?(${NUMERIC})\.(${NUMERIC})\.(${NUMERIC})(?:-(${PRERELEASE_IDENTIFIER}(?:\.${PRERELEASE_IDENTIFIER})*))?(?:\+${BUILD_IDENTIFIER}(?:\.${BUILD_IDENTIFIER})*)?$`, "u");
-const SEMVER_IN_TEXT = /(?<![A-Za-z0-9._+])v?\d+\.\d+\.\d+[A-Za-z0-9._+-]*/u;
+const SEMVER_IN_TEXT = /(?:^|[^A-Za-z0-9._+])(v?\d+\.\d+\.\d+[A-Za-z0-9._+-]*)/u;
 
 export function parseSemver(version: string): Parsed | null {
   const match = SEMVER.exec(version.trim());
@@ -59,7 +59,7 @@ export function compareSemver(left: string, right: string): number | null {
 /** First semver token inside a `--version` line, or undefined when none is present. */
 export function extractSemver(versionText: string | undefined): string | undefined {
   if (versionText === undefined) { return undefined; }
-  const candidate = SEMVER_IN_TEXT.exec(versionText)?.[0];
+  const candidate = SEMVER_IN_TEXT.exec(versionText)?.[1];
   if (candidate === undefined || parseSemver(candidate) === null) { return undefined; }
   return candidate.startsWith("v") ? candidate.slice(1) : candidate;
 }
