@@ -139,8 +139,9 @@ export async function loopbackCheck(timeoutMs = 3000, connect = net.createConnec
   const peers = new Set<net.Socket>();
   let client: net.Socket | undefined = undefined;
   let finished = false;
+  const listenState = { started: false };
   const closeLate = (): void => { if (finished) { void closeServer(server, timeoutMs); } };
-  server.on("listening", closeLate);
+  server.once("listening", closeLate);
   server.on("connection", (peer) => {
     peer.unref();
     peer.on("error", () => {});
@@ -153,6 +154,7 @@ export async function loopbackCheck(timeoutMs = 3000, connect = net.createConnec
     await withDeadline(async () => {
       const listening = once(server, "listening");
       server.listen(0, "127.0.0.1");
+      listenState.started = true;
       await listening;
     }, timeoutMs);
     const address = server.address();
@@ -165,7 +167,9 @@ export async function loopbackCheck(timeoutMs = 3000, connect = net.createConnec
     result = checkReport("loopbackIpv4", { ok: false, error });
   } finally {
     finished = true;
-    server.off("listening", closeLate);
+    if (!listenState.started) {
+      server.off("listening", closeLate);
+    }
     client?.destroy();
     for (const peer of peers) { peer.destroy(); }
     if (!await closeServer(server, timeoutMs)) { result = checkReport("loopbackIpv4", { ok: false }); }

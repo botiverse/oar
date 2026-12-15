@@ -62,20 +62,23 @@ test("loopback checks fail closed within their deadline", async () => {
 });
 
 test("a late listener is closed and does not prevent subsequent probes", async () => {
-  let delayed: net.Server | undefined = undefined;
+  const captured: { server?: net.Server; bound?: Promise<unknown[]>; closed?: Promise<unknown[]> } = {};
   // oxlint-disable-next-line typescript/unbound-method -- The original overload is invoked with the delayed server below.
   const { listen } = net.Server.prototype;
   const createServer = (): net.Server => {
     const server = net.createServer();
-    delayed = server;
+    captured.server = server;
+    captured.bound = once(server, "listening");
+    captured.closed = once(server, "close");
     vi.spyOn(server, "listen").mockImplementation(function delayedListen(this: net.Server, ...args) {
-      setTimeout(() => { listen.apply(this, args); }, 60).unref();
+      setTimeout(() => { listen.apply(this, args); }, 120).unref();
       return this;
     });
     return server;
   };
-  await expect(loopbackCheck(10, net.createConnection, createServer)).resolves.toEqual({ ok: false, detail: "loopbackIpv4_failed" });
-  await vi.waitFor(() => { expect(delayed?.listening).toBe(false); });
+  await expect(loopbackCheck(60, net.createConnection, createServer)).resolves.toEqual({ ok: false, detail: "loopbackIpv4_failed" });
+  await Promise.all([captured.bound, captured.closed]);
+  expect({ listening: captured.server?.listening, listeners: captured.server?.listenerCount("listening") }).toEqual({ listening: false, listeners: 0 });
   await expect(loopbackCheck(100)).resolves.toMatchObject({ ok: true });
 });
 
