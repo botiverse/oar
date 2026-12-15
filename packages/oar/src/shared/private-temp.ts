@@ -243,8 +243,8 @@ export async function withPrivateTempDir<T>(
       }
       return result;
     } catch (populateError) {
-      directory.remove();
       const code = errorCodeOf(populateError);
+      try { directory.remove(); } catch { /* Preserve the populate error and its fallback decision. */ }
       if (hasNext && code !== undefined && POPULATE_FALLBACK_ERROR_CODES.has(code)) {
         priorFailure ??= { root, code };
         continue;
