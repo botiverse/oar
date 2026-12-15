@@ -2,6 +2,14 @@ import { expect, test } from "vitest";
 import { compareSemver, extractSemver, parseSemver } from "../packages/oar/src/shared/semver.js";
 import { codexRuntime } from "../packages/oar/src/runtimes/codex/index.js";
 
+test("extractSemver excludes the delimiter and respects the left token boundary", () => {
+  expect(extractSemver("v1.2.3")).toBe("1.2.3");
+  expect(extractSemver("tool-v1.2.3+build.7")).toBe("1.2.3+build.7");
+  expect(extractSemver("tool(v1.2.3-rc.2)")).toBe("1.2.3-rc.2");
+  expect(extractSemver("toolv1.2.3")).toBeUndefined();
+  expect(extractSemver("x12.3.4")).toBeUndefined();
+});
+
 test.each([
   ["1.2.3", "1.2.3"],
   ["v1.2.3-rc.1", "1.2.3-rc.1"],
