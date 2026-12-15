@@ -267,6 +267,15 @@ What differs by runtime is declared on the `Runtime`, not guessed
 ([matrix](docs/spec/runtime-matrix.md)). Entry points and setup:
 [package README](packages/oar/README.md).
 
+### Realtime voice and speech recognition (ASR)
+
+On an open Codex session, use [`experimentalCodexRealtime(session)`](docs/runtimes/codex.md#experimental-realtime-voice)
+from `@botiverse/oar/runtimes/codex` to connect a browser over WebRTC.
+Subscribe with `onEvent()` before calling `startWebrtc({ sdp })` to display
+partial (`transcript_delta`) and final (`transcript_done`) transcripts as
+Codex sends them. ASR here is part of the experimental Codex voice session.
+OAR has no standalone audio transcription API.
+
 ## Without a session
 
 The same API answers the questions a dashboard or setup wizard asks, for every
