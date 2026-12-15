@@ -180,6 +180,6 @@ export async function runScriptStep(
     }
     return { outcome: "completed", exitCode: 0, output: combinedOutput, ranInstaller: true };
   } finally {
-    temp.remove();
+    try { temp.remove(); } catch { /* A completed native result remains authoritative; exit cleanup retries. */ }
   }
 }

@@ -42,6 +42,7 @@ class InterruptBatch {
   private readonly tools = new Set<string>();
   private readonly queued: Promise<void>[] = [];
   private readonly withdrawals = new Map<string, { readonly input: DeliverMergeInput; readonly result: Promise<ControlOutcome> }>();
+  private readonly returned = new Map<string, DeliverMergeInput>();
   private readonly stop: () => void;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private deadline = Infinity;
@@ -136,10 +137,14 @@ class InterruptBatch {
     for (const input of inputs) {
       const last = input.attempts.at(-1);
       if (input.inputId === undefined || this.withdrawals.has(input.inputId) || last?.request.body.kind !== "queue"
-        || last.state !== "accepted" || last.request.sessionId !== this.session.id || last.request.agentPath.length > 0
-        || input.state === "dropped") { continue; }
+        || last.state !== "accepted" || last.request.sessionId !== this.session.id || last.request.agentPath.length > 0) { continue; }
       const value: DeliverMergeInput = { inputId: input.inputId, input: input.input, ...(input.images === undefined ? {} : { images: input.images }), ...(input.origin === undefined ? {} : { origin: input.origin }) };
+      if (input.state === "dropped") {
+        if (input.reason === "never_sent") { this.returned.set(input.inputId, value); }
+        continue;
+      }
       // Each call removes its entry synchronously; never await between entries.
+      this.returned.delete(input.inputId);
       this.withdrawals.set(input.inputId, { input: value, result: withdraw(input.inputId) });
     }
   }
@@ -158,7 +163,7 @@ class InterruptBatch {
       await Promise.all(this.queued);
       this.takeHeld();
       const taken = await Promise.all([...this.withdrawals.values()].map(async (entry) => ({ input: entry.input, result: await entry.result })));
-      inputs = taken.filter((entry) => entry.result.kind === "accepted" || (entry.result.code === "runtime_exited" || entry.result.code === "disposed" || entry.result.code === "session_released")).map((entry) => entry.input);
+      inputs = [...this.returned.values(), ...taken.filter((entry) => entry.result.kind === "accepted" || (entry.result.code === "runtime_exited" || entry.result.code === "disposed" || entry.result.code === "session_released")).map((entry) => entry.input)];
       const failure = taken.find((entry) => entry.result.kind === "rejected" && entry.result.code !== "not_queued");
       if (failure?.result.kind === "rejected") {
         this.finish(this.failure(failure.result.code, failure.result.reason, inputs.map((value) => value.inputId), failure.result));

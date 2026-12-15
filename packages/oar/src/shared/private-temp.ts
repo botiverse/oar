@@ -191,8 +191,8 @@ function registerLiveDirectory(directory: string): PrivateTempDir {
   return {
     path: directory,
     remove: () => {
-      live.delete(directory);
       removeDirectory(directory);
+      live.delete(directory);
     },
     removeAsync: async (options) => {
       releaseFifos(directory);

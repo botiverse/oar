@@ -77,3 +77,28 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("removeLiv
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("a failed synchronous removal stays registered for the host-exit backstop", () => {
+  const prefix = freshPrefix();
+  const result = spawnSync(process.execPath, ["--experimental-test-module-mocks", "--import", "tsx", "--input-type=module", "-e", `
+    import fs from "node:fs";
+    import { mock } from "node:test";
+    const remove = fs.rmSync;
+    const failingRemove = mock.fn(() => { throw Object.assign(new Error("synthetic locked directory"), { code: "EBUSY" }); });
+    mock.module("node:fs", { namedExports: { ...fs, rmSync: failingRemove } });
+    const { privateTempDir } = await import(${JSON.stringify(moduleUrl)});
+    const directory = await privateTempDir(${JSON.stringify(prefix)});
+    console.log(directory.path);
+    try { directory.remove(); } catch {}
+    failingRemove.mock.mockImplementation(remove);
+    process.exit(0);
+  `], { timeout: 20_000, encoding: "utf8" });
+  const directory = result.stdout.trim();
+  try {
+    expect({ status: result.status, directory, left: existsSync(directory) })
+      .toEqual({ status: 0, directory, left: false });
+    expect(directory).not.toBe("");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

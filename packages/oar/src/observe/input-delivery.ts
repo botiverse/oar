@@ -3,7 +3,20 @@ import type { ConversationInput, ConversationState, InputAttempt } from "./conve
 /** A drop ends ownership without changing any earlier request or response. */
 export interface InputDrop {
   readonly attempts: number;
-  readonly reason: "turn_interrupted" | "runtime_exited" | "runtime_refused";
+  readonly reason: "turn_interrupted" | "runtime_exited" | "runtime_refused" | "never_sent";
+}
+
+/** The queue attempt still held by the adapter, or undefined after a dispatch, withdrawal or native admission. */
+export function heldQueueAttempt(input: ConversationInput): number | undefined {
+  if (input.disposition !== undefined) { return undefined; }
+  const index = input.attempts.findLastIndex((attempt) => attempt.request.body.kind === "queue" && attempt.state === "accepted"
+    && attempt.response?.body.kind === "accepted" && attempt.response.body.queued === "adapter");
+  if (index === -1) { return undefined; }
+  const dispatched = input.attempts.slice(index + 1).some((later) => {
+    if (later.request.body.kind === "prompt") { return true; }
+    return later.request.body.kind === "withdraw" && later.state === "accepted";
+  });
+  return dispatched ? undefined : index;
 }
 
 /** Only attempts after the latest withdrawal or drop can own the input again. */

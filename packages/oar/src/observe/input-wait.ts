@@ -34,6 +34,7 @@ export function inputWait(afterSeq: number, inputId?: string, boundRequest?: str
     waiting: (): boolean => waitingForInput || nativeAdmissions.size > 0,
     read(record: RawEvent): TurnOutcome | InputHandled | null {
       if (inputId === undefined) { return null; }
+      const previousDrops = conversation.drops;
       conversation = reduceConversation(conversation, record);
       if (record.kind === "request" && record.direction === "toRuntime") {
         const body = record.body;
@@ -64,6 +65,18 @@ export function inputWait(afterSeq: number, inputId?: string, boundRequest?: str
         if (dispatched && body.kind === "rejected") {
           waitingForInput = false; waitingForAdapter = false;
           if (record.seq > afterSeq) { return { kind: "failed", failure: "unknown", reason: body.reason }; }
+        }
+      }
+      if (record.seq > afterSeq) {
+        for (const update of conversation.updates) {
+          if (update.kind !== "input") { continue; }
+          const input = update.input;
+          const drop = conversation.drops.get(input.id);
+          if (drop?.reason !== "never_sent" || previousDrops.get(input.id) === drop
+            || !attempts.has(input.attempts[drop.attempts - 1]?.request.id ?? "")) { continue; }
+          waitingForInput = false;
+          waitingForAdapter = false;
+          return droppedOutcome({ reason: drop.reason, message: "the session ended before the adapter sent this queued input" });
         }
       }
       if (record.kind !== "frame") { return null; }

@@ -1,6 +1,6 @@
 import { observeState } from "./cursor.js";
 import { findCarriedInput, inputIdentity as identity, invalidCarriedInput } from "./input-carries.js";
-import { awaitsEcho, deliveryState, withDeliveryState, type InputDrop } from "./input-delivery.js";
+import { awaitsEcho, deliveryState, heldQueueAttempt, withDeliveryState, type InputDrop } from "./input-delivery.js";
 import type { Cursor, Event, InputImage, InputOrigin, RawEvent, RequestRecord, ResponseRecord, Session, Unsubscribe, UserMessage } from "../contracts/session.js";
 import { eventsOf, type KnownControl } from "./events.js";
 
@@ -33,8 +33,8 @@ export interface ConversationInput {
   readonly origin?: InputOrigin;
   /** `withdrawn`: an accepted withdraw took the held input back before it was sent, and no delivery attempt followed it. */
   readonly state: "pending" | "accepted" | "rejected" | "withdrawn" | "dropped" | "untracked";
-  /** Present only for dropped input. runtime_refused is a native refusal after acceptance; runtime_exited means no echo was observed before exit, not proof it was never read. */
-  readonly reason?: "turn_interrupted" | "runtime_exited" | "runtime_refused";
+  /** Present only for dropped input. runtime_refused is a native refusal after acceptance; runtime_exited means no echo was observed before exit, not proof it was never read; never_sent is derived from an adapter-held queue attempt at exit, release, or an accepted dispose response. */
+  readonly reason?: "turn_interrupted" | "runtime_exited" | "runtime_refused" | "never_sent";
   /** Every request that targeted the input, in fold order: delivery attempts and withdraws, each with its observed response. */
   readonly attempts: readonly InputAttempt[];
   /** Native queue/start evidence for this attempt, separate from control acceptance and message echoes; cleared on drop or a new attempt. */
@@ -141,6 +141,16 @@ export function reduceConversation(previous: ConversationState, record: RawEvent
         publish(withDeliveryState(target, attempts, drops.get(target.id)));
       }
       handled = true;
+    }
+  }
+  if (record.kind === "response" && (record.body.kind === "exited" || record.body.kind === "released" || (record.body.kind === "accepted" && actions.get(operationKey(record.requestId)) === "dispose"))) {
+    for (const input of inputs.current().values()) {
+      const heldIndex = heldQueueAttempt(input);
+      if (heldIndex === undefined || heldIndex < (drops.get(input.id)?.attempts ?? 0)) { continue; }
+      const attempt = input.attempts[heldIndex];
+      if (attempt === undefined || attempt.streamId !== streamId || attempt.request.sessionId !== record.sessionId
+        || !record.agentPath.every((part, index) => attempt.request.agentPath[index] === part)) { continue; }
+      publishDrop(input, { attempts: heldIndex + 1, reason: "never_sent" });
     }
   }
   if (record.kind === "response" && record.body.kind === "exited") {
