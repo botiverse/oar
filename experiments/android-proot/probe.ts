@@ -114,35 +114,74 @@ async function tempCheck(): Promise<Check> {
   return result;
 }
 
-async function loopbackCheck(): Promise<Check> {
-  const server = net.createServer();
-  const peers = new Set<net.Socket>();
-  let client: net.Socket | undefined = undefined;
-  server.on("connection", (peer) => {
-    peers.add(peer);
-    peer.on("close", () => { peers.delete(peer); });
-    peer.on("error", () => {});
-  });
+async function withDeadline<T>(operation: () => Promise<T>, timeoutMs: number): Promise<T> {
+  const deadline = Promise.withResolvers<T>();
+  const timer = setTimeout(() => { deadline.reject(new Error("host check timed out")); }, timeoutMs);
   try {
-    const listening = once(server, "listening");
-    server.listen(0, "127.0.0.1");
-    await listening;
-    const address = server.address();
-    if (address === null || typeof address === "string") { throw new Error("invalid loopback address"); }
-    client = net.createConnection({ host: "127.0.0.1", port: address.port });
-    await once(client, "connect");
-    return checkReport("loopbackIpv4", { ok: true });
-  } catch (error) {
-    return checkReport("loopbackIpv4", { ok: false, error });
+    return await Promise.race([operation(), deadline.promise]);
   } finally {
-    client?.destroy();
-    for (const peer of peers) { peer.destroy(); }
-    if (server.listening) {
+    clearTimeout(timer);
+  }
+}
+
+async function closeServer(server: net.Server, timeoutMs: number): Promise<boolean> {
+  server.unref();
+  if (!server.listening) { return true; }
+  try {
+    await withDeadline(async () => {
       const closed = once(server, "close");
       server.close();
       await closed;
-    }
+    }, timeoutMs);
+    return true;
+  } catch {
+    server.unref();
+    return false;
   }
+}
+
+export async function loopbackCheck(timeoutMs = 3000, connect = net.createConnection, createServer = net.createServer): Promise<Check> {
+  const server = createServer();
+  server.unref();
+  const peers = new Set<net.Socket>();
+  let client: net.Socket | undefined = undefined;
+  let finished = false;
+  const listenState = { started: false };
+  const closeLate = (): void => { if (finished) { void closeServer(server, timeoutMs); } };
+  server.once("listening", closeLate);
+  server.on("connection", (peer) => {
+    peer.unref();
+    peer.on("error", () => {});
+    if (finished) { peer.destroy(); return; }
+    peers.add(peer);
+    peer.on("close", () => { peers.delete(peer); });
+  });
+  let result = checkReport("loopbackIpv4", { ok: false });
+  try {
+    await withDeadline(async () => {
+      const listening = once(server, "listening");
+      server.listen(0, "127.0.0.1");
+      listenState.started = true;
+      await listening;
+    }, timeoutMs);
+    const address = server.address();
+    if (address === null || typeof address === "string") { throw new Error("invalid loopback address"); }
+    const connecting = connect({ host: "127.0.0.1", port: address.port });
+    client = connecting;
+    await withDeadline(async () => { await once(connecting, "connect"); }, timeoutMs);
+    result = checkReport("loopbackIpv4", { ok: true });
+  } catch (error) {
+    result = checkReport("loopbackIpv4", { ok: false, error });
+  } finally {
+    finished = true;
+    if (!listenState.started) {
+      server.off("listening", closeLate);
+    }
+    client?.destroy();
+    for (const peer of peers) { peer.destroy(); }
+    if (!await closeServer(server, timeoutMs)) { result = checkReport("loopbackIpv4", { ok: false }); }
+  }
+  return result;
 }
 
 async function procfsCheck(): Promise<Check> {
