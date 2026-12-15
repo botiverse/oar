@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createWriteStream, mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Writable } from "node:stream";
+import { finished } from "node:stream/promises";
 
 export interface BackendProcessResult {
   readonly target: string;
@@ -65,48 +66,45 @@ export async function executeBackend(
   const backendDir = path.join(options.runDir, target);
   mkdirSync(backendDir, { recursive: true });
   const log = createLog(path.join(backendDir, "output.log"));
-  let logError: string | null = null;
-  log.on("error", error => { logError ??= errorText(error); });
+  // oxlint-disable-next-line promise/prefer-await-to-then -- Capture rejection at stream creation, before child startup.
+  const logFinished: Promise<string | null> = finished(log, { cleanup: true }).then(() => null, (error: unknown) => errorText(error));
   await once(log, "open");
-  const result = await new Promise<BackendProcessResult>((resolve) => {
-    const args = ["run", "sea-trial"];
-    if (options.requireAvailable) { args.push("--require-available"); }
-    for (const testCase of options.cases) { args.push("--case", testCase); }
-    const child = spawn("pnpm", args, {
-      env: { ...options.env, OAR_TEST: target, OAR_TRIAL_RUN_DIR: options.runDir },
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: process.platform === "win32",
-    });
-    const output = summaryReader();
-    let spawnError: string | null = null;
-    child.stdout.on("data", (chunk: Buffer | string) => {
-      const text = chunk.toString();
-      log.write(text);
-      output.write(text);
-    });
-    child.stderr.on("data", (chunk: Buffer | string) => { log.write(chunk.toString()); });
-    child.once("error", (error) => {
-      spawnError = errorText(error);
-      log.write(`sea-trial launcher: ${spawnError}\n`);
-    });
-    child.once("close", (code, signal) => {
-      output.write("\n");
-      if (spawnError !== null) { output.summary.unshift(`error: ${spawnError}`); }
-      if (signal !== null) { output.summary.push(`terminated by ${signal}`); }
-      let finished = false;
-      const finish = (): void => {
-        if (finished) { return; }
-        finished = true;
-        if (logError !== null) { output.summary.unshift(`error: output log: ${logError}`); }
-        resolve({ target, code: spawnError === null && logError === null ? code : null, summary: output.summary });
-      };
-      if (logError !== null) {
-        finish();
-      } else {
-        log.once("error", finish);
-        log.end(finish);
-      }
-    });
+  const args = ["run", "sea-trial"];
+  if (options.requireAvailable) { args.push("--require-available"); }
+  for (const testCase of options.cases) { args.push("--case", testCase); }
+  const child = spawn("pnpm", args, {
+    env: { ...options.env, OAR_TEST: target, OAR_TRIAL_RUN_DIR: options.runDir },
+    stdio: ["ignore", "pipe", "pipe"],
+    shell: process.platform === "win32",
   });
-  return result;
+  const output = summaryReader();
+  let spawnError: string | null = null;
+  child.stdout.on("data", (chunk: Buffer | string) => {
+    const text = chunk.toString();
+    log.write(text);
+    output.write(text);
+  });
+  child.stderr.on("data", (chunk: Buffer | string) => { log.write(chunk.toString()); });
+  child.once("error", (error) => {
+    spawnError = errorText(error);
+    log.write(`sea-trial launcher: ${spawnError}\n`);
+  });
+  const closed = await new Promise<{
+    code: number | null;
+    signal: NodeJS.Signals | null;
+    spawnError: string | null;
+  }>((resolve) => {
+    child.once("close", (exitCode, signal) => { resolve({ code: exitCode, signal, spawnError }); });
+  });
+  output.write("\n");
+  if (closed.spawnError !== null) { output.summary.unshift(`error: ${closed.spawnError}`); }
+  if (closed.signal !== null) { output.summary.push(`terminated by ${closed.signal}`); }
+  log.end();
+  const logError = await logFinished;
+  if (logError !== null) { output.summary.unshift(`error: output log: ${logError}`); }
+  return {
+    target,
+    code: closed.spawnError === null && logError === null ? closed.code : null,
+    summary: output.summary,
+  };
 }

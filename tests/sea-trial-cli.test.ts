@@ -6,6 +6,7 @@ import { Writable } from "node:stream";
 import { afterEach, expect, test, vi } from "vitest";
 import { runAll } from "../sea-trial/all.js";
 import { executeBackend } from "../sea-trial/harness/backend-process.js";
+import { fixtureBackendIds } from "../sea-trial/harness/backend-ids.js";
 import { parseAllArgs, parseSeaTrialArgs } from "../sea-trial/cli.js";
 import { runSeaTrial, type SeaTrialDependencies } from "../sea-trial/main.js";
 import type { Backend } from "../sea-trial/harness/backends.js";
@@ -243,6 +244,12 @@ test("all accepts fixture selectors and registry runtimes beyond the default lis
   })).toBe(0);
 });
 
+test("fixture preflight ids cover every selector in selectBackend", () => {
+  const source = readFileSync(new URL("../sea-trial/harness/backends.ts", import.meta.url), "utf8");
+  const selectors = [...source.matchAll(/case "(?<id>[^"]+)"/gu)].map(match => match.groups?.id);
+  expect(new Set(selectors)).toEqual(new Set(fixtureBackendIds));
+});
+
 test("one output log that cannot open does not prevent a healthy backend or the report", async () => {
   const out = output();
   const runDir = tempDir();
@@ -273,6 +280,27 @@ test("a later output write failure waits for the child and fails only its backen
   expect(result).toMatchObject({
     target: "mock", code: null, summary: [
       expect.stringContaining("error: output log: disk full"),
+      "mock: 1 passed, 0 skipped, 0 failed",
+    ],
+  });
+}, 30_000);
+
+test("a finalization failure after child exit cannot report backend success", async () => {
+  const result = await executeBackend("mock", {
+    runDir: tempDir(), env: process.env, cases: ["installation.snapshot"], requireAvailable: false,
+  }, () => {
+    const log = new Writable({
+      // oxlint-disable-next-line promise/prefer-await-to-callbacks -- Writable reports accepted writes through this callback.
+      write(_chunk, _encoding, callback) { callback(); },
+      // oxlint-disable-next-line promise/prefer-await-to-callbacks -- Writable reports finalization failure through this callback.
+      final(callback) { callback(new Error("close failed")); },
+    });
+    queueMicrotask(() => { log.emit("open", 0); });
+    return log;
+  });
+  expect(result).toMatchObject({
+    target: "mock", code: null, summary: [
+      expect.stringContaining("error: output log: close failed"),
       "mock: 1 passed, 0 skipped, 0 failed",
     ],
   });
