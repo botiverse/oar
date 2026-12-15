@@ -65,7 +65,7 @@ Give `SessionOptions.userConfiguration` as `"include"`, `"exclude"`, or
 `{ exclude: [...] }` with categories `settings`, `mcp` and `instructions`.
 An omitted option, `"include"` and an empty list preserve the runtime's usual
 configuration. A list containing all three categories equals `"exclude"`.
-Order and duplicate entries have no effect. Claude accepts every subset.
+Order and duplicate entries have no effect. Claude and Pi SDK accept every subset.
 Excluding its user settings source also removes user-scope MCP. Project and
 local-scope MCP survive until `mcp` is excluded. See the
 [Claude category table](../runtimes/claude.md#user-configuration).
@@ -89,7 +89,9 @@ refer to files elsewhere. Host options retain their existing refusals, so
 | Cursor SDK | Explicit empty `local.settingSources` and `local.sandboxOptions.enabled: false`; SDK login and native store remain. Project layers are also absent under exclusion. |
 | Codex | Refused: the temporary-home workaround leaves shared history indexes pointing at paths deleted during cleanup. |
 | Kimi | Refused: native atomic writes replace the workspace-index symlink and split the workspace catalog. |
-| Pi, Pi Durable, Bottega, Grok, Muse, OpenCode v1/v2, Qwen, Qoder, Antigravity, CodeBuddy, Devin, Factory | Refused: no verified separation preserving login and history. |
+| Pi SDK | Supports full exclusion and category subsets: `settings` uses `SettingsManager.inMemory()` and `noThemes: true`; `instructions` disables skills, prompt templates and context files and clears native `SYSTEM.md`/`APPEND_SYSTEM.md` sources while preserving host prompts; `mcp` sets `noExtensions: true` while keeping inline host extension factories. Native login, session history and `models.json` provider config remain ([details](../runtimes/pi.md#user-configuration)). |
+| Pi RPC | Refused: subprocess RPC does not expose per-session user configuration exclusion; use the in-process Pi SDK for host-only sessions ([details](../runtimes/pi.md#user-configuration)). |
+| Pi Durable, Bottega, Grok, Muse, OpenCode v1/v2, Qwen, Qoder, Antigravity, CodeBuddy, Devin, Factory | Refused: no verified separation preserving login and history. |
 | DSH | Refused: no verified exclusion that keeps its provider routes. |
 
 A refusal is `UnsupportedOptionError("userConfiguration", reason)` before
@@ -1188,7 +1190,7 @@ in [user configuration](#user-configuration).
 | grok | `disallowedTools`, `serviceTier`, `additionalDirectories`, `name`, `userConfiguration: "exclude"` | the top-level CLI denylist is not forwarded to `agent stdio`; replacing the selected agent profile is not a tool overlay |
 | opencode, both lines | `disallowedTools`, `serviceTier`, `outputSchema`, `name`, `userConfiguration: "exclude"` | agent permissions can override global denies; permission names do not consistently match tool names |
 | pi-durable | `systemPrompt`, `env`, `launchArgs`, `serviceTier`, `mcpServers`, `disallowedTools`, `additionalDirectories`, `outputSchema`, `name`, `userConfiguration: "exclude"` | native instructions append only; host-owned environment; no process arguments or verified per-conversation tier/MCP/tool-denial mapping |
-| pi | `launchArgs`, `serviceTier`, `additionalDirectories`, `outputSchema`, `userConfiguration: "exclude"` | it runs in the host process through its SDK, with no command line. Subprocess mode delivers startup config (including MCP server credentials) once over the private fd 3 pipe at startup instead of writing it to disk ([pi](../runtimes/pi.md#optional-native-rpc-process)). |
+| pi | `launchArgs`, `serviceTier`, `additionalDirectories`, `outputSchema` | it runs in the host process through its SDK, with no command line. `userConfiguration: "exclude"` and category subsets map to native controls for settings, instructions and MCP. Subprocess mode refuses exclusion and delivers startup config (including MCP server credentials) once over the private fd 3 pipe at startup instead of writing it to disk ([pi](../runtimes/pi.md#optional-native-rpc-process)). |
 | bottega | `systemPrompt`, `mcpServers`, `disallowedTools`, `launchArgs`, `serviceTier`, `additionalDirectories`, `outputSchema`, `name`, `userConfiguration: "exclude"` | its prompt says how to read the screen (append is supported); MCP servers and tools are installed apps, not per-session options; OAR owns its launch ([options](../../packages/oar/src/runtimes/bottega/options.ts)) |
 | qwen | `serviceTier`, `outputSchema`, `name`, `userConfiguration: "exclude"` | no verified tier, structured-output, session-name or user-configuration exclusion channel |
 | dsh | `launchArgs`, `serviceTier`, `outputSchema`, `userConfiguration: "exclude"` | Launcher overlays can disable the bridge; root `agentOptions.outputSchema` is ignored while the native child API supports it; the other options remain unverified through the bridge ([mapping](../runtimes/dsh.md#session-options)) |

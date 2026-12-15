@@ -28,6 +28,7 @@ import { ModelConfirmationError } from "../../../contracts/model-confirmation-er
 
 export const piRpcRefusedSessionOptions: RefusedSessionOptions = {
   ...piRefusedSessionOptions,
+  userConfiguration: "Pi RPC does not support userConfiguration exclusion; use the in-process SDK for host-only sessions",
   modelRequests: "Pi runs RPC command-line extensions before user extensions that can replace the provider request",
   launchArgs: "OAR owns Pi's RPC startup arguments; arbitrary CLI flags are not supported",
 };

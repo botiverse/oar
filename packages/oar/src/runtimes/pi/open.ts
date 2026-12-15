@@ -4,6 +4,7 @@ import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { ModelConfirmationError } from "../../contracts/model-confirmation-error.js";
 import { checkSessionName, refuseSessionOptions } from "../../shared/session-options.js";
 import { sessionEnvironment } from "../../shared/environment.js";
+import { configurationExclusions } from "../../shared/user-configuration.js";
 import type { AgentSession as PiAgentSession, CreateAgentSessionOptions } from "@earendil-works/pi-coding-agent";
 import { piCredentialExtension, rememberPiKey } from "./credentials.js";
 import { preparePi } from "./static-modules.js";
@@ -107,7 +108,6 @@ export const piRefusedSessionOptions: RefusedSessionOptions = {
   goals: "This runtime interface exposes no structured native goal controls",
   ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
   endTurnProcessesOnAbort: "pi has no verified per-turn process ownership: its SDK form runs in the host process and its RPC form was not probed for this",
-  userConfiguration: "pi has no verified per-session exclusion of user configuration while retaining its native login",
   outputSchema: "Pi SDK exposes no final-output schema option",
   additionalDirectories: "pi's SDK configures one cwd and exposes no additional workspace directory option",
   launchArgs: "pi runs in this process through its SDK; there is no runtime command line to add arguments to",
@@ -137,6 +137,7 @@ export function checkPiSystemPrompt(prompt: string | undefined): void {
  */
 export async function openPiAgentSession(options: SessionOptions, rememberKey?: (key: string | undefined) => void, project: PiProjectOptions = {}): Promise<PiAgentSession> {
   refuseSessionOptions(piRefusedSessionOptions, options);
+  const excluded = configurationExclusions(options.userConfiguration);
   checkSessionName(options);
   checkPiSystemPrompt(options.systemPrompt);
   validatePiMcpEnvironment(options);
@@ -150,7 +151,9 @@ export async function openPiAgentSession(options: SessionOptions, rememberKey?: 
   // The proxy plane before anything can reach a provider, from the same
   // settings manager the services get, so no second one is built (see
   // http.ts).
-  const settingsManager = sdk.SettingsManager.create(options.cwd, agentDir, { projectTrusted: project.projectTrusted ?? true });
+  const settingsManager = excluded.has("settings")
+    ? sdk.SettingsManager.inMemory()
+    : sdk.SettingsManager.create(options.cwd, agentDir, { projectTrusted: project.projectTrusted ?? true });
   await checkPiProjectPackages(options.cwd, agentDir, settingsManager, project);
   await reportMissingPiPackages(options.cwd, agentDir, settingsManager);
   await preparePi(settingsManager);
@@ -167,13 +170,19 @@ export async function openPiAgentSession(options: SessionOptions, rememberKey?: 
     // replace (systemPrompt) and append (appendSystemPrompt). Replace swaps
     // pi's base prompt text only: pi's buildSystemPrompt (SDK 0.84.2
     // core/system-prompt.js) still puts its runtime-native additions AROUND
-    // the replaced prompt: the append seam, then the project context files
-    // (AGENTS.md), then the skills catalog of the agent dir and the host's
-    // ~/.agents/skills, then the `Current working directory:` line. Those
-    // are the runtime's, like codex's skills catalog around
-    // baseInstructions; `noSkills` would drop every skill (project ones
-    // included), which is more than a prompt replacement, so it is not set.
+    // the replaced prompt: the append seam, then project context files,
+    // skills and the cwd line. Exclusion categories map to their native
+    // controls while the host's inline extensionFactories remain.
     resourceLoaderOptions: {
+      ...(excluded.has("mcp") ? { noExtensions: true } : {}),
+      ...(excluded.has("instructions") ? {
+        noSkills: true,
+        noPromptTemplates: true,
+        noContextFiles: true,
+        systemPrompt: options.systemPrompt ?? "",
+        appendSystemPrompt: [],
+      } : {}),
+      ...(excluded.has("settings") ? { noThemes: true } : {}),
       ...(options.systemPrompt === undefined ? {} : { systemPrompt: options.systemPrompt }),
       // An explicit source list suppresses native APPEND_SYSTEM.md discovery.
       ...(append === undefined || append === "" ? {} : { appendSystemPromptOverride: (configured: string[]): string[] => [...configured, append] }),

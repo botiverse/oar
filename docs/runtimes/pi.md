@@ -938,8 +938,10 @@ catalog (`<available_skills>`: the agent dir's skills and the host's
 `~/.agents/skills` via `package-manager.js` `loadSkills`, when the read tool
 is present), then the `Current working directory:` line. The adapter leaves
 those in place, like codex's skills catalog around `baseInstructions`: the
-resource-loader `noSkills` option would drop every skill (project ones too),
-which is more than a prompt replacement. The vendor test checks prompt
+resource-loader `noSkills` can drop every skill (project ones too),
+which is more than a prompt replacement. Excluding `instructions` uses that
+switch deliberately for a host-only session, with inline extension
+factories preserved for the host's own MCP and credential channels. The vendor test checks prompt
 configuration through threshold auto-compaction and cuts the host-skills
 block before its snapshot, since that block is the host's, present or absent
 per machine.
@@ -1463,10 +1465,23 @@ load failures, workspace changes, and no persisted session or trust grant.
 
 ## User configuration
 
-`userConfiguration: "exclude"` is declared refused with
-`UnsupportedOptionError` before opening a session. This adapter has no
-verified separation of user configuration from native login and session
-history. Omission and `"include"` retain existing behavior. See the
+`userConfiguration: "exclude"` opens a host-only session. Exclusions are
+normalized with the shared category contract:
+
+- `settings`: use an in-memory settings manager, disabling user settings and
+  themes while keeping native login and provider metadata.
+- `instructions`: disable skills, prompt templates and context files, and
+  clear native SYSTEM.md/APPEND_SYSTEM.md sources. Host system/append prompts
+  still apply.
+- `mcp`: disable native extensions while keeping the host's inline extension
+  factories for MCP and credentials.
+
+The categories compose, so a full exclusion disables all three. Empty and
+`"include"` configurations retain existing behavior. `SettingsManager`,
+native login/session history and package metadata remain, including provider
+configuration in `models.json`; package checks may still report missing
+packages without installing them. RPC execution does not support exclusion
+and keeps its explicit refusal. See the
 [shared contract](../spec/runtime-matrix.md#user-configuration).
 
 ## Orientation query costs
