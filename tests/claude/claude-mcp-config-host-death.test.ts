@@ -18,6 +18,7 @@ import { sweepAbandonedMcpConfigs } from "../../packages/oar/src/runtimes/claude
  */
 
 const launchUrl = pathToFileURL(path.join(import.meta.dirname, "../../packages/oar/src/runtimes/claude/launch.ts")).href;
+const handoffUrl = pathToFileURL(path.join(import.meta.dirname, "../../packages/oar/src/shared/mcp-config-handoff.ts")).href;
 const SECRET = "host-death-credential-value";
 
 const FAKE_CLAUDE = `#!/bin/sh
@@ -98,3 +99,72 @@ test.skipIf(process.platform === "win32")("a host SIGKILLed before claude reads 
   expect(await until(() => existsSync(out), 5000)).toBe(true);
   expect({ read: readFileSync(out, "utf8"), directory: existsSync(directory) }).toEqual({ read: "", directory: false });
 }, 30_000);
+
+interface FifoCleanupRun {
+  readonly root: string;
+  readonly result: ReturnType<typeof spawnSync>;
+}
+
+function runFifoCleanupChild(script: string, options: { readonly cwd?: string } = {}): FifoCleanupRun {
+  const root = mkdtempSync(path.join(tmpdir(), "oar-test-mcp-cleanup-root-"));
+  const fallback = path.join(root, "fallback");
+  onTestFinished(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+  try {
+    const result = spawnSync(
+      process.execPath,
+      ["--experimental-test-module-mocks", "--import", "tsx", "--input-type=module", "-e", script],
+      {
+        timeout: 20_000,
+        encoding: "utf8",
+        ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+        env: { ...process.env, TMPDIR: root, OAR_FALLBACK_TEMP_DIR: fallback },
+      },
+    );
+    return { root, result };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test.skipIf(process.platform === "win32")("a FIFO cleanup failure does not reject the detached feed", () => {
+  const { root, result } = runFifoCleanupChild(`
+    import fs from "node:fs";
+    import { mock } from "node:test";
+    import { setTimeout as delay } from "node:timers/promises";
+    let unhandled = 0;
+    process.on("unhandledRejection", () => { unhandled += 1; });
+    const failingRemove = mock.fn(() => { throw Object.assign(new Error("synthetic locked directory"), { code: "EBUSY" }); });
+    mock.module("node:fs", { namedExports: { ...fs, rmSync: failingRemove } });
+    const { handOverMcpConfigFile } = await import(${JSON.stringify(handoffUrl)});
+    const handoff = await handOverMcpConfigFile("oar-test-mcp-cleanup-", "${SECRET}");
+    console.log(handoff.path);
+    handoff.start();
+    await delay(20);
+    try { handoff.end(); } catch {}
+    await delay(50);
+    console.log(JSON.stringify({ unhandled }));
+    process.exit(0);
+  `);
+  const lines = String(result.stdout).trim().split("\n");
+  const fifo = lines[0] ?? "";
+  expect(result.status, String(result.stderr)).toBe(0);
+  expect(path.dirname(path.dirname(fifo))).toBe(path.resolve(root));
+  expect(lines.at(-1)).toBe('{"unhandled":0}');
+  expect(existsSync(root)).toBe(false);
+});
+
+test.skipIf(process.platform === "win32")("FIFO cleanup harness cleans only its own temp root when the child fails before output", () => {
+  const sentinelCwd = mkdtempSync(path.join(tmpdir(), "oar-test-mcp-cleanup-cwd-"));
+  const sentinelFile = path.join(sentinelCwd, "keep.txt");
+  writeFileSync(sentinelFile, "keep\n");
+  onTestFinished(() => {
+    rmSync(sentinelCwd, { recursive: true, force: true });
+  });
+  const { root, result } = runFifoCleanupChild("process.exit(1);", { cwd: sentinelCwd });
+  expect(result.status).toBe(1);
+  expect(result.stdout).toBe("");
+  expect(existsSync(root)).toBe(false);
+  expect(existsSync(sentinelFile)).toBe(true);
+});
