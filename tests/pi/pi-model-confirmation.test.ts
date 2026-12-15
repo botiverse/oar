@@ -122,3 +122,11 @@ test("Pi applies a settings-only exclusion without disabling inline MCP", async 
   expect(sdk.createAgentSessionServices.mock.calls[0]?.[0]?.resourceLoaderOptions).not.toHaveProperty("noExtensions");
   expect(session.bindExtensions).toHaveBeenCalledOnce();
 });
+
+test("Pi refuses an explicit empty systemPrompt even when user instructions are excluded", async () => {
+  await Promise.all((["exclude", { exclude: ["instructions"] }] as const).map(async (userConfiguration) => {
+    await expect(createPiSession()({ kind: "available", via: "bundled" }, { cwd: "/work", userConfiguration, systemPrompt: "" }))
+      .rejects.toMatchObject({ name: "UnsupportedOptionError", option: "systemPrompt" });
+  }));
+  expect(sdk.createAgentSessionServices).not.toHaveBeenCalled();
+});

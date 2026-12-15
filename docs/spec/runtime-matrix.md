@@ -65,7 +65,7 @@ Give `SessionOptions.userConfiguration` as `"include"`, `"exclude"`, or
 `{ exclude: [...] }` with categories `settings`, `mcp` and `instructions`.
 An omitted option, `"include"` and an empty list preserve the runtime's usual
 configuration. A list containing all three categories equals `"exclude"`.
-Order and duplicate entries have no effect. Claude accepts every subset.
+Order and duplicate entries have no effect. Claude and Pi SDK accept every subset.
 Excluding its user settings source also removes user-scope MCP. Project and
 local-scope MCP survive until `mcp` is excluded. See the
 [Claude category table](../runtimes/claude.md#user-configuration).
@@ -89,7 +89,9 @@ refer to files elsewhere. Host options retain their existing refusals, so
 | Cursor SDK | Explicit empty `local.settingSources` and `local.sandboxOptions.enabled: false`; SDK login and native store remain. Project layers are also absent under exclusion. |
 | Codex | Refused: the temporary-home workaround leaves shared history indexes pointing at paths deleted during cleanup. |
 | Kimi | Refused: native atomic writes replace the workspace-index symlink and split the workspace catalog. |
-| Pi, Pi Durable, Bottega, Grok, Muse, OpenCode v1/v2, Qwen, Qoder, Antigravity, CodeBuddy, Devin, Factory | Refused: no verified separation preserving login and history. |
+| Pi SDK | Supports full exclusion and category subsets: `settings` uses `SettingsManager.inMemory()` and `noThemes: true`; `instructions` disables skills, prompt templates and context files and clears native `SYSTEM.md`/`APPEND_SYSTEM.md` sources while preserving host prompts; `mcp` sets `noExtensions: true` while keeping inline host extension factories. Native login, session history and `models.json` provider config remain ([details](../runtimes/pi.md#user-configuration)). |
+| Pi RPC | Refused: subprocess RPC does not expose per-session user configuration exclusion; use the in-process Pi SDK for host-only sessions ([details](../runtimes/pi.md#user-configuration)). |
+| Pi Durable, Bottega, Grok, Muse, OpenCode v1/v2, Qwen, Qoder, Antigravity, CodeBuddy, Devin, Factory | Refused: no verified separation preserving login and history. |
 | DSH | Refused: no verified exclusion that keeps its provider routes. |
 
 A refusal is `UnsupportedOptionError("userConfiguration", reason)` before

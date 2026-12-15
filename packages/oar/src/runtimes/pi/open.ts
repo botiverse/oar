@@ -139,7 +139,7 @@ export async function openPiAgentSession(options: SessionOptions, rememberKey?: 
   refuseSessionOptions(piRefusedSessionOptions, options);
   const excluded = configurationExclusions(options.userConfiguration);
   checkSessionName(options);
-  if (!excluded.has("instructions")) { checkPiSystemPrompt(options.systemPrompt); }
+  checkPiSystemPrompt(options.systemPrompt);
   validatePiMcpEnvironment(options);
   const thinkingLevel = options.effort === undefined ? undefined : piThinkingLevel(options.effort);
   const sdk = await import("@earendil-works/pi-coding-agent");
