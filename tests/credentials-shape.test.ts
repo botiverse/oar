@@ -73,7 +73,7 @@ test("runtime sign-in paste kind and usageDirectoryEnv match native evidence", a
   await withAllRuntimes((runtimes) => {
     expect(Object.fromEntries(runtimes.map(r => [r.id, r.credentials?.signInPaste]))).toEqual({
       antigravity: "code_or_url", bottega: undefined, claude: "code", codebuddy: "none", codex: "none", cursor: "none",
-      devin: undefined, dsh: undefined, factory: "none", grok: "none", kimi: "none", muse: "none",
+      devin: "code", dsh: undefined, factory: "none", grok: "none", kimi: "none", muse: "none",
       opencode: "code", pi: "code_or_url", "pi-durable": undefined, qoder: "none", qwen: undefined,
     });
     expect(Object.fromEntries(

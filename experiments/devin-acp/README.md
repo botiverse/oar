@@ -1,5 +1,14 @@
 # Devin CLI ACP and login probes
 
+On 2026-12-15 the login probe also ran on Linux x64 with Devin 3000.17.20
+(`5f23852263c1`). The public OAR path completed manual login, verified status
+on repeat, rejected a stale login without deleting it, signed out and
+cancelled at the link. No browser page loaded. Even with manual flow forced,
+the Linux CLI tried the system launcher. OAR intercepted it with a private
+helper when local browser opening was disabled. The older findings below
+describe the original native probe.
+
+
 [`probe.ts`](probe.ts) runs an isolated zero-token CLI and ACP handshake check against `devin 3000.12.57`, commit `96542e930752`, on macOS arm64 on 2026-11-13. [`login-probe.ts`](login-probe.ts) runs an isolated CLI login, `auth status`, and `logout` check against `devin 3000.12.57`, commit `96542e930752`, on macOS arm64 on 2026-11-14 with an in-process dual-stack `localhost` synthetic PKCE and ConnectRPC server. Both scripts create temporary directories with `mkdtempSync`, isolate `HOME` and `XDG_*` paths, remove their temporary directories on exit, and touch no host configuration, stored credentials, browser, or model quota.
 
 ## Observed handshake results

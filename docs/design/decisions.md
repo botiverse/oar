@@ -1082,3 +1082,17 @@ A local credential check establishes configuration. A native request to
 sign in again establishes rejection. Neither establishes the calendar time
 of the next authorization. Hosts own reminder policy. OAR reports no guessed
 deadline and makes no Google requests on the user's behalf.
+
+## Devin manual login
+
+**Accepted (2026-12-15).** Devin's documented manual flow fits the host login
+contract once OAR owns a private terminal on Linux and macOS. The CLI creates
+the browser challenge, reads the code, exchanges it and stores the result.
+OAR relays only the login link and a manual code prompt. A request to suppress
+the local browser also covers the CLI's alternative sign-in page. Refuse when
+the necessary terminal or suppression mechanism is unavailable.
+
+The CLI reports an existing login even for rejected stored credentials.
+Confirm that response with native status. An explicit logout remains the
+person's decision. Never clear a credential as part of retrying login.
+Revisit Windows when a verified terminal and browser controls are available.

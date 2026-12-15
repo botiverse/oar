@@ -34,12 +34,8 @@ Devin behaves, and why OAR maps it this way.
   (logged out: `-32000`; bad key at open: `-32603` "Authentication
   required"). Rate-limit, quota and billing payloads need a live account to
   capture.
-- **No login or logout.** Every native route needs a terminal or a browser
-  Devin opens itself: `devin auth login` waits on an interactive selector;
-  the manual-token flow reads its code from `/dev/tty` and refuses to run
-  while any `credentials.toml` exists, even one the server rejects; ACP
-  `authenticate` calls `/usr/bin/open` and never sends the URL. Logout without
-  login is not offered ([login contract](../spec/login.md#logout)).
+- **Login and logout.** [Manual code login](#authentication) uses a private
+  terminal on Linux and macOS. An expired login requires explicit logout.
 - **No account usage, limit resets or provider settings.** Devin has no
   native surface for them.
 
@@ -141,6 +137,28 @@ Attribution and the record shape are also covered against a fixture
 ([test](../../tests/devin/turn-terminals.test.ts)).
 
 ## Authentication
+
+`devinRuntime.login` runs the CLI's [manual code flow](https://docs.devin.ai/cli/troubleshooting)
+in a private terminal. On Linux and macOS the system `script` utility supplies
+the terminal. OAR relays the native `auth_url` and asks once for a
+`manual_code`. Only the CLI exchanges the code and writes credentials. With
+`openBrowser: false`, OAR supplies private browser launchers on Linux and
+blocks the macOS launcher through `sandbox-exec`. It refuses this option under
+WSL or without the required suppression mechanism. Windows login is unsupported.
+
+Use `devinRuntime.logout` to run `devin auth logout` explicitly. A login
+never signs out first. The CLI reports an existing login even for rejected
+credentials. OAR checks status and requires a confirmed account for that
+case. As elsewhere, `logged_out` describes authentication status. A failed
+logout can leave a rejected credential on disk and still read logged out.
+If the next login reports the same problem, check the CLI logout directly.
+Clear an overriding `WINDSURF_API_KEY` before changing the stored login.
+
+[Reproduce](../../experiments/devin-acp/README.md) with a fresh home and
+synthetic authorization server. Linux x64 CLI 3000.17.20 completed the OAR
+code exchange, confirmed the account, refused the stale login, logged out
+and cancelled without opening a browser. The macOS 3000.12.57 evidence
+covers the native flow only.
 
 On 2026-11-21, OAR 0.125.0 read `logged_in` on Devin Pro with CLI
 3000.14.30821 (Linux) and listed 169 models. One prompt without a model

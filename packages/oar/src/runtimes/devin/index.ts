@@ -20,6 +20,7 @@ export const devinRuntime = defineRedactedRuntime({
   credentials: {
     scope: "single_account",
     management: "native",
+    signInPaste: "code",
     env: [{ name: "WINDSURF_API_KEY", purpose: "api_key", secret: true, provider: "devin", field: "apiKey" }],
     stores: [
       { kind: "file", directoryEnv: "XDG_DATA_HOME", defaultDirectory: ".local/share", path: "devin/credentials.toml" },
@@ -38,6 +39,8 @@ export const devinRuntime = defineRedactedRuntime({
   }),
   skills: onFirstCall(async () => { const { devinSkills } = await import("./skills.js"); return devinSkills; }),
   checkUpdate: devinCheckUpdate,
+  login: onFirstCall(async () => { const { devinLogin } = await import("./login.js"); return devinLogin; }),
+  logout: onFirstCall(async () => { const { devinLogout } = await import("./login.js"); return devinLogout; }),
   authStatus: devinAuthStatus,
   refusedSessionOptions: devinRefusedSessionOptions,
 }, { execution: "process" });

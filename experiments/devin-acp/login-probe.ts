@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import { devinRuntime, type LoginResult } from "../../packages/oar/src/index.js";
 import { parseDevinAuthStatus } from "../../packages/oar/src/runtimes/devin/auth.js";
 
 const SYNTHETIC_AUTH_CODE = "synthetic-pkce-authorization-code";
@@ -292,7 +293,7 @@ async function handleMockRequest(state: MockState, req: IncomingMessage, res: Se
   sendJson(res, 200, {});
 }
 
-async function startMockServer(): Promise<{ readonly server: Server; readonly state: MockState }> {
+async function startMockServer(): Promise<{ readonly servers: readonly Server[]; readonly state: MockState }> {
   const state: MockState = {
     port: 0,
     expected: null,
@@ -313,15 +314,27 @@ async function startMockServer(): Promise<{ readonly server: Server; readonly st
       }
     })();
   };
-  const server = createServer(listener);
-  const listening = Promise.withResolvers<void>();
-  server.once("error", listening.reject);
-  server.listen({ port: 0, host: "::", ipv6Only: false }, listening.resolve);
-  await listening.promise;
-  const addr = server.address();
-  assert.ok(addr !== null && typeof addr === "object", "expected bound TCP address");
-  state.port = addr.port;
-  return { server, state };
+  // localhost can resolve to either family. Bind only the two loopback
+  // addresses, never a wildcard exposing the synthetic endpoints to peers.
+  const servers: Server[] = [];
+  try {
+    for (const host of ["127.0.0.1", "::1"]) {
+      const server = createServer(listener);
+      const listening = Promise.withResolvers<void>();
+      server.once("error", listening.reject);
+      server.listen({ port: state.port, host }, listening.resolve);
+      // oxlint-disable-next-line no-await-in-loop -- The second listener needs the port assigned to the first.
+      await listening.promise;
+      servers.push(server);
+      const addr = server.address();
+      assert.ok(addr !== null && typeof addr === "object" && addr.address === host);
+      state.port = addr.port;
+    }
+    return { servers, state };
+  } catch (error) {
+    await Promise.all(servers.map(async server => { await closeServer(server); }));
+    throw error;
+  }
 }
 
 async function closeServer(server: Server): Promise<void> {
@@ -429,7 +442,7 @@ async function main(): Promise<void> {
   const devinCommand = resolveDevinCommand();
   const rawRoot = mkdtempSync(path.join(tmpdir(), "oar-devin-login-probe-"));
   const root = realpathSync(rawRoot);
-  const { server, state } = await startMockServer();
+  const { servers, state } = await startMockServer();
   try {
     const home = path.join(root, "home");
     const binDir = path.join(root, "bin");
@@ -555,12 +568,68 @@ async function main(): Promise<void> {
     assert.equal(parseDevinAuthStatus(afterLogoutStatusRun.stdout).kind, "logged_out");
     assert.equal(state.browserPageLoads, 0);
 
+    // Repeat through the public host contract and the system script utility.
+    const installation = { kind: "available", via: "executable", command: devinCommand, version: versionRun.stdout.split(" ")[1] ?? "" } as const;
+    const overlay = { ...env, WINDSURF_API_KEY: null };
+    const options = { env: overlay, openBrowser: false, timeoutMs: 20_000 };
+    const launches = countLauncherIntercepts(markerFile);
+    let links = 0;
+    const login = async (): Promise<LoginResult> => {
+      const result = await devinRuntime.login(installation, {
+        onEvent(event) {
+          assert.equal(event.kind, "auth_url");
+          const url = new URL(event.url);
+          assert.equal(url.origin, `http://localhost:${state.port}`);
+          const qs = url.searchParams;
+          state.expected = {
+            state: qs.get("state") ?? "", challenge: qs.get("code_challenge") ?? "",
+            method: qs.get("code_challenge_method") ?? "", marker: qs.get("cli_pkce_marker") ?? "",
+          };
+          links += 1;
+        },
+        async prompt(prompt) {
+          assert.equal(prompt.kind, "manual_code");
+          await Promise.resolve();
+          return SYNTHETIC_AUTH_CODE;
+        },
+      }, options);
+      return result;
+    };
+    state.pkceVerified = false;
+    const initialLogin = await login();
+    assert.equal(initialLogin.kind, "logged_in");
+    assert.equal(links, 1);
+    assert.ok(state.pkceVerified);
+    const existingLogin = await login();
+    assert.equal(existingLogin.kind, "logged_in");
+    const fresh = readFileSync(credsPath, "utf8");
+    const rejected = fresh.replace(VALID_STORED_KEY, REJECTED_STORED_KEY);
+    writeFileSync(credsPath, rejected);
+    const refused = await login();
+    assert.ok(refused.kind === "failed" && refused.reason === "not_logged_in");
+    assert.equal(readFileSync(credsPath, "utf8"), rejected);
+    assert.equal(links, 1);
+    const loggedOut = await devinRuntime.logout(installation, { env: overlay });
+    assert.equal(loggedOut.kind, "logged_out");
+    assert.ok(!existsSync(credsPath));
+    const abort = new AbortController();
+    const cancelled = await devinRuntime.login(installation, {
+      signal: abort.signal,
+      onEvent() { abort.abort(); },
+      prompt() { throw new Error("never prompt after abort"); },
+    }, options);
+    assert.equal(cancelled.kind, "cancelled");
+    assert.equal(countLauncherIntercepts(markerFile), launches);
+    assert.equal(state.browserPageLoads, 0);
+    assert.ok(!existsSync(credsPath));
+
     const summary = {
       platform: process.platform,
       version: versionRun.stdout.trim(),
       browserOpens: state.browserPageLoads,
       launcherIntercepts: countLauncherIntercepts(markerFile),
       checks: {
+        oarLoginStatusLogoutAndCancel: true,
         initialLoggedOut: true,
         detachedNonTtyRejected: true,
         ptyManualPkceLogin: true,
@@ -581,7 +650,7 @@ async function main(): Promise<void> {
     };
     process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
   } finally {
-    await closeServer(server);
+    await Promise.all(servers.map(async server => { await closeServer(server); }));
     rmSync(root, { recursive: true, force: true });
   }
 }
