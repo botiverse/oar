@@ -62,7 +62,13 @@ function dependencies(overrides: Partial<SeaTrialDependencies> = {}): SeaTrialDe
   return {
     selectBackend: async () => fakeBackend(),
     openTrace: () => "/tmp/unused-trace.jsonl",
-    runSuite: async (cases: readonly TrialCase[]) => cases.map((testCase): Outcome => ({ kind: "pass", caseId: testCase.id })),
+    record: () => {},
+    // oxlint-disable-next-line eslint/max-params -- Match the runner callback boundary used by production.
+    runSuite: async (cases: readonly TrialCase[], _subject, _concurrency, onOutcome) => {
+      const outcomes = cases.map((testCase): Outcome => ({ kind: "pass", caseId: testCase.id }));
+      for (const outcome of outcomes) { onOutcome?.(outcome); }
+      return outcomes;
+    },
     ...overrides,
   };
 }
@@ -161,9 +167,14 @@ test.each(["--help", "--list"])("%s needs no installation or fixture", async fla
 test("duplicate case arguments execute once in suite order", async () => {
   const out = output();
   const selected: string[] = [];
-  const runSuite = vi.fn(async (cases: readonly TrialCase[]) => {
+  // oxlint-disable-next-line eslint/max-params -- Match the production runner's callback boundary.
+  const runSuite = vi.fn(async (
+    cases: readonly TrialCase[], _subject, _concurrency, onOutcome: ((outcome: Outcome) => void) | undefined,
+  ) => {
     selected.push(...cases.map(testCase => testCase.id));
-    return cases.map((testCase): Outcome => ({ kind: "pass", caseId: testCase.id }));
+    const outcomes = cases.map((testCase): Outcome => ({ kind: "pass", caseId: testCase.id }));
+    for (const outcome of outcomes) { onOutcome?.(outcome); }
+    return outcomes;
   });
   expect(await runSeaTrial(["installation.snapshot", "--case", "installation.snapshot"], {}, out.io, dependencies({ runSuite }))).toBe(0);
   expect(selected).toEqual(["installation.snapshot"]);

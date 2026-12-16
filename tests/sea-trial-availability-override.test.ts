@@ -40,6 +40,7 @@ test("the negative override permits an unavailable backend to skip", async () =>
   expect(await runSeaTrial(["--no-require-available"], { OAR_TEST_REQUIRE_AVAILABLE: "1" }, out.io, {
     selectBackend: async () => ({ runtime, aimock: null }),
     openTrace: () => { throw new Error("must not trace"); },
+    record: () => { throw new Error("must not record"); },
     runSuite,
   })).toBe(0);
   expect(runSuite).not.toHaveBeenCalled();
@@ -88,6 +89,7 @@ test("a positive list flag followed by its negative starts no backend or artifac
   ], {}, single.io, {
     selectBackend,
     openTrace: () => { throw new Error("must not trace"); },
+    record: () => { throw new Error("must not record"); },
     runSuite: async () => [],
   })).toBe(1);
   expect(selectBackend).not.toHaveBeenCalled();

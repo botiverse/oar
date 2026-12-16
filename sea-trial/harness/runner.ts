@@ -119,6 +119,7 @@ export async function runSuite(
   cases: readonly TrialCase[],
   subject: RuntimeUnderTest,
   concurrency = cases.length || 1,
+  onOutcome?: (outcome: Outcome) => void,
 ): Promise<readonly Outcome[]> {
   if (!Number.isSafeInteger(concurrency) || concurrency < 1) { throw new RangeError("test concurrency must be a positive integer"); }
   const outcomes: Outcome[] = [];
@@ -127,7 +128,11 @@ export async function runSuite(
     while (next < cases.length) {
       const index = next++;
       const testCase = cases[index];
-      if (testCase !== undefined) { outcomes[index] = await runCase(testCase, subject); }
+      if (testCase !== undefined) {
+        const outcome = await runCase(testCase, subject);
+        outcomes[index] = outcome;
+        onOutcome?.(outcome);
+      }
     }
   }));
   const rejected = workers.find(worker => worker.status === "rejected");
