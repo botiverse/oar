@@ -39,10 +39,13 @@ function summaryReader(): SummaryReader {
   const summary: string[] = [];
   const decoder = new StringDecoder("utf8");
   const maximumLineLength = 64 * 1024;
+  const maximumSummaryLines = 1000;
   let buffer = "";
   let skippingLine = false;
+  let omitted = 0;
   const include = (line: string): void => {
-    if (/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { summary.push(line); }
+    if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { return; }
+    if (summary.length < maximumSummaryLines) { summary.push(line); } else { omitted += 1; }
   };
   const accept = (text: string): void => {
     if (skippingLine) {
@@ -64,7 +67,10 @@ function summaryReader(): SummaryReader {
   return {
     summary,
     write(chunk: Buffer | string): void { accept(typeof chunk === "string" ? chunk : decoder.write(chunk)); },
-    end(): void { accept(decoder.end()); },
+    end(): void {
+      accept(`${decoder.end()}\n`);
+      if (omitted > 0) { summary.push(`... ${omitted} matching summary lines omitted`); }
+    },
   };
 }
 
@@ -139,7 +145,6 @@ export async function executeBackend(
     child.once("close", (exitCode, signal) => { resolve({ code: exitCode, signal, spawnError }); });
   });
   output.end();
-  output.write("\n");
   output.summary.unshift(...streamErrors.map(error => `error: ${error}`));
   if (closed.spawnError !== null) { output.summary.unshift(`error: ${closed.spawnError}`); }
   if (closed.signal !== null) { output.summary.push(`terminated by ${closed.signal}`); }

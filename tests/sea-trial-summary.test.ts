@@ -1,0 +1,52 @@
+/* oxlint-disable unicorn/prefer-event-target, promise/prefer-await-to-callbacks -- Fake ChildProcess and Writable fixtures use Node's event and callback APIs. */
+/* oxlint-disable eslint/max-statements -- Keep large-output timing and every retained-line assertion in one lifecycle. */
+import { EventEmitter, once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { PassThrough, Writable } from "node:stream";
+import { afterEach, expect, test } from "vitest";
+import { executeBackend, type BackendLauncher } from "../sea-trial/harness/backend-process.js";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) { rmSync(dir, { recursive: true, force: true }); }
+});
+
+function tempDir(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "oar-sea-trial-summary-"));
+  dirs.push(dir);
+  return dir;
+}
+
+test("matching summary lines are bounded while the raw log stays complete", async () => {
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const child = Object.assign(new EventEmitter(), { stdout, stderr });
+  const ready = Promise.withResolvers<void>();
+  // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Minimal fake ChildProcess for a deterministic large stdout chunk.
+  const launch = (() => { ready.resolve(); return child; }) as unknown as BackendLauncher;
+  let raw = "";
+  const log = new Writable({
+    write(chunk: Buffer, _encoding, callback) { raw += chunk.toString(); callback(); },
+  });
+  queueMicrotask(() => { log.emit("open", 0); });
+  const execution = executeBackend("mock", {
+    runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
+  }, () => log, launch);
+  await ready.promise;
+  const text = Array.from({ length: 1005 }, (_, index) => `FAIL case-${index}\n`).join("");
+  const stdoutEnded = once(stdout, "end");
+  const stderrEnded = once(stderr, "end");
+  stdout.end(text);
+  stderr.end();
+  await Promise.all([stdoutEnded, stderrEnded]);
+  child.emit("close", 0, null);
+  const result = await execution;
+  expect(result.code).toBe(0);
+  expect(result.summary).toHaveLength(1001);
+  expect(result.summary[0]).toBe("FAIL case-0");
+  expect(result.summary[999]).toBe("FAIL case-999");
+  expect(result.summary[1000]).toBe("... 5 matching summary lines omitted");
+  expect(raw).toBe(text);
+});
