@@ -116,7 +116,13 @@ export async function runAll(
   const failed = results.filter(result => result.code !== 0 && result.skippedAfter === undefined);
   io.stdout.write(`artifacts: ${runDir}\n`);
   try {
-    writeBatchReport(runDir, elapsedMilliseconds(batchStarted), results);
+    writeBatchReport(runDir, elapsedMilliseconds(batchStarted), results, {
+      backends: selection.backends,
+      cases: selection.cases,
+      concurrency: selection.concurrency ?? null,
+      requireAvailable: selection.requireAvailable,
+      failFast: selection.failFast,
+    });
   } catch (error) {
     io.stderr.write(`sea-trial all: cannot write report: ${errorText(error)}\n`);
     return 1;

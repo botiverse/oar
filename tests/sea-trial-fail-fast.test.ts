@@ -109,6 +109,10 @@ test("a rejected launch remains a failure while later targets are only not run",
   expect(checked).toStrictEqual({
     runDir,
     durationMs: checked.durationMs,
+    selection: {
+      backends: ["mock", "scripted", "qwen-aimock"], cases: [], concurrency: 1,
+      requireAvailable: false, failFast: true,
+    },
     results: [
       {
         target: "mock", code: null, signal: null, durationMs: checked.results[0]?.durationMs,

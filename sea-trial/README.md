@@ -50,8 +50,10 @@ and batch concurrency, is validated before creating a run directory or child.
 Case and availability options, including a negative override of an inherited
 requirement, reach every child. One failed launch does not
 cancel the others, and `report.json` records launch failures with a null exit
-code. The report includes whole-batch and per-backend `durationMs` values plus
-a structured terminating `signal` (`null` when none). Children run from the workspace root even when `all.ts` is invoked by its
+code. The report includes the selected backends and cases, requested batch
+concurrency (`null` for the computed default), availability policy and fail-fast
+policy under `selection`. It also includes whole-batch and per-backend
+`durationMs` values plus a structured terminating `signal` (`null` when none). Children run from the workspace root even when `all.ts` is invoked by its
 absolute path elsewhere. A relative `OAR_TRIAL_RUN_DIR` is resolved to an
 absolute path before it reaches those children. Without an explicit setting,
 each invocation gets a unique directory even when another starts in the same
