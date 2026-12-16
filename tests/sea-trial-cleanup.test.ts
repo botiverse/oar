@@ -28,7 +28,11 @@ test.each([true, false])("cleanup failure preserves the case failure (%s)", asyn
       await instance.startSession();
       if (fail) { throw new Error("original assertion"); }
     } }, { id: runtime.id, runtime, startSession: async () => session });
-    expect(result).toEqual({ kind: "fail", caseId: "case", reason: fail ? "original assertion" : "cleanup failure" });
+    expect(result).toEqual({
+      kind: "fail",
+      caseId: "case",
+      reason: fail ? "original assertion; session cleanup failed: cleanup failure" : "cleanup failure",
+    });
   } finally { await close(); }
 });
 
