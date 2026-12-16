@@ -122,7 +122,7 @@ test("single-backend arguments support explicit selection, repeated cases, and s
 
 test("multi-backend arguments deduplicate targets and retain case filters", () => {
   expect(parseAllArgs(["mock", "--backend", "scripted", "mock", "--case", "one", "--case", "one", "--concurrency", "2"], {})).toEqual({
-    kind: "run", backends: ["mock", "scripted"], cases: ["one"], concurrency: 2, requireAvailable: false,
+    kind: "run", backends: ["mock", "scripted"], cases: ["one"], concurrency: 2, requireAvailable: false, failFast: false,
   });
   expect(parseAllArgs([], { OAR_TEST_CONCURRENCY: "" })).toMatchObject({ kind: "run", concurrency: undefined });
   expect(parseAllArgs([], { OAR_TEST_CONCURRENCY: "3" })).toMatchObject({ kind: "run", concurrency: undefined });

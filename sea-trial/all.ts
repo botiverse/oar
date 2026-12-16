@@ -76,14 +76,23 @@ export async function runAll(
   const completed = await (async (): Promise<{ runDir: string; results: BackendReportResult[] } | null> => {
     try {
       const runDir = deps.resolveRunDir(env);
+      let failedTarget: string | undefined = undefined;
       const results = await deps.runBackends(selection.backends, async target => {
+        if (selection.failFast && failedTarget !== undefined) {
+          return {
+            target, code: null, skippedAfter: failedTarget, durationMs: 0, signal: null,
+            summary: [`not run: fail-fast after ${failedTarget}`],
+          };
+        }
         const started = performance.now();
         try {
           const result = await deps.execute(target, {
             runDir, env, cases: selection.cases, requireAvailable: selection.requireAvailable,
           });
+          if (result.code !== 0) { failedTarget ??= target; }
           return { ...result, signal: result.signal ?? null, durationMs: elapsedMilliseconds(started) };
         } catch (error) {
+          failedTarget ??= target;
           return {
             target, code: null, signal: null, summary: [`error: ${errorText(error)}`],
             durationMs: elapsedMilliseconds(started),
@@ -100,10 +109,11 @@ export async function runAll(
   const { runDir, results } = completed;
 
   for (const result of results) {
-    io.stdout.write(`── ${result.target} ${result.code === 0 ? "✓" : "✗"}\n`);
+    const status = result.skippedAfter === undefined ? (result.code === 0 ? "✓" : "✗") : "NOT RUN";
+    io.stdout.write(`── ${result.target} ${status}\n`);
     for (const line of result.summary) { io.stdout.write(`   ${line}\n`); }
   }
-  const failed = results.filter(result => result.code !== 0);
+  const failed = results.filter(result => result.code !== 0 && result.skippedAfter === undefined);
   io.stdout.write(`artifacts: ${runDir}\n`);
   try {
     writeBatchReport(runDir, elapsedMilliseconds(batchStarted), results);
