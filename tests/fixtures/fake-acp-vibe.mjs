@@ -198,6 +198,13 @@ const methodHandlers = {
   },
   "session/set_config_option": handleSetConfigOption,
   "session/prompt": handleSessionPrompt,
+  // 3.2.3's `_auth/status`: the extension name carries ACP's prefix, and the bare
+  // `auth/status` stays -32601 (no handler), which is what the adapter must not ask.
+  "_auth/status": (req) => {
+    const report = process.env.FAKE_VIBE_AUTH_STATUS
+      ?? JSON.stringify({ authenticated: true, authState: "cli_oidc", signOutAvailable: true, customDomain: null, customDomainLocked: false, configError: null });
+    send({ jsonrpc: "2.0", id: req.id, result: JSON.parse(report) });
+  },
   "session/delete": (req) => {
     sessions.delete(String(req.params?.sessionId ?? ""));
     logCall("delete");

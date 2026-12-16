@@ -119,6 +119,27 @@ test.skipIf(!enabled)("every model reports its own effort levels, and a switch a
   }
 }, 180_000);
 
+test.skipIf(!enabled)("the login state comes from Vibe's own `_auth/status`, not the bare name", async () => {
+  const provider = await startVibeAimock();
+  try {
+    const installation = await vibe.installation();
+    expectAvailable(installation, "Mistral Vibe");
+    const status = await vibe.authStatus(installation, { env: provider.env, timeoutMs: 60_000 });
+    // The aimock provider declares a key Vibe finds but will not sign out of, so
+    // Vibe reports presence with `unsupported_provider`, never a login.
+    expect(status).toMatchObject({
+      kind: "unknown",
+      source: "vibe-acp _auth/status",
+      configured: ["active provider"],
+    });
+    // The words name the provider state; the key's own name and value never appear.
+    expect(JSON.stringify(status)).toContain("unsupported for its own sign-out");
+    expect(JSON.stringify(status)).not.toContain("aimock");
+  } finally {
+    await provider.stop();
+  }
+}, 120_000);
+
 test.skipIf(!enabled)("a cancel ends the running turn without a failure", async () => {
   const provider = await startVibeAimock((mock) => {
     mock.on({ predicate: (request) => userText(request).includes("slow") }, { content: "ok" }, { latency: 5000 });

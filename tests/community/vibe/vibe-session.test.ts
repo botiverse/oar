@@ -221,7 +221,8 @@ test("the community runtime keeps its probe, installer, listing and status reade
   expect(vibe.refusedSessionOptions.ephemeral).toBeTypeOf("string");
   expect(vibe.sessionCapabilities?.(fakeExecutable)).toMatchObject({ steer: false, stopTask: false, taskEventTypes: [], contextUsage: { tokens: true, contextWindow: true } });
   expect(vibe.manualCompaction?.kind).toBe("unsupported");
-  expect(vibe.authStatus.localOnly).toBe(true);
+  // The status read starts one `vibe-acp` process for `_auth/status`, so it is not declared localOnly.
+  expect(vibe.authStatus.localOnly).toBeUndefined();
 });
 
 test("credentials name where Vibe 3.2.1 reads a credential, by keyring service and file", () => {
