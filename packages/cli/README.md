@@ -148,7 +148,9 @@ Flags:
   different `--model` / `--effort` to switch between turns.
 - `--mcp-config <path>` reads an OAR server array or an object such as
   `{"mcpServers":[{"name":"docs","type":"http","url":"https://example.org/mcp"}]}`.
-  Supply the file again on resume.
+  Stdio entries accept `name`, `command`, `args`, and `env`. HTTP entries accept
+  `name`, `type`, `url`, `headers`, and `origin`. The CLI rejects other fields,
+  including `enabled`. Omit disabled servers. Supply the file again on resume.
 - `--system-prompt <text>` replaces the system prompt. `--append-system-prompt <text>`
   adds instructions. You can combine them. Each also accepts a UTF-8 file through
   `--system-prompt-file <path>` or `--append-system-prompt-file <path>`.

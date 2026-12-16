@@ -17,9 +17,17 @@ function stringMap(value: unknown): boolean {
   return object(value) && Object.values(value).every((item) => typeof item === "string");
 }
 
+const stdioKeys = new Set(["name", "command", "args", "env"]);
+const httpKeys = new Set(["name", "type", "url", "headers", "origin"]);
+
 function server(value: unknown): value is McpServer {
   if (!object(value) || typeof value.name !== "string") {
     return false;
+  }
+  // Ignoring an unknown field such as enabled: false can start a disabled server.
+  const keys = value.type === "http" ? httpKeys : stdioKeys;
+  if (Object.keys(value).some((key) => !keys.has(key))) {
+    throw new Error("--mcp-config: unsupported field for the selected MCP transport");
   }
   if (value.type === "http") {
     return typeof value.url === "string"

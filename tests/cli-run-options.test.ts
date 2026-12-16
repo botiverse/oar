@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -51,6 +51,22 @@ test("bad input fails before opening and keeps JSON values out of diagnostics", 
   expect(invalid.status).toBe(1);
   expect(invalid.stderr).toContain("invalid JSON");
   expect(invalid.stderr + invalid.stdout).not.toContain("SENTINEL_TOKEN");
+});
+
+test.for([
+  { enabled: false },
+  { url: "http://127.0.0.1", headers: { key: "value" } },
+  { type: "http", url: "http://127.0.0.1" },
+])("run rejects unsupported MCP fields %j before server startup", (extra, { onTestFinished }) => {
+  const file = tempFile(onTestFinished);
+  const marker = `${file}.started`;
+  const args = ["-e", "require('node:fs').writeFileSync(process.argv[1], 'started')", marker];
+  writeFileSync(file, JSON.stringify([{ name: "SENTINEL_NAME", command: process.execPath, args, ...extra }]));
+  const result = cli("run", "pi", "hi", "--mcp-config", file);
+  expect(existsSync(marker)).toBe(false);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("--mcp-config: unsupported field");
+  expect(result.stderr + result.stdout).not.toContain("SENTINEL_NAME");
 });
 
 test("config validates transport fields and refuses server maps", ({ onTestFinished }) => {
