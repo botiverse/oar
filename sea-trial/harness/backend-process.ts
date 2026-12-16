@@ -97,6 +97,7 @@ export async function executeBackend(
   await once(log, "open");
   const args = ["run", "sea-trial"];
   if (options.requireAvailable) { args.push("--require-available"); }
+  else if (options.env.OAR_TEST_REQUIRE_AVAILABLE === "1") { args.push("--no-require-available"); }
   for (const testCase of options.cases) { args.push("--case", testCase); }
   const child = await (async (): Promise<ReturnType<BackendLauncher>> => {
     try {

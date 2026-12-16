@@ -15,6 +15,8 @@ Options:
   --case <id>          run a case; repeatable and combinable with positional ids
   --concurrency <n>    maximum concurrent cases (overrides OAR_TEST_CONCURRENCY)
   --require-available  fail instead of skipping an unavailable backend
+  --no-require-available
+                       override OAR_TEST_REQUIRE_AVAILABLE=1 and allow skipping
   --list               list case ids without starting a backend
   --list-backends      list every supported backend id without starting one
   --help               show this help without starting a backend
@@ -30,6 +32,8 @@ Options:
   --concurrency <n>    maximum concurrent backend processes (overrides OAR_TEST_BATCH_CONCURRENCY)
                        default: half the cores, capped at 4
   --require-available  fail instead of skipping an unavailable backend
+  --no-require-available
+                       override OAR_TEST_REQUIRE_AVAILABLE=1 and allow skipping
   --list               list the default backends without starting them
   --list-backends      list every supported backend id without starting one
   --help               show this help without starting a backend
@@ -75,6 +79,7 @@ export function parseSeaTrialArgs(args: readonly string[], env: NodeJS.ProcessEn
   const { values, positionals } = parseArgs({
     args: [...args],
     allowPositionals: true,
+    allowNegative: true,
     strict: true,
     options: {
       backend: { type: "string" },
@@ -96,7 +101,7 @@ export function parseSeaTrialArgs(args: readonly string[], env: NodeJS.ProcessEn
     concurrency: values.concurrency === undefined
       ? environmentConcurrency(env.OAR_TEST_CONCURRENCY)
       : positiveInteger(values.concurrency, "--concurrency"),
-    requireAvailable: values["require-available"] === true || env.OAR_TEST_REQUIRE_AVAILABLE === "1",
+    requireAvailable: values["require-available"] ?? env.OAR_TEST_REQUIRE_AVAILABLE === "1",
   };
 }
 
@@ -104,6 +109,7 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
   const { values, positionals } = parseArgs({
     args: [...args],
     allowPositionals: true,
+    allowNegative: true,
     strict: true,
     options: {
       backend: { type: "string", multiple: true },
@@ -127,6 +133,6 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
     concurrency: values.concurrency === undefined
       ? environmentConcurrency(env.OAR_TEST_BATCH_CONCURRENCY, "OAR_TEST_BATCH_CONCURRENCY")
       : positiveInteger(values.concurrency, "--concurrency"),
-    requireAvailable: values["require-available"] === true || env.OAR_TEST_REQUIRE_AVAILABLE === "1",
+    requireAvailable: values["require-available"] ?? env.OAR_TEST_REQUIRE_AVAILABLE === "1",
   };
 }
