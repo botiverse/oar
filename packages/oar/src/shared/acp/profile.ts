@@ -80,8 +80,8 @@ export interface AcpSessionProfile extends AcpDerivedSessionHooks, AcpSteerReque
    * cannot be confirmed. No list capability or missing entry is not consent.
    */
   readonly resumeKeepsSessionCwd?: boolean;
-  /** Convert the adapter's session/list cwd spelling for directory identity checks. */
-  readonly normalizeListedCwd?: (listedCwd: string) => string;
+  /** Interpret session/list on this connection. An undefined path means the listing is ambiguous. */
+  readonly listedCwdNormalizer?: (initialized: JsonRecord) => (listedCwd: string) => string | undefined;
   /** Whole-history copies via the advertised session/fork method. */
   readonly wholeSessionFork?: boolean;
   /**
@@ -240,7 +240,7 @@ async function createOrResume(
     const method = savedSessionMethod(options, profile, capabilities, sessionCapabilities);
     if (profile.resumeKeepsSessionCwd === true) {
       if (!hasAcpCapability(sessionCapabilities?.list)) { throw unknownResumeCwd(sessionId, options.cwd, "listing_unavailable"); }
-      await refuseResumeElsewhere(process, sessionId, options.cwd, options.resumeCwdPageTimeoutMs ?? timeoutMs, profile.normalizeListedCwd, steps);
+      await refuseResumeElsewhere(process, sessionId, options.cwd, options.resumeCwdPageTimeoutMs ?? timeoutMs, profile.listedCwdNormalizer?.(initialized), steps);
     }
     const params = { ...baseParams, sessionId };
     const resumed = await openDeadline(process, method, openMethodTimeoutMs(profile, method), (requestOptions) => process.connection.agent.request(method, params, requestOptions), { steps })

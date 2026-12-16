@@ -18,7 +18,7 @@ function validSessions(page: JsonRecord | null): readonly JsonRecord[] | undefin
  * Listing failures retain their native error classification; no resume follows them.
  */
 export async function refuseResumeElsewhere(
-  process: AcpProcess, sessionId: string, cwd: string, timeoutMs: number, normalizeListedCwd?: (listedCwd: string) => string, steps?: OpenSteps,
+  process: AcpProcess, sessionId: string, cwd: string, timeoutMs: number, normalizeListedCwd?: (listedCwd: string) => string | undefined, steps?: OpenSteps,
 ): Promise<void> {
   const method = methods.agent.session.list;
   let cursor: string | null = null;
@@ -43,7 +43,9 @@ export async function refuseResumeElsewhere(
     const found = sessions.find((session) => session.sessionId === sessionId);
     if (found !== undefined) {
       if (typeof found.cwd !== "string" || found.cwd.length === 0) { throw unknownResumeCwd(sessionId, cwd, "cwd_unreported"); }
-      if (!sameDirectory(normalizeListedCwd?.(found.cwd) ?? found.cwd, cwd)) {
+      const saved = normalizeListedCwd === undefined ? found.cwd : normalizeListedCwd(found.cwd);
+      if (saved === undefined) { throw unknownResumeCwd(sessionId, cwd, "listing_unavailable"); }
+      if (!sameDirectory(saved, cwd)) {
         throw new ResumeCwdError(`session ${sessionId} lives in ${found.cwd} and this runtime resumes it only there; the resume names ${cwd}`, {
           sessionId, requestedCwd: cwd, reason: "other_cwd", savedCwd: found.cwd,
         });

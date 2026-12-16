@@ -48,7 +48,7 @@ The root and portable entries export the same class and the
 | `not_listed` | A valid, completed native listing did not contain the requested id. |
 | `other_cwd` | The saved cwd was read, but does not match the requested directory. |
 | `cwd_unreported` | The id was listed without a non-empty string cwd. |
-| `listing_unavailable` | No `session/list` capability, a malformed page, or an invalid or repeating pagination cursor prevented confirmation. |
+| `listing_unavailable` | No `session/list` capability, an ambiguous directory spelling, a malformed page, or an invalid or repeating pagination cursor prevented confirmation. |
 
 Kimi (ACP fallback), OpenCode v1/v2 (including background-child sessions), Antigravity and
 Devin require a positive native `session/list` entry with a non-empty saved
@@ -58,8 +58,11 @@ listing errors, including authentication, RPC, deadline and process failures,
 keep their own error types and prevent resume; they are not converted to
 `listing_unavailable`.
 
-Antigravity 1.5.16 supplies the saved cwd as an escaped file URL pathname.
-OAR decodes that pathname once for comparison and preserves the original
+Antigravity uses the agy reader version from the current ACP handshake.
+OAR decodes the listed file URL pathname once before 1.5.32 and uses the
+filesystem path directly from 1.5.32 onward. If the reader version is
+unclear and those interpretations differ, OAR refuses with
+`listing_unavailable`. A confirmed mismatch keeps the original listed
 spelling in `ResumeCwdError.savedCwd`. Callers always supply a filesystem
 path, including any literal percent signs. Other ACP adapters compare their
 listed filesystem paths directly. See [Antigravity session creation and resume](antigravity.md#session-creation-and-resume).

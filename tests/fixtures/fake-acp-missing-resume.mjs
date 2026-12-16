@@ -9,7 +9,7 @@ function reply(request) {
     return { error: scenario.error };
   }
   if (request.method === "initialize") {
-    return { result: { protocolVersion: 1, agentCapabilities: {
+    return { result: { protocolVersion: 1, agentInfo: scenario.agentInfo, agentCapabilities: {
       loadSession: scenario.capability === "load",
       sessionCapabilities: { ...(scenario.list === false ? {} : { list: {} }), ...(scenario.capability === "load" ? {} : { resume: {} }) },
     } } };
