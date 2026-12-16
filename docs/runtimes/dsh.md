@@ -19,6 +19,7 @@ The later rows list the platforms and controls measured for those releases.
 | 0.2.2-rc.3 | All 15 [file and shell controls](../../experiments/dsh-option-boundaries/README.md#session-scoped-writable-roots-and-shell-jobs) passed on Linux x64 and macOS arm64, including writable roots on open and resume. | Focused probes only |
 | 0.2.2-rc.5 | All 15 writable-root controls passed on Linux x64. On Linux, [automatic and manual compaction](../../experiments/dsh-option-boundaries/README.md#image-input-and-compaction) reported matching boundaries. | Focused probes only |
 | 0.3.0-rc.2 | Linux x64 [local provider checks](../../experiments/runtime-version-checks/2026-12-14.md) passed 63 vendor tests and failed seven on system prompts, unknown tool names, error reporting and default log upload. | 19 passed, 1 skipped |
+| 0.3.0-rc.3 | Linux x64 [local provider checks](../../experiments/runtime-version-checks/2026-12-16.md#dsh-resume-roles) passed 63 vendor tests and failed the same seven as 0.3.0-rc.2. | 19 passed, 1 skipped |
 
 The [daily version inventory](../../experiments/runtime-versions.ts) compares
 `@deepseek-ai/dsh`'s npm `latest` with `OAR_DSH_BIN` or `dsh` on PATH. Each new
@@ -393,9 +394,9 @@ requested tools remain unavailable before queued input can run. On 0.2.2-rc.5,
 unknown, scope-only or reserved transport names are refused with
 `UnsupportedOptionError`. Use native global tool names such as `bash` or
 `pwsh`. A creation hook that shadows a denied tool also causes refusal.
-On 0.3.0-rc.2, denying an unknown name instead allowed the session to open.
+On 0.3.0-rc.2 and 0.3.0-rc.3, denying an unknown name allowed the session to open.
 A scripted call to that name failed with an unknown tool error. A denied
-`bash` remained unavailable on both versions.
+`bash` remained unavailable on all three versions.
 Supply the list again on resume. Omission or an empty list adds no OAR
 restriction. Native children have separate scopes; this is tool selection,
 not an OS sandbox or an inherited security boundary.
@@ -407,11 +408,12 @@ execution is not part of this observation.
 
 ## System prompts
 
-**Hosts that replace system prompts on resume should avoid DSH 0.3.0-rc.2.**
+**Hosts that replace system prompts on resume should avoid DSH 0.3.0-rc.2 and 0.3.0-rc.3.**
 In [Linux loopback tests](../../experiments/runtime-version-checks/2026-12-14.md#dsh-resume-roles),
-0.2.2-rc.5 sent the replacement as the system message. With 0.3.0-rc.2,
+0.2.2-rc.5 sent the replacement as the system message. With
+[0.3.0-rc.2 and 0.3.0-rc.3](../../experiments/runtime-version-checks/2026-12-16.md#dsh-resume-roles),
 the provider received the old system message and the new text in a user
-message. Both versions recorded the new marker in a native `system/message`
+message. All three versions recorded the new marker in a native `system/message`
 event. Check the outgoing message roles when verifying resume behavior.
 
 The bridge registers a literal section in the agent's own native scope, inside
