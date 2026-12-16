@@ -1,9 +1,11 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessByStdio } from "node:child_process";
 import { once } from "node:events";
 import { createWriteStream, mkdirSync } from "node:fs";
 import path from "node:path";
-import type { Writable } from "node:stream";
+import type { Readable, Writable } from "node:stream";
 import { finished } from "node:stream/promises";
+import { StringDecoder } from "node:string_decoder";
+import { fileURLToPath } from "node:url";
 
 export interface BackendProcessResult {
   readonly target: string;
@@ -18,9 +20,15 @@ export interface BackendProcessOptions {
   readonly requireAvailable: boolean;
 }
 
+export type BackendLauncher = (
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+) => ChildProcessByStdio<null, Readable, Readable>;
+
 interface SummaryReader {
   readonly summary: string[];
   write(chunk: Buffer | string): void;
+  end(): void;
 }
 
 function errorText(error: unknown): string {
@@ -29,39 +37,51 @@ function errorText(error: unknown): string {
 
 function summaryReader(): SummaryReader {
   const summary: string[] = [];
+  const decoder = new StringDecoder("utf8");
   const maximumLineLength = 64 * 1024;
   let buffer = "";
   let skippingLine = false;
   const include = (line: string): void => {
     if (/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { summary.push(line); }
   };
+  const accept = (text: string): void => {
+    if (skippingLine) {
+      const newline = text.indexOf("\n");
+      if (newline === -1) { return; }
+      text = text.slice(newline + 1);
+      skippingLine = false;
+    }
+    const lines = `${buffer}${text}`.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (line.length <= maximumLineLength) { include(line); }
+    }
+    if (buffer.length > maximumLineLength) {
+      buffer = "";
+      skippingLine = true;
+    }
+  };
   return {
     summary,
-    write(chunk: Buffer | string): void {
-      let text = chunk.toString();
-      if (skippingLine) {
-        const newline = text.indexOf("\n");
-        if (newline === -1) { return; }
-        text = text.slice(newline + 1);
-        skippingLine = false;
-      }
-      const lines = `${buffer}${text}`.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (line.length <= maximumLineLength) { include(line); }
-      }
-      if (buffer.length > maximumLineLength) {
-        buffer = "";
-        skippingLine = true;
-      }
-    },
+    write(chunk: Buffer | string): void { accept(typeof chunk === "string" ? chunk : decoder.write(chunk)); },
+    end(): void { accept(decoder.end()); },
   };
 }
+
+const workspaceDir = fileURLToPath(new URL("../../", import.meta.url));
+
+const launchBackend: BackendLauncher = (args, env) => spawn("pnpm", args, {
+  cwd: workspaceDir,
+  env,
+  stdio: ["ignore", "pipe", "pipe"],
+  shell: process.platform === "win32",
+});
 
 export async function executeBackend(
   target: string,
   options: BackendProcessOptions,
   createLog: (file: string) => Writable = createWriteStream,
+  launch: BackendLauncher = launchBackend,
 ): Promise<BackendProcessResult> {
   const backendDir = path.join(options.runDir, target);
   mkdirSync(backendDir, { recursive: true });
@@ -72,22 +92,36 @@ export async function executeBackend(
   const args = ["run", "sea-trial"];
   if (options.requireAvailable) { args.push("--require-available"); }
   for (const testCase of options.cases) { args.push("--case", testCase); }
-  const child = spawn("pnpm", args, {
-    env: { ...options.env, OAR_TEST: target, OAR_TRIAL_RUN_DIR: options.runDir },
-    stdio: ["ignore", "pipe", "pipe"],
-    shell: process.platform === "win32",
-  });
+  const child = launch(args, { ...options.env, OAR_TEST: target, OAR_TRIAL_RUN_DIR: options.runDir });
   const output = summaryReader();
+  const streamErrors: string[] = [];
   let spawnError: string | null = null;
-  child.stdout.on("data", (chunk: Buffer | string) => {
-    const text = chunk.toString();
-    log.write(text);
-    output.write(text);
+  const resume = (): void => { child.stdout.resume(); child.stderr.resume(); };
+  log.on("drain", resume);
+  // A failed log cannot provide the drain for which a paused child is waiting.
+  const resumeAfterLogError = async (): Promise<void> => {
+    if (await logFinished !== null) { resume(); }
+  };
+  void resumeAfterLogError();
+  const writeLog = (source: Readable, chunk: Buffer): void => {
+    if (!log.writable) { return; }
+    if (!log.write(chunk)) { source.pause(); }
+  };
+  const captureError = (source: string, error: unknown): void => {
+    const message = `${source}: ${errorText(error)}`;
+    streamErrors.push(message);
+    if (log.writable) { log.write(`sea-trial launcher: ${message}\n`); }
+  };
+  child.stdout.on("data", (chunk: Buffer) => {
+    writeLog(child.stdout, chunk);
+    output.write(chunk);
   });
-  child.stderr.on("data", (chunk: Buffer | string) => { log.write(chunk.toString()); });
+  child.stderr.on("data", (chunk: Buffer) => { writeLog(child.stderr, chunk); });
+  child.stdout.on("error", (error: unknown) => { captureError("stdout", error); });
+  child.stderr.on("error", (error: unknown) => { captureError("stderr", error); });
   child.once("error", (error) => {
     spawnError = errorText(error);
-    log.write(`sea-trial launcher: ${spawnError}\n`);
+    if (log.writable) { log.write(`sea-trial launcher: ${spawnError}\n`); }
   });
   const closed = await new Promise<{
     code: number | null;
@@ -96,15 +130,18 @@ export async function executeBackend(
   }>((resolve) => {
     child.once("close", (exitCode, signal) => { resolve({ code: exitCode, signal, spawnError }); });
   });
+  output.end();
   output.write("\n");
+  output.summary.unshift(...streamErrors.map(error => `error: ${error}`));
   if (closed.spawnError !== null) { output.summary.unshift(`error: ${closed.spawnError}`); }
   if (closed.signal !== null) { output.summary.push(`terminated by ${closed.signal}`); }
   log.end();
   const logError = await logFinished;
+  log.off("drain", resume);
   if (logError !== null) { output.summary.unshift(`error: output log: ${logError}`); }
   return {
     target,
-    code: closed.spawnError === null && logError === null ? closed.code : null,
+    code: closed.spawnError === null && streamErrors.length === 0 && logError === null ? closed.code : null,
     summary: output.summary,
   };
 }

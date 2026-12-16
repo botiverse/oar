@@ -58,3 +58,53 @@ test("an explicit backend limit bounds processes without reordering results", as
   expect(results).toEqual(targets);
   expect(peak).toBe(2);
 });
+
+// oxlint-disable-next-line eslint/max-statements -- Hold the peer through the primary rejection and observe its release in order.
+test("an unexpected case rejection waits for active workers before fixture cleanup", async () => {
+  const release = Promise.withResolvers<void>();
+  let heldStarted = false;
+  let heldFinished = false;
+  const runtime = runtimeUnderTest(scriptedRuntime({ turn: () => {} }));
+  const run = runSuite([
+    {
+      get id(): string { throw new Error("trace failed"); },
+      requires: [],
+      run: async () => {},
+    },
+    {
+      id: "held", requires: [], run: async () => {
+        heldStarted = true;
+        await release.promise;
+        heldFinished = true;
+      },
+    },
+  ], runtime, 2);
+  const assertion = expect(run).rejects.toThrow("trace failed");
+  await expect.poll(() => heldStarted).toBe(true);
+  await delay(20);
+  expect(heldFinished).toBe(false);
+  release.resolve();
+  await assertion;
+  expect(heldFinished).toBe(true);
+});
+
+// oxlint-disable-next-line eslint/max-statements -- Hold the peer through the primary rejection and observe its release in order.
+test("an unexpected backend rejection waits for its active peer", async () => {
+  const release = Promise.withResolvers<void>();
+  let peerStarted = false;
+  let peerFinished = false;
+  const run = runBackends(["bad", "peer"], async target => {
+    if (target === "bad") { throw new Error("launch failed"); }
+    peerStarted = true;
+    await release.promise;
+    peerFinished = true;
+    return target;
+  }, 100, 2);
+  const assertion = expect(run).rejects.toThrow("launch failed");
+  await expect.poll(() => peerStarted).toBe(true);
+  await delay(20);
+  expect(peerFinished).toBe(false);
+  release.resolve();
+  await assertion;
+  expect(peerFinished).toBe(true);
+});
