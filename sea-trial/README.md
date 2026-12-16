@@ -62,8 +62,10 @@ exit code rather than escaping the per-backend
 boundary. A backend finishes only after its stdio closes and its output log is
 finalized. Unexpected worker failures wait for active peers before cleanup,
 and an unwritable combined report is a concise batch failure. Reports are written
-to a unique temporary file in the same directory and atomically renamed, with
-temporary residue removed on failure. Both commands
+to a private (`0600` on POSIX) temporary file in the same directory and
+atomically renamed. A failed exclusive create leaves an existing colliding file
+untouched; later failures remove only the temporary file created by this call.
+Both commands
 return through `process.exitCode`, allowing buffered output to flush; all
 selected backends stop their fixtures on success and failure. `all.ts --list`
 prints the default backend set without creating a run directory;
