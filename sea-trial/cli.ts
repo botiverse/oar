@@ -32,6 +32,7 @@ Options:
   --concurrency <n>    maximum concurrent backend processes (overrides OAR_TEST_BATCH_CONCURRENCY)
                        default: half the cores, capped at 4
   --fail-fast          do not launch new backends after a failure; active backends finish
+  --no-fail-fast       override OAR_TEST_FAIL_FAST=1 and launch every backend
   --require-available  fail instead of skipping an unavailable backend
   --no-require-available
                        override OAR_TEST_REQUIRE_AVAILABLE=1 and allow skipping
@@ -92,6 +93,16 @@ function availabilitySelection(tokens: readonly OptionToken[], env: NodeJS.Proce
   return selected ?? env.OAR_TEST_REQUIRE_AVAILABLE === "1";
 }
 
+function failFastSelection(tokens: readonly OptionToken[], env: NodeJS.ProcessEnv): boolean {
+  let selected: boolean | undefined = undefined;
+  for (const token of tokens) {
+    if (token.kind !== "option") { continue; }
+    if (token.name === "fail-fast") { selected = true; }
+    if (token.name === "no-fail-fast") { selected = false; }
+  }
+  return selected ?? env.OAR_TEST_FAIL_FAST === "1";
+}
+
 export function parseSeaTrialArgs(args: readonly string[], env: NodeJS.ProcessEnv): SeaTrialArgs {
   const { values, positionals, tokens } = parseArgs({
     args: [...args],
@@ -134,6 +145,7 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
       case: { type: "string", multiple: true },
       concurrency: { type: "string" },
       "fail-fast": { type: "boolean" },
+      "no-fail-fast": { type: "boolean" },
       "require-available": { type: "boolean" },
       "no-require-available": { type: "boolean" },
       list: { type: "boolean" },
@@ -154,6 +166,6 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
       ? environmentConcurrency(env.OAR_TEST_BATCH_CONCURRENCY, "OAR_TEST_BATCH_CONCURRENCY")
       : positiveInteger(values.concurrency, "--concurrency"),
     requireAvailable: availabilitySelection(tokens, env),
-    failFast: values["fail-fast"] === true,
+    failFast: failFastSelection(tokens, env),
   };
 }

@@ -39,8 +39,10 @@ execution and accepts repeated `--backend`, `--case`, `--concurrency`, and
 `--require-available` options. `OAR_TEST_BATCH_CONCURRENCY` sets the backend
 process limit independently of the child's `OAR_TEST_CONCURRENCY` case limit;
 `--concurrency` takes precedence, and an empty environment value uses the
-computed default. `--fail-fast` stops new child launches after the first failed
-backend while allowing active backends to finish; unlaunched targets remain in
+computed default. `--fail-fast` or `OAR_TEST_FAIL_FAST=1` stops new child
+launches after the first failed backend. `--no-fail-fast` explicitly overrides
+the environment, with the last positive or negative flag taking precedence.
+Active backends are allowed to finish; unlaunched targets remain in
 the report with a null exit code, `skippedAfter` set to the failed target, and a
 `NOT RUN` status. They are excluded from the final failure list, unlike genuine
 null-code launch failures. Backend ids are
