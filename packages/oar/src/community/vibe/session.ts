@@ -26,7 +26,9 @@ export function isVibeSessionNotFound(native: JsonRecord): boolean {
 export const vibeAcpProfile: AcpSessionProfile = {
   args: () => vibeAcpArgs(),
   // No queue and no steer: a prompt during a running turn answers
-  // -32603 "A turn is already running" (probed 3.2.1).
+  // "a prompt is already running in this session" (-32603 "A turn is already
+  // running" on 3.2.1, -31010 on 3.2.3). Vibe's own app server does steer, but
+  // `vibe-acp` forwards none of it (docs/runtimes/vibe.md#steering).
   // Subagent tool calls are not forwarded on this connection, so attribution
   // stops at opaque.
   capabilities: { queue: { durable: false }, attribution: "opaque" },

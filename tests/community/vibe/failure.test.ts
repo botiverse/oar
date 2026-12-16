@@ -20,9 +20,9 @@ test("a load of an unknown id is a missing session", () => {
   expect(isVibeSessionNotFound({ message: "Session not found: abc" })).toBe(false);
 });
 
-test("Vibe's rate-limit code maps to rate_limited, quota exhaustion included", () => {
-  // both bodies verbatim: a 429 throttle and an insufficient_quota 429, which
-  // Vibe reports with the same code and wording (probed 3.2.1)
+test("Vibe's rate-limit code maps to rate_limited", () => {
+  // verbatim from the probe: a provider 429, which Vibe spends the same code on
+  // as its own exhausted allowance and tells apart by `data.reason`
   const throttle = rpcError(-31_001, "Rate limit exceeded for aimock (model: aimock-model).", { provider: "aimock", model: "aimock-model" });
   expect(vibeFailureOutcome(throttle, [])).toEqual({
     kind: "failed",
@@ -32,6 +32,27 @@ test("Vibe's rate-limit code maps to rate_limited, quota exhaustion included", (
   const open = vibeOpenFailure(throttle, "open");
   expect(open).toBeInstanceOf(RuntimeFailureError);
   expect(open instanceof RuntimeFailureError ? open.failure : null).toBe("rate_limited");
+});
+
+test("an exhausted allowance is quota with its reset, not a throttle", () => {
+  // verbatim shape from 3.2.3's UsageLimitError: -31001, reason "usage_limit", the date when it knows it
+  const exhausted = rpcError(-31_001, "You're out of Vibe allowance. It resets on December 20, 2026.", {
+    provider: "aimock",
+    model: "aimock-model",
+    reason: "usage_limit",
+    resetAt: "2026-12-20T00:00:00+00:00",
+  });
+  expect(vibeFailureOutcome(exhausted, [])).toEqual({
+    kind: "failed",
+    reason: "You're out of Vibe allowance. It resets on December 20, 2026.",
+    failure: "quota",
+    resetsAt: "2026-12-20T00:00:00.000Z",
+  });
+  const open = vibeOpenFailure(exhausted, "open");
+  expect(open instanceof RuntimeFailureError ? open.failure : null).toBe("quota");
+  // No date to report leaves `resetsAt` absent, never invented.
+  expect(vibeFailureOutcome(rpcError(-31_001, "You're out of Vibe allowance.", { reason: "usage_limit" }), []))
+    .toEqual({ kind: "failed", reason: "You're out of Vibe allowance.", failure: "quota" });
 });
 
 test("other errors stay with the shared classification", () => {

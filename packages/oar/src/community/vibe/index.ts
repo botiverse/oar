@@ -32,9 +32,9 @@ export type VibeRuntime = Runtime & Required<Pick<Runtime, "installation" | "ins
 export function createVibeRuntime(): VibeRuntime {
   return defineRedactedRuntime({
     id: "vibe",
-    // [env] 3.2.1: an overlapping prompt fails -32603 "A turn is already running"
-    // (no queue, no steer); usage_update carries used/size, and stdio and http
-    // MCP entries both attach (experiments/vibe-acp/README.md).
+    // [env] 3.2.1/3.2.3: an overlapping prompt is refused as already running
+    // (no queue, no steer over ACP); usage_update carries used/size, and stdio
+    // and http MCP entries both attach (experiments/vibe-acp/README.md).
     sessionCapabilities: () => ({
       taskEventTypes: [],
       steer: false,

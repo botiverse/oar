@@ -128,7 +128,7 @@ test("a cancel ends the running turn as the runtime's own interruption, and the 
   await withSession(fakeOptions(), async (session) => {
     const held = await session.prompt("hold");
     expect(held.response.body).toEqual({ kind: "accepted" });
-    // 3.2.1 answers a second prompt mid-turn with -32603 "A turn is already running": OAR holds its own queue.
+    // A second prompt mid-turn is refused as already running (-32603 on 3.2.1, -31010 on 3.2.3): OAR holds its own queue.
     expect(session.capabilities.queue).toEqual({ durable: false });
     expect((await session.abort()).response.body).toEqual({ kind: "accepted" });
     expect(await awaitTurnEnd(session, held.request.seq)).toEqual({ kind: "aborted" });
