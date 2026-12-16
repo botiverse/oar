@@ -87,10 +87,12 @@ export async function runSeaTrial(
       const tracePath = deps.openTrace(target);
       tracedBackend = target;
       await backend.beforeSuite?.(installation);
+      const concurrency = selection.concurrency === undefined ? backend.concurrency
+        : (backend.concurrency === undefined ? selection.concurrency : Math.min(selection.concurrency, backend.concurrency));
       const outcomes = await deps.runSuite(
         cases,
         runtimeUnderTest(backend.runtime, backend.aimock?.env),
-        backend.concurrency ?? selection.concurrency,
+        concurrency,
         outcome => {
           if (outcome.kind === "pass") { counts.passed += 1; }
           else if (outcome.kind === "skipped") { counts.skipped += 1; }
