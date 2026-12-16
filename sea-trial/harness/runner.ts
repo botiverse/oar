@@ -97,6 +97,7 @@ export async function runCase(testCase: TrialCase, subject: RuntimeUnderTest): P
   const missing = testCase.requires.filter((capability) => subject.runtime[capability] === undefined);
   const first = missing[0];
   if (first !== undefined) {
+    record({ kind: "case_skipped", caseId: testCase.id, missing: missing.join(", ") });
     return { kind: "skipped", caseId: testCase.id, missing: [first, ...missing.slice(1)] };
   }
   record({ kind: "case_started", caseId: testCase.id });
