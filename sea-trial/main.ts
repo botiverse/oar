@@ -91,6 +91,11 @@ export async function runSeaTrial(
         cases,
         runtimeUnderTest(backend.runtime, backend.aimock?.env),
         backend.concurrency ?? selection.concurrency,
+        outcome => {
+          if (outcome.kind === "pass") { counts.passed += 1; }
+          else if (outcome.kind === "skipped") { counts.skipped += 1; }
+          else { counts.failed += 1; }
+        },
       );
       let failures = 0;
       for (const outcome of outcomes) {
@@ -102,9 +107,6 @@ export async function runSeaTrial(
         }
       }
       const skipped = outcomes.filter(outcome => outcome.kind === "skipped").length;
-      counts.passed = outcomes.length - failures - skipped;
-      counts.skipped = skipped;
-      counts.failed = failures;
       io.stdout.write(`${target}: ${counts.passed} passed, ${skipped} skipped, ${failures} failed\n`);
       io.stdout.write(`trace: ${tracePath}\n`);
       exitCode = failures === 0 ? 0 : 1;
