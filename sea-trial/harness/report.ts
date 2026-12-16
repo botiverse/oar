@@ -16,19 +16,19 @@ export function writeBatchReport(
   durationMs: number,
   results: readonly BackendProcessResult[],
   selection?: BatchReportSelection,
-): void {
+): string {
+  const report = { runDir, durationMs, results, ...(selection === undefined ? {} : { selection }) };
+  const serialized = `${JSON.stringify(report, null, 2)}\n`;
   const destination = path.join(runDir, "report.json");
   const temporary = path.join(runDir, `.report-${process.pid}-${randomUUID()}.tmp`);
   const descriptor = openSync(temporary, "wx", 0o600);
   try {
-    try {
-      const report = { runDir, durationMs, results, ...(selection === undefined ? {} : { selection }) };
-      writeFileSync(descriptor, `${JSON.stringify(report, null, 2)}\n`);
-    }
+    try { writeFileSync(descriptor, serialized); }
     finally { closeSync(descriptor); }
     renameSync(temporary, destination);
   } catch (error) {
     try { rmSync(temporary, { force: true }); } catch { /* Retain the report failure. */ }
     throw error;
   }
+  return serialized;
 }
