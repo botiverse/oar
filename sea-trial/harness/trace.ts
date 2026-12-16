@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync } from "node:fs";
 import path from "node:path";
 
 /**
@@ -6,7 +6,7 @@ import path from "node:path";
  * all.ts batch, or a CI job) owns one directory; every backend in that run
  * gets a subdirectory holding everything about it. Deterministic layout:
  *
- *   <run-dir>/                 OAR_TRIAL_RUN_DIR, or ./oar-trial-run/run-<iso stamp> (gitignored)
+ *   <run-dir>/                 OAR_TRIAL_RUN_DIR, or ./oar-trial-run/run-<iso stamp>-<unique> (gitignored)
  *     <backend>/trace.jsonl    case boundaries + every session record
  *     <backend>/output.log     full process output (written by all.ts)
  *     report.json              batch summary (written by all.ts)
@@ -17,13 +17,14 @@ import path from "node:path";
 
 export function resolveRunDir(env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): string {
   const configured = env.OAR_TRIAL_RUN_DIR;
-  const dir = configured === undefined || configured === "" ? path.join(
-    cwd,
-    "oar-trial-run",
-    `run-${new Date().toISOString().replaceAll(":", "-")}`,
-  ) : path.resolve(cwd, configured);
-  mkdirSync(dir, { recursive: true });
-  return dir;
+  if (configured !== undefined && configured !== "") {
+    const dir = path.resolve(cwd, configured);
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+  const parent = path.join(cwd, "oar-trial-run");
+  mkdirSync(parent, { recursive: true });
+  return mkdtempSync(path.join(parent, `run-${new Date().toISOString().replaceAll(":", "-")}-`));
 }
 
 let traceFile: string | null = null;
