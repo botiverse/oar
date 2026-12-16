@@ -31,6 +31,7 @@ Options:
   --case <id>          run only this case in every backend; repeatable
   --concurrency <n>    maximum concurrent backend processes (overrides OAR_TEST_BATCH_CONCURRENCY)
                        default: half the cores, capped at 4
+  --fail-fast          do not launch new backends after a failure; active backends finish
   --require-available  fail instead of skipping an unavailable backend
   --no-require-available
                        override OAR_TEST_REQUIRE_AVAILABLE=1 and allow skipping
@@ -52,6 +53,7 @@ export interface SeaTrialSelection extends RunSelection {
 
 export interface AllSelection extends RunSelection {
   readonly backends: readonly string[];
+  readonly failFast: boolean;
 }
 
 interface InformationArgs { readonly kind: "help" | "list" | "list-backends" }
@@ -131,6 +133,7 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
       backend: { type: "string", multiple: true },
       case: { type: "string", multiple: true },
       concurrency: { type: "string" },
+      "fail-fast": { type: "boolean" },
       "require-available": { type: "boolean" },
       "no-require-available": { type: "boolean" },
       list: { type: "boolean" },
@@ -151,5 +154,6 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
       ? environmentConcurrency(env.OAR_TEST_BATCH_CONCURRENCY, "OAR_TEST_BATCH_CONCURRENCY")
       : positiveInteger(values.concurrency, "--concurrency"),
     requireAvailable: availabilitySelection(tokens, env),
+    failFast: values["fail-fast"] === true,
   };
 }

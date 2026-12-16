@@ -76,14 +76,23 @@ export async function runAll(
   const completed = await (async (): Promise<{ runDir: string; results: BackendReportResult[] } | null> => {
     try {
       const runDir = deps.resolveRunDir(env);
+      let failedTarget: string | undefined = undefined;
       const results = await deps.runBackends(selection.backends, async target => {
+        if (selection.failFast && failedTarget !== undefined) {
+          return {
+            target, code: null, durationMs: 0, signal: null,
+            summary: [`not run: fail-fast after ${failedTarget}`],
+          };
+        }
         const started = performance.now();
         try {
           const result = await deps.execute(target, {
             runDir, env, cases: selection.cases, requireAvailable: selection.requireAvailable,
           });
+          if (result.code !== 0) { failedTarget ??= target; }
           return { ...result, signal: result.signal ?? null, durationMs: elapsedMilliseconds(started) };
         } catch (error) {
+          failedTarget ??= target;
           return {
             target, code: null, signal: null, summary: [`error: ${errorText(error)}`],
             durationMs: elapsedMilliseconds(started),

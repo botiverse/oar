@@ -39,7 +39,10 @@ execution and accepts repeated `--backend`, `--case`, `--concurrency`, and
 `--require-available` options. `OAR_TEST_BATCH_CONCURRENCY` sets the backend
 process limit independently of the child's `OAR_TEST_CONCURRENCY` case limit;
 `--concurrency` takes precedence, and an empty environment value uses the
-computed default. Backend ids are deduplicated. Every case and
+computed default. `--fail-fast` stops new child launches after the first failed
+backend while allowing active backends to finish; unlaunched targets remain in
+the report with a null exit code and an explicit reason. Backend ids are
+deduplicated. Every case and
 backend id, including selectors outside the default list, plus inherited case
 and batch concurrency, is validated before creating a run directory or child.
 Case and availability options, including a negative override of an inherited
