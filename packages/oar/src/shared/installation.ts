@@ -5,7 +5,7 @@ import type { ExecutableInstallation, InstallationProbe, InstallationSnapshot } 
 import { resolveExecutable, resolveExecutableAll, runExecutable, type VersionReader } from "./executable/index.js";
 import { assertRan } from "./executable/diagnostics.js";
 import { probeWithCache, type ProbeRequest } from "./installation-cache.js";
-import { createProbeTimeoutBudget, stepProbeTimeoutMs, type ProbeTimeoutBudget } from "./installation-timeout.js";
+import { createProbeTimeoutBudget, stepProbeTimeoutMs } from "./installation-timeout.js";
 import { evaluateVersionPolicy, type ExecutableVersionPolicy } from "./version-range.js";
 
 export { clearInstallationCache } from "./installation-cache.js";
@@ -120,16 +120,10 @@ function firstLine(stdout: string): string | undefined {
   return stdout.trim().split(/\r?\n/u)[0];
 }
 
-async function probeCandidate(
-  candidate: LocatedExecutable,
-  readiness: readonly string[] | undefined,
-  options: ExecutableInstallationOptions,
-  env: Readonly<NodeJS.ProcessEnv>,
-  budget: ProbeTimeoutBudget | undefined,
-): Promise<InstallationSnapshot> {
-  const snapshot = await probeWithCache({ candidate, readiness, options, env, budget }, runCandidate);
+async function probeCandidate(request: ProbeRequest): Promise<InstallationSnapshot> {
+  const snapshot = await probeWithCache(request, runCandidate);
   // A remembered or shared run may have found this command through another entry (a pinned path, a PATH lookup) with other shadowed copies.
-  return snapshot.kind === "available" && snapshot.via === "executable" ? snapshotOf(candidate, snapshot.version) : snapshot;
+  return snapshot.kind === "available" && snapshot.via === "executable" ? snapshotOf(request.candidate, snapshot.version) : snapshot;
 }
 
 async function runCandidate({ candidate, readiness, options, env, budget }: ProbeRequest): Promise<InstallationSnapshot> {
@@ -210,7 +204,7 @@ export function executableInstallation(
     let versionRefusal: InstallationSnapshot | null = null;
     for (const candidate of found) {
       // oxlint-disable-next-line no-await-in-loop -- Candidates are probed in discovery order until one is usable.
-      const snapshot = await probeCandidate(candidate, readiness, options, env, budget);
+      const snapshot = await probeCandidate({ candidate, readiness, options, env, budget });
       if (snapshot.kind === "available") {
         return snapshot;
       }
