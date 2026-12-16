@@ -47,7 +47,13 @@ export async function runSeaTrial(
 ): Promise<number> {
   const selection = ((): ReturnType<typeof parseSeaTrialArgs> | null => {
     try {
-      return parseSeaTrialArgs(args, env);
+      const parsed = parseSeaTrialArgs(args, env);
+      if (parsed.kind === "list") {
+        const known = new Set(trialCases.map(testCase => testCase.id));
+        const unknown = parsed.cases.filter(id => !known.has(id));
+        if (unknown.length > 0) { throw new Error(`unknown sea-trial case: ${unknown.join(", ")}`); }
+      }
+      return parsed;
     } catch (error) {
       io.stderr.write(`sea-trial: ${errorText(error)}\n`);
       return null;
@@ -55,9 +61,13 @@ export async function runSeaTrial(
   })();
   if (selection === null) { return 1; }
   if (selection.kind !== "run") {
-    const output = selection.kind === "help" ? seaTrialHelp
-      : (selection.kind === "list-backends" ? `${supportedBackendIds().join("\n")}\n`
-        : `${trialCases.map(testCase => testCase.id).join("\n")}\n`);
+    const output = ((): string => {
+      if (selection.kind === "help") { return seaTrialHelp; }
+      if (selection.kind === "list-backends") { return `${supportedBackendIds().join("\n")}\n`; }
+      const requested = new Set(selection.cases);
+      const cases = selection.cases.length === 0 ? trialCases : trialCases.filter(testCase => requested.has(testCase.id));
+      return `${cases.map(testCase => testCase.id).join("\n")}\n`;
+    })();
     io.stdout.write(output);
     return 0;
   }

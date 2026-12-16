@@ -30,8 +30,10 @@ serialized backend. `--require-available` has the same effect as
 `OAR_TEST_REQUIRE_AVAILABLE=1`.
 `--no-require-available` explicitly overrides that environment setting and
 allows an unavailable backend to skip. Negation is limited to this option;
-unrelated `--no-*` flags remain invalid. Concurrency must be a positive safe integer. `--list` prints case ids and
-`--help` prints all options; neither starts a backend. `--list-backends` prints
+unrelated `--no-*` flags remain invalid. Concurrency must be a positive safe
+integer. Single-backend `--list` prints all case ids or only the selected case
+filters in suite order, rejecting unknown ids before backend selection. `--help`
+prints all options; neither starts a backend. `--list-backends` prints
 the sorted union of registry runtimes and fixture selectors without probing an
 installation, starting a fixture, or creating artifacts. Invalid invocations
 print a concise diagnostic without a stack trace.

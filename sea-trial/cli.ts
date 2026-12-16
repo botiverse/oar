@@ -17,7 +17,7 @@ Options:
   --require-available  fail instead of skipping an unavailable backend
   --no-require-available
                        override OAR_TEST_REQUIRE_AVAILABLE=1 and allow skipping
-  --list               list case ids without starting a backend
+  --list               list selected case ids without starting a backend
   --list-backends      list every supported backend id without starting one
   --help               show this help without starting a backend
 `;
@@ -57,10 +57,12 @@ export interface AllSelection extends RunSelection {
   readonly failFast: boolean;
 }
 
-interface InformationArgs { readonly kind: "help" | "list" | "list-backends" }
+type InformationArgs = { readonly kind: "help" } | { readonly kind: "list-backends" };
+interface BackendListArgs { readonly kind: "list" }
+export interface CaseListArgs { readonly kind: "list"; readonly cases: readonly string[] }
 
-export type SeaTrialArgs = SeaTrialSelection | InformationArgs;
-export type AllArgs = AllSelection | InformationArgs;
+export type SeaTrialArgs = SeaTrialSelection | CaseListArgs | InformationArgs;
+export type AllArgs = AllSelection | BackendListArgs | InformationArgs;
 
 function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
@@ -122,7 +124,9 @@ export function parseSeaTrialArgs(args: readonly string[], env: NodeJS.ProcessEn
   });
   if (values.help === true) { return { kind: "help" }; }
   if (values["list-backends"] === true) { return { kind: "list-backends" }; }
-  if (values.list === true) { return { kind: "list" }; }
+  if (values.list === true) {
+    return { kind: "list", cases: unique([...positionals, ...values.case ?? []]) };
+  }
   return {
     kind: "run",
     backend: values.backend ?? env.OAR_TEST ?? "mock",
