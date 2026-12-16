@@ -39,7 +39,9 @@ Case and availability options reach every child, one failed launch does not
 cancel the others, and `report.json` records launch failures with a null exit
 code. Children run from the workspace root even when `all.ts` is invoked by its
 absolute path elsewhere. A relative `OAR_TRIAL_RUN_DIR` is resolved to an
-absolute path before it reaches those children. Each output log opens before
+absolute path before it reaches those children. Without an explicit setting,
+each invocation gets a unique directory even when another starts in the same
+millisecond. Each output log opens before
 its child starts; a synchronous launch throw finalizes that log before escaping.
 Later log errors retain a diagnostic, resume paused stdio, wait for that child,
 and do not discard other backend results. Output
