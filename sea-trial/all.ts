@@ -108,13 +108,18 @@ export async function runAll(
   if (completed === null) { return 1; }
   const { runDir, results } = completed;
 
-  for (const result of results) {
-    const status = result.skippedAfter === undefined ? (result.code === 0 ? "✓" : "✗") : "NOT RUN";
-    io.stdout.write(`── ${result.target} ${status}\n`);
-    for (const line of result.summary) { io.stdout.write(`   ${line}\n`); }
+  let outputError: unknown = undefined;
+  try {
+    for (const result of results) {
+      const status = result.skippedAfter === undefined ? (result.code === 0 ? "✓" : "✗") : "NOT RUN";
+      io.stdout.write(`── ${result.target} ${status}\n`);
+      for (const line of result.summary) { io.stdout.write(`   ${line}\n`); }
+    }
+    io.stdout.write(`artifacts: ${runDir}\n`);
+  } catch (error) {
+    outputError = error;
   }
   const failed = results.filter(result => result.code !== 0 && result.skippedAfter === undefined);
-  io.stdout.write(`artifacts: ${runDir}\n`);
   try {
     writeBatchReport(runDir, elapsedMilliseconds(batchStarted), results, {
       backends: selection.backends,
@@ -127,9 +132,19 @@ export async function runAll(
     io.stderr.write(`sea-trial all: cannot write report: ${errorText(error)}\n`);
     return 1;
   }
-  io.stdout.write(failed.length === 0
-    ? `all ${results.length} backends clean\n`
-    : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);
+  if (outputError === undefined) {
+    try {
+      io.stdout.write(failed.length === 0
+        ? `all ${results.length} backends clean\n`
+        : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);
+    } catch (error) {
+      outputError = error;
+    }
+  }
+  if (outputError !== undefined) {
+    io.stderr.write(`sea-trial all: cannot write output: ${errorText(outputError)}\n`);
+    return 1;
+  }
   return failed.length === 0 ? 0 : 1;
 }
 
