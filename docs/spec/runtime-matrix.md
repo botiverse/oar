@@ -1298,7 +1298,7 @@ carries `sessionId`, `requestedCwd` and a typed
 | Completed listing omits the id | `not_listed` |
 | Observed saved directory differs | `other_cwd` |
 | Listed id has no non-empty string cwd | `cwd_unreported` |
-| Missing list capability, malformed page or invalid/repeated cursor | `listing_unavailable` |
+| Missing list capability, ambiguous Antigravity cwd spelling with an unknown reader version, malformed page or invalid/repeated cursor | `listing_unavailable` |
 
 DSH's saved-header directory mismatch and Factory's `load_session` answer
 naming another cwd also use `other_cwd`; DSH's missing header directory

@@ -1,4 +1,5 @@
 /* oxlint-disable import/max-dependencies -- Native controls compare provider fields, session lifecycle, MCP and real directory identity. */
+import { versionAtLeast } from "../../packages/oar/src/shared/update.js";
 import { sameDirectory } from "../../packages/oar/src/shared/same-directory.js";
 /* oxlint-disable typescript/promise-function-async -- Native provider callbacks may return an immediate scripted reply. */
 import assert from "node:assert/strict";
@@ -118,8 +119,10 @@ describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("agy native ACP",
       const id = session.id;
       await session.dispose();
       const before = env.raw.length;
+      assert.ok(installation.via === "executable" && installation.version !== undefined);
+      const suffix = versionAtLeast(installation.version, "1.5.32") ? `${path.sep}${leaf}` : `/${encodeURIComponent(leaf)}`;
       // oxlint-disable-next-line typescript/no-unsafe-assignment -- Vitest asymmetric matcher for the runtime-reported path spelling.
-      await expect(antigravityRuntime.session(installation, { cwd: sibling, env: env.env, resume: id }).then(async (unexpected) => unexpected.dispose())).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "cwd", reason: "other_cwd", sessionId: id, requestedCwd: sibling, savedCwd: expect.stringContaining(`/${encodeURIComponent(leaf)}`) });
+      await expect(antigravityRuntime.session(installation, { cwd: sibling, env: env.env, resume: id }).then(async (unexpected) => unexpected.dispose())).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "cwd", reason: "other_cwd", sessionId: id, requestedCwd: sibling, savedCwd: expect.stringContaining(suffix) });
       expect(env.raw).toHaveLength(before);
       session = await antigravityRuntime.session(installation, { cwd, env: env.env, resume: id });
       expect(await promptAndWait(session, "AGY_WORKSPACE_RESUME")).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });

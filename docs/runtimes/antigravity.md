@@ -245,14 +245,30 @@ refuse construction rather than silently opening elsewhere
 failure retains its existing error classification and prevents resume;
 authentication failure does not mean the saved directory is unusable.
 
-agy 1.5.16 lists the saved cwd as an escaped file URL pathname. For comparison,
-OAR decodes each segment once. A directory named `my project` lists as
-`my%20project`, while its sibling named `my%20project` lists as
-`my%2520project`. The requested cwd keeps its filesystem spelling. Malformed
-pathnames and escapes that would introduce a separator or NUL stay literal.
-On Windows, `/D:/path` is compared as `D:\path`. Filesystem aliases still use
-native directory identity. The [native resume test](../../sea-trial/vendor/antigravity-acp.vendor.test.ts)
-checks each sibling's resumed command working directory.
+The agy process reading the session determines how to interpret `session/list`.
+OAR uses the current ACP connection's `initialize.agentInfo.version`, including
+when a newer CLI opens an older session.
+
+| agy reader | Directory named `my project` | Sibling named `my%20project` | Comparison |
+|---|---|---|---|
+| Before 1.5.32 | `my%20project` | `my%2520project` | Decode each file URL pathname segment once. |
+| [1.5.32](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.32) and later | `my project` | `my%20project` | Use the listed filesystem path literally. |
+
+With no recognizable supported stable version, OAR refuses any spelling
+that would change on decoding (`listing_unavailable`). It never tries both
+interpretations against the requested directory. Malformed pathnames and
+escapes that would introduce a separator or NUL stay literal. The caller
+always supplies a filesystem path. On Windows, `/D:/path` compares as
+`D:\path`. Aliases use native directory identity. For a known mismatch,
+`other_cwd` preserves the exact listed spelling in `savedCwd`.
+
+The [native resume test](../../sea-trial/vendor/antigravity-acp.vendor.test.ts)
+keeps both siblings present and checks the resumed command working directory.
+On Linux x64, a local Gemini provider also exercised 1.5.31 and 1.5.32
+separately and 1.5.31 sessions reopened by 1.5.32. For both siblings in
+each pairing, the resumed model requests and the command tool's `pwd`
+agreed with the saved directory. All six cross-directory attempts were
+refused before a model request.
 
 On 1.5.0, a session closed before its first prompt is absent from the list,
 yet native resume/load can reopen it at the old cwd without reporting that

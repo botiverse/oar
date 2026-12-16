@@ -4,6 +4,9 @@ import { antigravityOpenFailure } from "./open-failure.js";
 import { wholePromptTokenUsage } from "../../shared/acp/token-usage.js";
 import { configureAntigravityModel } from "./model-selection.js";
 import { antigravityEnvironment } from "./environment.js";
+import { parseSemver } from "../../shared/semver.js";
+import { versionAtLeast } from "../../shared/update.js";
+import { ANTIGRAVITY_MINIMUM_VERSION } from "./version.js";
 import { antigravityStateArgs } from "./state-directory.js";
 import type { SessionOptions } from "../../contracts/session.js";
 import { antigravityRefusedSessionOptions } from "./options.js";
@@ -33,7 +36,7 @@ function sessionMeta(options: SessionOptions, initialized: JsonRecord): JsonReco
   return { antigravity: { systemPrompt: { append: appendSystemPrompt } } };
 }
 
-/** agy 1.5.16 lists the escaped pathname of a file URL, including an escaped literal percent. */
+/** Before 1.5.32, agy lists the escaped pathname of a file URL, including an escaped literal percent. */
 export function normalizeAntigravityListedCwd(listedCwd: string, platform: NodeJS.Platform = process.platform): string {
   // RFC 3986 path characters plus percent escapes. decodeURIComponent validates the escapes and UTF-8.
   if (!listedCwd.includes("%") || !listedCwd.startsWith("/") || /[^A-Za-z0-9._~!$&'()*+,;=:@/%-]/u.test(listedCwd)) { return listedCwd; }
@@ -48,11 +51,23 @@ export function normalizeAntigravityListedCwd(listedCwd: string, platform: NodeJ
   return segments.join("/");
 }
 
+/** The reader determines the spelling even for sessions saved by an older CLI. */
+function listedCwdNormalizer(initialized: JsonRecord): (listed: string) => string | undefined {
+  const version = asRecord(initialized.agentInfo)?.version;
+  const release = typeof version === "string" ? parseSemver(version)?.release : undefined;
+  if (release !== undefined && release.every((part) => Number.isSafeInteger(part))
+    && release.join(".") === version && versionAtLeast(version, ANTIGRAVITY_MINIMUM_VERSION)) {
+    return versionAtLeast(version, "1.5.32") ? (listed) => listed : normalizeAntigravityListedCwd;
+  }
+  // With no stable version, only a spelling shared by both formats identifies a directory.
+  return (listed) => normalizeAntigravityListedCwd(listed) === listed ? listed : undefined;
+}
+
 export const antigravityAcpProfile: AcpSessionProfile = {
   args: (options) => antigravityAcpArgs(antigravityEnvironment(options.env)),
   environment: (options) => antigravityEnvironment(options.env),
   resumeKeepsSessionCwd: true,
-  normalizeListedCwd: normalizeAntigravityListedCwd,
+  listedCwdNormalizer,
   openFailure: antigravityOpenFailure,
   // Subagent transport attribution remains unverified. A second native
   // prompt steers the same loop and settles the preceding prompt early.

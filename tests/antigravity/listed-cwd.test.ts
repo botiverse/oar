@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "vitest";
-import { normalizeAntigravityListedCwd } from "../../packages/oar/src/runtimes/antigravity/session.js";
+import { antigravityAcpProfile, normalizeAntigravityListedCwd } from "../../packages/oar/src/runtimes/antigravity/session.js";
 import { sameDirectory } from "../../packages/oar/src/shared/same-directory.js";
 
 test.each([
@@ -53,3 +53,19 @@ test("coexisting literal and escaped names keep distinct identities and accept t
     expectSavedDirectory(literal, original);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test.each([undefined, null, 32, "", "0.0.0", "1.5", "1.5.032", "1.5.31-dev", "1.5.32+local", "v1.5.32", "1.5.32 ", "agy 1.5.31", "1.5.9007199254740992"])(
+  "reader version %j only permits unambiguous listings", (version) => {
+    const normalize = antigravityAcpProfile.listedCwdNormalizer?.({ agentInfo: { version } });
+    expect(normalize?.("/tmp/my%20project")).toBeUndefined();
+    expect(normalize?.("/tmp/my project")).toBe("/tmp/my project");
+    expect(normalize?.("/tmp/100%")).toBe("/tmp/100%");
+  },
+);
+
+test.each([["1.5.25", "my project"], ["1.5.31", "my project"], ["1.5.32", "my%20project"], ["1.6.0", "my%20project"]])(
+  "reader %s gives the same reported path a single meaning", (version, leaf) => {
+    const normalize = antigravityAcpProfile.listedCwdNormalizer?.({ agentInfo: { version } });
+    expect(normalize?.("/tmp/my%20project")).toBe(`/tmp/${leaf}`);
+  },
+);
