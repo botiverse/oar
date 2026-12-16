@@ -77,7 +77,10 @@ prints the default backend set without creating a run directory;
 `all.ts --list-backends` prints the same complete supported set as the single
 backend command.
 
-Session cleanup waits for every opened session. Multiple disposal failures retain
+Cases skipped before startup because the runtime lacks capabilities now emit
+`case_skipped` with every missing capability, just as session-capability skips
+remain visible after startup. Session cleanup waits for every opened session.
+Multiple disposal failures retain
 every reason in an `AggregateError`; if the case also failed, its original error
 is first in both that aggregate and the diagnostic text.
 
