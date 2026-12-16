@@ -26,7 +26,8 @@ Run isolated backend processes and write one combined report.
 Options:
   --backend <id>       select a backend; repeatable and combinable with positional ids
   --case <id>          run only this case in every backend; repeatable
-  --concurrency <n>    maximum concurrent backend processes (default: half the cores, capped at 4)
+  --concurrency <n>    maximum concurrent backend processes (overrides OAR_TEST_BATCH_CONCURRENCY)
+                       default: half the cores, capped at 4
   --require-available  fail instead of skipping an unavailable backend
   --list               list the default backends without starting them
   --help               show this help without starting a backend
@@ -62,8 +63,8 @@ function positiveInteger(value: string, source: string): number {
   return parsed;
 }
 
-function environmentConcurrency(value: string | undefined): number | undefined {
-  return value === undefined || value === "" ? undefined : positiveInteger(value, "OAR_TEST_CONCURRENCY");
+function environmentConcurrency(value: string | undefined, source = "OAR_TEST_CONCURRENCY"): number | undefined {
+  return value === undefined || value === "" ? undefined : positiveInteger(value, source);
 }
 
 export function parseSeaTrialArgs(args: readonly string[], env: NodeJS.ProcessEnv): SeaTrialArgs {
@@ -115,7 +116,9 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
     kind: "run",
     backends: backends.length === 0 ? [...defaultBackends] : backends,
     cases: unique(values.case ?? []),
-    concurrency: values.concurrency === undefined ? undefined : positiveInteger(values.concurrency, "--concurrency"),
+    concurrency: values.concurrency === undefined
+      ? environmentConcurrency(env.OAR_TEST_BATCH_CONCURRENCY, "OAR_TEST_BATCH_CONCURRENCY")
+      : positiveInteger(values.concurrency, "--concurrency"),
     requireAvailable: values["require-available"] === true || env.OAR_TEST_REQUIRE_AVAILABLE === "1",
   };
 }

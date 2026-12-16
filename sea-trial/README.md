@@ -32,9 +32,12 @@ a concise diagnostic without a stack trace.
 
 `pnpm tsx sea-trial/all.ts [<backend>...]` retains its bounded multi-process
 execution and accepts repeated `--backend`, `--case`, `--concurrency`, and
-`--require-available` options. Backend ids are deduplicated. Every case and
+`--require-available` options. `OAR_TEST_BATCH_CONCURRENCY` sets the backend
+process limit independently of the child's `OAR_TEST_CONCURRENCY` case limit;
+`--concurrency` takes precedence, and an empty environment value uses the
+computed default. Backend ids are deduplicated. Every case and
 backend id, including selectors outside the default list, plus inherited case
-concurrency, is validated before creating a run directory or launching a child.
+and batch concurrency, is validated before creating a run directory or child.
 Case and availability options reach every child, one failed launch does not
 cancel the others, and `report.json` records launch failures with a null exit
 code. Children run from the workspace root even when `all.ts` is invoked by its
