@@ -75,17 +75,33 @@ function environmentConcurrency(value: string | undefined, source = "OAR_TEST_CO
   return value === undefined || value === "" ? undefined : positiveInteger(value, source);
 }
 
+interface OptionToken {
+  readonly kind: string;
+  readonly name?: string;
+}
+
+function availabilitySelection(tokens: readonly OptionToken[], env: NodeJS.ProcessEnv): boolean {
+  let selected: boolean | undefined = undefined;
+  for (const token of tokens) {
+    if (token.kind !== "option") { continue; }
+    if (token.name === "require-available") { selected = true; }
+    if (token.name === "no-require-available") { selected = false; }
+  }
+  return selected ?? env.OAR_TEST_REQUIRE_AVAILABLE === "1";
+}
+
 export function parseSeaTrialArgs(args: readonly string[], env: NodeJS.ProcessEnv): SeaTrialArgs {
-  const { values, positionals } = parseArgs({
+  const { values, positionals, tokens } = parseArgs({
     args: [...args],
     allowPositionals: true,
-    allowNegative: true,
     strict: true,
+    tokens: true,
     options: {
       backend: { type: "string" },
       case: { type: "string", multiple: true },
       concurrency: { type: "string" },
       "require-available": { type: "boolean" },
+      "no-require-available": { type: "boolean" },
       list: { type: "boolean" },
       "list-backends": { type: "boolean" },
       help: { type: "boolean" },
@@ -101,21 +117,22 @@ export function parseSeaTrialArgs(args: readonly string[], env: NodeJS.ProcessEn
     concurrency: values.concurrency === undefined
       ? environmentConcurrency(env.OAR_TEST_CONCURRENCY)
       : positiveInteger(values.concurrency, "--concurrency"),
-    requireAvailable: values["require-available"] ?? env.OAR_TEST_REQUIRE_AVAILABLE === "1",
+    requireAvailable: availabilitySelection(tokens, env),
   };
 }
 
 export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): AllArgs {
-  const { values, positionals } = parseArgs({
+  const { values, positionals, tokens } = parseArgs({
     args: [...args],
     allowPositionals: true,
-    allowNegative: true,
     strict: true,
+    tokens: true,
     options: {
       backend: { type: "string", multiple: true },
       case: { type: "string", multiple: true },
       concurrency: { type: "string" },
       "require-available": { type: "boolean" },
+      "no-require-available": { type: "boolean" },
       list: { type: "boolean" },
       "list-backends": { type: "boolean" },
       help: { type: "boolean" },
@@ -133,6 +150,6 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
     concurrency: values.concurrency === undefined
       ? environmentConcurrency(env.OAR_TEST_BATCH_CONCURRENCY, "OAR_TEST_BATCH_CONCURRENCY")
       : positiveInteger(values.concurrency, "--concurrency"),
-    requireAvailable: values["require-available"] ?? env.OAR_TEST_REQUIRE_AVAILABLE === "1",
+    requireAvailable: availabilitySelection(tokens, env),
   };
 }

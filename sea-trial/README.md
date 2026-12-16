@@ -27,7 +27,8 @@ before a fixture starts. `--backend <id>` overrides `OAR_TEST`,
 `--concurrency <n>` overrides `OAR_TEST_CONCURRENCY`, and
 `--require-available` has the same effect as `OAR_TEST_REQUIRE_AVAILABLE=1`.
 `--no-require-available` explicitly overrides that environment setting and
-allows an unavailable backend to skip. Concurrency must be a positive safe integer. `--list` prints case ids and
+allows an unavailable backend to skip. Negation is limited to this option;
+unrelated `--no-*` flags remain invalid. Concurrency must be a positive safe integer. `--list` prints case ids and
 `--help` prints all options; neither starts a backend. `--list-backends` prints
 the sorted union of registry runtimes and fixture selectors without probing an
 installation, starting a fixture, or creating artifacts. Invalid invocations
