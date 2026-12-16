@@ -3,7 +3,6 @@
 // One invocation = one run directory (see harness/trace.ts): every backend's
 // trace and full output land together, plus a machine-readable report.json.
 // Stdout carries only grouped per-backend summaries.
-import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
@@ -11,6 +10,7 @@ import { trialCases } from "./cases/suite.js";
 import { allHelp, defaultBackends, parseAllArgs } from "./cli.js";
 import { isBackendId, supportedBackendIds } from "./harness/backend-ids.js";
 import { executeBackend, type BackendProcessOptions, type BackendProcessResult } from "./harness/backend-process.js";
+import { writeBatchReport } from "./harness/report.js";
 import { resolveRunDir } from "./harness/trace.js";
 import { runBackends } from "./harness/parallel-backends.js";
 
@@ -106,9 +106,7 @@ export async function runAll(
   const failed = results.filter(result => result.code !== 0);
   io.stdout.write(`artifacts: ${runDir}\n`);
   try {
-    writeFileSync(path.join(runDir, "report.json"), `${JSON.stringify({
-      runDir, durationMs: elapsedMilliseconds(batchStarted), results,
-    }, null, 2)}\n`);
+    writeBatchReport(runDir, elapsedMilliseconds(batchStarted), results);
   } catch (error) {
     io.stderr.write(`sea-trial all: cannot write report: ${errorText(error)}\n`);
     return 1;
