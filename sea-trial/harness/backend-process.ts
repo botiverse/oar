@@ -92,7 +92,15 @@ export async function executeBackend(
   const args = ["run", "sea-trial"];
   if (options.requireAvailable) { args.push("--require-available"); }
   for (const testCase of options.cases) { args.push("--case", testCase); }
-  const child = launch(args, { ...options.env, OAR_TEST: target, OAR_TRIAL_RUN_DIR: options.runDir });
+  const child = await (async (): Promise<ReturnType<BackendLauncher>> => {
+    try {
+      return launch(args, { ...options.env, OAR_TEST: target, OAR_TRIAL_RUN_DIR: options.runDir });
+    } catch (error) {
+      log.end();
+      await logFinished;
+      throw error;
+    }
+  })();
   const output = summaryReader();
   const streamErrors: string[] = [];
   let spawnError: string | null = null;

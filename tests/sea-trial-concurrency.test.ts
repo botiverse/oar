@@ -63,7 +63,7 @@ test("an explicit backend limit bounds processes without reordering results", as
 test("an unexpected case rejection waits for active workers before fixture cleanup", async () => {
   const release = Promise.withResolvers<void>();
   let heldStarted = false;
-  let heldFinished = false;
+  const events: string[] = [];
   const runtime = runtimeUnderTest(scriptedRuntime({ turn: () => {} }));
   const run = runSuite([
     {
@@ -75,36 +75,40 @@ test("an unexpected case rejection waits for active workers before fixture clean
       id: "held", requires: [], run: async () => {
         heldStarted = true;
         await release.promise;
-        heldFinished = true;
+        events.push("peer");
       },
     },
   ], runtime, 2);
-  const assertion = expect(run).rejects.toThrow("trace failed");
+  // oxlint-disable-next-line promise/prefer-await-to-then -- Record settlement order without changing the rejection.
+  const observed = run.finally(() => { events.push("settled"); });
+  const assertion = expect(observed).rejects.toThrow("trace failed");
   await expect.poll(() => heldStarted).toBe(true);
   await delay(20);
-  expect(heldFinished).toBe(false);
+  expect(events).toEqual([]);
   release.resolve();
   await assertion;
-  expect(heldFinished).toBe(true);
+  expect(events).toEqual(["peer", "settled"]);
 });
 
 // oxlint-disable-next-line eslint/max-statements -- Hold the peer through the primary rejection and observe its release in order.
 test("an unexpected backend rejection waits for its active peer", async () => {
   const release = Promise.withResolvers<void>();
   let peerStarted = false;
-  let peerFinished = false;
+  const events: string[] = [];
   const run = runBackends(["bad", "peer"], async target => {
     if (target === "bad") { throw new Error("launch failed"); }
     peerStarted = true;
     await release.promise;
-    peerFinished = true;
+    events.push("peer");
     return target;
   }, 100, 2);
-  const assertion = expect(run).rejects.toThrow("launch failed");
+  // oxlint-disable-next-line promise/prefer-await-to-then -- Record settlement order without changing the rejection.
+  const observed = run.finally(() => { events.push("settled"); });
+  const assertion = expect(observed).rejects.toThrow("launch failed");
   await expect.poll(() => peerStarted).toBe(true);
   await delay(20);
-  expect(peerFinished).toBe(false);
+  expect(events).toEqual([]);
   release.resolve();
   await assertion;
-  expect(peerFinished).toBe(true);
+  expect(events).toEqual(["peer", "settled"]);
 });

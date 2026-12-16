@@ -105,6 +105,8 @@ function collectingLog() {
   return { log, text: () => Buffer.concat(chunks).toString("utf8") };
 }
 
+function failLaunch(): never { throw new Error("spawn E2BIG"); }
+
 test("single-backend arguments support explicit selection, repeated cases, and strict precedence", () => {
   expect(parseSeaTrialArgs([
     "--backend", "scripted", "--case", "one", "two", "--case", "one", "--concurrency", "2", "--require-available",
@@ -480,6 +482,7 @@ test("child stdio errors are captured per backend without losing its summary", a
   }, () => log.log, fake.launch);
   await fake.ready;
   fake.stdout.write("mock: 1 passed, 0 skipped, 0 failed\n");
+  await expect.poll(log.text).toContain("mock: 1 passed, 0 skipped, 0 failed\n");
   const stdoutError = once(fake.stdout, "error");
   const stderrError = once(fake.stderr, "error");
   fake.stdout.destroy(new Error("stdout reset"));
@@ -522,4 +525,14 @@ test("a log failure resumes paused stdio so the started child can close", async 
     code: null,
     summary: ["error: output log: delayed disk failure", "mock: 1 passed, 0 skipped, 0 failed"],
   });
+});
+
+test("a synchronous launch failure finalizes the open log before rejecting", async () => {
+  const log = collectingLog();
+  const execution = executeBackend("mock", {
+    runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
+  }, () => log.log, failLaunch);
+  await expect(execution).rejects.toThrow("spawn E2BIG");
+  expect(log.log.writableEnded).toBe(true);
+  expect(log.log.writableFinished).toBe(true);
 });
