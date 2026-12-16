@@ -84,7 +84,8 @@ describe.each(["claude", "codex"] as const)("%s host questions", (vendor) => {
 
 test.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex secret question answers reach the model and stay redacted across session.records()", async () => {
   const results: string[] = [];
-  const pin = "73915";
+  // Stay below the eight-character global redaction threshold and avoid matches in timestamps or UUIDs.
+  const pin = "7Q!95";
   const secretToken = "CODEX_SECRET_ANSWER_CANARY_987654";
   const provider = await startCodexAimock((mock) => {
     mock.onMessage(/[\s\S]*/u, (request) => {
