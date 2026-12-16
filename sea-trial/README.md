@@ -44,8 +44,10 @@ its child starts; a synchronous launch throw finalizes that log before escaping.
 Later log errors retain a diagnostic, resume paused stdio, wait for that child,
 and do not discard other backend results. Output
 backpressure pauses the corresponding child stream, raw logs retain bytes
-across UTF-8 chunk boundaries, and summary decoding is incremental. Child
-stdio errors also produce a null exit code rather than escaping the per-backend
+across UTF-8 chunk boundaries, and summary decoding is incremental. At most
+1,000 matching summary lines are retained per backend, with an explicit omitted
+count; the full output log is unchanged. Child stdio errors also produce a null
+exit code rather than escaping the per-backend
 boundary. A backend finishes only after its stdio closes and its output log is
 finalized. Unexpected worker failures wait for active peers before cleanup,
 and an unwritable combined report is a concise batch failure. Both commands
