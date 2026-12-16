@@ -15,13 +15,13 @@ import path from "node:path";
  * together; a bare `pnpm sea-trial` mints its own run directory.
  */
 
-export function resolveRunDir(): string {
-  const configured = process.env.OAR_TRIAL_RUN_DIR;
-  const dir = configured ?? path.join(
-    process.cwd(),
+export function resolveRunDir(env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): string {
+  const configured = env.OAR_TRIAL_RUN_DIR;
+  const dir = configured === undefined || configured === "" ? path.join(
+    cwd,
     "oar-trial-run",
     `run-${new Date().toISOString().replaceAll(":", "-")}`,
-  );
+  ) : path.resolve(cwd, configured);
   mkdirSync(dir, { recursive: true });
   return dir;
 }

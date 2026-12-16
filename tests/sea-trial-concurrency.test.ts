@@ -58,3 +58,57 @@ test("an explicit backend limit bounds processes without reordering results", as
   expect(results).toEqual(targets);
   expect(peak).toBe(2);
 });
+
+// oxlint-disable-next-line eslint/max-statements -- Hold the peer through the primary rejection and observe its release in order.
+test("an unexpected case rejection waits for active workers before fixture cleanup", async () => {
+  const release = Promise.withResolvers<void>();
+  let heldStarted = false;
+  const events: string[] = [];
+  const runtime = runtimeUnderTest(scriptedRuntime({ turn: () => {} }));
+  const run = runSuite([
+    {
+      get id(): string { throw new Error("trace failed"); },
+      requires: [],
+      run: async () => {},
+    },
+    {
+      id: "held", requires: [], run: async () => {
+        heldStarted = true;
+        await release.promise;
+        events.push("peer");
+      },
+    },
+  ], runtime, 2);
+  // oxlint-disable-next-line promise/prefer-await-to-then -- Record settlement order without changing the rejection.
+  const observed = run.finally(() => { events.push("settled"); });
+  const assertion = expect(observed).rejects.toThrow("trace failed");
+  await expect.poll(() => heldStarted).toBe(true);
+  await delay(20);
+  expect(events).toEqual([]);
+  release.resolve();
+  await assertion;
+  expect(events).toEqual(["peer", "settled"]);
+});
+
+// oxlint-disable-next-line eslint/max-statements -- Hold the peer through the primary rejection and observe its release in order.
+test("an unexpected backend rejection waits for its active peer", async () => {
+  const release = Promise.withResolvers<void>();
+  let peerStarted = false;
+  const events: string[] = [];
+  const run = runBackends(["bad", "peer"], async target => {
+    if (target === "bad") { throw new Error("launch failed"); }
+    peerStarted = true;
+    await release.promise;
+    events.push("peer");
+    return target;
+  }, 100, 2);
+  // oxlint-disable-next-line promise/prefer-await-to-then -- Record settlement order without changing the rejection.
+  const observed = run.finally(() => { events.push("settled"); });
+  const assertion = expect(observed).rejects.toThrow("launch failed");
+  await expect.poll(() => peerStarted).toBe(true);
+  await delay(20);
+  expect(events).toEqual([]);
+  release.resolve();
+  await assertion;
+  expect(events).toEqual(["peer", "settled"]);
+});

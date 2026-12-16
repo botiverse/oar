@@ -59,24 +59,39 @@ export async function runAll(
     return 0;
   }
 
-  const runDir = deps.resolveRunDir();
-  const results = await deps.runBackends(selection.backends, async target => {
+  const completed = await (async (): Promise<{ runDir: string; results: BackendProcessResult[] } | null> => {
     try {
-      return await deps.execute(target, {
-        runDir, env, cases: selection.cases, requireAvailable: selection.requireAvailable,
-      });
+      const runDir = deps.resolveRunDir(env);
+      const results = await deps.runBackends(selection.backends, async target => {
+        try {
+          return await deps.execute(target, {
+            runDir, env, cases: selection.cases, requireAvailable: selection.requireAvailable,
+          });
+        } catch (error) {
+          return { target, code: null, summary: [`error: ${errorText(error)}`] };
+        }
+      }, undefined, selection.concurrency);
+      return { runDir, results };
     } catch (error) {
-      return { target, code: null, summary: [`error: ${errorText(error)}`] };
+      io.stderr.write(`sea-trial all: ${errorText(error)}\n`);
+      return null;
     }
-  }, undefined, selection.concurrency);
+  })();
+  if (completed === null) { return 1; }
+  const { runDir, results } = completed;
 
-  writeFileSync(path.join(runDir, "report.json"), `${JSON.stringify({ runDir, results }, null, 2)}\n`);
   for (const result of results) {
     io.stdout.write(`── ${result.target} ${result.code === 0 ? "✓" : "✗"}\n`);
     for (const line of result.summary) { io.stdout.write(`   ${line}\n`); }
   }
   const failed = results.filter(result => result.code !== 0);
   io.stdout.write(`artifacts: ${runDir}\n`);
+  try {
+    writeFileSync(path.join(runDir, "report.json"), `${JSON.stringify({ runDir, results }, null, 2)}\n`);
+  } catch (error) {
+    io.stderr.write(`sea-trial all: cannot write report: ${errorText(error)}\n`);
+    return 1;
+  }
   io.stdout.write(failed.length === 0
     ? `all ${results.length} backends clean\n`
     : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);

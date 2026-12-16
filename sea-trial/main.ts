@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import { trialCases } from "./cases/suite.js";
 import { parseSeaTrialArgs, seaTrialHelp } from "./cli.js";
 import { selectBackend, type Backend } from "./harness/backends.js";
+import { isBackendId } from "./harness/backend-ids.js";
 import { runSuite } from "./harness/runner.js";
 import { openTrace } from "./harness/trace.js";
 import { runtimeUnderTest } from "./harness/subject.js";
@@ -67,6 +68,7 @@ export async function runSeaTrial(
     if (unknown.length > 0) { throw new Error(`unknown sea-trial case: ${unknown.join(", ")}`); }
 
     const target = selection.backend;
+    if (!isBackendId(target)) { throw new Error(`unknown sea-trial backend: ${target}`); }
     backend = await deps.selectBackend(target);
     const installation = await backend.runtime.installation?.();
     if (installation === undefined || installation.kind !== "available") {

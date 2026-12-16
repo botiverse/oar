@@ -1,14 +1,18 @@
-/* oxlint-disable import/max-dependencies, eslint/max-lines -- CLI lifecycle cases share the same entrypoint and stream fixtures. */
+/* oxlint-disable import/max-dependencies, eslint/max-lines, eslint/max-statements -- CLI lifecycle cases share ordered entrypoint and stream assertions. */
+/* oxlint-disable unicorn/prefer-event-target, promise/prefer-await-to-callbacks -- Fake ChildProcess and Writable fixtures use Node's event and callback APIs. */
+import { EventEmitter, once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Writable } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, expect, test, vi } from "vitest";
 import { runAll } from "../sea-trial/all.js";
-import { executeBackend } from "../sea-trial/harness/backend-process.js";
+import { executeBackend, type BackendLauncher } from "../sea-trial/harness/backend-process.js";
 import { fixtureBackendIds } from "../sea-trial/harness/backend-ids.js";
 import { parseAllArgs, parseSeaTrialArgs } from "../sea-trial/cli.js";
 import { runSeaTrial, type SeaTrialDependencies } from "../sea-trial/main.js";
+import { resolveRunDir as resolveTraceRunDir } from "../sea-trial/harness/trace.js";
 import type { Backend } from "../sea-trial/harness/backends.js";
 import { LLMock } from "@copilotkit/aimock";
 import type { Outcome, TrialCase } from "../sea-trial/harness/runner.js";
@@ -62,6 +66,46 @@ function dependencies(overrides: Partial<SeaTrialDependencies> = {}): SeaTrialDe
     ...overrides,
   };
 }
+
+function fakeLauncher() {
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const child = Object.assign(new EventEmitter(), { stdout, stderr });
+  const ready = Promise.withResolvers<void>();
+  const calls: { args: readonly string[]; env: NodeJS.ProcessEnv }[] = [];
+  // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Minimal fake ChildProcess for deterministic stdio timing.
+  const launch = ((args: readonly string[], env: NodeJS.ProcessEnv) => {
+    calls.push({ args, env });
+    ready.resolve();
+    return child;
+  }) as unknown as BackendLauncher;
+  return { child, stdout, stderr, launch, ready: ready.promise, calls };
+}
+
+type FakeLauncher = ReturnType<typeof fakeLauncher>;
+
+async function finishFake(fake: FakeLauncher, code = 0): Promise<void> {
+  const stdoutEnded = once(fake.stdout, "end");
+  const stderrEnded = once(fake.stderr, "end");
+  fake.stdout.end();
+  fake.stderr.end();
+  await Promise.all([stdoutEnded, stderrEnded]);
+  fake.child.emit("close", code, null);
+}
+
+function collectingLog() {
+  const chunks: Buffer[] = [];
+  const log = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      chunks.push(Buffer.from(chunk));
+      callback();
+    },
+  });
+  queueMicrotask(() => { log.emit("open", 0); });
+  return { log, text: () => Buffer.concat(chunks).toString("utf8") };
+}
+
+function failLaunch(): never { throw new Error("spawn E2BIG"); }
 
 test("single-backend arguments support explicit selection, repeated cases, and strict precedence", () => {
   expect(parseSeaTrialArgs([
@@ -336,4 +380,159 @@ test("one rejected backend launch does not prevent other results or the report",
     { target: "scripted", code: 0, summary: [] },
   ] });
   expect(out.stdout()).toContain("error: spawn failed");
+});
+
+test("single-backend preflight rejects an unknown id before selection", async () => {
+  const out = output();
+  const selectBackend = vi.fn(dependencies().selectBackend);
+  expect(await runSeaTrial(["--backend", "not-real"], {}, out.io, dependencies({ selectBackend }))).toBe(1);
+  expect(selectBackend).not.toHaveBeenCalled();
+  expect(out.stderr()).toBe("sea-trial: unknown sea-trial backend: not-real\n");
+});
+
+test("a configured relative run directory is absolute and uses the supplied environment", () => {
+  const parent = tempDir();
+  expect(resolveTraceRunDir({ OAR_TRIAL_RUN_DIR: "nested/run" }, parent)).toBe(path.join(parent, "nested", "run"));
+  expect(resolveTraceRunDir({ OAR_TRIAL_RUN_DIR: "" }, parent)).toContain(path.join(parent, "oar-trial-run"));
+});
+
+test("a batch report write failure is concise and cannot report success", async () => {
+  const out = output();
+  const runDir = tempDir();
+  mkdirSync(path.join(runDir, "report.json"));
+  expect(await runAll(["mock"], {}, out.io, {
+    resolveRunDir: () => runDir,
+    execute: async target => ({ target, code: 0, summary: ["mock summary"] }),
+  })).toBe(1);
+  expect(out.stdout()).toContain("mock summary");
+  expect(out.stderr()).toMatch(/^sea-trial all: cannot write report: /u);
+  expect(out.stderr()).not.toMatch(/\n\s+at /u);
+});
+
+test("an unexpected batch scheduler failure has a concise diagnostic", async () => {
+  const out = output();
+  expect(await runAll(["mock"], {}, out.io, {
+    resolveRunDir: () => tempDir(),
+    runBackends: async () => { throw new Error("scheduler failed"); },
+  })).toBe(1);
+  expect(out.stderr()).toBe("sea-trial all: scheduler failed\n");
+});
+
+test("split UTF-8 output remains intact in both the summary and raw log", async () => {
+  const fake = fakeLauncher();
+  const log = collectingLog();
+  const resultPromise = executeBackend("mock", {
+    runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
+  }, () => log.log, fake.launch);
+  await fake.ready;
+  const text = Buffer.from("FAIL installation.snapshot: 失败\nmock: 0 passed, 0 skipped, 1 failed\n");
+  const boundary = text.indexOf(Buffer.from("失")) + 1;
+  fake.stdout.write(text.subarray(0, boundary));
+  fake.stdout.write(text.subarray(boundary));
+  await finishFake(fake);
+  const result = await resultPromise;
+  expect(result.code).toBe(0);
+  expect(result.summary).toEqual(["FAIL installation.snapshot: 失败", "mock: 0 passed, 0 skipped, 1 failed"]);
+  expect(log.text()).toBe(text.toString("utf8"));
+  expect(fake.calls).toMatchObject([{ env: { OAR_TEST: "mock" } }]);
+});
+
+test("a slow output log applies backpressure and then drains every chunk", async () => {
+  const fake = fakeLauncher();
+  const writes: string[] = [];
+  const callbacks: (() => void)[] = [];
+  let release = false;
+  const log = new Writable({
+    highWaterMark: 1,
+    write(chunk: Buffer, _encoding, callback) {
+      writes.push(chunk.toString());
+      if (release) { queueMicrotask(callback); } else { callbacks.push(callback); }
+    },
+  });
+  queueMicrotask(() => { log.emit("open", 0); });
+  const resultPromise = executeBackend("mock", {
+    runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
+  }, () => log, fake.launch);
+  await fake.ready;
+  fake.stdout.write("mock: 1 passed, 0 skipped, 0 failed\n");
+  await expect.poll(() => callbacks.length).toBe(1);
+  fake.stdout.write("FAIL installation.snapshot: blocked\n");
+  fake.stdout.write("FAIL installation.snapshot: later\n");
+  await delay(20);
+  expect(writes).toEqual(["mock: 1 passed, 0 skipped, 0 failed\n"]);
+  release = true;
+  callbacks.shift()?.();
+  await expect.poll(() => writes.length).toBe(3);
+  await finishFake(fake);
+  expect(await resultPromise).toMatchObject({
+    code: 0,
+    summary: [
+      "mock: 1 passed, 0 skipped, 0 failed",
+      "FAIL installation.snapshot: blocked",
+      "FAIL installation.snapshot: later",
+    ],
+  });
+});
+
+test("child stdio errors are captured per backend without losing its summary", async () => {
+  const fake = fakeLauncher();
+  const log = collectingLog();
+  const resultPromise = executeBackend("mock", {
+    runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
+  }, () => log.log, fake.launch);
+  await fake.ready;
+  fake.stdout.write("mock: 1 passed, 0 skipped, 0 failed\n");
+  await expect.poll(log.text).toContain("mock: 1 passed, 0 skipped, 0 failed\n");
+  const stdoutError = once(fake.stdout, "error");
+  const stderrError = once(fake.stderr, "error");
+  fake.stdout.destroy(new Error("stdout reset"));
+  fake.stderr.destroy(new Error("stderr reset"));
+  await Promise.all([stdoutError, stderrError]);
+  fake.child.emit("close", 0, null);
+  const result = await resultPromise;
+  expect(result).toMatchObject({
+    code: null,
+    summary: [
+      "error: stdout: stdout reset",
+      "error: stderr: stderr reset",
+      "mock: 1 passed, 0 skipped, 0 failed",
+    ],
+  });
+  expect(log.text()).toContain("sea-trial launcher: stdout: stdout reset");
+  expect(log.text()).toContain("sea-trial launcher: stderr: stderr reset");
+});
+
+test("a log failure resumes paused stdio so the started child can close", async () => {
+  const fake = fakeLauncher();
+  const firstWrite = Promise.withResolvers<void>();
+  const log = new Writable({
+    highWaterMark: 1,
+    // oxlint-disable-next-line promise/prefer-await-to-callbacks -- Writable reports write failure through this callback.
+    write(_chunk, _encoding, callback) {
+      firstWrite.resolve();
+      setTimeout(() => { callback(new Error("delayed disk failure")); }, 20);
+    },
+  });
+  queueMicrotask(() => { log.emit("open", 0); });
+  const resultPromise = executeBackend("mock", {
+    runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
+  }, () => log, fake.launch);
+  await fake.ready;
+  fake.stdout.write("mock: 1 passed, 0 skipped, 0 failed\n");
+  await firstWrite.promise;
+  await finishFake(fake);
+  expect(await resultPromise).toMatchObject({
+    code: null,
+    summary: ["error: output log: delayed disk failure", "mock: 1 passed, 0 skipped, 0 failed"],
+  });
+});
+
+test("a synchronous launch failure finalizes the open log before rejecting", async () => {
+  const log = collectingLog();
+  const execution = executeBackend("mock", {
+    runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
+  }, () => log.log, failLaunch);
+  await expect(execution).rejects.toThrow("spawn E2BIG");
+  expect(log.log.writableEnded).toBe(true);
+  expect(log.log.writableFinished).toBe(true);
 });

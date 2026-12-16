@@ -110,12 +110,14 @@ export async function runSuite(
   if (!Number.isSafeInteger(concurrency) || concurrency < 1) { throw new RangeError("test concurrency must be a positive integer"); }
   const outcomes: Outcome[] = [];
   let next = 0;
-  await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, async () => {
+  const workers = await Promise.allSettled(Array.from({ length: Math.min(concurrency, cases.length) }, async () => {
     while (next < cases.length) {
       const index = next++;
       const testCase = cases[index];
       if (testCase !== undefined) { outcomes[index] = await runCase(testCase, subject); }
     }
   }));
+  const rejected = workers.find(worker => worker.status === "rejected");
+  if (rejected?.status === "rejected") { throw rejected.reason; }
   return outcomes;
 }
