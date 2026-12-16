@@ -8,6 +8,10 @@ export type RuntimeCapability = Exclude<keyof Runtime, "id">;
 type SessionMember = "steer" | "withdraw";
 type Missing = RuntimeCapability | SessionMember;
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /**
  * Thrown by a case whose opened session lacks a member it needs, so the case
  * skips by capability (`session.steer === undefined`), never by runtime name.
@@ -67,7 +71,7 @@ async function runWithCleanup(testCase: TrialCase, subject: RuntimeUnderTest): P
       const session = await subject.startSession(options).catch((error: unknown) => {
         // The adapter's error includes the owned child's safe exit diagnostics.
         // Record it before a case that expects a refusal can consume it.
-        record({ kind: "session_open_failed", caseId: testCase.id, reason: error instanceof Error ? error.message : String(error) });
+        record({ kind: "session_open_failed", caseId: testCase.id, reason: errorText(error) });
         throw error;
       });
       sessions.add(session);
@@ -75,9 +79,18 @@ async function runWithCleanup(testCase: TrialCase, subject: RuntimeUnderTest): P
     } });
   } catch (error) { failed = true; failure = error; }
   const cleanup = await Promise.allSettled([...sessions].map(async (session) => { await session.dispose(); }));
-  if (failed) { throw failure; }
-  const rejected = cleanup.find((result) => result.status === "rejected");
-  if (rejected?.status === "rejected") { throw rejected.reason; }
+  const rejected = cleanup.filter(result => result.status === "rejected");
+  const cleanupErrors = rejected.map((result): unknown => result.reason);
+  const cleanupText = cleanupErrors.map(error => errorText(error)).join("; ");
+  if (failed) {
+    if (cleanupErrors.length === 0) { throw failure; }
+    throw new AggregateError([failure, ...cleanupErrors], `${errorText(failure)}; session cleanup failed: ${cleanupText}`);
+  }
+  const first = cleanupErrors[0];
+  if (cleanupErrors.length === 1) { throw first; }
+  if (cleanupErrors.length > 1) {
+    throw new AggregateError(cleanupErrors, `session cleanup failed: ${cleanupText}`);
+  }
 }
 
 export async function runCase(testCase: TrialCase, subject: RuntimeUnderTest): Promise<Outcome> {
@@ -96,7 +109,7 @@ export async function runCase(testCase: TrialCase, subject: RuntimeUnderTest): P
       record({ kind: "case_skipped", caseId: testCase.id, missing: error.member });
       return { kind: "skipped", caseId: testCase.id, missing: [error.member] };
     }
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = errorText(error);
     record({ kind: "case_failed", caseId: testCase.id, reason });
     return { kind: "fail", caseId: testCase.id, reason };
   }
