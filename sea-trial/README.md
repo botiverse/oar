@@ -26,7 +26,9 @@ repeated `--case <id>` select cases; duplicates run once, and unknown ids fail
 before a fixture starts. `--backend <id>` overrides `OAR_TEST`,
 `--concurrency <n>` overrides `OAR_TEST_CONCURRENCY`, and
 `--require-available` has the same effect as `OAR_TEST_REQUIRE_AVAILABLE=1`.
-Concurrency must be a positive safe integer. `--list` prints case ids and
+`--no-require-available` explicitly overrides that environment setting and
+allows an unavailable backend to skip. Negation is limited to this option;
+unrelated `--no-*` flags remain invalid. Concurrency must be a positive safe integer. `--list` prints case ids and
 `--help` prints all options; neither starts a backend. `--list-backends` prints
 the sorted union of registry runtimes and fixture selectors without probing an
 installation, starting a fixture, or creating artifacts. Invalid invocations
@@ -40,7 +42,8 @@ process limit independently of the child's `OAR_TEST_CONCURRENCY` case limit;
 computed default. Backend ids are deduplicated. Every case and
 backend id, including selectors outside the default list, plus inherited case
 and batch concurrency, is validated before creating a run directory or child.
-Case and availability options reach every child, one failed launch does not
+Case and availability options, including a negative override of an inherited
+requirement, reach every child. One failed launch does not
 cancel the others, and `report.json` records launch failures with a null exit
 code. The report includes whole-batch and per-backend `durationMs` values plus
 a structured terminating `signal` (`null` when none). Children run from the workspace root even when `all.ts` is invoked by its
