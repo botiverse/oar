@@ -15,7 +15,10 @@ export interface VersionLineConstraint {
 
 /** Declarative version policy enforced by `executableInstallation`. */
 export interface ExecutableVersionPolicy {
-  /** Runtime label used in refusal messages. */
+  /**
+   * Runtime label used in refusal messages. One label names one policy: the
+   * installation run cache keys `parseVersion` and `formatReason` by it.
+   */
   readonly label: string;
   /** Accepted lines in order; a version is supported when it satisfies at least one line. */
   readonly lines: readonly VersionLineConstraint[];

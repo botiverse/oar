@@ -86,3 +86,63 @@ test.skipIf(process.platform === "win32")("a different environment probes again"
   await probe({ env: { OAR_FIXTURE_HOME: "/a" } });
   assert.equal(await runs(dir), 4);
 });
+
+test.skipIf(process.platform === "win32")("concurrent probes under the same step timeouts share one run", async () => {
+  const dir = await scratch();
+  const probe = executableInstallation("OAR_FIXTURE_CACHE_BIN", await fakeCli(dir, "fake-cli", "1.0.0"), [], ["--help"]);
+  assert.deepEqual(await Promise.all([versionOf(probe), versionOf(probe), versionOf(probe)]), ["1.0.0", "1.0.0", "1.0.0"]);
+  assert.equal(await runs(dir), 2);
+});
+
+test.skipIf(process.platform === "win32")("concurrent probes share a failed run and the next probe runs again", async () => {
+  const dir = await scratch();
+  const hung = path.join(dir, "hung-cli");
+  await writeFile(hung, `#!/bin/sh\necho x >> ${JSON.stringify(path.join(dir, "runs"))}\nsleep 10\n`);
+  await chmod(hung, 0o755);
+  const probe = executableInstallation("OAR_FIXTURE_CACHE_BIN", hung, [], ["--help"], { readinessTimeoutMs: 1000 });
+  const outcomes = await Promise.allSettled([probe(), probe(), probe(), probe()]);
+  assert.ok(outcomes.every((outcome) => outcome.status === "rejected" && /--help: .*timeout after 1000 ms/u.test(String(outcome.reason))));
+  assert.equal(await runs(dir), 1);
+  await assert.rejects(probe(), /--help: .*timeout after 1000 ms/u);
+  assert.equal(await runs(dir), 2);
+});
+
+test.skipIf(process.platform === "win32")("a probe with a budget runs on its own", async () => {
+  const dir = await scratch();
+  const probe = executableInstallation("OAR_FIXTURE_CACHE_BIN", await fakeCli(dir, "fake-cli", "1.0.0"), [], ["--help"]);
+  assert.deepEqual(await Promise.all([versionOf(probe), versionOf(async () => probe({ timeoutMs: 10_000 }))]), ["1.0.0", "1.0.0"]);
+  assert.equal(await runs(dir), 4);
+});
+
+test.skipIf(process.platform === "win32")("a run started before clearInstallationCache serves no later probe", async () => {
+  const dir = await scratch();
+  const probe = executableInstallation("OAR_FIXTURE_CACHE_BIN", await fakeCli(dir, "fake-cli", "1.0.0"), [], ["--help"]);
+  const before = versionOf(probe);
+  clearInstallationCache();
+  const after = versionOf(probe);
+  assert.deepEqual([await before, await after], ["1.0.0", "1.0.0"]);
+  await probe();
+  // The probe after the clear started its own run, and only that run was kept.
+  assert.equal(await runs(dir), 4);
+});
+
+test.skipIf(process.platform === "win32")("a run in flight across clearInstallationCache is not kept", async () => {
+  const dir = await scratch();
+  const probe = executableInstallation("OAR_FIXTURE_CACHE_BIN", await fakeCli(dir, "fake-cli", "1.0.0"), [], ["--help"]);
+  const straddling = probe();
+  clearInstallationCache();
+  await straddling;
+  await probe();
+  assert.equal(await runs(dir), 4);
+});
+
+test.skipIf(process.platform === "win32")("a shared run reports each probe's own shadowed copies", async () => {
+  const [first, second] = [await scratch(), await scratch()];
+  const cli = await fakeCli(first, "fake-cli", "1.0.0");
+  await fakeCli(second, "fake-cli", "1.0.0");
+  const env = { PATH: [first, second].join(path.delimiter) };
+  const [pinned, onPath] = await Promise.all([executableInstallation("OAR_FIXTURE_CACHE_BIN", cli)({ env }), executableInstallation("OAR_FIXTURE_CACHE_BIN", "fake-cli")({ env })]);
+  assert.deepEqual(pinned, { kind: "available", via: "executable", command: cli, version: "1.0.0" });
+  assert.deepEqual(onPath, { kind: "available", via: "executable", command: cli, version: "1.0.0", shadowed: [path.join(second, "fake-cli")] });
+  assert.equal(await runs(first), 1);
+});

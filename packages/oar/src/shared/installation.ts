@@ -1,13 +1,14 @@
 import { environmentValue, sessionEnvironment } from "./environment.js";
-import { createHash } from "node:crypto";
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { ExecutableInstallation, InstallationProbe, InstallationSnapshot } from "../contracts/installation.js";
 import { resolveExecutable, resolveExecutableAll, runExecutable, type VersionReader } from "./executable/index.js";
 import { assertRan } from "./executable/diagnostics.js";
-import { createProbeTimeoutBudget, stepProbeTimeoutMs, type ProbeTimeoutBudget } from "./installation-timeout.js";
+import { probeWithCache, type ProbeRequest } from "./installation-cache.js";
+import { createProbeTimeoutBudget, stepProbeTimeoutMs } from "./installation-timeout.js";
 import { evaluateVersionPolicy, type ExecutableVersionPolicy } from "./version-range.js";
 
+export { clearInstallationCache } from "./installation-cache.js";
 export { createProbeTimeoutBudget, stepProbeTimeoutMs, type ProbeTimeoutBudget } from "./installation-timeout.js";
 
 /** Vendor identity signature verified before accepting a located executable. */
@@ -104,84 +105,6 @@ function locateCandidate(entry: string, env: Readonly<NodeJS.ProcessEnv>): Locat
   return locateOnPath(entry, env);
 }
 
-/**
- * What a probe learned by running an executable (readiness, vendor identity,
- * version policy and its version), kept while the file it resolves to is
- * unchanged. Hosts call `installation()` often (Raft before every usage read
- * and inventory), and a Node or Python CLI start costs seconds (codebuddy
- * ~3.6 s, kimi ~1.7 s on 2026-11-18). An upgrade by npm, uv, Homebrew, the
- * native installer or a staged self-update normally changes the resolved
- * path or its stat identity (device, inode, size, mtime, ctime). A same-size
- * replacement that reuses the inode within one filesystem clock tick can
- * retain the entire identity and return the cached version. Version-manager
- * shims are never cached (their file stays put across upgrades). OAR's own
- * install and upgrade clear the cache explicitly. Lookups follow the caller's
- * environment: the command is resolved first, the key covers the whole
- * environment (a readiness check can depend on HOME or a runtime's own home
- * variable), and a missing executable is never cached. A self-updater that
- * swaps a staged binary in at its next start (kimi) is seen once something
- * starts it again, such as a session or a usage read. Only successful verified
- * runs with a version are kept: a failure, unrecognized executable,
- * unsupported version or missing version is never cached.
- */
-const runCache = new Map<string, { readonly identity: string; readonly version: string }>();
-
-export function clearInstallationCache(): void {
-  runCache.clear();
-}
-
-/**
- * Version-manager shims (Volta, asdf, mise, rtx, pyenv, rbenv, nodenv) keep
- * the same file at the command path while the tool behind it changes, so
- * their identity says nothing about the version: never cached.
- */
-const SHIM_DIRECTORY = /[\\/](?:shims|\.?volta[\\/]bin)[\\/][^\\/]+$/iu;
-const SHIM_BINARY = /^(?:volta-shim|mise|rtx|asdf)(?:\.exe)?$/iu;
-
-function isVersionManagerShim(command: string, file: string): boolean {
-  return SHIM_DIRECTORY.test(command) || SHIM_DIRECTORY.test(file) || SHIM_BINARY.test(path.basename(file));
-}
-
-function fileIdentity(command: string): string | null {
-  try {
-    const file = realpathSync.native(command);
-    if (isVersionManagerShim(command, file)) {
-      return null;
-    }
-    const stat = statSync(file, { bigint: true });
-    return `${file}\0${stat.dev}\0${stat.ino}\0${stat.size}\0${stat.mtimeNs}\0${stat.ctimeNs}`;
-  } catch {
-    return null;
-  }
-}
-
-function runKey(command: string, readiness: readonly string[] | undefined, options: ExecutableInstallationOptions, env: Readonly<NodeJS.ProcessEnv>): string | null {
-  // A custom version reader is a closure whose identity cannot be keyed safely.
-  if (options.readVersion !== undefined) {
-    return null;
-  }
-  // The whole environment: a readiness check can depend on HOME, a runtime's own home variable or NODE_OPTIONS, not only PATH.
-  const environment = createHash("sha256").update(JSON.stringify(Object.entries(env).toSorted(([a], [b]) => a.localeCompare(b, "en")))).digest("hex");
-  const identityKey = options.identity === undefined ? null : [options.identity.vendor, options.identity.help?.source ?? null, options.identity.help?.flags ?? null, options.identity.version?.source ?? null, options.identity.version?.flags ?? null];
-  const policyKey = options.versionPolicy === undefined ? null : [options.versionPolicy.label, options.versionPolicy.required];
-  return JSON.stringify([command, options.argsPrefix ?? null, readiness ?? null, identityKey, policyKey, environment]);
-}
-
-function cachedVersion(key: string | null, command: string): string | undefined {
-  if (key === null) {
-    return undefined;
-  }
-  const hit = runCache.get(key);
-  const identity = fileIdentity(command);
-  return hit !== undefined && identity !== null && hit.identity === identity ? hit.version : undefined;
-}
-
-function remember(key: string | null, command: string, identity: string | null, version: string | undefined): void {
-  if (key !== null && identity !== null && version !== undefined && fileIdentity(command) === identity) {
-    runCache.set(key, { identity, version });
-  }
-}
-
 function snapshotOf({ command, shadowed }: LocatedExecutable, version: string | undefined): InstallationSnapshot {
   const snapshot: ExecutableInstallation = {
     kind: "available",
@@ -197,17 +120,13 @@ function firstLine(stdout: string): string | undefined {
   return stdout.trim().split(/\r?\n/u)[0];
 }
 
-async function probeCandidate(
-  candidate: LocatedExecutable,
-  readiness: readonly string[] | undefined,
-  options: ExecutableInstallationOptions,
-  env: Readonly<NodeJS.ProcessEnv>,
-  budget: ProbeTimeoutBudget | undefined,
-): Promise<InstallationSnapshot> {
-  const key = runKey(candidate.command, readiness, options, env);
-  const cached = cachedVersion(key, candidate.command);
-  if (cached !== undefined) { return snapshotOf(candidate, cached); }
-  const identity = fileIdentity(candidate.command);
+async function probeCandidate(request: ProbeRequest): Promise<InstallationSnapshot> {
+  const snapshot = await probeWithCache(request, runCandidate);
+  // A remembered or shared run may have found this command through another entry (a pinned path, a PATH lookup) with other shadowed copies.
+  return snapshot.kind === "available" && snapshot.via === "executable" ? snapshotOf(request.candidate, snapshot.version) : snapshot;
+}
+
+async function runCandidate({ candidate, readiness, options, env, budget }: ProbeRequest): Promise<InstallationSnapshot> {
   const prefix = options.argsPrefix ?? [];
 
   if (readiness !== undefined) {
@@ -241,7 +160,6 @@ async function probeCandidate(
     if (refusal !== null) { return refusal; }
   }
 
-  remember(key, candidate.command, identity, version);
   return snapshotOf(candidate, version);
 }
 
@@ -286,7 +204,7 @@ export function executableInstallation(
     let versionRefusal: InstallationSnapshot | null = null;
     for (const candidate of found) {
       // oxlint-disable-next-line no-await-in-loop -- Candidates are probed in discovery order until one is usable.
-      const snapshot = await probeCandidate(candidate, readiness, options, env, budget);
+      const snapshot = await probeCandidate({ candidate, readiness, options, env, budget });
       if (snapshot.kind === "available") {
         return snapshot;
       }
