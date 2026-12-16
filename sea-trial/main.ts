@@ -18,7 +18,7 @@ import { parseSeaTrialArgs, seaTrialHelp } from "./cli.js";
 import { selectBackend, type Backend } from "./harness/backends.js";
 import { isBackendId, supportedBackendIds } from "./harness/backend-ids.js";
 import { runSuite } from "./harness/runner.js";
-import { openTrace } from "./harness/trace.js";
+import { openTrace, record as recordTrace } from "./harness/trace.js";
 import { runtimeUnderTest } from "./harness/subject.js";
 
 interface Output {
@@ -29,10 +29,11 @@ interface Output {
 export interface SeaTrialDependencies {
   readonly selectBackend: typeof selectBackend;
   readonly openTrace: typeof openTrace;
+  readonly record: typeof recordTrace;
   readonly runSuite: typeof runSuite;
 }
 
-const production: SeaTrialDependencies = { selectBackend, openTrace, runSuite };
+const production: SeaTrialDependencies = { selectBackend, openTrace, record: recordTrace, runSuite };
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -62,6 +63,10 @@ export async function runSeaTrial(
   }
 
   let backend: Backend | undefined = undefined;
+  let tracedBackend: string | undefined = undefined;
+  let failureReason: string | undefined = undefined;
+  const counts = { passed: 0, skipped: 0, failed: 0 };
+  const cleanupErrors: string[] = [];
   let exitCode = 0;
   try {
     const requested = new Set(selection.cases);
@@ -80,6 +85,7 @@ export async function runSeaTrial(
       exitCode = required ? 1 : 0;
     } else {
       const tracePath = deps.openTrace(target);
+      tracedBackend = target;
       await backend.beforeSuite?.(installation);
       const outcomes = await deps.runSuite(
         cases,
@@ -96,12 +102,16 @@ export async function runSeaTrial(
         }
       }
       const skipped = outcomes.filter(outcome => outcome.kind === "skipped").length;
-      io.stdout.write(`${target}: ${outcomes.length - failures - skipped} passed, ${skipped} skipped, ${failures} failed\n`);
+      counts.passed = outcomes.length - failures - skipped;
+      counts.skipped = skipped;
+      counts.failed = failures;
+      io.stdout.write(`${target}: ${counts.passed} passed, ${skipped} skipped, ${failures} failed\n`);
       io.stdout.write(`trace: ${tracePath}\n`);
       exitCode = failures === 0 ? 0 : 1;
     }
   } catch (error) {
-    io.stderr.write(`sea-trial: ${errorText(error)}\n`);
+    failureReason = errorText(error);
+    io.stderr.write(`sea-trial: ${failureReason}\n`);
     exitCode = 1;
   }
 
@@ -112,9 +122,26 @@ export async function runSeaTrial(
         // eslint-disable-next-line no-await-in-loop -- Preserve the fixture's stop-before-close ordering.
         await close?.();
       } catch (error) {
-        io.stderr.write(`sea-trial cleanup: ${errorText(error)}\n`);
+        const reason = errorText(error);
+        cleanupErrors.push(reason);
+        io.stderr.write(`sea-trial cleanup: ${reason}\n`);
         exitCode = 1;
       }
+    }
+  }
+  if (tracedBackend !== undefined) {
+    try {
+      deps.record({
+        kind: "run_finished",
+        backend: tracedBackend,
+        exitCode,
+        ...counts,
+        cleanupErrors,
+        ...(failureReason === undefined ? {} : { reason: failureReason }),
+      });
+    } catch (error) {
+      io.stderr.write(`sea-trial trace: ${errorText(error)}\n`);
+      exitCode = 1;
     }
   }
   return exitCode;

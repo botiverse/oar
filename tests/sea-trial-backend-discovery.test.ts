@@ -39,6 +39,7 @@ test("single-backend discovery starts no fixture or trace", async () => {
   expect(await runSeaTrial(["--list-backends"], {}, out.io, {
     selectBackend,
     openTrace,
+    record: () => {},
     runSuite: async () => [],
   })).toBe(0);
   expect(selectBackend).not.toHaveBeenCalled();

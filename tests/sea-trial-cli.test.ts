@@ -62,6 +62,7 @@ function dependencies(overrides: Partial<SeaTrialDependencies> = {}): SeaTrialDe
   return {
     selectBackend: async () => fakeBackend(),
     openTrace: () => "/tmp/unused-trace.jsonl",
+    record: () => {},
     runSuite: async (cases: readonly TrialCase[]) => cases.map((testCase): Outcome => ({ kind: "pass", caseId: testCase.id })),
     ...overrides,
   };

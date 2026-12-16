@@ -72,6 +72,11 @@ Session cleanup waits for every opened session. Multiple disposal failures retai
 every reason in an `AggregateError`; if the case also failed, its original error
 is first in both that aggregate and the diagnostic text.
 
+Once `run_started` is written, fixture cleanup is followed by `run_finished` with
+the final exit code, pass/skip/fail counts, any primary reason, and every cleanup
+error. A completion-write failure makes the command fail rather than silently
+leaving an unfinished trace.
+
 A rejected session open records `session_open_failed` with the case ID and the
 adapter's error. When the ACP process exits during startup, this preserves
 its exit code or signal and bounded, redacted stderr tail. A standalone
