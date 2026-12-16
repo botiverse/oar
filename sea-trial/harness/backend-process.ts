@@ -11,6 +11,7 @@ export interface BackendProcessResult {
   readonly target: string;
   readonly code: number | null;
   readonly summary: readonly string[];
+  readonly signal?: NodeJS.Signals | null;
 }
 
 export interface BackendProcessOptions {
@@ -155,6 +156,7 @@ export async function executeBackend(
   return {
     target,
     code: closed.spawnError === null && streamErrors.length === 0 && logError === null ? closed.code : null,
+    signal: closed.signal,
     summary: output.summary,
   };
 }

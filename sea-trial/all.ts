@@ -5,6 +5,7 @@
 // Stdout carries only grouped per-backend summaries.
 import { writeFileSync } from "node:fs";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
 import { trialCases } from "./cases/suite.js";
 import { allHelp, defaultBackends, parseAllArgs } from "./cli.js";
@@ -18,6 +19,11 @@ interface Output {
   readonly stderr: { write(text: string): unknown };
 }
 
+export interface BackendReportResult extends BackendProcessResult {
+  readonly durationMs: number;
+  readonly signal: NodeJS.Signals | null;
+}
+
 export interface AllDependencies {
   readonly execute: (target: string, options: BackendProcessOptions) => Promise<BackendProcessResult>;
   readonly resolveRunDir: typeof resolveRunDir;
@@ -28,6 +34,10 @@ const production: AllDependencies = { execute: executeBackend, resolveRunDir, ru
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function elapsedMilliseconds(started: number): number {
+  return Math.round(performance.now() - started);
 }
 
 export async function runAll(
@@ -62,16 +72,22 @@ export async function runAll(
     return 0;
   }
 
-  const completed = await (async (): Promise<{ runDir: string; results: BackendProcessResult[] } | null> => {
+  const batchStarted = performance.now();
+  const completed = await (async (): Promise<{ runDir: string; results: BackendReportResult[] } | null> => {
     try {
       const runDir = deps.resolveRunDir(env);
       const results = await deps.runBackends(selection.backends, async target => {
+        const started = performance.now();
         try {
-          return await deps.execute(target, {
+          const result = await deps.execute(target, {
             runDir, env, cases: selection.cases, requireAvailable: selection.requireAvailable,
           });
+          return { ...result, signal: result.signal ?? null, durationMs: elapsedMilliseconds(started) };
         } catch (error) {
-          return { target, code: null, summary: [`error: ${errorText(error)}`] };
+          return {
+            target, code: null, signal: null, summary: [`error: ${errorText(error)}`],
+            durationMs: elapsedMilliseconds(started),
+          };
         }
       }, undefined, selection.concurrency);
       return { runDir, results };
@@ -90,7 +106,9 @@ export async function runAll(
   const failed = results.filter(result => result.code !== 0);
   io.stdout.write(`artifacts: ${runDir}\n`);
   try {
-    writeFileSync(path.join(runDir, "report.json"), `${JSON.stringify({ runDir, results }, null, 2)}\n`);
+    writeFileSync(path.join(runDir, "report.json"), `${JSON.stringify({
+      runDir, durationMs: elapsedMilliseconds(batchStarted), results,
+    }, null, 2)}\n`);
   } catch (error) {
     io.stderr.write(`sea-trial all: cannot write report: ${errorText(error)}\n`);
     return 1;
