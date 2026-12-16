@@ -53,6 +53,10 @@ return through `process.exitCode`, allowing buffered output to flush; all
 selected backends stop their fixtures on success and failure. `all.ts --list`
 prints the default backend set without creating a run directory.
 
+Session cleanup waits for every opened session. Multiple disposal failures retain
+every reason in an `AggregateError`; if the case also failed, its original error
+is first in both that aggregate and the diagnostic text.
+
 A rejected session open records `session_open_failed` with the case ID and the
 adapter's error. When the ACP process exits during startup, this preserves
 its exit code or signal and bounded, redacted stderr tail. A standalone
