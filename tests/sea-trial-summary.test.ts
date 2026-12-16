@@ -50,3 +50,34 @@ test("matching summary lines are bounded while the raw log stays complete", asyn
   expect(result.summary[1000]).toBe("... 6 matching summary lines omitted");
   expect(raw).toBe(text);
 });
+
+test("Windows CRLF output produces clean summary lines without changing the raw log", async () => {
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const child = Object.assign(new EventEmitter(), { stdout, stderr });
+  const ready = Promise.withResolvers<void>();
+  // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Minimal fake ChildProcess for deterministic line endings.
+  const launch = (() => { ready.resolve(); return child; }) as unknown as BackendLauncher;
+  let raw = "";
+  const log = new Writable({
+    write(chunk: Buffer, _encoding, callback) { raw += chunk.toString(); callback(); },
+  });
+  queueMicrotask(() => { log.emit("open", 0); });
+  const execution = executeBackend("mock", {
+    runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
+  }, () => log, launch);
+  await ready.promise;
+  const text = "FAIL installation.snapshot: broken\r\nmock: 0 passed, 0 skipped, 1 failed\r\n";
+  const stdoutEnded = once(stdout, "end");
+  const stderrEnded = once(stderr, "end");
+  stdout.end(text);
+  stderr.end();
+  await Promise.all([stdoutEnded, stderrEnded]);
+  child.emit("close", 1, null);
+  const result = await execution;
+  expect(result.summary).toEqual([
+    "FAIL installation.snapshot: broken",
+    "mock: 0 passed, 0 skipped, 1 failed",
+  ]);
+  expect(raw).toBe(text);
+});

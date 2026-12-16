@@ -66,7 +66,9 @@ its child starts; a synchronous launch throw finalizes that log before escaping.
 Later log errors retain a diagnostic, resume paused stdio, wait for that child,
 and do not discard other backend results. Output
 backpressure pauses the corresponding child stream, raw logs retain bytes
-across UTF-8 chunk boundaries, and summary decoding is incremental. At most
+across UTF-8 chunk boundaries, and summary decoding is incremental. Windows
+CRLF line endings are normalized only in retained summaries; raw output logs
+remain byte-for-byte unchanged. At most
 1,000 matching summary lines are retained per backend, with an explicit omitted
 count; the full output log is unchanged. Child stdio errors also produce a null
 exit code rather than escaping the per-backend
