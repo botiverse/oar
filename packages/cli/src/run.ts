@@ -1,12 +1,13 @@
 import path from "node:path";
-import type { Command } from "commander";
+import { Option, type Command } from "commander";
 import { openVoyage, promptAndWait, type EventObserver, type RawEventObserver, type Session } from "@botiverse/oar";
 import { exitWhenFinished } from "./exit.js";
 import { createProgressRenderer, renderOpened } from "./progress.js";
 import { runtimeNamed } from "./runtime-named.js";
 import { runtimes } from "./runtimes.js";
+import { readRunInputs, type RunInputFlags } from "./run-options.js";
 
-export interface RunCommandFlags {
+export interface RunCommandFlags extends RunInputFlags {
   readonly model?: string;
   readonly effort?: string;
   readonly serviceTier?: string;
@@ -138,6 +139,11 @@ export function registerRunCommand(program: Command, version: string): void {
     .option("--service-tier <tier>", "runtime-native service tier (see `oar models`), or default to disable")
     .option("--resume <sessionId>", "resume the runtime-native session a previous run printed")
     .option("--json", "print the session records as JSON lines instead of progress")
+    .option("--mcp-config <path>", "read session MCP servers from a JSON file")
+    .addOption(new Option("--system-prompt <text>", "replace the system prompt").conflicts("systemPromptFile"))
+    .option("--system-prompt-file <path>", "read the replacement system prompt from a UTF-8 file")
+    .addOption(new Option("--append-system-prompt <text>", "append to the system prompt").conflicts("appendSystemPromptFile"))
+    .option("--append-system-prompt-file <path>", "read the appended system prompt from a UTF-8 file")
     .option("--record <file>", "write the run as an oar-voyage/3 JSONL log")
     .option("--image <file...>", "send image files with the prompt (png, jpeg, gif, webp), as the runtime's own image input")
     .action(async (
@@ -146,6 +152,12 @@ export function registerRunCommand(program: Command, version: string): void {
       flags: RunCommandFlags,
     ) => {
       const runtime = runtimeNamed(runtimes, id, (message) => program.error(message));
+      let inputs: ReturnType<typeof readRunInputs> = {};
+      try {
+        inputs = readRunInputs(flags);
+      } catch (error) {
+        program.error(error instanceof Error ? error.message : String(error));
+      }
       if (runtime.installation === undefined) {
         process.stderr.write(`${id} has no installation capability\n`);
         process.exitCode = 1;
@@ -161,6 +173,7 @@ export function registerRunCommand(program: Command, version: string): void {
       // A refused open (an effort the runtime would not run, a resume id it
       // does not know) is the runtime's answer, not a crash.
       const session = await runtime.session(installation, {
+        ...inputs,
         cwd: process.cwd(),
         ...(flags.model === undefined ? {} : { model: flags.model }),
         ...(flags.effort === undefined ? {} : { effort: flags.effort }),

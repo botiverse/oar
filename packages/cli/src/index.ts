@@ -2,7 +2,7 @@
 /* oxlint-disable import/max-dependencies -- the CLI composition root registers independently owned commands. */
 import { readFileSync } from "node:fs";
 import { Argument, Command } from "commander";
-import type { InstallationSnapshot, Runtime } from "@botiverse/oar";
+import { installedSessionCapabilities, type InstallationSnapshot, type Runtime } from "@botiverse/oar";
 import { isRuntimeFailure, readEach, type RuntimeFailure } from "./each-runtime.js";
 import { readUsage, renderUsageReport } from "./usage.js";
 import { readModels, renderModels } from "./models.js";
@@ -100,10 +100,15 @@ program
   .description("Which runtimes are installed here, their versions and where; no account I/O")
   .option("--json", "print the full installation snapshots as JSON")
   .action(async (id: string | undefined, flags: { json?: boolean }) => {
-    const reports = await readEach(selected(id), async (runtime) => ({
-      runtimeId: runtime.id,
-      installation: runtime.installation === undefined ? null : await runtime.installation(),
-    }));
+    const reports = await readEach(selected(id), async (runtime) => {
+      const installation = await runtime.installation?.() ?? null;
+      return {
+        runtimeId: runtime.id,
+        installation,
+        ...(flags.json === true && installation?.kind === "available"
+          ? { capabilities: installedSessionCapabilities(runtime, installation) } : {}),
+      };
+    });
     if (flags.json === true) {
       printEach(reports);
       return;

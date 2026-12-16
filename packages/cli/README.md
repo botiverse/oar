@@ -146,6 +146,15 @@ Flags:
 - `--resume <sessionId>`: resume the runtime-native session a previous run
   printed, with a fresh stream (`SessionOptions.resume`); pair it with a
   different `--model` / `--effort` to switch between turns.
+- `--mcp-config <path>` reads an OAR server array or an object such as
+  `{"mcpServers":[{"name":"docs","type":"http","url":"https://example.org/mcp"}]}`.
+  Supply the file again on resume.
+- `--system-prompt <text>` replaces the system prompt. `--append-system-prompt <text>`
+  adds instructions. You can combine them. Each also accepts a UTF-8 file through
+  `--system-prompt-file <path>` or `--append-system-prompt-file <path>`.
+  Use either text or a file for each prompt. The `capabilities` field in
+  `oar installation <runtime> --json` lists supported MCP transports and
+  session options that the runtime refuses, when declared.
 - `--image <file...>`: send image files with the prompt (png, jpeg, gif,
   webp) as the runtime's own image input (`InputOptions.images`); a runtime
   without image input rejects the prompt.
