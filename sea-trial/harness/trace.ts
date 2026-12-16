@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 /**
@@ -32,9 +32,17 @@ let traceFile: string | null = null;
 export function openTrace(backend: string): string {
   const dir = path.join(resolveRunDir(), backend);
   mkdirSync(dir, { recursive: true });
-  traceFile = path.join(dir, "trace.jsonl");
-  record({ kind: "run_started", backend });
-  return traceFile;
+  const destination = path.join(dir, "trace.jsonl");
+  writeFileSync(destination, "", { mode: 0o600 });
+  chmodSync(destination, 0o600);
+  traceFile = destination;
+  try {
+    record({ kind: "run_started", backend });
+  } catch (error) {
+    traceFile = null;
+    throw error;
+  }
+  return destination;
 }
 
 export function record(entry: Record<string, unknown>): void {

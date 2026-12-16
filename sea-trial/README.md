@@ -59,9 +59,10 @@ concurrency (`null` for the computed default), availability policy and fail-fast
 policy under `selection`. It also includes whole-batch and per-backend
 `durationMs` values plus a structured terminating `signal` (`null` when none). Children run from the workspace root even when `all.ts` is invoked by its
 absolute path elsewhere. A relative `OAR_TRIAL_RUN_DIR` is resolved to an
-absolute path before it reaches those children. Without an explicit setting,
-each invocation gets a unique directory even when another starts in the same
-millisecond. Each output log opens before
+absolute path before it reaches those children. Opening a backend trace starts
+a fresh file even when an explicit run directory is reused, and trace files are
+private (`0600` on POSIX). Without an explicit setting, each invocation gets a
+unique directory even when another starts in the same millisecond. Each output log opens before
 its child starts; a synchronous launch throw finalizes that log before escaping.
 Later log errors retain a diagnostic, resume paused stdio, wait for that child,
 and do not discard other backend results. Output
