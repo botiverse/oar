@@ -10,6 +10,10 @@ export const fixtureBackendIds = [
 
 const fixtureBackendIdSet: ReadonlySet<string> = new Set(fixtureBackendIds);
 
+export function supportedBackendIds(): string[] {
+  return [...new Set([...fixtureBackendIds, ...allRuntimes.list().map(runtime => runtime.id)])].toSorted();
+}
+
 /** Recognize a selector without starting its fixture or probing its runtime. */
 export function isBackendId(target: string): boolean {
   return fixtureBackendIdSet.has(target) || allRuntimes.get(target) !== undefined;

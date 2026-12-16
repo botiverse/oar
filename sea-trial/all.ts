@@ -8,7 +8,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { trialCases } from "./cases/suite.js";
 import { allHelp, defaultBackends, parseAllArgs } from "./cli.js";
-import { isBackendId } from "./harness/backend-ids.js";
+import { isBackendId, supportedBackendIds } from "./harness/backend-ids.js";
 import { executeBackend, type BackendProcessOptions, type BackendProcessResult } from "./harness/backend-process.js";
 import { resolveRunDir } from "./harness/trace.js";
 import { runBackends } from "./harness/parallel-backends.js";
@@ -55,7 +55,10 @@ export async function runAll(
   })();
   if (selection === null) { return 1; }
   if (selection.kind !== "run") {
-    io.stdout.write(selection.kind === "help" ? allHelp : `${defaultBackends.join("\n")}\n`);
+    const output = selection.kind === "help" ? allHelp
+      : (selection.kind === "list-backends" ? `${supportedBackendIds().join("\n")}\n`
+        : `${defaultBackends.join("\n")}\n`);
+    io.stdout.write(output);
     return 0;
   }
 

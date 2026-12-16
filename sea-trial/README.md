@@ -27,8 +27,10 @@ before a fixture starts. `--backend <id>` overrides `OAR_TEST`,
 `--concurrency <n>` overrides `OAR_TEST_CONCURRENCY`, and
 `--require-available` has the same effect as `OAR_TEST_REQUIRE_AVAILABLE=1`.
 Concurrency must be a positive safe integer. `--list` prints case ids and
-`--help` prints all options; neither starts a backend. Invalid invocations print
-a concise diagnostic without a stack trace.
+`--help` prints all options; neither starts a backend. `--list-backends` prints
+the sorted union of registry runtimes and fixture selectors without probing an
+installation, starting a fixture, or creating artifacts. Invalid invocations
+print a concise diagnostic without a stack trace.
 
 `pnpm tsx sea-trial/all.ts [<backend>...]` retains its bounded multi-process
 execution and accepts repeated `--backend`, `--case`, `--concurrency`, and
@@ -55,7 +57,9 @@ finalized. Unexpected worker failures wait for active peers before cleanup,
 and an unwritable combined report is a concise batch failure. Both commands
 return through `process.exitCode`, allowing buffered output to flush; all
 selected backends stop their fixtures on success and failure. `all.ts --list`
-prints the default backend set without creating a run directory.
+prints the default backend set without creating a run directory;
+`all.ts --list-backends` prints the same complete supported set as the single
+backend command.
 
 A rejected session open records `session_open_failed` with the case ID and the
 adapter's error. When the ACP process exits during startup, this preserves

@@ -16,6 +16,7 @@ Options:
   --concurrency <n>    maximum concurrent cases (overrides OAR_TEST_CONCURRENCY)
   --require-available  fail instead of skipping an unavailable backend
   --list               list case ids without starting a backend
+  --list-backends      list every supported backend id without starting one
   --help               show this help without starting a backend
 `;
 
@@ -29,6 +30,7 @@ Options:
   --concurrency <n>    maximum concurrent backend processes (default: half the cores, capped at 4)
   --require-available  fail instead of skipping an unavailable backend
   --list               list the default backends without starting them
+  --list-backends      list every supported backend id without starting one
   --help               show this help without starting a backend
 `;
 
@@ -47,8 +49,10 @@ export interface AllSelection extends RunSelection {
   readonly backends: readonly string[];
 }
 
-export type SeaTrialArgs = SeaTrialSelection | { readonly kind: "help" | "list" };
-export type AllArgs = AllSelection | { readonly kind: "help" | "list" };
+interface InformationArgs { readonly kind: "help" | "list" | "list-backends" }
+
+export type SeaTrialArgs = SeaTrialSelection | InformationArgs;
+export type AllArgs = AllSelection | InformationArgs;
 
 function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
@@ -77,10 +81,12 @@ export function parseSeaTrialArgs(args: readonly string[], env: NodeJS.ProcessEn
       concurrency: { type: "string" },
       "require-available": { type: "boolean" },
       list: { type: "boolean" },
+      "list-backends": { type: "boolean" },
       help: { type: "boolean" },
     },
   });
   if (values.help === true) { return { kind: "help" }; }
+  if (values["list-backends"] === true) { return { kind: "list-backends" }; }
   if (values.list === true) { return { kind: "list" }; }
   return {
     kind: "run",
@@ -104,10 +110,12 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
       concurrency: { type: "string" },
       "require-available": { type: "boolean" },
       list: { type: "boolean" },
+      "list-backends": { type: "boolean" },
       help: { type: "boolean" },
     },
   });
   if (values.help === true) { return { kind: "help" }; }
+  if (values["list-backends"] === true) { return { kind: "list-backends" }; }
   if (values.list === true) { return { kind: "list" }; }
   const backends = unique([...positionals, ...values.backend ?? []]);
   environmentConcurrency(env.OAR_TEST_CONCURRENCY);
