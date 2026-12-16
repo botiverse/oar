@@ -35,7 +35,7 @@ test("matching summary lines are bounded while the raw log stays complete", asyn
     runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
   }, () => log, launch);
   await ready.promise;
-  const text = Array.from({ length: 1005 }, (_, index) => `FAIL case-${index}\n`).join("");
+  const text = `${Array.from({ length: 1005 }, (_, index) => `FAIL case-${index}\n`).join("")}mock: 0 passed, 0 skipped, 1005 failed\n`;
   const stdoutEnded = once(stdout, "end");
   const stderrEnded = once(stderr, "end");
   stdout.end(text);
@@ -47,6 +47,6 @@ test("matching summary lines are bounded while the raw log stays complete", asyn
   expect(result.summary).toHaveLength(1001);
   expect(result.summary[0]).toBe("FAIL case-0");
   expect(result.summary[999]).toBe("FAIL case-999");
-  expect(result.summary[1000]).toBe("... 5 matching summary lines omitted");
+  expect(result.summary[1000]).toBe("... 6 matching summary lines omitted");
   expect(raw).toBe(text);
 });

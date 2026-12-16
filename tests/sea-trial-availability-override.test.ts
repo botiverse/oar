@@ -67,7 +67,7 @@ test("a batch child receives the negative flag when its inherited environment re
   expect(args).not.toContain("--require-available");
   const stdoutEnded = once(stdout, "end");
   const stderrEnded = once(stderr, "end");
-  stdout.end();
+  stdout.end("mock: 0 passed, 0 skipped, 0 failed\n");
   stderr.end();
   await Promise.all([stdoutEnded, stderrEnded]);
   child.emit("close", 0, null);

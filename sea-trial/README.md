@@ -69,7 +69,10 @@ across UTF-8 chunk boundaries, and summary decoding is incremental. At most
 count; the full output log is unchanged. Child stdio errors also produce a null
 exit code rather than escaping the per-backend
 boundary. A backend finishes only after its stdio closes and its output log is
-finalized. Unexpected worker failures wait for active peers before cleanup,
+finalized. A child that exits without a recognized result or availability
+summary is a protocol failure even when its process exit code is zero; the
+diagnostic is retained in both the batch summary and output log. Unexpected
+worker failures wait for active peers before cleanup,
 and an unwritable combined report is a concise batch failure. Reports are written
 to a private (`0600` on POSIX) temporary file in the same directory and
 atomically renamed. A failed exclusive create leaves an existing colliding file
