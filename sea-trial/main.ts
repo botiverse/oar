@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url";
 import { trialCases } from "./cases/suite.js";
 import { parseSeaTrialArgs, seaTrialHelp } from "./cli.js";
 import { selectBackend, type Backend } from "./harness/backends.js";
-import { isBackendId } from "./harness/backend-ids.js";
+import { isBackendId, supportedBackendIds } from "./harness/backend-ids.js";
 import { runSuite } from "./harness/runner.js";
 import { openTrace } from "./harness/trace.js";
 import { runtimeUnderTest } from "./harness/subject.js";
@@ -54,7 +54,10 @@ export async function runSeaTrial(
   })();
   if (selection === null) { return 1; }
   if (selection.kind !== "run") {
-    io.stdout.write(selection.kind === "help" ? seaTrialHelp : `${trialCases.map(testCase => testCase.id).join("\n")}\n`);
+    const output = selection.kind === "help" ? seaTrialHelp
+      : (selection.kind === "list-backends" ? `${supportedBackendIds().join("\n")}\n`
+        : `${trialCases.map(testCase => testCase.id).join("\n")}\n`);
+    io.stdout.write(output);
     return 0;
   }
 
