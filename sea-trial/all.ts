@@ -80,7 +80,7 @@ export async function runAll(
       const results = await deps.runBackends(selection.backends, async target => {
         if (selection.failFast && failedTarget !== undefined) {
           return {
-            target, code: null, durationMs: 0, signal: null,
+            target, code: null, skippedAfter: failedTarget, durationMs: 0, signal: null,
             summary: [`not run: fail-fast after ${failedTarget}`],
           };
         }
@@ -109,10 +109,11 @@ export async function runAll(
   const { runDir, results } = completed;
 
   for (const result of results) {
-    io.stdout.write(`── ${result.target} ${result.code === 0 ? "✓" : "✗"}\n`);
+    const status = result.skippedAfter === undefined ? (result.code === 0 ? "✓" : "✗") : "NOT RUN";
+    io.stdout.write(`── ${result.target} ${status}\n`);
     for (const line of result.summary) { io.stdout.write(`   ${line}\n`); }
   }
-  const failed = results.filter(result => result.code !== 0);
+  const failed = results.filter(result => result.code !== 0 && result.skippedAfter === undefined);
   io.stdout.write(`artifacts: ${runDir}\n`);
   try {
     writeFileSync(path.join(runDir, "report.json"), `${JSON.stringify({

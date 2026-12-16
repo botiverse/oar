@@ -58,10 +58,13 @@ test("fail-fast skips new launches and retains explicit report results", async (
   const report: unknown = JSON.parse(readFileSync(path.join(runDir, "report.json"), "utf8"));
   expect(report).toMatchObject({ results: [
     { target: "mock", code: 1, summary: ["primary failure"] },
-    { target: "scripted", code: null, summary: ["not run: fail-fast after mock"] },
-    { target: "qwen-aimock", code: null, summary: ["not run: fail-fast after mock"] },
+    { target: "scripted", code: null, skippedAfter: "mock", summary: ["not run: fail-fast after mock"] },
+    { target: "qwen-aimock", code: null, skippedAfter: "mock", summary: ["not run: fail-fast after mock"] },
   ] });
+  expect(out.stdout()).toContain("── scripted NOT RUN");
   expect(out.stdout()).toContain("not run: fail-fast after mock");
+  expect(out.stdout()).toContain("FAILED: mock\n");
+  expect(out.stdout()).not.toContain("FAILED: mock,");
 });
 
 test("an active peer finishes while later targets remain unlaunched", async () => {
@@ -91,4 +94,39 @@ test("an active peer finishes while later targets remain unlaunched", async () =
   expect(await run).toBe(1);
   expect(peerFinished).toBe(true);
   expect(calls).toEqual(["mock", "scripted"]);
+});
+
+test("a rejected launch remains a failure while later targets are only not run", async () => {
+  const runDir = tempDir();
+  const out = output();
+  expect(await runAll(["mock", "scripted", "qwen-aimock", "--fail-fast", "--concurrency", "1"], {}, out.io, {
+    resolveRunDir: () => runDir,
+    execute: async () => { throw new Error("spawn failed"); },
+  })).toBe(1);
+  const report: unknown = JSON.parse(readFileSync(path.join(runDir, "report.json"), "utf8"));
+  // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- The exact report shape is asserted below.
+  const checked = report as { runDir: string; durationMs: number; results: { durationMs: number }[] };
+  expect(checked).toStrictEqual({
+    runDir,
+    durationMs: checked.durationMs,
+    results: [
+      {
+        target: "mock", code: null, signal: null, durationMs: checked.results[0]?.durationMs,
+        summary: ["error: spawn failed"],
+      },
+      {
+        target: "scripted", code: null, skippedAfter: "mock", signal: null, durationMs: 0,
+        summary: ["not run: fail-fast after mock"],
+      },
+      {
+        target: "qwen-aimock", code: null, skippedAfter: "mock", signal: null, durationMs: 0,
+        summary: ["not run: fail-fast after mock"],
+      },
+    ],
+  });
+  expect(Number.isSafeInteger(checked.durationMs)).toBe(true);
+  expect(Number.isSafeInteger(checked.results[0]?.durationMs)).toBe(true);
+  expect(out.stdout()).toContain("── scripted NOT RUN");
+  expect(out.stdout()).toContain("FAILED: mock\n");
+  expect(out.stdout()).not.toContain("FAILED: mock,");
 });

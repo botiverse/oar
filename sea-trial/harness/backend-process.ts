@@ -12,6 +12,7 @@ export interface BackendProcessResult {
   readonly code: number | null;
   readonly summary: readonly string[];
   readonly signal?: NodeJS.Signals | null;
+  readonly skippedAfter?: string;
 }
 
 export interface BackendProcessOptions {
