@@ -74,7 +74,7 @@ only decides whether a 401 is reported as `Invalid API key (from env var …)`.
 | Tool execution | With `clientCapabilities.terminal: false`, `bash` runs inside `vibe-acp` and the tool result is the usual `{command, returncode, stdout, stderr, timed_out, was_truncated}` JSON. |
 | `terminal` capability | Declaring `clientCapabilities.terminal: true` changes nothing: no `terminal/create` (or any `terminal/*`) frame arrives, and `bash` still runs inside the agent. |
 | Permission, `ask` policy | `session/request_permission` with `params {sessionId, toolCall: {toolCallId}, options: [allow_once, allow_always (session), allow_always_permanent, reject_once]}` and **request id `0`**. In a session that answered one request `allow_always` the command ran (`stdout` in the tool result); in a session that answered its one request `cancelled` the tool result was `tool_denied` ("Tool execution denied by approval callback") and the command did not run. Each scenario was one fresh session and answered exactly one request. |
-| Concurrency | A second `session/prompt` mid-turn fails `-32603 A turn is already running`: no queue, so no `steer`. |
+| Concurrency | A second `session/prompt` mid-turn fails `-32603 A turn is already running` on 3.2.1, `-31010 A prompt is already running in this session` on 3.2.3 (`TURN_ALREADY_RUNNING`, `vibe/acp/exceptions.py`): no ACP queue and no ACP `steer`. Vibe's own app server does steer (`turn/steer`, `session/turn/queue/steer`) — [Steering](../../docs/runtimes/vibe.md#steering). |
 | `session/cancel`, idle agent | Ends the running prompt with `stopReason: "cancelled"` and a zeroed `usage`; measured settle 19 ms and 18 ms. |
 | `session/cancel`, tool command running | A `bash sleep 25` tool call is one child process of `vibe-acp`. `session/cancel` settled in ~1.0 s with `stopReason: "cancelled"`, and that process was gone 1 s later: the agent ends the command its tool is running. What the agent does for a command that outlives its tool call (a background `&` job) was not measured. |
 | Process topology | No child process while a turn runs without a tool command (`/proc/<pid>/task/<pid>/children` empty): `vibe-acp` is its own app server, and a running tool command is its child (row above). Closing stdin exits `0` in ~2.5 s; nothing is left behind. |
@@ -105,7 +105,9 @@ only decides whether a 401 is reported as `Invalid API key (from env var …)`.
   otherwise), and `effort` is checked **against the levels the target model advertises on the `model` option,
   before anything is switched**, then against the menu the switch answer reports: Vibe echoes back any `thinking`
   value it is given. `listModels` reports each model's own levels.
-- No `steer` (`-32603 A turn is already running`), `queue: {durable: false}`, `attribution: "opaque"`.
+- No `steer`: the ACP prompt is refused while a turn runs (`-32603` on 3.2.1, `-31010` on 3.2.3) and
+  `vibe-acp` forwards nothing from the app server's own `turn/steer`
+  ([Steering](../../docs/runtimes/vibe.md#steering)). `queue: {durable: false}`, `attribution: "opaque"`.
 - No `terminalShellCommand`: the agent never forwards terminal commands. `endTurnProcessesOnAbort` stays refused:
   the agent ends a cancelled turn's command itself, and OAR reads no per-turn process tree.
 - `resumeKeepsSessionCwd: true`: `session/list` lists the saved `cwd`, and the load-elsewhere behaviour is unverified.
@@ -116,8 +118,12 @@ only decides whether a 401 is reported as `Invalid API key (from env var …)`.
 - `mcpServers` is supported (stdio and http), `mcpServerCredentials` stays refused (no evidence that a credential in
   an `env`/`headers` entry stays out of Vibe's own logs and descriptor cache).
 - MCP tools arrive through code mode, so nothing in the adapter may look for flat MCP tool names.
-- `authStatus` is a local read of the places Vibe 3.2.1 reads a credential (its `core/config`, `setup/auth` and
-  `utils/{keyring,token_store}.py`): the `api_key_env_var` of a provider (`MISTRAL_API_KEY` for the built-in one)
-  in the process environment, then `$VIBE_HOME/.env`; an API key entered at setup, a browser sign-in and an OIDC
-  session live in the OS keyring (`ai.mistral.vibe`, `ai.mistral.vibe.oidc`). Vibe validates none of them before a
-  turn and answers no status query, so a found key is `unknown` with a `configured` label.
+- `authStatus` asks Vibe for its own report, `_auth/status` — the extension name carries ACP's `_` prefix; the bare
+  `auth/status` is `-32601`. 3.2.3 answers `{authenticated, authState, signOutAvailable, customDomain,
+  customDomainLocked, configError}` without a session, and a stored sign-in is `logged_in`: `initialize` is 2.5 to
+  3.3 s cold, so a status read starts one `vibe-acp` process under a 30 s bound. A build with no such query (3.2.1)
+  falls back to a local read of the places Vibe reads a credential (its `core/config`, `setup/auth` and
+  `utils/{keyring,token_store}.py`): the `api_key_env_var` of a provider (`MISTRAL_API_KEY` for the built-in one) in
+  the process environment, then `$VIBE_HOME/.env`, with a key entered at setup, a browser sign-in and an OIDC session
+  in the OS keyring (`ai.mistral.vibe`, `ai.mistral.vibe.oidc`). There a found key is presence only, so `unknown`
+  with a `configured` label.
