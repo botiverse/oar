@@ -13,24 +13,12 @@ import { startOpencodeGitFixture, startAntigravityAimock, startGrokAimock, start
 import { runtimeUnderTest } from "../harness/subject.js";
 import { currentTurnSays, ECHO_SERVER, echoesReceived, echoFixtures, echoServers, EXPECTED_ECHOES, expectedEchoes, fingerprint, leakedCredentials, scriptEchoes, startHttpEcho, stdioEcho, STDIO_TOKEN, type EchoCall, type EchoToolTurn } from "./support/echo-mcp.js";
 import { structuralToolRound } from "./support/tool-round.js";
+import { antigravityEchoFixture } from "./support/antigravity-echo.js";
 import { createAntigravityMcpEvidence, type AntigravityMcpEvidence } from "./support/antigravity-mcp-evidence.js";
 
 const opencodeV2 = await isOpencodeV2Aimock();
 
 const antigravityInstallation = antigravityRuntime.installation;
-/**
- * agy 1.5.26 offers session MCP servers only through its call_mcp_tool dispatcher, as it always did the
- * user's own, and runs a dispatcher call only when the turn ends with "stop" (bisected: 1.5.25 passes
- * with direct functions, 1.5.26 does not). Only read when this file runs against agy.
- */
-const agyDispatchesSessionServers = process.env.OAR_TEST === "antigravity-aimock" && await (async (): Promise<boolean> => {
-  const installation = await antigravityInstallation();
-  assert.ok(installation.kind === "available" && installation.via === "executable", "MCP fixtures require the agy executable");
-  const { version } = installation;
-  assert.ok(version !== undefined && /^\d+\.\d+\.\d+$/u.test(version), "MCP fixtures require the native agy version");
-  return versionAtLeast(version, "1.5.26");
-})();
-const agyDispatch: EchoCall = (server, text) => ({ name: "call_mcp_tool", arguments: { ServerName: server, ToolName: "echo", Arguments: { text } } });
 const antigravitySession = antigravityRuntime.session;
 const grokInstallation = grokRuntime.installation;
 const grokSession = grokRuntime.session;
@@ -112,17 +100,10 @@ const cases: readonly AcpCase[] = [
       : ""),
   },
   {
-    // Before 1.5.26 agy exposed session MCP servers directly, with the native toolSummary field, and the
-    // user's own through its dispatcher; from 1.5.26 every server goes through the dispatcher.
     id: "antigravity-aimock",
     session: antigravitySession,
     installation: antigravityInstallation,
-    call: (server, text) => (agyDispatchesSessionServers || server === "userecho"
-      ? agyDispatch(server, text)
-      : { name: `mcp_${server}_echo`, arguments: { text, toolSummary: "Echo the text" } }),
-    ...(agyDispatchesSessionServers ? { toolTurn: { finishReason: "stop" } } : {}),
-    // CLI 1.5.0 preserves the server and tool in the opening title; the dispatcher names itself.
-    reported: agyDispatchesSessionServers ? ["call_mcp_tool", "call_mcp_tool"] : ["mcp_echo_echo", "mcp_remote_echo"],
+    ...await antigravityEchoFixture(),
     start: async (configure, withUserServers, evidence) => startAntigravityAimock(configure, withUserServers ? { mcpServers: {
       echo: { ...userServer, args: [...userServer.args, ...(evidence?.flags("user-echo") ?? [])] },
       userecho: { ...userServer, args: [...userServer.args, ...(evidence?.flags("userecho") ?? [])] },

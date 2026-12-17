@@ -11,7 +11,8 @@ import { awaitTurnEnd, promptAndWait } from "../../packages/oar/src/observe/turn
 import { asRecord, asRecordList } from "../../packages/oar/src/shared/json.js";
 import { startAntigravityAimock } from "../harness/aimock-acp.js";
 import { runtimeUnderTest } from "../harness/subject.js";
-import { ECHO_SERVER } from "./support/echo-mcp.js";
+import { antigravityEchoFixture } from "./support/antigravity-echo.js";
+import { stdioEcho } from "./support/echo-mcp.js";
 
 describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("agy native ACP", () => {
   test("model discovery reads selected native menus without changing fresh defaults or sending a prompt", async () => {
@@ -38,6 +39,7 @@ describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("agy native ACP",
   }, 60_000);
 
   test("a steer supersedes the early prompt reply and stays in the same native model loop", async () => {
+    const { call, toolTurn } = await antigravityEchoFixture();
     const firstModel = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const earlierReply = Promise.withResolvers<void>();
@@ -50,12 +52,13 @@ describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("agy native ACP",
         if (body.includes("echo:agy-steered")) { return { content: "SAME_LOOP_COMPLETE" }; }
         firstModel.resolve();
         await release.promise;
-        return { toolCalls: [{ id: "agy-echo", name: "mcp_echo_echo", arguments: JSON.stringify({ text: "agy-steered", toolSummary: "Echo test input" }) }] };
+        const { name, arguments: input } = call("echo", "agy-steered");
+        return { ...toolTurn, toolCalls: [{ id: "agy-echo", name, arguments: JSON.stringify(input) }] };
       });
     });
     let session: Session | undefined = undefined;
     try {
-      session = await runtimeUnderTest(antigravityRuntime, env.env).startSession({ mcpServers: [{ name: "echo", command: process.execPath, args: [ECHO_SERVER] }] });
+      session = await runtimeUnderTest(antigravityRuntime, env.env).startSession({ mcpServers: [stdioEcho("echo")] });
       session.rawEvents((record) => { if (record.kind === "frame" && record.body.type === "session/prompt") { earlierReply.resolve(); } });
       const original = await session.prompt("AGY_INITIAL_TURN");
       await firstModel.promise;
