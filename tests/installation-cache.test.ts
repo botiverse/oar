@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, expect, test } from "vitest";
 import type { InstallationProbe } from "../packages/oar/src/contracts/installation.js";
 import { clearInstallationCache, executableInstallation } from "../packages/oar/src/shared/installation.js";
+import { probeWithCache, type ProbeRequest } from "../packages/oar/src/shared/installation-cache.js";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -87,18 +88,47 @@ test.skipIf(process.platform === "win32")("a different environment probes again"
   assert.equal(await runs(dir), 4);
 });
 
-test.skipIf(process.platform === "win32")("a long-lived host evicts the least recently used environment instead of growing forever", async () => {
-  const dir = await scratch();
-  const probe = executableInstallation("OAR_FIXTURE_CACHE_BIN", await fakeCli(dir, "fake-cli", "1.0.0"), [], ["--help"]);
-  for (let index = 0; index < 129; index += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- Each distinct environment fills one cache generation in deterministic order.
-    await probe({ env: { OAR_FIXTURE_HOME: String(index) } });
+function memoryRequest(index: number): ProbeRequest {
+  return { candidate: { command: process.execPath, shadowed: [] }, readiness: undefined, options: {}, env: { OAR_FIXTURE_HOME: String(index) }, budget: undefined };
+}
+
+// oxlint-disable-next-line eslint/max-statements -- Exercise eviction, recency refresh, and both cache-hit outcomes in one sequence.
+test("a long-lived host evicts the least recently used environment instead of growing forever", async () => {
+  let calls = 0;
+  const run = async (request: ProbeRequest) => {
+    calls += 1;
+    return { kind: "available", via: "executable", command: request.candidate.command, version: "1.0.0" } as const;
+  };
+  for (let index = 0; index < 2049; index += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- Fill every cache generation in deterministic order without child processes.
+    await probeWithCache(memoryRequest(index), run);
   }
-  const before = await runs(dir);
-  await probe({ env: { OAR_FIXTURE_HOME: "0" } });
-  expect(await runs(dir)).toBe(before + 2);
-  await probe({ env: { OAR_FIXTURE_HOME: "128" } });
-  expect(await runs(dir)).toBe(before + 2);
+  expect(calls).toBe(2049);
+  await probeWithCache(memoryRequest(0), run);
+  expect(calls).toBe(2050);
+  await probeWithCache(memoryRequest(2048), run);
+  await probeWithCache(memoryRequest(0), run);
+  expect(calls).toBe(2050);
+  await probeWithCache(memoryRequest(1), run);
+  expect(calls).toBe(2051);
+});
+
+test("a failed replacement probe cannot retain the stale executable version", async () => {
+  let calls = 0;
+  const run = async (request: ProbeRequest) => {
+    calls += 1;
+    return calls === 2 ? {
+      kind: "unsupported", code: "version_unsupported", via: "executable",
+      command: request.candidate.command, reason: "replacement failed", requiredVersion: "2.0.0",
+    } as const : { kind: "available", via: "executable", command: request.candidate.command, version: "1.0.0" } as const;
+  };
+  const command = await fakeCli(await scratch(), "replacement", "1.0.0");
+  const request = { ...memoryRequest(0), candidate: { command, shadowed: [] } };
+  await probeWithCache(request, run);
+  await writeFile(command, "replacement with a new file identity\n");
+  await probeWithCache(request, run);
+  await probeWithCache(request, run);
+  expect(calls).toBe(3);
 });
 
 test.skipIf(process.platform === "win32")("concurrent probes under the same step timeouts share one run", async () => {
