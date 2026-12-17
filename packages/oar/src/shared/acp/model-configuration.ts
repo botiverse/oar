@@ -17,7 +17,8 @@ export type AcpModelConfiguration = (context: AcpModelConfigurationContext) => P
 
 /** Profiles choose native selectors; shared calls own deadlines, confirmation and records. */
 // oxlint-disable-next-line eslint/max-params -- Same session opening context as profile.ts.
-export async function configureAcpModel(
+// oxlint-disable-next-line typescript/promise-function-async -- Return the native configuration promise unchanged.
+export function configureAcpModel(
   process: AcpProcess, profile: AcpSessionProfile, options: SessionOptions,
   opened: Pick<OpenedAcpSession, "response" | "sessionId" | "openMethod">,
   observe: AcpOpenObserver, updates?: AcpConfigUpdates, steps?: OpenSteps,
@@ -35,8 +36,11 @@ export async function configureAcpModel(
     const result = await applyAcpEffort(process, menu, effort, context);
     return result;
   };
-  if (profile.configureModel !== undefined) { return profile.configureModel({ options, response: opened.response, setModel, setEffort }); }
-  const response = options.model === undefined ? undefined : await setModel(options.model);
-  if (options.effort !== undefined) { await setEffort(options.effort, response); }
-  return response;
+  const configure = async (): Promise<JsonRecord | undefined> => {
+    if (profile.configureModel !== undefined) { return profile.configureModel({ options, response: opened.response, setModel, setEffort }); }
+    const response = options.model === undefined ? undefined : await setModel(options.model);
+    if (options.effort !== undefined) { await setEffort(options.effort, response); }
+    return response;
+  };
+  return updates === undefined ? configure() : updates.exclusive(configure);
 }

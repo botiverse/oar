@@ -122,3 +122,33 @@ test("the wait resolves with the notification that confirmed the value", async (
   });
   await expect(confirmed).resolves.toEqual({ sessionUpdate: "config_option_update", configOptions: [{ id: "model", currentValue: "m" }, { id: "effort", currentValue: "low" }] });
 });
+
+// oxlint-disable-next-line eslint/max-statements -- Exercise the complete overlap and confirmation ordering contract.
+test("overlapping confirmations are serialized through their native acknowledgement", async () => {
+  const updates = createAcpConfigUpdates();
+  const firstStarted = Promise.withResolvers<void>();
+  const secondStarted = Promise.withResolvers<void>();
+  const firstSignal = new AbortController();
+  const first = updates.exclusive(() => updates.confirm("session", "model", "first", async wait => {
+    firstStarted.resolve();
+    return wait(firstSignal.signal);
+  }));
+  const second = updates.exclusive(() => updates.confirm("session", "model", "second", async wait => {
+    secondStarted.resolve();
+    return wait(new AbortController().signal);
+  }));
+
+  await firstStarted.promise;
+  await Promise.resolve();
+  expect(secondStarted.promise).toBeDefined();
+  let started = false;
+  void secondStarted.promise.then(() => { started = true; });
+  await Promise.resolve();
+  expect(started).toBe(false);
+
+  updates.observe({ sessionId: "session", update: { sessionUpdate: "config_option_update", configOptions: [{ id: "model", currentValue: "first" }] } });
+  await expect(first).resolves.toEqual({ sessionUpdate: "config_option_update", configOptions: [{ id: "model", currentValue: "first" }] });
+  await secondStarted.promise;
+  updates.observe({ sessionId: "session", update: { sessionUpdate: "config_option_update", configOptions: [{ id: "model", currentValue: "second" }] } });
+  await expect(second).resolves.toEqual({ sessionUpdate: "config_option_update", configOptions: [{ id: "model", currentValue: "second" }] });
+});
