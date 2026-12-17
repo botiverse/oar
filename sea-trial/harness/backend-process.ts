@@ -51,9 +51,8 @@ function summaryReader(target: string): SummaryReader {
   let omitted = 0;
   let sawResult = false;
   const include = (line: string): void => {
-    const normalized = line.endsWith("\r") ? line.slice(0, -1) : line;
-    if (resultPattern.test(normalized) || availabilityPattern.test(normalized)) { sawResult = true; }
-    if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(normalized)) { return; }
+    if (resultPattern.test(line) || availabilityPattern.test(line)) { sawResult = true; }
+    if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { return; }
     if (summary.length < maximumSummaryLines) { summary.push(line); } else { omitted += 1; }
   };
   const accept = (text: string): void => {
