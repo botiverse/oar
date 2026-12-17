@@ -65,7 +65,7 @@ try {
       return { key, model: body?.model, reasoningEffort: asRecord(body?.reasoning)?.effort };
     }).filter((entry) => entry.key !== undefined);
   const settingsIndex = fixture.events.findIndex((event) => event.method === "thread/settings/updated"
-    && event.params.threadId === threadId);
+    && event.params.threadId === threadId && asRecord(event.params.threadSettings)?.effort === "high");
   const queuedTurnIndex = fixture.events.findIndex((event) => event.method === "turn/started"
     && event.params.threadId === threadId && asRecord(event.params.turn)?.id !== firstTurnId);
 
