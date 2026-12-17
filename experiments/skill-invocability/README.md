@@ -18,7 +18,7 @@ absence, are retained in [native-observations.json](native-observations.json).
 | Codex 0.169.0 | App-server `skills/list` | No direct-invocation metadata, even for true/false frontmatter controls; omitted |
 | Cursor SDK 1.4.1 | Copied SDK's unchanged skill-discovery implementation and native `toJson()` | No direct-invocation metadata for true/false controls; omitted |
 | Kimi 2.4.1 and 2.6.2 | Native Web workspace skill catalog | No direct-invocation metadata; `disable_model_invocation` is separate; omitted |
-| OpenCode 1.19.5 and 2.2.7 | v1 `debug skill`; v2 `/api/skill` after provider activation | Skill rows omit invocation metadata; v1 has a separate command catalog with collisions; v2 `autoinvoke` is separate; omitted |
+| OpenCode 1.19.5/1.19.6 and v2 | v1 direct `/oar-default` prompt expansion; v2 version-specific controls | v1 reports true from verified skill-body invocation, including invocation frontmatter controls and a same-name custom-command collision. v2 stays unknown: 2.2.5 produced no body and 2.4.6 invoked directly; no threshold inferred |
 
 Claude already reports this field from its native initialization command
 catalog, including explicit negative membership where the native source is
@@ -27,11 +27,12 @@ verified. Its mapping is unchanged; see the
 CodeBuddy, Pi Durable and Qoder do not implement `skills()` in this revision;
 this change does not introduce new inventory readers.
 
-OpenCode stays unknown in this change. The separate [command controls and
-timings](opencode-commands.json) show that v1 offers all four fixture skills as
-commands, but a same-named custom command changes its native source from
-`skill` to `command` while the skill remains loaded. V2 lists only `init`,
-`review` and `goal`; that alone does not prove its skills are non-invocable.
+OpenCode v1 now reports direct invocation from the native prompt-expansion
+control, not from catalog membership alone. The separate [command controls and
+timings](opencode-commands.json) show that a same-named custom command changes
+its native source from `skill` to `command` while the skill remains loaded. V2
+stays unknown: 2.2.5 returned an empty result for the direct control while
+2.4.6 supplied the skill body; no invocation threshold is inferred.
 [Follow-up #938](https://github.com/botiverse/oar/issues/938) tracks the join and
 its cost: a v1 server through command response took 1.30 s median across three
 fresh-home runs, in addition to the existing debug query. No extra server is

@@ -15,6 +15,7 @@ function projectSkills(value: unknown, major: 1 | 2): SkillEntry[] {
     return {
       name: named(skill), ...textField("description", skill.description),
       ...(path === "<built-in>" ? { source: "builtin" } : { path }),
+      ...(major === 1 ? { userInvocable: true } : {}),
       ...boolField("disableModelInvocation", typeof skill.autoinvoke === "boolean" ? !skill.autoinvoke : undefined),
     };
   });

@@ -40,6 +40,7 @@ test("v2 reads skills only after native activation settles and omits bodies", as
   serve([{ id: "review", name: "Review", description: "Check", path: "/project/.agents/skills/review/SKILL.md", autoinvoke: false, content: "PRIVATE BODY" }]);
   const result = await opencodeRuntime.skills(installation, { cwd: "/project", env: readerEnvironment() });
   expect(result).toMatchObject({ kind: "ok", view: "discovered", partial: false, items: [{ name: "Review", description: "Check", path: "/project/.agents/skills/review/SKILL.md", disableModelInvocation: true }] });
+  if (result.kind === "ok") { expect(result.items.every(item => item.userInvocable === undefined)).toBe(true); }
   expect(paths).toEqual(["/api/provider", "/api/plugin", "/api/skill"]);
   expect(spawn.mock.calls[0]?.[1]).toEqual(["serve", "--hostname", "127.0.0.1", "--port", "0"]);
   expectReaderEnvironment(spawn.mock.calls[0]?.[2]?.env);
@@ -114,7 +115,10 @@ test("v1 debug skill returns native metadata and builtin provenance", async () =
   });
   const result = await opencodeRuntime.skills({ ...installation, version: "1.18.30" }, { cwd: "/project", env: readerEnvironment() });
   expect(result).toMatchObject({ kind: "ok", view: "discovered", items: [{ name: "builtin", source: "builtin", scope: "builtin" }, { name: "shared", path: "/home/.claude/skills/shared/SKILL.md" }] });
-  if (result.kind === "ok") { expect(result.items[0]).not.toHaveProperty("path"); }
+  if (result.kind === "ok") {
+    expect(result.items[0]).not.toHaveProperty("path");
+    expect(result.items.every(item => item.userInvocable === true)).toBe(true);
+  }
   expect(versionRun.mock.calls[0]?.[1]).toEqual(["debug", "skill"]);
   expectReaderEnvironment(versionRun.mock.calls[0]?.[2]?.env);
   expect(spawn).not.toHaveBeenCalled();

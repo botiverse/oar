@@ -1572,7 +1572,12 @@ Native filesystem paths are kept, including shared `.claude/skills` and
 `source: "builtin"` with no `path`; v2 keeps its native path, including
 `skill://` URIs, without inventing an origin field. Native `autoinvoke: false`
 maps to
-`disableModelInvocation: true`. No skill body is returned.
+`disableModelInvocation: true`. No skill body is returned. V1 reports
+`userInvocable: true` from the verified `/oar-default` prompt-expansion control,
+including invocation frontmatter controls and same-name custom-command
+collisions. V2 leaves that field unknown: 2.2.5 returned an empty result for
+the direct control while 2.4.6 supplied the skill body, so no version threshold
+is inferred.
 
 An empty catalog is accepted after readiness, without requiring a nonempty
 provider or skill list. V2 failed plugins mark the result partial; activation
