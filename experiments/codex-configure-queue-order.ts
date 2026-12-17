@@ -78,9 +78,9 @@ try {
     providerRequests,
     settingsBeforeQueuedTurn: settingsIndex !== -1 && queuedTurnIndex !== -1 && settingsIndex < queuedTurnIndex,
   };
-  assert.deepEqual(baselineSettings, {}, "Codex baseline settings update should acknowledge with an empty result");
+  assert.deepStrictEqual(baselineSettings, {}, "Codex baseline settings update should acknowledge with an empty result");
   assert.equal(asRecord(queued.queuedSubmission)?.clientUserMessageId, "queued-follow-up", "Codex must accept the native queue entry");
-  assert.equal(settings, {}, "Codex settings update should acknowledge with an empty result");
+  assert.deepStrictEqual(settings, {}, "Codex settings update should acknowledge with an empty result");
   assert.equal(providerRequests.length >= 2, true, "both provider turns must be observed");
   assert.equal(providerRequests[0]?.reasoningEffort, "low", "the active turn must use the baseline effort");
   assert.equal(providerRequests.at(-1)?.reasoningEffort, "high", "the already queued turn must use the later effort");
@@ -88,6 +88,7 @@ try {
 } catch (error) {
   report.error = String(error);
   process.exitCode = 1;
+  process.stderr.write(`${report.error}\n`);
 } finally {
   report.events = fixture.events;
   report.provider = fixture.provider.raw;
@@ -96,4 +97,6 @@ try {
   await fixture.stop();
 }
 
-process.stdout.write(`${JSON.stringify(report.observations, null, 2)}\n`);
+if (report.error === undefined) {
+  process.stdout.write(`${JSON.stringify(report.observations, null, 2)}\n`);
+}
