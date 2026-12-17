@@ -82,8 +82,14 @@ try {
   assert.equal(asRecord(queued.queuedSubmission)?.clientUserMessageId, "queued-follow-up", "Codex must accept the native queue entry");
   assert.deepStrictEqual(settings, {}, "Codex settings update should acknowledge with an empty result");
   assert.equal(providerRequests.length >= 2, true, "both provider turns must be observed");
-  assert.equal(providerRequests[0]?.reasoningEffort, "low", "the active turn must use the baseline effort");
-  assert.equal(providerRequests.at(-1)?.reasoningEffort, "high", "the already queued turn must use the later effort");
+  const [firstRequest] = providerRequests;
+  const lastRequest = providerRequests.at(-1);
+  assert.equal(firstRequest?.key, "hold", "the first provider request must belong to the active turn");
+  assert.equal(firstRequest.reasoningEffort, "low", "the active turn must use the baseline effort");
+  assert.equal(lastRequest?.key, "queued", "the final provider request must belong to the queued turn");
+  assert.equal(lastRequest.reasoningEffort, "high", "the already queued turn must use the later effort");
+  assert.notEqual(settingsIndex, -1, "settings notification must be observed");
+  assert.notEqual(queuedTurnIndex, -1, "queued turn start must be observed");
   assert.equal(settingsIndex < queuedTurnIndex, true, "settings notification must precede queued turn start");
 } catch (error) {
   report.error = String(error);
@@ -93,8 +99,11 @@ try {
   report.events = fixture.events;
   report.provider = fixture.provider.raw;
   report.calls = fixture.calls;
-  await writeFile(path.join(output, "evidence.json"), `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
-  await fixture.stop();
+  try {
+    await writeFile(path.join(output, "evidence.json"), `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
+  } finally {
+    await fixture.stop();
+  }
 }
 
 if (report.error === undefined) {

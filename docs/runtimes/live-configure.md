@@ -23,7 +23,7 @@ runtime starts its MCP servers again.
 | codex 0.155.1 | `thread/settings/update {threadId, model}` (experimental API, which OAR enables; OAR already uses it at open to set a resumed thread's effort) | `thread/settings/update {threadId, effort}` | reply `{}`, then `thread/settings/updated {threadSettings: {model, effort, ...}}` | native (`thread/queue/add`): a drained submission runs the thread's current settings |
 | grok 1.0.41 | `session/set_model` or `session/set_config_option {configId: "model"}` | `session/set_config_option {configId: "reasoning_effort"}` | the answer's `configOptions` (current values), a `config_option_update` push, and `_x.ai/session_notification model_changed {model_id, reasoning_effort}` | adapter-held (OAR drains one prompt per turn end) |
 | kimi 2.0.0 | `session/set_model` (also a `model` config option) | `session/set_config_option {configId: "thinking"}` | the answer's `configOptions` and a `config_option_update` push | adapter-held |
-| pi SDK 0.84.2 | `AgentSession.setModel(model)` | `AgentSession.setThinkingLevel(level)` | `thinking_level_changed {level}`; `AgentSession.model` / `thinkingLevel` getters | adapter-held (OAR starts the next held input at `agent_settled`) |
+| pi SDK 1.9.0 / RPC | `AgentSession.setModel(model)` / RPC `set_model {provider, modelId}` | `AgentSession.setThinkingLevel(level)` / RPC `set_thinking_level {level}` | `thinking_level_changed {level}`; `AgentSession.model` / `thinkingLevel` getters (`get_state` over RPC) | adapter-held (OAR starts the next held input at `agent_settled`) |
 | cursor `@cursor/sdk` 1.0.35 (SDK types only, not probed) | `agent.send(message, { model })`, per run | the same selection's reasoning parameter (`effort`, `reasoning` or `reasoning_effort` by model family) | `agent.model`, updated after each successful `send({ model })`; each `run.wait()` answers with the run's `model` | adapter-held (OAR sends the next held input as a new run when the current one ends) |
 
 Probed, token-free:
@@ -58,11 +58,23 @@ Probed, token-free:
   the new model (grok-4.5 offers high/medium/low where grok-4.7 adds xhigh;
   kimi-k2.5 offers off/on/low where k3 offers low/high/max), keeping a level
   the new menu still has. An unknown value is refused `-32602 Invalid params`.
-- **pi:** both setters write pi's *global* settings as the user's new default
-  (`settingsManager.setDefaultModelAndProvider`, `setDefaultThinkingLevel`
-  when the level changes; agent-session.js 0.84.2), besides appending
-  `model_change` / `thinking_level_change` to the session file.
-  `setThinkingLevel` clamps to the model's levels as creation does.
+- **pi:** on 0.84.2 both setters rewrote pi's *global* settings as the user's
+  new default (`settingsManager.setDefaultModelAndProvider`,
+  `setDefaultThinkingLevel` when the level changed). From 0.84.3 onward
+  (re-verified on 1.9.0 in
+  [`experiments/pi-live-configure-settings.ts`](../../experiments/pi-live-configure-settings.ts),
+  above OAR's 1.4.0 RPC floor), embedded `AgentSession.setModel` /
+  `setThinkingLevel` default `options.persist` to `false` (writing
+  `settings.json` only when `{ persist: true }` is passed explicitly), while
+  subprocess `--mode rpc` `set_model` / `set_thinking_level` accept no
+  `persist` flag and are unconditionally session-scoped. Both leave
+  `settings.json` byte-identical, besides appending `model_change` /
+  `thinking_level_change` to a persistent session file. Note that `setModel`
+  resolves the target model's thinking level from per-model or global defaults
+  in `settings.json` before falling back to the session's current
+  `thinkingLevel`, then clamps to the model's supported levels: a model-only
+  live change on pi must re-apply an unpersisted session effort if it is meant
+  to survive the model switch.
 
 Not probed anywhere: a change *during* a turn (claude and ACP accept the
 request at any time, but when it reaches the running model calls is unknown;
@@ -73,7 +85,7 @@ change racing a queued input.
 
 The latter race now has a deterministic native probe in
 [`experiments/codex-configure-queue-order.ts`](../../experiments/codex-configure-queue-order.ts).
-On Codex CLI 0.177.4 for Windows x64, using the local aimock provider, the
+On Codex CLI 0.177.4 for Windows x64, using the local aimock provider,
 the probe first set the thread to `low`, held one turn, admitted a native
 `thread/queue/add`, then issued `thread/settings/update { effort: "high" }`
 while the first turn was still active. The queued turn's Responses request
@@ -96,17 +108,20 @@ prevents this mutation. OAR still does not expose the public control.
   settings. It would be consumed unrecorded, as at open
   ([decision](../design/decisions.md#recording-claudes-effort-read-back-2026-09-29)),
   and claude's `effort()` would stay null.
-- **Turn boundaries and queues.** A change applied while idle must still be
-  ordered against queued input. On the adapter-held queues (claude, grok,
-  kimi, pi, cursor) the adapter drains the next held input at the turn end, so a
-  configure accepted before a drain must be sent (and answered) before that
-  drain's prompt; a configure issued mid-turn waits for the boundary or is
-  refused `busy`. Codex holds its queue natively and `thread/settings/update`
-  already governs a drained submission, so there the ordering is codex's own.
-- **Where the setter has side effects.** pi's setters rewrite the user's
-  global defaults; a configure through them would need that accepted as pi's
-  semantics or avoided by other means. The restart path passes creation-time
-  options, which write only the session file.
+- **Turn boundaries and queues.** Every accepted input must keep the settings
+  in force when it was admitted. On the adapter-held queues (claude, grok,
+  kimi, pi, cursor) the adapter drains one held input at each turn end, while
+  codex's native `thread/queue/add` drains without snapshotting thread settings
+  and would be retroactively mutated by an earlier `thread/settings/update`
+  (see `experiments/codex-configure-queue-order.ts` above). Refusing
+  `configure` with `busy` while a turn is active or queued input is pending (or
+  deferring it behind all already queued inputs at an explicit idle boundary)
+  preserves causal ordering across both queue models.
+- **Where the setter has side effects.** pi 0.84.2 rewrote the user's global
+  defaults on every setter call, which blocked an early design; from 0.84.3
+  onward (including OAR's 1.4.0 RPC floor and 1.9.0 SDK) embedded setters
+  default `options.persist` to `false` and RPC setters never persist to
+  `settings.json`, recording only session transcript entries when persistent.
 - **Resume semantics stay separate.** Asked for nothing, codex, grok and kimi
   restore the level the session last ran with; pi restores the level its
   session file recorded, and an explicit level on resume is not recorded;
