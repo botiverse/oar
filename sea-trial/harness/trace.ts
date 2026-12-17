@@ -46,7 +46,19 @@ function isAlreadyExists(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "EEXIST";
 }
 
-interface TraceOptions { readonly publish?: boolean; readonly env?: NodeJS.ProcessEnv }
+interface TraceSelection {
+  readonly cases: readonly string[];
+  readonly requestedConcurrency: number | null;
+  readonly backendConcurrency: number | null;
+  readonly effectiveConcurrency: number;
+  readonly requireAvailable: boolean;
+}
+
+interface TraceOptions {
+  readonly publish?: boolean;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly selection?: TraceSelection;
+}
 
 export function openTrace(backend: string, options: TraceOptions = {}): string {
   closeTrace();
@@ -64,7 +76,10 @@ export function openTrace(backend: string, options: TraceOptions = {}): string {
   })();
   const { descriptor, destination } = opened;
   try {
-    writeFileSync(descriptor, `${JSON.stringify({ at: Date.now(), kind: "run_started", backend })}\n`);
+    writeFileSync(descriptor, `${JSON.stringify({
+      at: Date.now(), kind: "run_started", backend,
+      ...(options.selection === undefined ? {} : { selection: options.selection }),
+    })}\n`);
     activeTrace = { descriptor };
     return destination;
   } catch (error) {

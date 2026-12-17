@@ -112,11 +112,21 @@ async function runSeaTrialInternal(
       writeOutput(io, outputError, `${target}: not available (${installation?.kind ?? "no probe"}), ${required ? "failing" : "skipping"}\n`);
       exitCode = required ? 1 : 0;
     } else {
-      const tracePath = deps.openTrace(target, { publish: true, env });
-      tracedBackend = target;
-      await backend.beforeSuite?.(installation);
       const concurrency = selection.concurrency === undefined ? backend.concurrency
         : (backend.concurrency === undefined ? selection.concurrency : Math.min(selection.concurrency, backend.concurrency));
+      const tracePath = deps.openTrace(target, {
+        publish: true,
+        env,
+        selection: {
+          cases: cases.map(testCase => testCase.id),
+          requestedConcurrency: selection.concurrency ?? null,
+          backendConcurrency: backend.concurrency ?? null,
+          effectiveConcurrency: concurrency ?? (cases.length || 1),
+          requireAvailable: selection.requireAvailable,
+        },
+      });
+      tracedBackend = target;
+      await backend.beforeSuite?.(installation);
       const outcomes = await deps.runSuite(
         cases,
         runtimeUnderTest(backend.runtime, backend.aimock?.env),

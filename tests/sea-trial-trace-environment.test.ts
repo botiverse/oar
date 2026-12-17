@@ -44,5 +44,5 @@ test("runSeaTrial forwards the same supplied environment to trace creation", asy
     stdout: { write: () => true },
     stderr: { write: () => true },
   }, deps);
-  expect(open).toHaveBeenCalledWith("mock", { publish: true, env });
+  expect(open).toHaveBeenCalledWith("mock", expect.objectContaining({ publish: true, env }));
 });

@@ -116,7 +116,8 @@ Multiple disposal failures retain
 every reason in an `AggregateError`; if the case also failed, its original error
 is first in both that aggregate and the diagnostic text.
 
-Once `run_started` is written, fixture cleanup is followed by `run_finished` with
+Once `run_started` is written with the selected cases and requested, backend,
+and effective concurrency, fixture cleanup is followed by `run_finished` with
 the final exit code, pass/skip/fail counts, any primary reason, and every cleanup
 error. Counts advance as each outcome completes, so a later runner or output
 failure cannot reset completed cases to zero. A completion-write failure makes
