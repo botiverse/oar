@@ -29,6 +29,9 @@ const report: JsonRecord = {
 try {
   const client = await fixture.connect();
   const threadId = await fixture.open(client, "A", { withMcp: false });
+  const baselineSettings = await fixture.request(client, "thread/settings/update", { threadId, effort: "low" });
+  await fixture.timing.until(() => fixture.events.some((event) => event.method === "thread/settings/updated"
+    && event.params.threadId === threadId && asRecord(event.params.threadSettings)?.effort === "low"), "baseline settings notification");
   const firstTurnId = await fixture.start(client, threadId, "A_hold");
   await fixture.timing.until(() => fixture.gates.has("A_hold"), "first provider request is held");
 
@@ -39,7 +42,7 @@ try {
   });
   const settings = await fixture.request(client, "thread/settings/update", { threadId, effort: "high" });
   await fixture.timing.until(() => fixture.events.some((event) => event.method === "thread/settings/updated"
-    && event.params.threadId === threadId), "settings acknowledgement notification");
+    && event.params.threadId === threadId && asRecord(event.params.threadSettings)?.effort === "high"), "settings acknowledgement notification");
 
   // Releasing the first provider call lets Codex drain its native queue.
   fixture.gates.get("A_hold")?.resolve();
@@ -67,6 +70,7 @@ try {
     && event.params.threadId === threadId && asRecord(event.params.turn)?.id !== firstTurnId);
 
   report.observations = {
+    baselineSettings,
     queued,
     settings,
     firstTurnId,
@@ -74,10 +78,12 @@ try {
     providerRequests,
     settingsBeforeQueuedTurn: settingsIndex !== -1 && queuedTurnIndex !== -1 && settingsIndex < queuedTurnIndex,
   };
+  assert.deepEqual(baselineSettings, {}, "Codex baseline settings update should acknowledge with an empty result");
   assert.equal(asRecord(queued.queuedSubmission)?.clientUserMessageId, "queued-follow-up", "Codex must accept the native queue entry");
   assert.equal(settings, {}, "Codex settings update should acknowledge with an empty result");
   assert.equal(providerRequests.length >= 2, true, "both provider turns must be observed");
-  assert.equal(providerRequests.at(-1)?.reasoningEffort, "high", "queued turn must use the updated effort");
+  assert.equal(providerRequests[0]?.reasoningEffort, "low", "the active turn must use the baseline effort");
+  assert.equal(providerRequests.at(-1)?.reasoningEffort, "high", "the already queued turn must use the later effort");
   assert.equal(settingsIndex < queuedTurnIndex, true, "settings notification must precede queued turn start");
 } catch (error) {
   report.error = String(error);
