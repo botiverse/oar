@@ -54,10 +54,8 @@ export async function runSeaTrial(
     }
   })();
   if (selection === null) { return 1; }
-  if (selection.kind !== "run") {
-    const output = selection.kind === "help" ? seaTrialHelp
-      : (selection.kind === "list-backends" ? `${supportedBackendIds().join("\n")}\n`
-        : `${trialCases.map(testCase => testCase.id).join("\n")}\n`);
+  if (selection.kind === "help" || selection.kind === "list-backends") {
+    const output = selection.kind === "help" ? seaTrialHelp : `${supportedBackendIds().join("\n")}\n`;
     io.stdout.write(output);
     return 0;
   }
@@ -74,6 +72,10 @@ export async function runSeaTrial(
     const known = new Set(trialCases.map(testCase => testCase.id));
     const unknown = selection.cases.filter(id => !known.has(id));
     if (unknown.length > 0) { throw new Error(`unknown sea-trial case: ${unknown.join(", ")}`); }
+    if (selection.kind === "list") {
+      io.stdout.write(`${cases.map(testCase => testCase.id).join("\n")}\n`);
+      return 0;
+    }
 
     const target = selection.backend;
     if (!isBackendId(target)) { throw new Error(`unknown sea-trial backend: ${target}`); }
