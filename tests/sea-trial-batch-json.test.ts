@@ -29,10 +29,11 @@ test.each([0, 1])("batch JSON stdout is the complete report with child exit code
   const report: unknown = JSON.parse(stdout);
   expect(report).toMatchObject({
     runDir,
+    selection: { backends: ["mock"], cases: [], failFast: false },
     results: [{ target: "mock", code: childCode, summary: ["mock summary"] }],
   });
   const reportPath = path.join(runDir, "report.json");
-  expect(JSON.parse(readFileSync(reportPath, "utf8"))).toEqual(report);
+  expect(readFileSync(reportPath, "utf8")).toBe(stdout);
   expect(stdout).not.toContain("──");
 });
 

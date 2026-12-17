@@ -88,8 +88,9 @@ is zero; unrelated suffixes and another backend's result do not count. Signal
 termination keeps its own diagnostic. Missing-result diagnostics are retained
 in both the batch summary and output log. Unexpected worker failures wait for
 active peers before cleanup, and an unwritable combined report is a concise
-batch failure. `all.ts --json` writes the same complete report object to stdout
-and to `report.json`, without human summary decorations, while retaining the
+batch failure. `all.ts --json` writes the same serialized report text to stdout
+and to `report.json`, including selection metadata and without human summary
+decorations, while retaining the
 result-based exit code. Reports are written
 to a private (`0600` on POSIX) temporary file in the same directory and
 atomically renamed. A failed exclusive create leaves an existing colliding file
