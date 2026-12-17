@@ -50,7 +50,9 @@ Active backends are allowed to finish; unlaunched targets remain in
 the report with a null exit code, `skippedAfter` set to the failed target, and a
 `NOT RUN` status. They are excluded from the final failure list, unlike genuine
 null-code launch failures. Backend ids are
-deduplicated. Every case and
+deduplicated. Exact availability summaries set `unavailable: true` in the
+result, and the final text summary explicitly counts unavailable skips rather
+than presenting them as executed clean backends. Every case and
 backend id, including selectors outside the default list, plus inherited case
 and batch concurrency, is validated before creating a run directory or child.
 Case and availability options, including a negative override of an inherited

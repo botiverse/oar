@@ -104,5 +104,6 @@ test.each([
 ])("an exact target result or availability line is accepted: %s", async text => {
   const { result } = await runChild(text);
   expect(result.code).toBe(0);
+  expect(result.unavailable).toBe(text.includes("not available") || undefined);
   expect(result.summary).not.toContain("error: child exited without a sea-trial result summary");
 });

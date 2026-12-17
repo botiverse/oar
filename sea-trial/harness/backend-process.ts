@@ -11,6 +11,7 @@ export interface BackendProcessResult {
   readonly target: string;
   readonly code: number | null;
   readonly summary: readonly string[];
+  readonly unavailable?: boolean;
   readonly signal?: NodeJS.Signals | null;
   readonly skippedAfter?: string;
 }
@@ -32,6 +33,7 @@ interface SummaryReader {
   readonly sawResult: boolean;
   readonly resultCount: number;
   readonly reportedFailure: boolean;
+  readonly unavailable: boolean;
   write(chunk: Buffer | string): void;
   end(): void;
 }
@@ -54,11 +56,13 @@ function summaryReader(target: string): SummaryReader {
   let sawResult = false;
   let resultCount = 0;
   let reportedFailure = false;
+  let unavailable = false;
   const include = (line: string): void => {
     const result = resultPattern.exec(line);
     const availability = availabilityPattern.test(line);
     if (result !== null && Number(/(\d+) failed$/u.exec(line)?.[1]) > 0) { reportedFailure = true; }
     if (availability && line.endsWith(", failing")) { reportedFailure = true; }
+    if (availability) { unavailable = true; }
     if (result !== null || availability) {
       sawResult = true;
       resultCount += 1;
@@ -90,6 +94,7 @@ function summaryReader(target: string): SummaryReader {
     get sawResult() { return sawResult; },
     get resultCount() { return resultCount; },
     get reportedFailure() { return reportedFailure; },
+    get unavailable() { return unavailable; },
     write(chunk: Buffer | string): void { accept(typeof chunk === "string" ? chunk : decoder.write(chunk)); },
     end(): void {
       accept(`${decoder.end()}\n`);
@@ -193,6 +198,7 @@ export async function executeBackend(
   if (logError !== null) { output.summary.unshift(`error: output log: ${logError}`); }
   return {
     target,
+    ...(output.unavailable ? { unavailable: true } : {}),
     code: closed.spawnError === null && streamErrors.length === 0 && logError === null
       && !missingResult && !duplicateResult && !falseGreen ? closed.code : null,
     signal: closed.signal,

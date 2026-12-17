@@ -135,6 +135,7 @@ async function runAllInternal(
     writeOutput(io, outputError, `artifacts: ${runDir}\n`);
   }
   const failed = results.filter(result => result.code !== 0 && result.skippedAfter === undefined);
+  const unavailable = results.filter(result => result.unavailable === true).length;
   const report = ((): string | null => {
     try {
       return writeBatchReport(runDir, elapsedMilliseconds(batchStarted), results, {
@@ -152,9 +153,10 @@ async function runAllInternal(
   if (report === null) { return 1; }
   if (selection.json) { writeOutput(io, outputError, report); }
   else {
+    const suffix = unavailable === 0 ? "" : ` (${unavailable} unavailable skipped)`;
     writeOutput(io, outputError, failed.length === 0
-      ? `all ${results.length} backends clean\n`
-      : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);
+      ? `all ${results.length} backends clean${suffix}\n`
+      : `FAILED: ${failed.map(result => result.target).join(", ")}${suffix}\n`);
   }
   return outputError.reason === null && failed.length === 0 ? 0 : 1;
 }
