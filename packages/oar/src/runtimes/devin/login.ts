@@ -40,23 +40,40 @@ type Outcome = LoginResult | "existing" | "stored";
 // Never expose terminal output: it may include a code, a path or a native diagnostic.
 async function drive(terminal: ScriptTerminal, interaction: ProviderLoginInteraction, stopped: Promise<LoginResult>, env: NodeJS.ProcessEnv): Promise<Outcome> {
   const end = Promise.withResolvers<Outcome>();
+  const promptAbort = new AbortController();
+  const abortPrompt = (): void => { promptAbort.abort(); };
   let raw = "";
   let asked = false;
   let sent = false;
   let closed = false;
+  interaction.signal?.addEventListener("abort", abortPrompt, { once: true });
+  if (cancelled(interaction)) { promptAbort.abort(); }
+  const stoppedPrompt = (): boolean => closed || cancelled(interaction) || promptAbort.signal.aborted;
   const ask = async (url: string): Promise<void> => {
     try {
       interaction.onEvent({ kind: "auth_url", url });
-      if (cancelled(interaction)) { return; }
-      const answer = await interaction.prompt({ kind: "manual_code", message: "Paste the code from the Devin sign-in page" });
+      if (stoppedPrompt()) { return; }
+      const answer = await interaction.prompt({
+        kind: "manual_code",
+        message: "Paste the code from the Devin sign-in page",
+        signal: promptAbort.signal,
+      });
       const code = answer.trim();
-      if (closed || cancelled(interaction)) { return; }
+      if (stoppedPrompt()) { return; }
       if (!/^[!-~]{1,4096}$/u.test(code)) { end.resolve({ kind: "failed", reason: "rejected", detail: "Expected one Devin authorization code" }); return; }
       sent = true;
       terminal.write(`${code}\r`);
-    } catch { end.resolve(INTERACTION_FAILED); }
+    } catch {
+      if (!stoppedPrompt()) {
+        end.resolve(INTERACTION_FAILED);
+      }
+    }
   };
-  terminal.onExit(() => { closed = true; end.resolve(sent ? { kind: "failed", reason: "rejected", detail: "Devin did not confirm the authorization code" } : FAILED); });
+  terminal.onExit(() => {
+    closed = true;
+    promptAbort.abort();
+    end.resolve(sent ? { kind: "failed", reason: "rejected", detail: "Devin did not confirm the authorization code" } : FAILED);
+  });
   terminal.onData(chunk => {
     if (closed) { return; }
     raw = (raw + chunk).slice(-16_384);
@@ -74,14 +91,23 @@ async function drive(terminal: ScriptTerminal, interaction: ProviderLoginInterac
       else { void ask(url); }
     }
   });
-  try { return await Promise.race([end.promise, stopped]); } finally { closed = true; }
+  try { return await Promise.race([end.promise, stopped]); }
+  finally {
+    closed = true;
+    promptAbort.abort();
+    interaction.signal?.removeEventListener("abort", abortPrompt);
+  }
 }
 
 async function confirm(installation: AvailableInstallation, outcome: "stored" | "existing", interaction: ProviderLoginInteraction, options: LoginOptions): Promise<LoginResult> {
+  if (cancelled(interaction)) {
+    return outcome === "existing" ? { kind: "cancelled" } : { kind: "logged_in" };
+  }
   const status = await readDevinAuthStatus(installation, { env: options.env, timeoutMs: 20_000, ...(interaction.signal === undefined ? {} : { signal: interaction.signal }) })
     .catch(() => ({ kind: "unknown" as const }));
   if (status.kind === "logged_in") { return { kind: "logged_in", ...(status.account === undefined ? {} : { account: status.account }) }; }
   if (outcome === "existing") {
+    if (cancelled(interaction)) { return { kind: "cancelled" }; }
     return { kind: "failed", reason: "not_logged_in", detail: "Devin found an existing login but could not verify it. Check status and explicitly log out before signing in again." };
   }
   return status.kind === "logged_out" ? { kind: "failed", reason: "not_logged_in", detail: "Devin still reports signed out" } : { kind: "logged_in" };
@@ -100,6 +126,13 @@ export async function devinLogin(installation: AvailableInstallation, interactio
   const stopped = async (): Promise<LoginResult> => stoppedResult(await bounds.stopped, timeoutMs);
   let launch: Awaited<ReturnType<typeof devinLoginLaunch>> = null;
   let terminal: ScriptTerminal | null = null;
+  const stopTerminal = async (): Promise<void> => {
+    const current = terminal;
+    terminal = null;
+    if (current !== null) {
+      try { await current.kill(); } catch { /* A completed login result stays authoritative. */ }
+    }
+  };
   try {
     launch = await devinLoginLaunch(target.installation.command, env, options.openBrowser === false).catch(() => null);
     if (cancelled(interaction)) { return { kind: "cancelled" }; }
@@ -108,10 +141,15 @@ export async function devinLogin(installation: AvailableInstallation, interactio
     terminal = devinTerminal(launch);
     if (terminal === null) { return NO_TERMINAL; }
     const outcome = await drive(terminal, interaction, stopped(), env);
+    await stopTerminal();
     if (typeof outcome !== "string") { return outcome; }
     return await confirm(installation, outcome, interaction, options);
   } catch { return FAILED; }
-  finally { bounds.dispose(); await terminal?.kill(); await launch?.dispose?.(); }
+  finally {
+    bounds.dispose();
+    await stopTerminal();
+    try { await launch?.dispose?.(); } catch { /* Preserve login outcome; private-temp exit hook retries. */ }
+  }
 }
 
 export async function devinLogout(installation: AvailableInstallation, options: LogoutOptions = {}): Promise<LogoutResult> {
