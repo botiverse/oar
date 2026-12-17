@@ -49,7 +49,11 @@ ideas shape the mapping:
   arrives. The declined input comes back as `input_dropped`
   (`runtime_refused`, with bottega's reason) and the session is idle again.
   Under `serve`, how many events in a row may start turns is the host's rule;
-  bottega's desktop has its own bound.
+  bottega's desktop has its own bound. Because `bottega serve` also exhausts its
+  own `pi-ai` and `5 s` / `15 s` / `45 s` / `90 s` step retries before emitting
+  `turn_ended { outcome: "failed" }` and derives `reason` from a human `note`
+  prefixed with `"the agent hit an error: "`, OAR leaves failed-turn prose
+  unclassified rather than advertising `retry: "now"` ([decision](../design/decisions.md#bottega-failure-prose-stays-unclassified-2026-12-17)).
 - **A steer can start the next turn.** A steer put into a turn that is aborted
   before its next step starts the turn after: the stream shows the abort's
   `turn_ended`, then `turn_active` naming the steer's `inputId`.

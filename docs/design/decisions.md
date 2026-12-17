@@ -12,6 +12,36 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## Bottega failure prose stays unclassified (2026-12-17)
+
+**Considered:** passing `bottega serve`'s `turn_ended.reason` through the shared
+`classifyFailure` prose fallback so strings such as `"the agent hit an error:
+inference error: 429"` report `failure: "rate_limited"` instead of `"unknown"`
+([#1577](https://github.com/botiverse/oar/issues/1577)).
+
+**Refused:** `bottega serve` (`@botiverse/bottega` 0.3.0-0.3.11) slices
+`turn_ended.reason` from a human display note formatted as `(the agent hit an
+error: <message>)`. Because `classifyFailure` treats any string matching
+`/\b\d{3}\b|error/iu` as `"provider"`, the fixed `"the agent hit an error: "`
+prefix makes `"unknown"` unreachable and misclassifies non-provider failures
+(local `ENOSPC`, 90 s idle watchdog timeouts, Bottega's own `"the screen no
+longer fits"` overflow message, and `CutShortError` token counts such as `429
+tokens`). More fundamentally, before `bottega serve` emits `turn_ended {
+outcome: "failed" }`, `stepWithRetries` has already exhausted `pi-ai` retries
+plus four outer backoff retries (`5 s`, `15 s`, `45 s`, `90 s`), and `Session`
+sets `held = true`: non-user wakes (`notification` / `automation`) are declined
+with `input_dropped`, while a new `user` prompt appends a duplicate user turn to
+Bottega's persisted conversation. Reporting `rate_limited` (`failureAdvice`:
+`{ retry: "now", userAction: false }`) would instruct runtime-agnostic hosts to
+fire immediate automated retries that either get dropped or duplicate user
+messages. Prose matching remains reserved for opaque third-party transports that
+drop structure ([failure evidence](../spec/runtime-matrix.md#failure-evidence)).
+
+**What would reopen it:** `@botiverse/bottega` (`bottega serve`) exposes
+structured failure metadata on `turn_ended` (an explicit failure category or
+HTTP status separate from `note` prose) together with a defined post-failure
+retry contract for `held` sessions.
+
 ## Host-managed workspaces (2026-12-13)
 
 **Considered:** a workspace provider that mounts a writable tree when a
