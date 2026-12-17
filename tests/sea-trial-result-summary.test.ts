@@ -48,6 +48,33 @@ test("multiple terminal summaries are a protocol failure even with a zero exit",
   expect(raw).toContain("sea-trial launcher: child emitted multiple sea-trial result summaries\n");
 });
 
+test.each([
+  "mock: 0 passed, 0 skipped, 1 failed\n",
+  "mock: not available (not_found), failing\n",
+])("a failing summary with exit code zero is a protocol failure", async text => {
+  const { result, raw } = await runChild(text, 0);
+  expect(result.code).toBeNull();
+  expect(result.summary).toContain("error: child exited zero after a failing sea-trial result summary");
+  expect(raw).toContain("sea-trial launcher: child exited zero after a failing sea-trial result summary\n");
+});
+
+test.each([
+  "mock: 0 passed, 0 skipped, 1 failed\n",
+  "mock: not available (not_found), failing\r\n",
+])("a failing summary with a nonzero exit code is accepted", async text => {
+  const { result } = await runChild(text, 1);
+  expect(result.code).toBe(1);
+});
+
+test.each([
+  "mock: 1 passed, 0 skipped, 0 failed\n",
+  "mock: not available (not_found), skipping\n",
+])("a nonzero cleanup or trace failure preserves its exit code after a clean summary", async text => {
+  const { result } = await runChild(text, 1);
+  expect(result.code).toBe(1);
+  expect(result.summary).not.toContain("error: child exited zero after a failing sea-trial result summary");
+});
+
 test.each([0, 7])("a child with exit code %i but no result summary is a protocol failure", async code => {
   const { result, raw } = await runChild("unrelated output\n", code);
   expect(result).toMatchObject({
@@ -74,7 +101,6 @@ test.each([
   "mock: 1 passed, 0 skipped, 0 failed\n",
   "mock: 1 passed, 0 skipped, 0 failed\r\n",
   "mock: not available (not_found), skipping\n",
-  "mock: not available (not_found), failing\r\n",
 ])("an exact target result or availability line is accepted: %s", async text => {
   const { result } = await runChild(text);
   expect(result.code).toBe(0);

@@ -440,9 +440,9 @@ test("split UTF-8 output remains intact in both the summary and raw log", async 
   const boundary = text.indexOf(Buffer.from("失")) + 1;
   fake.stdout.write(text.subarray(0, boundary));
   fake.stdout.write(text.subarray(boundary));
-  await finishFake(fake);
+  await finishFake(fake, 1);
   const result = await resultPromise;
-  expect(result.code).toBe(0);
+  expect(result.code).toBe(1);
   expect(result.summary).toEqual(["FAIL installation.snapshot: 失败", "mock: 0 passed, 0 skipped, 1 failed"]);
   expect(log.text()).toBe(text.toString("utf8"));
   expect(fake.calls).toMatchObject([{ env: { OAR_TEST: "mock" } }]);

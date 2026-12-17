@@ -31,6 +31,7 @@ interface SummaryReader {
   readonly summary: string[];
   readonly sawResult: boolean;
   readonly resultCount: number;
+  readonly reportedFailure: boolean;
   write(chunk: Buffer | string): void;
   end(): void;
 }
@@ -52,8 +53,13 @@ function summaryReader(target: string): SummaryReader {
   let omitted = 0;
   let sawResult = false;
   let resultCount = 0;
+  let reportedFailure = false;
   const include = (line: string): void => {
-    if (resultPattern.test(line) || availabilityPattern.test(line)) {
+    const result = resultPattern.exec(line);
+    const availability = availabilityPattern.test(line);
+    if (result !== null && Number(/(\d+) failed$/u.exec(line)?.[1]) > 0) { reportedFailure = true; }
+    if (availability && line.endsWith(", failing")) { reportedFailure = true; }
+    if (result !== null || availability) {
       sawResult = true;
       resultCount += 1;
     }
@@ -83,6 +89,7 @@ function summaryReader(target: string): SummaryReader {
     summary,
     get sawResult() { return sawResult; },
     get resultCount() { return resultCount; },
+    get reportedFailure() { return reportedFailure; },
     write(chunk: Buffer | string): void { accept(typeof chunk === "string" ? chunk : decoder.write(chunk)); },
     end(): void {
       accept(`${decoder.end()}\n`);
@@ -167,10 +174,13 @@ export async function executeBackend(
   output.end();
   const missingResult = !output.sawResult && closed.spawnError === null && closed.signal === null;
   const duplicateResult = output.resultCount > 1 && closed.spawnError === null && closed.signal === null;
-  if (missingResult || duplicateResult) {
+  const falseGreen = closed.code === 0 && output.reportedFailure && !missingResult && !duplicateResult;
+  if (missingResult || duplicateResult || falseGreen) {
     const message = missingResult
       ? "child exited without a sea-trial result summary"
-      : "child emitted multiple sea-trial result summaries";
+      : (duplicateResult
+          ? "child emitted multiple sea-trial result summaries"
+          : "child exited zero after a failing sea-trial result summary");
     output.summary.push(`error: ${message}`);
     if (log.writable) { log.write(`sea-trial launcher: ${message}\n`); }
   }
@@ -183,7 +193,8 @@ export async function executeBackend(
   if (logError !== null) { output.summary.unshift(`error: output log: ${logError}`); }
   return {
     target,
-    code: closed.spawnError === null && streamErrors.length === 0 && logError === null && !missingResult && !duplicateResult ? closed.code : null,
+    code: closed.spawnError === null && streamErrors.length === 0 && logError === null
+      && !missingResult && !duplicateResult && !falseGreen ? closed.code : null,
     signal: closed.signal,
     summary: output.summary,
   };
