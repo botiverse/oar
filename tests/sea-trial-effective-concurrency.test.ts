@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { scriptedRuntime } from "../packages/oar/src/testing/index.js";
 import type { Backend } from "../sea-trial/harness/backends.js";
-import { runSeaTrial } from "../sea-trial/main.js";
+import { runSeaTrial, type SeaTrialDependencies } from "../sea-trial/main.js";
 
 function output() {
   return {
@@ -19,7 +19,7 @@ async function observedConcurrency(args: readonly string[], backendConcurrency?:
     aimock: null,
     ...(backendConcurrency === undefined ? {} : { concurrency: backendConcurrency }),
   };
-  const runSuite = vi.fn(async () => []);
+  const runSuite = vi.fn<SeaTrialDependencies["runSuite"]>(async () => []);
   expect(await runSeaTrial(args, {}, output(), {
     selectBackend: async () => backend,
     openTrace: () => "/tmp/unused-trace.jsonl",
