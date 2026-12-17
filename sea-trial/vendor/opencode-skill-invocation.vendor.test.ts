@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { opencodeRuntime } from "../../packages/oar/src/runtimes/opencode/index.js";
 import type { Session } from "../../packages/oar/src/contracts/session.js";
 import { promptAndWait } from "../../packages/oar/src/observe/turns.js";
-import { startOpencodeAimock } from "../harness/aimock-acp.js";
+import { startOpencodeGitFixture } from "../harness/aimock-acp.js";
 
 const SKILL = "OAR_SKILL_BODY";
 const CUSTOM = "OAR_CUSTOM_COMMAND_BODY";
@@ -16,14 +16,12 @@ describe.skipIf(process.env.OAR_TEST !== "opencode-aimock")("OpenCode direct ski
     { mode: "model-hidden", flags: "disable-model-invocation: true\n" },
     { mode: "collision", flags: "" },
   ] as const)("native prompt expansion selects bodies: $mode", { timeout: 60_000 }, async ({ mode, flags }) => {
-    const f = await startOpencodeAimock(mock => {
+    const f = await startOpencodeGitFixture(mock => {
       mock.on({ predicate: request => JSON.stringify(request.messages).includes(SKILL) }, { content: "skill invoked" });
       mock.on({ predicate: request => JSON.stringify(request.messages).includes(CUSTOM) }, { content: "custom command invoked" });
       mock.on({ predicate: () => true }, { content: "not invoked" });
     });
-    const home = f.env.HOME;
-    if (home === undefined) { throw new Error("Missing fixture HOME"); }
-    const cwd = path.join(home, "project");
+    const cwd = f.cwd;
     let session: Session | undefined = undefined;
     try {
       const skill = path.join(cwd, ".agents/skills/oar-default");
