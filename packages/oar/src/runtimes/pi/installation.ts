@@ -57,6 +57,8 @@ export function piInstalledExecutableCandidates(
     return [
       paths.join(baseHome, ".local", "bin", "pi.cmd"),
       paths.join(baseHome, ".local", "bin", "pi.exe"),
+      paths.join(agentDir, "bin", "pi.cmd"),
+      paths.join(agentDir, "bin", "pi.exe"),
       paths.join(agentDir, "install", "pi.cmd"),
       paths.join(agentDir, "install", "pi.exe"),
       paths.join(agentDir, "install", "bin", "pi.cmd"),
@@ -65,6 +67,7 @@ export function piInstalledExecutableCandidates(
   }
   return [
     paths.join(baseHome, ".local", "bin", "pi"),
+    paths.join(agentDir, "bin", "pi"),
     paths.join(agentDir, "install", "pi"),
     paths.join(agentDir, "install", "bin", "pi"),
   ];
@@ -146,7 +149,7 @@ async function probeNpmGlobalPi(
  *   both host packages (used for session lookup, project-package checks, and
  *   context-overflow detection), and returns `available` with `via: "executable"`.
  *   When configured as standalone `command: "pi"` (no `args`), off-PATH user
- *   locations (`~/.local/bin`, agent install dir, and `npm prefix -g`) are also checked.
+ *   locations (`~/.local/bin`, agent `bin` and `install` dirs, and `npm prefix -g`) are also checked.
  */
 export function piInstallationFor(
   runtimeOptions: PiRuntimeOptions = {},

@@ -6,6 +6,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { RpcSessionState, RpcResponse } from "@earendil-works/pi-coding-agent";
 import type { RefusedSessionOptions, SessionOptions } from "../../../contracts/index.js";
+import { sessionEnvironment } from "../../../shared/environment.js";
 import { spawnLineProcess, type LineProcess } from "../../../shared/executable/index.js";
 import { withPrivateTempDir, type PrivateTempDir } from "../../../shared/private-temp.js";
 import { checkSessionName, refuseSessionOptions } from "../../../shared/session-options.js";
@@ -18,7 +19,7 @@ import { piFindSessionFile, piSessionDir, splitPiModelId } from "../resolve.js";
 import type { PiRuntimeOptions } from "../options.js";
 import { checkPiProjectPackages, reportMissingPiPackages } from "../project.js";
 import { piRpcControl } from "./control.js";
-import { servePiRpcPipe } from "./credentials.js";
+import { openPiRpcIpcServer } from "./ipc.js";
 import { piRpcLaunch } from "./launch.js";
 import { assertPiRpcVersion } from "./version.js";
 import { piRpcExtensionSource } from "./extension.js";
@@ -90,27 +91,52 @@ export async function openPiRpc(options: SessionOptions, credentials: Credential
       hasHostAppend: Boolean(options.appendSystemPrompt), projectTrusted,
       servers: (options.mcpServers ?? []).map((server) => ({ name: server.name, config: piMcpServerConfig(server) })),
     });
-    signal?.throwIfAborted();
-    const child = spawnLineProcess(launch.command, [
-      ...launch.args,
-      projectTrusted ? "--approve" : "--no-approve",
-      // The shared preflight refuses missing packages first. Native offline
-      // mode also prevents installation if the store changes after that check.
-      ...(runtime.allowProjectPackageInstall === true ? [] : ["--offline"]),
-      // Pi's CLI parser does not split --flag=value; both paths are resolved absolute paths, never raw session ids.
-      "--no-mcp", "--session-dir", sessionDir, "-e", extension,
-      ...(lifetime?.noSession === true ? ["--no-session"] : []),
-      ...(sessionFile === undefined ? [] : ["--session", sessionFile]),
-      ...(options.model === undefined ? [] : ["--model", options.model]),
-      ...(options.effort === undefined ? [] : ["--thinking", options.effort]),
-      ...(options.name === undefined || hasName ? [] : ["--name", options.name]),
-      ...promptArgs,
-      ...((options.disallowedTools?.length ?? 0) === 0 ? [] : ["--exclude-tools", (options.disallowedTools ?? []).join(",")]),
-    ], { cwd: options.cwd, env: { ...env, OAR_PI_RPC_DIRECTORY: directory.path }, killTree: true, shutdown: "stdin", inheritStderr: false, extraPipe: true });
+    let childRef: LineProcess | null = null;
+    const ipc = await openPiRpcIpcServer({
+      config,
+      remember: credentials.add,
+      failed: () => { childRef?.kill(); },
+    });
+    credentials.add(ipc.token);
+    const spawnWithIpc = (): LineProcess => {
+      signal?.throwIfAborted();
+      return spawnLineProcess(launch.command, [
+        ...launch.args,
+        projectTrusted ? "--approve" : "--no-approve",
+        // The shared preflight refuses missing packages first. Native offline
+        // mode also prevents installation if the store changes after that check.
+        ...(runtime.allowProjectPackageInstall === true ? [] : ["--offline"]),
+        // Pi's CLI parser does not split --flag=value; both paths are resolved absolute paths, never raw session ids.
+        "--no-mcp", "--session-dir", sessionDir, "-e", extension,
+        ...(lifetime?.noSession === true ? ["--no-session"] : []),
+        ...(sessionFile === undefined ? [] : ["--session", sessionFile]),
+        ...(options.model === undefined ? [] : ["--model", options.model]),
+        ...(options.effort === undefined ? [] : ["--thinking", options.effort]),
+        ...(options.name === undefined || hasName ? [] : ["--name", options.name]),
+        ...promptArgs,
+        ...((options.disallowedTools?.length ?? 0) === 0 ? [] : ["--exclude-tools", (options.disallowedTools ?? []).join(",")]),
+      ], {
+        cwd: options.cwd,
+        env: sessionEnvironment({
+          OAR_PI_RPC_DIRECTORY: directory.path,
+          OAR_PI_RPC_ENDPOINT: ipc.endpoint,
+          OAR_PI_RPC_TOKEN: ipc.token,
+        }, env),
+        killTree: true,
+        shutdown: "stdin",
+        inheritStderr: false,
+      });
+    };
+    let child: LineProcess | null = null;
+    try {
+      child = spawnWithIpc();
+    } catch (error) {
+      ipc.close();
+      throw error;
+    }
+    childRef = child;
+    child.onExit(() => { ipc.close(); });
     lifetime?.own(child);
-    const keyPipe = child.extraPipe;
-    if (keyPipe === undefined) { child.kill(); await child.exited; throw new Error("Pi RPC requires a private credential pipe"); }
-    servePiRpcPipe(keyPipe, { config, remember: credentials.add, failed: () => { child.kill(); } });
     const control = piRpcControl(child, receive, credentials.redact);
     try {
       await child.spawned;

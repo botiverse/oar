@@ -35,7 +35,7 @@ installer behaved when run.
   installers put them (claude's `~/.local/bin`, codex's `~/.local/bin`, grok's
   `~/.grok/bin`, kimi's `~/.kimi-code/bin`, opencode's `~/.opencode/bin`,
   antigravity's `~/.local/bin/agy`, factory's `~/.local/bin/droid`, devin's
-  `~/.local/bin/devin`, standalone `pi`'s `~/.local/bin/pi` and `<agentDir>/install`),
+  `~/.local/bin/devin`, standalone `pi`'s `~/.local/bin/pi`, `<agentDir>/bin`, and `<agentDir>/install`),
   which a GUI or service process's PATH can miss. Bottega, CodeBuddy and standalone `pi` also query npm's
   configured global prefix when ordinary discovery finds nothing.
 - **`installPlan` does not change installations or user configuration.** It
@@ -195,7 +195,7 @@ method and stays on the line.
 | qoder | `curl -fsSL https://qoder.com/install \| bash -s -- --skip-path` | [docs.qoder.com/cli/troubleshoot-install](https://docs.qoder.com/cli/troubleshoot-install) | `~/.local/bin` and `~/.qoder` |
 | antigravity | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | [antigravity.google/docs/cli](https://antigravity.google/docs/cli) | `~/.local/bin/agy`; on Windows the vendor's PowerShell command is returned for manual installation |
 | bottega | `npm install -g @botiverse/bottega` (when bundled `@botiverse/bottega` is not used) | [npmjs.com/package/@botiverse/bottega](https://www.npmjs.com/package/@botiverse/bottega) | npm's configured global prefix: `bin/bottega` on POSIX, `bottega.cmd` on Windows; checked alongside PATH on single-file and Electron hosts |
-| pi | bundled / in-process: no `install` (optional dependencies `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent`). Standalone `createPiRuntime({ execution: "subprocess", command: "pi" })`: `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` | [github.com/earendil-works/pi#getting-started](https://github.com/earendil-works/pi#getting-started) | standalone `pi`: npm global prefix, `~/.local/bin/pi`, or `<agentDir>/install` |
+| pi | bundled / in-process: no `install` (optional dependencies `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent`). Standalone `createPiRuntime({ execution: "subprocess", command: "pi" })`: `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` | [github.com/earendil-works/pi#getting-started](https://github.com/earendil-works/pi#getting-started) | standalone `pi`: npm global prefix, `~/.local/bin/pi`, `<agentDir>/bin`, or `<agentDir>/install` |
 | pi-durable | no `install`: `@earendil-works/pi-durable` is the host's to install | | |
 | cursor | no `install`: `@cursor/sdk` is the host's to install | | |
 

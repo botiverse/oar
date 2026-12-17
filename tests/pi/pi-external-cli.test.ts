@@ -54,17 +54,21 @@ test("isStandalonePiCommand matches only execution: subprocess, command: pi, and
 test("piInstalledExecutableCandidates resolves agent dir overrides on POSIX and Windows", () => {
   expect(piInstalledExecutableCandidates("linux", "/home/alice", {})).toEqual([
     "/home/alice/.local/bin/pi",
+    "/home/alice/.pi/agent/bin/pi",
     "/home/alice/.pi/agent/install/pi",
     "/home/alice/.pi/agent/install/bin/pi",
   ]);
   expect(piInstalledExecutableCandidates("linux", "/home/alice", { OAR_PI_AGENT_DIR: "/custom/agent" })).toEqual([
     "/home/alice/.local/bin/pi",
+    "/custom/agent/bin/pi",
     "/custom/agent/install/pi",
     "/custom/agent/install/bin/pi",
   ]);
   expect(piInstalledExecutableCandidates("win32", String.raw`C:\Users\alice`, { PI_CODING_AGENT_DIR: String.raw`D:\pi-agent` })).toEqual([
     String.raw`C:\Users\alice\.local\bin\pi.cmd`,
     String.raw`C:\Users\alice\.local\bin\pi.exe`,
+    String.raw`D:\pi-agent\bin\pi.cmd`,
+    String.raw`D:\pi-agent\bin\pi.exe`,
     String.raw`D:\pi-agent\install\pi.cmd`,
     String.raw`D:\pi-agent\install\pi.exe`,
     String.raw`D:\pi-agent\install\bin\pi.cmd`,
@@ -84,6 +88,16 @@ test.skipIf(process.platform === "win32")("standalone command: pi finds off-PATH
     via: "executable",
     command: localPi,
     version: "1.6.1",
+  });
+
+  const managedHome = mkdtempSync(path.join(scratch, "managed-bin-"));
+  const managedAgentDir = path.join(managedHome, ".pi", "agent");
+  const managedPi = makeFakePi(path.join(managedAgentDir, "bin"), "1.9.0");
+  await expect(probe({ env: { HOME: managedHome, PATH: "", OAR_PI_AGENT_DIR: managedAgentDir, PI_CODING_AGENT_DIR: null } })).resolves.toEqual({
+    kind: "available",
+    via: "executable",
+    command: managedPi,
+    version: "1.9.0",
   });
 
   const npmHome = mkdtempSync(path.join(scratch, "npm-fallback-"));

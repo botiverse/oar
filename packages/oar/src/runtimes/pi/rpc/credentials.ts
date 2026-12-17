@@ -12,7 +12,7 @@ function isConfigRequest(message: unknown): boolean {
     && "type" in message && message.type === "config" && Object.keys(message).length === 1;
 }
 
-/** Serve one-time startup config and runtime provider keys over the private fd 3 pipe. */
+/** Serve one-time startup config and runtime provider keys over a private bidirectional stream. */
 export function servePiRpcPipe(pipe: Duplex, handlers: PiRpcPipeHandlers): void {
   const lines = createInterface({ input: pipe, crlfDelay: Infinity });
   let pendingConfig = handlers.config;
