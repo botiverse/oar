@@ -91,7 +91,8 @@ active peers before cleanup, and an unwritable combined report is a concise
 batch failure. `all.ts --json` writes the same serialized report text to stdout
 and to `report.json`, including selection metadata and without human summary
 decorations, while retaining the
-result-based exit code. Reports are written
+result-based exit code. Failure reasons escape CR and LF so one case emits one
+protocol line and cannot inject a counterfeit backend summary. Reports are written
 to a private (`0600` on POSIX) temporary file in the same directory and
 atomically renamed. A failed exclusive create leaves an existing colliding file
 untouched; later failures remove only the temporary file created by this call.
