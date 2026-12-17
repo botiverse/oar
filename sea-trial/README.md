@@ -92,7 +92,8 @@ and an unwritable combined report is a concise batch failure. Reports are writte
 to a private (`0600` on POSIX) temporary file in the same directory and
 atomically renamed. A failed exclusive create leaves an existing colliding file
 untouched; later failures remove only the temporary file created by this call.
-Both commands
+A batch stdout failure returns a concise failure after the report is safely
+published, including when the final summary cannot be written. Both commands
 return through `process.exitCode`, allowing buffered output to flush; all
 selected backends stop their fixtures on success and failure. `all.ts --list`
 prints the default backend set without creating a run directory;

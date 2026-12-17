@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- Batch composition includes process and output lifecycle boundaries. */
 // Run several backends with bounded concurrency: each is its own process (backend env
 // setup is process-scoped by design, so processes are the isolation unit).
 // One invocation = one run directory (see harness/trace.ts): every backend's
@@ -5,6 +6,7 @@
 // Stdout carries only grouped per-backend summaries.
 import path from "node:path";
 import { performance } from "node:perf_hooks";
+import { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { trialCases } from "./cases/suite.js";
 import { allHelp, defaultBackends, parseAllArgs } from "./cli.js";
@@ -14,9 +16,19 @@ import { writeBatchReport } from "./harness/report.js";
 import { resolveRunDir } from "./harness/trace.js";
 import { runBackends } from "./harness/parallel-backends.js";
 
+interface OutputStream {
+  write(text: string, callback?: (error?: Error | null) => void): unknown;
+  on?(event: "error", listener: (error: unknown) => void): unknown;
+  off?(event: "error", listener: (error: unknown) => void): unknown;
+}
+
 interface Output {
-  readonly stdout: { write(text: string): unknown };
+  readonly stdout: OutputStream;
   readonly stderr: { write(text: string): unknown };
+}
+
+interface OutputError {
+  reason: string | null;
 }
 
 export interface BackendReportResult extends BackendProcessResult {
@@ -40,11 +52,17 @@ function elapsedMilliseconds(started: number): number {
   return Math.round(performance.now() - started);
 }
 
-export async function runAll(
-  args: readonly string[] = process.argv.slice(2),
-  env: NodeJS.ProcessEnv = process.env,
-  io: Output = process,
-  overrides: Partial<AllDependencies> = {},
+function writeOutput(io: Output, outputError: OutputError, text: string): void {
+  if (outputError.reason !== null) { return; }
+  try { io.stdout.write(text); } catch (error) { outputError.reason = errorText(error); }
+}
+
+async function runAllInternal(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  io: Output,
+  overrides: Partial<AllDependencies>,
+  outputError: OutputError,
 ): Promise<number> {
   const deps = { ...production, ...overrides };
   const selection = ((): ReturnType<typeof parseAllArgs> | null => {
@@ -68,8 +86,8 @@ export async function runAll(
     const output = selection.kind === "help" ? allHelp
       : (selection.kind === "list-backends" ? `${supportedBackendIds().join("\n")}\n`
         : `${defaultBackends.join("\n")}\n`);
-    io.stdout.write(output);
-    return 0;
+    writeOutput(io, outputError, output);
+    return outputError.reason === null ? 0 : 1;
   }
 
   const batchStarted = performance.now();
@@ -110,11 +128,11 @@ export async function runAll(
 
   for (const result of results) {
     const status = result.skippedAfter === undefined ? (result.code === 0 ? "✓" : "✗") : "NOT RUN";
-    io.stdout.write(`── ${result.target} ${status}\n`);
-    for (const line of result.summary) { io.stdout.write(`   ${line}\n`); }
+    writeOutput(io, outputError, `── ${result.target} ${status}\n`);
+    for (const line of result.summary) { writeOutput(io, outputError, `   ${line}\n`); }
   }
+  writeOutput(io, outputError, `artifacts: ${runDir}\n`);
   const failed = results.filter(result => result.code !== 0 && result.skippedAfter === undefined);
-  io.stdout.write(`artifacts: ${runDir}\n`);
   try {
     writeBatchReport(runDir, elapsedMilliseconds(batchStarted), results, {
       backends: selection.backends,
@@ -127,10 +145,42 @@ export async function runAll(
     io.stderr.write(`sea-trial all: cannot write report: ${errorText(error)}\n`);
     return 1;
   }
-  io.stdout.write(failed.length === 0
+  writeOutput(io, outputError, failed.length === 0
     ? `all ${results.length} backends clean\n`
     : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);
-  return failed.length === 0 ? 0 : 1;
+  return outputError.reason === null && failed.length === 0 ? 0 : 1;
+}
+
+export async function runAll(
+  args: readonly string[] = process.argv.slice(2),
+  env: NodeJS.ProcessEnv = process.env,
+  io: Output = process,
+  overrides: Partial<AllDependencies> = {},
+): Promise<number> {
+  const outputError: OutputError = { reason: null };
+  const captureError = (error: unknown): void => { outputError.reason ??= errorText(error); };
+  const on = io.stdout.on?.bind(io.stdout);
+  const off = io.stdout.off?.bind(io.stdout);
+  if (on !== undefined && off !== undefined) { on("error", captureError); }
+  try {
+    const code = await runAllInternal(args, env, io, overrides, outputError);
+    if (io.stdout instanceof Writable && outputError.reason === null) {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          io.stdout.write("", error => { if (error) { reject(error); } else { resolve(); } });
+        });
+      } catch (error) {
+        captureError(error);
+      }
+    }
+    if (outputError.reason !== null) {
+      io.stderr.write(`sea-trial all: cannot write output: ${outputError.reason}\n`);
+      return 1;
+    }
+    return code;
+  } finally {
+    if (on !== undefined && off !== undefined) { off("error", captureError); }
+  }
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
