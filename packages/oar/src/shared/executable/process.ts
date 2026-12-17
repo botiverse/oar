@@ -4,6 +4,7 @@ import { Duplex, type Readable, type Writable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { nativeError, spawnChecked, spawnFailure, StderrTail, type ProcessDiagnostics } from "./diagnostics.js";
 import { trackOwnedProcess } from "./ownership.js";
+import { guardHostExit } from "./host-exit-guard.js";
 import { closePipesAfterExit, mergeHeldPipes } from "./pipe-close.js";
 import { cleanupFailureReason, withHeldPipes, type HeldPipes, type ProcessCleanupDiagnostics } from "./process-cleanup.js";
 import { treeResourcesReader } from "./process-resources.js";
@@ -118,6 +119,9 @@ export function spawnLineProcess(
     windowsHide: true,
   }));
   trackOwnedProcess(child);
+  // Ends the child's tree if the host dies without any cleanup running (host-exit-guard.ts).
+  const releaseGuard = guardHostExit(child);
+  if (releaseGuard !== undefined) { child.once("exit", releaseGuard); child.once("error", releaseGuard); }
   const { stdin, stdout } = child;
   const stderr = new StderrTail();
   const inheritStderr = options.inheritStderr ?? process.env.OAR_CHILD_STDERR === "inherit";

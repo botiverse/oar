@@ -604,9 +604,22 @@ Further rules:
   fallback, not a substitute for disposal: no graceful hooks run. Node
   does not emit `exit` for an unhandled terminating signal, including
   SIGKILL, so hosts must handle ordinary termination signals themselves.
-  The one exception is the `opencode serve` an OpenCode provider-auth facade
-  owns: it runs under a watchdog that stops it when its stdin pipe from the
-  host closes, which happens however the host ends, SIGKILL included
+  On POSIX a host killed outright is still covered for every runtime OAR
+  starts with a pipe on stdin: each has a `/bin/sh` guardian in a session of
+  its own, holding a pipe from the host and a duplicate of the runtime's
+  stdin. When the host's pipe closes without a release, the runtime is still
+  alive (its stdin stays open), so the guardian checks it against the start
+  time read at launch, records its descendants, sends SIGTERM to its group and,
+  after the grace period, SIGKILL to the group and to each recorded process
+  whose start time still matches. Graceful shutdown is unchanged: the host's
+  own end of stdin still reaches the runtime at once
+  ([host-exit-guard.ts](../../packages/oar/src/shared/executable/host-exit-guard.ts),
+  [test](../../tests/process-host-death.test.ts)). On Windows the job object
+  Node puts each runtime in ends it with the host, with every descendant that
+  stays in the job; one started outside the job (`detached`) outlives a
+  killed host ([measurements](../../experiments/host-death-cleanup/README.md)).
+  The `opencode serve` an OpenCode provider-auth facade owns also runs under a
+  watchdog that stops it when its stdin pipe from the host closes
   ([OpenCode page](../runtimes/opencode.md#provider-authentication)).
   Processes spawned internally by an embedded SDK are outside this registry.
 - **Locating a native session file.** `await session.nativeSessionFile?.()`
