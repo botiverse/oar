@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies, eslint/max-lines-per-function -- One real process, its milestones, shutdown barrier, and failure-safe cleanup. */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -8,6 +9,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { SessionOptions } from "../../packages/oar/src/contracts/session.js";
 import { codexSession } from "../../packages/oar/src/runtimes/codex/session.js";
 import { fakeAgentBinary, gone, reportedProcess, alive, signalFixture } from "../fixtures/process-tree.js";
+import startupMilestones from "../fixtures/startup-milestones.js";
 
 const fixture = fileURLToPath(new URL("../fixtures/codex-startup.mjs", import.meta.url));
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -36,6 +38,7 @@ const failures: FailureCase[] = [
 // oxlint-disable-next-line eslint/max-statements -- One real process, its explicit shutdown barrier and failure-safe cleanup.
 test.each(failures)("$failure rejection waits for the app-server to exit", async ({ failure, options, reason }) => {
   const directory = await mkdtemp(path.join(tmpdir(), "oar-codex-startup-"));
+  const milestones = startupMilestones(failure);
   const pidFile = path.join(directory, "pid");
   const stopping = path.join(directory, "stopping");
   const release = path.join(directory, "release");
@@ -48,7 +51,9 @@ test.each(failures)("$failure rejection waits for the app-server to exit", async
   try {
     const env = { CODEX_HOME: directory, OAR_FIXTURE_PID: pidFile };
     const warm = await codexSession(installation, { cwd: directory, env });
+    milestones.mark("warm_opened");
     await warm.dispose();
+    milestones.mark("warm_disposed");
     opening = (async () => {
       try {
         const session = await codexSession(installation, {
@@ -60,20 +65,27 @@ test.each(failures)("$failure rejection waits for the app-server to exit", async
       } catch (error) { return error; }
       finally { settled = true; }
     })();
+    milestones.mark("failing_open_started");
     if (process.platform !== "win32") {
       await expect.poll(() => existsSync(stopping) || settled, { timeout: 10_000 }).toBe(true);
       expect(settled, "open rejected before the app-server exited").toBe(false);
       expect(existsSync(stopping), "app-server was not asked to stop").toBe(true);
       const stoppingPid = reportedProcess(JSON.parse(readFileSync(pidFile, "utf8")));
+      milestones.mark("stop_requested", stoppingPid);
       expect(alive(stoppingPid)).toBe(true);
       writeFileSync(release, "release");
+      milestones.mark("release_written", stoppingPid);
     }
     const error = await opening;
+    milestones.mark("open_settled");
     assert.ok(error instanceof Error, `open did not reject: ${String(error)}`);
     expect(error.message).toMatch(reason);
     const pid = reportedProcess(JSON.parse(readFileSync(pidFile, "utf8")));
     expect(alive(pid), "open returned before its process exited").toBe(false);
+    milestones.mark("native_exit_observed", pid);
+    expect(milestones.events()).toContainEqual(expect.objectContaining({ event: "native_exit_observed", pid: pid.pid, start: pid.start }));
   } finally {
+    milestones.mark("cleanup_started");
     writeFileSync(release, "release");
     if (existsSync(pidFile)) {
       const pid = reportedProcess(JSON.parse(readFileSync(pidFile, "utf8")));
@@ -82,6 +94,7 @@ test.each(failures)("$failure rejection waits for the app-server to exit", async
     }
     await opening;
     await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    milestones.mark("cleanup_finished");
   }
 });
 
