@@ -114,7 +114,7 @@ const createOutputLog = (file: string): Writable => {
       return { descriptor: openSync(file, "wx", 0o600), destination: file };
     } catch (error) {
       if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) { throw error; }
-      if (lstatSync(file).isDirectory()) { throw error; }
+      if (lstatSync(file, { throwIfNoEntry: false })?.isDirectory() === true) { throw error; }
       const destination = path.join(path.dirname(file), `output-${process.pid}-${randomUUID()}.log`);
       return { descriptor: openSync(destination, "wx", 0o600), destination };
     }
@@ -142,7 +142,7 @@ export async function executeBackend(
   const log = createLog(path.join(backendDir, "output.log"));
   // oxlint-disable-next-line promise/prefer-await-to-then -- Capture rejection at stream creation, before child startup.
   const logFinished: Promise<string | null> = finished(log, { cleanup: true }).then(() => null, (error: unknown) => errorText(error));
-  if ("pending" in log && log.pending === true) { await once(log, "open"); }
+  if (!("pending" in log) || log.pending === true) { await once(log, "open"); }
   const args = ["run", "sea-trial"];
   if (options.requireAvailable) { args.push("--require-available"); }
   else if (options.env.OAR_TEST_REQUIRE_AVAILABLE === "1") { args.push("--no-require-available"); }
@@ -214,10 +214,10 @@ export async function executeBackend(
   log.off("drain", resume);
   if (logError !== null) { output.summary.unshift(`error: output log: ${logError}`); }
   const logPath = outputLogPaths.get(log)
-    ?? ("path" in log && typeof log.path === "string" ? log.path : path.join(backendDir, "output.log"));
+    ?? ("path" in log && typeof log.path === "string" ? log.path : undefined);
   return {
     target,
-    logPath,
+    ...(logPath === undefined ? {} : { logPath }),
     code: closed.spawnError === null && streamErrors.length === 0 && logError === null
       && !missingResult && !duplicateResult && !falseGreen ? closed.code : null,
     signal: closed.signal,
