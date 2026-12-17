@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { alive } from "../fixtures/process-tree.js";
 import type { Session } from "../../packages/oar/src/contracts/session.js";
 import { awaitTurnEnd } from "../../packages/oar/src/observe/turns.js";
-import { bundled, fakeCursorRuntime, reportedProcesses, responsesOf, tempDirectory, until, type CursorProcesses, type CursorMode } from "../fixtures/cursor-subprocess.js";
+import { bundled, disposeAnswers, fakeCursorRuntime, reportedProcesses, responsesOf, tempDirectory, until, type CursorProcesses, type CursorMode } from "../fixtures/cursor-subprocess.js";
 
 /*
  * What only the subprocess mode has: a crash recorded as `exited`, dispose
@@ -35,13 +35,6 @@ async function startTool(session: Session, how: "spawn" | "spawn-in-group"): Pro
   const prompt = await session.prompt(`${how}:${file}`);
   await awaitTurnEnd(session, prompt.seq);
   return reportedProcesses(file);
-}
-
-/** The responses to the session's one dispose request. */
-function disposeAnswers(session: Session): unknown[] {
-  const requests = session.records().flatMap((record) => (record.kind === "request" && record.body.kind === "dispose" ? [record.id] : []));
-  expect(requests).toHaveLength(1);
-  return session.records().flatMap((record) => (record.kind === "response" && record.requestId === requests[0] ? [record.body] : []));
 }
 
 async function gone(pids: CursorProcesses): Promise<{ readonly child: boolean; readonly grandchild: boolean }> {

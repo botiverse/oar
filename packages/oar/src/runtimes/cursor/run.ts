@@ -167,15 +167,16 @@ export async function cancelActiveRun(
   timeoutMs: number,
 ): Promise<ResponseBody> {
   const settled = Promise.withResolvers<ResponseBody>();
-  const disarm = armFallback?.(() => { settled.resolve(unreachable() ?? { kind: "accepted" }); });
+  const refused = armFallback?.(() => { settled.resolve(unreachable() ?? { kind: "accepted" }); });
   const timer = setTimeout(() => { settled.resolve(unreachable() ?? { kind: "accepted" }); }, timeoutMs);
   timer.unref();
   void (async (): Promise<void> => {
     try {
+      // Acknowledging cancellation leaves the fallback armed until the run ends.
       await current.run.cancel();
       settled.resolve(unreachable() ?? { kind: "accepted" });
     } catch (error) {
-      disarm?.();
+      refused?.();
       // A run that finished on the SDK side can still be draining its stream in observeRun.
       const yieldTick = Promise.withResolvers<void>();
       const tick = setTimeout(yieldTick.resolve, 0);

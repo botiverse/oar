@@ -18,8 +18,8 @@ import { setTimeout as delay } from "node:timers/promises";
  *   this process's environment, as the SDK's shell tool does, and finishes
  *   with its trimmed stdout as `result`.
  * - `hold`: runs until cancelled.
- * - `crash-on-cancel`: runs until cancelled, and the cancel SIGKILLs this
- *   process.
+ * - `ack-only`: acknowledges cancellation but never settles wait or stream.
+ * - `crash-on-cancel`: cancellation SIGKILLs this process.
  * - `crash`: a text delta, then this process SIGKILLs itself.
  * - `throw`: a text delta, then an uncaught exception ends this process.
  * - `spawn:<file>`: starts a grandchild (a Node process sleeping for 60 s)
@@ -69,9 +69,10 @@ class FakeRun {
   wake = Promise.withResolvers();
   closed = false;
 
-  constructor(id, onDelta) {
+  constructor(id, onDelta, text) {
     this.id = id;
     this.onDelta = onDelta;
+    this.cancelMode = text === "ack-only" || text === "crash-on-cancel" ? text : null;
   }
 
   delta(update) { this.onDelta({ update }); }
@@ -100,8 +101,8 @@ class FakeRun {
   }
 
   async cancel() {
-    if (this.crashOnCancel === true) { process.kill(process.pid, "SIGKILL"); }
-    this.end("cancelled");
+    if (this.cancelMode === "crash-on-cancel") { process.kill(process.pid, "SIGKILL"); }
+    if (this.cancelMode !== "ack-only") { this.end("cancelled"); }
   }
 
   async steer(text) {
@@ -175,7 +176,6 @@ const behaviors = {
   "deaf-spawn": (run, file) => { process.removeAllListeners("disconnect"); startTool(run, file); },
   "background-unmarked": (run, file) => { background(run, file, true); },
   hold: () => {},
-  "crash-on-cancel": (run) => { run.crashOnCancel = true; },
 };
 
 /** What the SDK resolves as its key, as 1.3.1 does: an explicit `apiKey` wins over `CURSOR_API_KEY`. */
@@ -216,8 +216,8 @@ class FakeAgent {
       throw new Error("send failed");
     }
     if (text === "busy-reply") { for (const end = Date.now() + 250; Date.now() < end;) { /* Block IPC EOF poll. */ } }
-    const run = new FakeRun(`run-${String(this.#runs)}`, options.onDelta);
-    setImmediate(() => { act(run, text, this); });
+    const run = new FakeRun(`run-${String(this.#runs)}`, options.onDelta, text);
+    setImmediate(() => { if (run.cancelMode === null) { act(run, text, this); } });
     return run;
   }
 

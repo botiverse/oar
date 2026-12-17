@@ -31,23 +31,23 @@ export async function openCursorSession(
 /**
  * How a cursor session ends. In process there is no process exit to
  * observe, so a dispose is answered `accepted`. In subprocess mode the
- * child's exit is recorded as `exited`, as process runtimes record theirs
- * (shared/process-session.ts): unasked (a crash), once the turn it cut short
- * has ended (`settle`), with the reason and a stderr tail; or as the answer
- * to the dispose that stopped it. An exit that comes after the dispose began
- * answers that dispose, a crash keeping its reason. When the exit was
- * recorded before the dispose began (against no request), the dispose is
- * answered `accepted`, as shared/process-session.ts answers it.
+ * child's exit is recorded as `exited`. On a crash or abort fallback, settle
+ * the interrupted turn first and keep the exit reason. An exit that comes
+ * after a dispose began answers that dispose. When the exit was recorded
+ * before the dispose began, the dispose is answered `accepted`, as in
+ * shared/process-session.ts.
  */
 export function cursorSessionEnd(kernel: SessionKernel, lease: CursorSdkLease, settle: () => Promise<void>): {
   /** After the agent was closed: end the child, if any, and answer the dispose. */
   disposed(request: RequestRecord): Promise<void>;
 } {
-  // An exit nobody asked for, kept for a dispose that comes before it is recorded.
-  let unasked: CursorChildExit | null = null;
+  // Only a stop initiated by dispose has its exit recorded by disposed() alone.
+  // An abort fallback also calls release(), possibly before a concurrent dispose.
+  let disposeInitiatedStop = false;
+  let independentExit: CursorChildExit | null = null;
   lease.child?.onExit((exit) => {
-    if (lease.child?.stopping() === true) { return; }
-    unasked = exit;
+    if (disposeInitiatedStop && lease.child?.stopping() === true) { return; }
+    independentExit = exit;
     void (async (): Promise<void> => {
       await settle();
       kernel.processExited(exit.code, exit.reason);
@@ -59,8 +59,9 @@ export function cursorSessionEnd(kernel: SessionKernel, lease: CursorSdkLease, s
         kernel.respond(request.id, { kind: "accepted" });
         return;
       }
+      disposeInitiatedStop = !lease.child.stopping();
       const exit = await lease.release();
-      if (unasked !== null) { kernel.processExited(unasked.code, unasked.reason); }
+      if (independentExit !== null) { kernel.processExited(independentExit.code, independentExit.reason); }
       else if (exit !== null) { kernel.processExited(exit.code); }
     },
   };
