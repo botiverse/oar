@@ -591,7 +591,12 @@ Cursor backend timing or delivery.
 answers `cancelled` within about two seconds, recorded as `turn_ended: aborted`
 (`abort`). An abort that arrives before the SDK has returned the run is held and
 delivered as soon as it exists. In subprocess mode, a 10-second fallback stops
-the child process if the run ignores cancellation. In-process mode has no
+the child if the run stays open, even when `run.cancel()` already resolved.
+If that exit interrupts `run.wait()`, OAR records `cursor/run_failed` and
+then `exited` with the child's reason. Later controls report `runtime_exited`.
+The exit answers a concurrent dispose. A later dispose receives `accepted`.
+A run that ends before the deadline clears the fallback and leaves the child
+available for the next turn. In-process mode has no
 subprocess fallback, so a hung `run.cancel()` reports `accepted` after 10
 seconds with the run possibly still going until the native cancel lands.
 

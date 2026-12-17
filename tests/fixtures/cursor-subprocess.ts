@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { onTestFinished } from "vitest";
+import { expect, onTestFinished } from "vitest";
 import { reportedProcess, type ProcessIdentity } from "./process-tree.js";
 import type { Session } from "../../packages/oar/src/contracts/session.js";
 import { createCursorRuntime, type CursorRuntime, type CursorSdk } from "../../packages/oar/src/index.js";
@@ -68,6 +68,13 @@ export function printEnvironment(names: readonly string[]): string {
 export function lastResult(session: Session): unknown {
   const frames = session.records().flatMap((record) => (record.kind === "frame" && record.body.type === "cursor/run_result" ? [record.body.native] : []));
   return asRecord(frames.at(-1))?.result;
+}
+
+/** The responses to the session's one dispose request. */
+export function disposeAnswers(session: Session): unknown[] {
+  const requests = session.records().flatMap((record) => (record.kind === "request" && record.body.kind === "dispose" ? [record.id] : []));
+  expect(requests).toHaveLength(1);
+  return session.records().flatMap((record) => (record.kind === "response" && record.requestId === requests[0] ? [record.body] : []));
 }
 
 /** The root responses of a kind, in order. */
