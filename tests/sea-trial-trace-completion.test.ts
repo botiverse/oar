@@ -51,10 +51,12 @@ test("run_finished retains final counts and the failing exit code", async () => 
     runSuite: completedSuite(outcomes),
   });
   expect(await runSeaTrial([], {}, output().io, deps)).toBe(1);
-  expect(events).toEqual([{
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({
     kind: "run_finished", backend: "mock", exitCode: 1,
     passed: 1, skipped: 1, failed: 1, cleanupErrors: [],
-  }]);
+  });
+  expect(events[0]?.durationMs).toBeGreaterThanOrEqual(0);
 });
 
 test("a preparation failure records completion only after fixture cleanup", async () => {

@@ -86,6 +86,7 @@ async function runSeaTrialInternal(
     return 0;
   }
 
+  const runStarted = performance.now();
   let backend: Backend | undefined = undefined;
   let tracedBackend: string | undefined = undefined;
   let failureReason: string | undefined = undefined;
@@ -172,6 +173,7 @@ async function runSeaTrialInternal(
       deps.record({
         kind: "run_finished",
         backend: tracedBackend,
+        durationMs: Math.round(performance.now() - runStarted),
         exitCode,
         ...counts,
         cleanupErrors,
