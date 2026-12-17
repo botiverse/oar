@@ -60,13 +60,21 @@ async function openWhenRead(file: string, stopped: () => boolean): Promise<FileH
   return undefined;
 }
 
+interface WriteSink {
+  write(buffer: Buffer): Promise<{ bytesWritten: number }>;
+}
+
 /** Write all of `content` to a non-blocking pipe: a full pipe answers EAGAIN until the reader drains it. */
-async function writeAll(handle: FileHandle, content: Buffer, stopped: () => boolean): Promise<void> {
+export async function writeAll(handle: WriteSink, content: Buffer, stopped: () => boolean): Promise<void> {
   let rest = content;
   while (rest.length > 0 && !stopped()) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- sequential writes to one pipe.
       const { bytesWritten } = await handle.write(rest);
+      if (bytesWritten === 0) {
+        // oxlint-disable-next-line no-await-in-loop -- A zero-length write must yield rather than spin.
+        await delay(5, undefined, { ref: false });
+      }
       rest = rest.subarray(bytesWritten);
     } catch (error) {
       if (errorCode(error) !== "EAGAIN") {
