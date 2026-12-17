@@ -14,7 +14,7 @@ import { isBackendId, supportedBackendIds } from "./harness/backend-ids.js";
 import { executeBackend, type BackendProcessOptions, type BackendProcessResult } from "./harness/backend-process.js";
 import { writeBatchReport } from "./harness/report.js";
 import { resolveRunDir } from "./harness/trace.js";
-import { runBackends } from "./harness/parallel-backends.js";
+import { defaultBackendConcurrency, runBackends } from "./harness/parallel-backends.js";
 
 interface OutputStream {
   write(text: string, callback?: (error?: Error | null) => void): unknown;
@@ -141,6 +141,7 @@ async function runAllInternal(
         backends: selection.backends,
         cases: selection.cases,
         concurrency: selection.concurrency ?? null,
+        effectiveConcurrency: selection.concurrency ?? defaultBackendConcurrency(),
         requireAvailable: selection.requireAvailable,
         failFast: selection.failFast,
       });

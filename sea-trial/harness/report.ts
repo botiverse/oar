@@ -7,6 +7,7 @@ export interface BatchReportSelection {
   readonly backends: readonly string[];
   readonly cases: readonly string[];
   readonly concurrency: number | null;
+  readonly effectiveConcurrency: number;
   readonly requireAvailable: boolean;
   readonly failFast: boolean;
 }
