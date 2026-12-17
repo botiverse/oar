@@ -47,6 +47,18 @@ async function connectClient(endpoint: string): Promise<TestClient> {
   };
 }
 
+async function assertUnauthenticatedProbesRejected(endpoint: string): Promise<void> {
+  const badToken = await connectClient(endpoint);
+  badToken.socket.on("error", () => {});
+  badToken.socket.write(`${JSON.stringify({ type: "config", token: "wrong-token" })}\n`);
+  await badToken.waitForClose();
+
+  const oversized = await connectClient(endpoint);
+  oversized.socket.on("error", () => {});
+  oversized.socket.write("x".repeat(5000));
+  await oversized.waitForClose();
+}
+
 test("openPiRpcIpcServer rejects unauthenticated probes without burning config, then closes listener after single valid client", async () => {
   const remembered: string[] = [];
   let failures = 0;
@@ -57,16 +69,7 @@ test("openPiRpcIpcServer rejects unauthenticated probes without burning config, 
     failed: () => { failures += 1; },
   });
   try {
-    const badToken = await connectClient(ipc.endpoint);
-    badToken.socket.on("error", () => {});
-    badToken.socket.write(`${JSON.stringify({ type: "config", token: "wrong-token" })}\n`);
-    await badToken.waitForClose();
-
-    const oversized = await connectClient(ipc.endpoint);
-    oversized.socket.on("error", () => {});
-    oversized.socket.write("x".repeat(5000));
-    await oversized.waitForClose();
-
+    await assertUnauthenticatedProbesRejected(ipc.endpoint);
     expect(failures).toBe(0);
     expect(remembered).toEqual([]);
 
@@ -78,13 +81,30 @@ test("openPiRpcIpcServer rejects unauthenticated probes without burning config, 
       expect(existsSync(path.dirname(ipc.endpoint))).toBe(false);
     }
 
-    await expect(connectClient(ipc.endpoint)).rejects.toThrow();
+    // On POSIX, the unlinked socket fails immediately with ENOENT. On Windows,
+    // NPFS keeps the pipe name busy (0 listening instances, ERROR_PIPE_BUSY)
+    // until the authenticated handle closes, then wakes WaitNamedPipe with ENOENT.
+    let secondConnected = false;
+    const secondOutcome = (async (): Promise<"connected" | "rejected"> => {
+      try {
+        const unexpected = await connectClient(ipc.endpoint);
+        secondConnected = true;
+        unexpected.socket.destroy();
+        return "connected";
+      } catch {
+        return "rejected";
+      }
+    })();
 
     expect(await good.send(JSON.stringify("provider-key-1"))).toBe("ok");
     expect(await good.send(JSON.stringify("provider-key-2"))).toBe("ok");
+    expect(secondConnected).toBe(false);
     expect(remembered).toEqual(["provider-key-1", "provider-key-2"]);
     expect(failures).toBe(0);
     good.socket.destroy();
+    ipc.close();
+    expect(await secondOutcome).toBe("rejected");
+    await expect(connectClient(ipc.endpoint)).rejects.toThrow();
   } finally {
     ipc.close();
   }
