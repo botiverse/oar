@@ -38,3 +38,31 @@ test("an unexpected exit after the first protocol frame retains the same bounded
     })); }, { timeout: 15_000 });
   } finally { await session.dispose(); }
 });
+
+const stdoutReason = "stdout (tail):\nInvalid API key: [redacted] [redacted]";
+
+test("non-JSON stdout printed before exit is captured (bounded and redacted) when stderr is empty", async () => {
+  const session = await claudeSession(installation, { cwd: dir, env: { ...env, OAR_DIAGNOSTIC_STDOUT: "only" } });
+  try {
+    await vi.waitFor(() => { expect(session.records()).toContainEqual(expect.objectContaining({
+      kind: "response", body: { kind: "exited", code: 1, reason: stdoutReason },
+    })); }, { timeout: 15_000 });
+    expect(JSON.stringify(session.records())).not.toMatch(/opaque-leading-stdout|dummy-diagnostic-token|sk-diagnostic/u);
+  } finally { await session.dispose(); }
+});
+
+test("both non-JSON stdout and stderr tails survive in exited.reason and open rejections", async () => {
+  const combined = `${stdoutReason}; ${reason}`;
+  const session = await claudeSession(installation, { cwd: dir, env: { ...env, OAR_DIAGNOSTIC_STDOUT: "both" } });
+  try {
+    await vi.waitFor(() => { expect(session.records()).toContainEqual(expect.objectContaining({
+      kind: "response", body: { kind: "exited", code: 1, reason: combined },
+    })); }, { timeout: 15_000 });
+  } finally { await session.dispose(); }
+
+  const failure: unknown = await claudeSession(installation, { cwd: dir, env: { ...env, OAR_DIAGNOSTIC_STDOUT: "both" }, effort: "low" }).catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(Error);
+  expect(failure).toHaveProperty("message", expect.stringContaining(stdoutReason));
+  expect(failure).toHaveProperty("message", expect.stringContaining(reason));
+  expect(failure).toHaveProperty("stack", expect.not.stringMatching(/opaque-leading-stdout|opaque-leading-fragment|dummy-diagnostic-token|sk-diagnostic/u));
+});

@@ -136,7 +136,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
       abortFallback.clear(); completeCancellation(); turnRevision += 1;
       if (state.projection.pendingInputId === null) { state.active = null; }
     }
-    if (ended || (dropped && !busy())) { drainHeld(); }
+    if (ended) { messages.clearNonJsonStdout(); drainHeld(); } else if (dropped && !busy()) { drainHeld(); }
   };
   const messages = streamJsonResultReadback(child, {
     before: (): Promise<void> | void => {
@@ -158,7 +158,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
   const finishExit = (code: number | null, cleanupReason?: string): void => {
     abortFallback.clear(); completeCancellation(); turnRevision += 1;
     // An exit before fallback still precedes the rejected pending controls.
-    const reasons = [profile.exitReason?.(), sessionExitReason(child, cleanupReason, credentials.redact)].filter(value => value !== undefined);
+    const reasons = [profile.exitReason?.(), sessionExitReason(child, cleanupReason, credentials.redact, messages.nonJsonStdout())].filter(value => value !== undefined);
     const reason = reasons.length === 0 ? undefined : reasons.join("; ");
     // This Session owns one child. Its projection, including open compactions, ends here.
     kernel.processExited(code, reason);
@@ -175,7 +175,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     await profile.open({ current: () => state.projection, replace: (projection) => { state.projection = projection; }, report: (body) => { kernel.frame(body); } });
   } catch (error) {
     const diagnostics = child.diagnostics();
-    const failure = messages.hasExited() ? appendStartupStderr(error, diagnostics, credentials.redact) : error;
+    const failure = messages.hasExited() ? appendStartupStderr(error, diagnostics, credentials.redact, messages.nonJsonStdout()) : error;
     throw appendCleanupFailure(failure, cleanupFailureReason(diagnostics.cleanup));
   }
   let interruptCounter = 0;
