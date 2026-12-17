@@ -16,17 +16,27 @@ export function reportedStderr(observation: StderrObservation, redact?: (text: s
   return redactTokenShapes(redact?.(text) ?? text);
 }
 
+function appendTail(failure: Error, label: "stdout" | "stderr", tail: string): void {
+  if (!tail || failure.message.includes(tail)) { return; }
+  const detail = `\n${label} (tail):\n${tail}`;
+  const stack = failure.stack;
+  failure.message += detail;
+  if (stack !== undefined) { failure.stack = stack + detail; }
+}
+
 /** Enrich the same open error so its class, code and native cause survive. */
-export function appendStartupStderr(error: unknown, observation: StderrObservation, redact?: (text: string) => string): unknown {
-  const tail = reportedStderr(observation, redact).trimEnd();
-  if (!tail) { return error; }
+export function appendStartupStderr(
+  error: unknown,
+  observation: StderrObservation,
+  redact?: (text: string) => string,
+  stdout?: StderrObservation,
+): unknown {
+  const stdoutTail = stdout === undefined ? "" : reportedStderr(stdout, redact).trimEnd();
+  const stderrTail = reportedStderr(observation, redact).trimEnd();
+  if (!stdoutTail && !stderrTail) { return error; }
   const failure = error instanceof Error ? error : new Error(String(error));
-  if (!failure.message.includes(tail)) {
-    const detail = `\nstderr (tail):\n${tail}`;
-    const stack = failure.stack;
-    failure.message += detail;
-    if (stack !== undefined) { failure.stack = stack + detail; }
-  }
+  appendTail(failure, "stdout", stdoutTail);
+  appendTail(failure, "stderr", stderrTail);
   return failure;
 }
 
@@ -40,14 +50,22 @@ export function reportedProcessFailure(context: string, diagnostic: ProcessDiagn
   });
 }
 
-/** The exited response already carries the exit code. Add the signal and this session's safe stderr when observed. */
+/** The exited response already carries the exit code. Add the signal and this session's safe output tails when observed. */
 export function sessionExitReason(
-  child: { stopping(): boolean; diagnostics(): ProcessDiagnostics }, cleanup: string | undefined, redact: (text: string) => string,
+  child: { stopping(): boolean; diagnostics(): ProcessDiagnostics },
+  cleanup: string | undefined,
+  redact: (text: string) => string,
+  stdout?: StderrObservation,
 ): string | undefined {
   if (child.stopping()) { return cleanup; }
   const observed = child.diagnostics();
+  const stdoutTail = stdout === undefined ? "" : reportedStderr(stdout, redact).trimEnd();
   const stderr = reportedStderr(observed, redact).trimEnd();
-  const details = [cleanup, observed.signal === null ? undefined : `signal ${observed.signal}`, stderr ? `stderr (tail):\n${stderr}` : undefined]
-    .filter(value => value !== undefined);
+  const details = [
+    cleanup,
+    observed.signal === null ? undefined : `signal ${observed.signal}`,
+    stdoutTail ? `stdout (tail):\n${stdoutTail}` : undefined,
+    stderr ? `stderr (tail):\n${stderr}` : undefined,
+  ].filter(value => value !== undefined);
   return details.length > 0 ? details.join("; ") : undefined;
 }

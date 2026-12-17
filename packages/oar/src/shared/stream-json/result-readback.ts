@@ -1,3 +1,4 @@
+import { StderrTail } from "../executable/diagnostics.js";
 import type { LineProcess } from "../executable/index.js";
 import { asRecord, parseJson, type JsonRecord } from "../json.js";
 
@@ -12,8 +13,11 @@ export function streamJsonResultReadback(child: LineProcess, callbacks: {
   listen(): void;
   settling(): boolean;
   hasExited(): boolean;
+  nonJsonStdout(): { readonly stderr: string; readonly stderrStartsMidLine?: true };
+  clearNonJsonStdout(): void;
 } {
   const buffered: { message: JsonRecord; receivedAt: number }[] = [];
+  let nonJsonStdout = new StderrTail();
   let settling = false;
   let exited = false;
   let deferredExit: { code: number | null; reason?: string } | null = null;
@@ -51,10 +55,13 @@ export function streamJsonResultReadback(child: LineProcess, callbacks: {
   }
   return {
     settling: () => settling, hasExited: () => exited,
+    nonJsonStdout: () => nonJsonStdout.observation(),
+    clearNonJsonStdout: () => { nonJsonStdout = new StderrTail(); },
     listen(): void {
       child.onLine(line => {
         const message = asRecord(parseJson(line));
-        if (message !== null && !callbacks.consume(message)) { receive(message, Date.now()); }
+        if (message === null) { if (line.trim().length > 0) { nonJsonStdout.append(`${line}\n`); } return; }
+        if (!callbacks.consume(message)) { receive(message, Date.now()); }
       });
       child.onExit((code, reason) => {
         exited = true;
