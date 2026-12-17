@@ -113,7 +113,8 @@ const BY_RUNTIME: Record<string, Record<string, ToolActionKind>> = {
   qwen: { run_shell_command: "run_command", edit: "edit_file", read_file: "read_file", grep_search: "search" },
   qoder: { Bash: "run_command", Edit: "edit_file", Read: "read_file", Grep: "search" },
   codebuddy: { Bash: "run_command", Edit: "edit_file", Read: "read_file", Grep: "search" },
-  antigravity: { run_command: "run_command", edit_file: "edit_file", read_file: "read_file" },
+  // agy's MCP dispatcher (ServerName, ToolName, Arguments) calls only MCP tools: every server from 1.5.26, the user's before.
+  antigravity: { run_command: "run_command", edit_file: "edit_file", read_file: "read_file", call_mcp_tool: "mcp" },
   dsh: { bash: "run_command", edit: "edit_file", read: "read_file", grep: "search" },
   opencode: {
     bash: "run_command",

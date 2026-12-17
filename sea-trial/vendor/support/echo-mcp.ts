@@ -59,6 +59,9 @@ export interface EchoStep {
  */
 export type EchoCall = (server: string, text: string) => { readonly name: string; readonly arguments: Readonly<Record<string, unknown>> };
 
+/** How a scripted tool-calling turn ends, where a runtime depends on it (agy 1.5.26 and later run a dispatcher call only after `"stop"`). */
+export interface EchoToolTurn { readonly finishReason?: string }
+
 /** OpenCode v2 calls an attached echo server through its Code Mode catalog. */
 export const codeModeEcho: EchoCall = (server, text) => ({
   name: "execute",
@@ -94,15 +97,15 @@ function call(step: EchoStep, shape: EchoCall): { name: string; arguments: strin
  * `input_text` parts, which aimock's `toolResultContains` cannot read. Whether
  * a call reached the server is `echoesReceived`'s to say.
  */
-export function echoFixtures(mock: LLMock, prompt: RegExp, steps: readonly EchoStep[], shape: EchoCall = mcpToolCall): void {
+export function echoFixtures(mock: LLMock, prompt: RegExp, steps: readonly EchoStep[], shape: EchoCall = mcpToolCall, toolTurn: EchoToolTurn = {}): void {
   const [first, ...rest] = steps;
   if (first === undefined) {
     return;
   }
-  mock.on({ predicate: currentTurnSays(prompt), hasToolResult: false }, { toolCalls: [call(first, shape)] });
+  mock.on({ predicate: currentTurnSays(prompt), hasToolResult: false }, { ...toolTurn, toolCalls: [call(first, shape)] });
   let previous = first;
   for (const step of rest) {
-    mock.on({ hasToolResult: true, toolCallId: call(previous, shape).id }, { toolCalls: [call(step, shape)] }, step.delayMs === undefined ? undefined : { streamingProfile: { ttft: step.delayMs } });
+    mock.on({ hasToolResult: true, toolCallId: call(previous, shape).id }, { ...toolTurn, toolCalls: [call(step, shape)] }, step.delayMs === undefined ? undefined : { streamingProfile: { ttft: step.delayMs } });
     previous = step;
   }
   mock.on({ hasToolResult: true, toolCallId: call(previous, shape).id }, { content: "echoed" });
@@ -137,10 +140,10 @@ export function echoServers(url: string, credentials = true): readonly McpServer
 }
 
 /** The three scripted conversations: both servers on open, the stdio one on resume, the stdio one on a clash. */
-export function scriptEchoes(mock: LLMock, shape: EchoCall = mcpToolCall): void {
-  echoFixtures(mock, /call both echo tools/u, [{ server: "echo", text: "stdio-call" }, { server: "remote", text: "http-call" }], shape);
-  echoFixtures(mock, /call the echo tool again/u, [{ server: "echo", text: "resumed-call" }], shape);
-  echoFixtures(mock, /call the clashing echo/u, [{ server: "echo", text: "clash-call" }], shape);
+export function scriptEchoes(mock: LLMock, shape: EchoCall = mcpToolCall, toolTurn: EchoToolTurn = {}): void {
+  echoFixtures(mock, /call both echo tools/u, [{ server: "echo", text: "stdio-call" }, { server: "remote", text: "http-call" }], shape, toolTurn);
+  echoFixtures(mock, /call the echo tool again/u, [{ server: "echo", text: "resumed-call" }], shape, toolTurn);
+  echoFixtures(mock, /call the clashing echo/u, [{ server: "echo", text: "clash-call" }], shape, toolTurn);
 }
 
 /** What the open and the resume each received: one echo per call, carrying the credential each server was given (`none` without). */
