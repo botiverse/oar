@@ -5,12 +5,13 @@ import path from "node:path";
 import { afterAll, expect, test, vi } from "vitest";
 import { dshRuntime } from "../../packages/oar/src/index.js";
 import { fakeAgentBinary } from "../fixtures/process-tree.js";
+import pcm16Wav from "../fixtures/wav.js";
 
 const cwd = mkdtempSync(path.join(tmpdir(), "oar-dsh-speech-"));
 const command = fakeAgentBinary(cwd, [path.resolve(import.meta.dirname, "../fixtures/fake-dsh.mjs")]);
 const installation = { kind: "available", via: "executable", command, version: "0.3.0-rc.2" } as const;
 const source = { id: "local", location: "host-local" } as const;
-const wav = new Uint8Array(64).fill(42);
+const wav = pcm16Wav();
 const { dictation } = dshRuntime;
 const env = { DSH_HOME: cwd, DEEPSEEK_API_KEY: null };
 afterAll(async () => { await rm(cwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
@@ -39,6 +40,7 @@ test("no audio to a stale, replaced or unready source and no automatic fallback"
   expect(await dictation.transcribe(installation, { ...opts, source: { id: "local", location: "cloud" } })).toMatchObject({ code: "source_changed" });
   expect(await dictation.transcribe(installation, { ...opts, source: { id: "remote", location: "cloud" } })).toMatchObject({ code: "not_ready" });
   expect(await dictation.transcribe(installation, { ...opts, env: { ...opts.env, FAKE_DSH_MODE: "moved" } })).toMatchObject({ code: "source_changed" });
+  expect(await dictation.transcribe(installation, { ...opts, wav: new Uint8Array(64).fill(42) })).toMatchObject({ code: "invalid_audio" });
   expect(await dictation.transcribe(installation, { ...opts, wav: new Uint8Array(1025) })).toMatchObject({ code: "invalid_audio" });
   expect(existsSync(marker)).toBe(false);
 });
