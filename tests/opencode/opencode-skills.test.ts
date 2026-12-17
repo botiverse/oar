@@ -1,5 +1,4 @@
 import { fstatSync, writeSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,6 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { opencodeRuntime } from "../../packages/oar/src/runtimes/opencode/index.js";
 import { fakeLineProcess, type FakeLineProcess } from "../fixtures/fake-line-process.js";
 import type { ExecutableRunner, LineProcessOptions } from "../../packages/oar/src/shared/executable/index.js";
+import windowsShortPath from "../fixtures/windows-short-path.js";
 import { readerEnvironment, expectReaderEnvironment } from "../fixtures/reader-environment.js";
 
 const spawn = vi.hoisted(() => vi.fn<(command: string, args: readonly string[], options?: LineProcessOptions) => FakeLineProcess>());
@@ -203,12 +203,7 @@ test.skipIf(process.platform !== "win32")("Windows skill scope resolves 8.3 alia
     const project = join(cwd, ".agents", "skills", "fixture", "SKILL.md");
     await Promise.all([user, project].map(async path => { await mkdir(join(path, ".."), { recursive: true }); await writeFile(path, "fixture"); }));
     const longRoot = await realpath(root);
-    const shortRoot = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", [
-      "$ErrorActionPreference = 'Stop'",
-      "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
-      "(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:OAR_SKILL_LONG_PATH).ShortPath",
-    ].join("; ")], { env: { ...process.env, OAR_SKILL_LONG_PATH: longRoot }, encoding: "utf8", timeout: 15_000, windowsHide: true }).trim();
-    if (shortRoot.toLowerCase() === longRoot.toLowerCase()) { context.skip("This volume exposes no distinct Windows 8.3 alias"); }
+    const shortRoot = windowsShortPath(longRoot, context);
     for (const [native, launch] of [[longRoot, shortRoot], [shortRoot, longRoot]] as const) {
       const userPath = join(native, "home", ".claude", "skills", "fixture", "SKILL.md");
       const projectPath = join(native, "project", ".agents", "skills", "fixture", "SKILL.md");

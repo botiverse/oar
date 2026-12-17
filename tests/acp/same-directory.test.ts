@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, expect, test } from "vitest";
+import windowsShortPath from "../fixtures/windows-short-path.js";
 import { sameDirectory } from "../../packages/oar/src/shared/same-directory.js";
 
 test.each(([
@@ -61,21 +61,7 @@ test.skipIf(process.platform !== "win32")("Windows existing directory names and 
 
 test.skipIf(process.platform !== "win32")("Windows real 8.3 and long directory names identify the same saved directory", (context) => {
   const longPath = realpathSync.native(saved);
-  // Query the filesystem's actual alias; volumes without short names skip explicitly.
-  const shortPath = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", [
-    "$ErrorActionPreference = 'Stop'",
-    "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
-    "(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:OAR_DIRECTORY_LONG_PATH).ShortPath",
-  ].join("; ")], {
-    env: { ...process.env, OAR_DIRECTORY_LONG_PATH: longPath },
-    encoding: "utf8",
-    timeout: 15_000,
-    windowsHide: true,
-  }).trim();
-  expect(path.isAbsolute(shortPath), shortPath).toBe(true);
-  if (shortPath.toLowerCase() === longPath.toLowerCase()) {
-    context.skip("The temporary directory has no distinct Windows 8.3 short name.");
-  }
+  const shortPath = windowsShortPath(longPath, context);
   console.info("Windows directory 8.3 alias", {
     node: process.version,
     jsRealpathAgrees: realpathSync(shortPath) === realpathSync(longPath),
