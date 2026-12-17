@@ -26,23 +26,17 @@ class SessionLacksError extends Error {
   }
 }
 
-/** The session's `steer`; a session without one is disposed and the case skips on that capability. */
-export async function steerOrSkip(session: Session): Promise<NonNullable<Session["steer"]>> {
+/** The session's `steer`; runCase centrally disposes a session that lacks it. */
+export function steerOrSkip(session: Session): NonNullable<Session["steer"]> {
   const steer = session.steer?.bind(session);
-  if (steer === undefined) {
-    await session.dispose();
-    throw new SessionLacksError("steer");
-  }
+  if (steer === undefined) { throw new SessionLacksError("steer"); }
   return steer;
 }
 
-/** The session's `withdraw`; a session without one (codex) is disposed and the case skips on that capability. */
-export async function withdrawOrSkip(session: Session): Promise<NonNullable<Session["withdraw"]>> {
+/** The session's `withdraw`; runCase centrally disposes a session that lacks it. */
+export function withdrawOrSkip(session: Session): NonNullable<Session["withdraw"]> {
   const withdraw = session.withdraw?.bind(session);
-  if (withdraw === undefined) {
-    await session.dispose();
-    throw new SessionLacksError("withdraw");
-  }
+  if (withdraw === undefined) { throw new SessionLacksError("withdraw"); }
   return withdraw;
 }
 
