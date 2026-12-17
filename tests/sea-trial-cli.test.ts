@@ -119,10 +119,10 @@ test("single-backend arguments support explicit selection, repeated cases, and s
   ], {
     OAR_TEST: "mock", OAR_TEST_CONCURRENCY: "9", OAR_TEST_REQUIRE_AVAILABLE: "0",
   })).toEqual({
-    kind: "run", backend: "scripted", cases: ["two", "one"], concurrency: 2, requireAvailable: true,
+    kind: "run", backend: "scripted", cases: ["two", "one"], concurrency: 2, json: false, requireAvailable: true,
   });
   expect(parseSeaTrialArgs([], { OAR_TEST: "mock", OAR_TEST_CONCURRENCY: "3", OAR_TEST_REQUIRE_AVAILABLE: "1" })).toEqual({
-    kind: "run", backend: "mock", cases: [], concurrency: 3, requireAvailable: true,
+    kind: "run", backend: "mock", cases: [], concurrency: 3, json: false, requireAvailable: true,
   });
 });
 

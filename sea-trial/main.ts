@@ -18,7 +18,7 @@ import { trialCases } from "./cases/suite.js";
 import { parseSeaTrialArgs, seaTrialHelp } from "./cli.js";
 import { selectBackend, type Backend } from "./harness/backends.js";
 import { isBackendId, supportedBackendIds } from "./harness/backend-ids.js";
-import { runSuite } from "./harness/runner.js";
+import { runSuite, type Outcome } from "./harness/runner.js";
 import { closeTrace, openTrace, record as recordTrace } from "./harness/trace.js";
 import { runtimeUnderTest } from "./harness/subject.js";
 
@@ -51,6 +51,14 @@ function errorText(error: unknown): string {
 function writeOutput(io: Output, outputError: OutputError, text: string): void {
   if (outputError.reason !== null) { return; }
   try { io.stdout.write(text); } catch (error) { outputError.reason = errorText(error); }
+}
+
+function writeOutcome(io: Output, outputError: OutputError, outcome: Outcome): void {
+  if (outcome.kind === "fail") {
+    writeOutput(io, outputError, `FAIL ${outcome.caseId}: ${outcome.reason}\n`);
+    return;
+  }
+  writeOutput(io, outputError, `${outcome.kind.toUpperCase().padEnd(7)} ${outcome.caseId}${outcome.kind === "skipped" ? ` (missing: ${outcome.missing.join(", ")})` : ""}\n`);
 }
 
 async function flushOutput(io: Output, outputError: OutputError): Promise<void> {
@@ -91,6 +99,9 @@ async function runSeaTrialInternal(
   let failureReason: string | undefined = undefined;
   const counts = { passed: 0, skipped: 0, failed: 0 };
   const cleanupErrors: string[] = [];
+  let outcomes: readonly Outcome[] = [];
+  let tracePath: string | null = null;
+  let availability: "available" | "unavailable" | "unknown" = "unknown";
   let exitCode = 0;
   try {
     const requested = new Set(selection.cases);
@@ -109,15 +120,19 @@ async function runSeaTrialInternal(
     const installation = await backend.runtime.installation?.();
     if (installation === undefined || installation.kind !== "available") {
       const required = selection.requireAvailable;
-      writeOutput(io, outputError, `${target}: not available (${installation?.kind ?? "no probe"}), ${required ? "failing" : "skipping"}\n`);
+      availability = "unavailable";
+      if (!selection.json) {
+        writeOutput(io, outputError, `${target}: not available (${installation?.kind ?? "no probe"}), ${required ? "failing" : "skipping"}\n`);
+      }
       exitCode = required ? 1 : 0;
     } else {
-      const tracePath = deps.openTrace(target, { publish: true });
+      availability = "available";
+      tracePath = deps.openTrace(target, { publish: true });
       tracedBackend = target;
       await backend.beforeSuite?.(installation);
       const concurrency = selection.concurrency === undefined ? backend.concurrency
         : (backend.concurrency === undefined ? selection.concurrency : Math.min(selection.concurrency, backend.concurrency));
-      const outcomes = await deps.runSuite(
+      outcomes = await deps.runSuite(
         cases,
         runtimeUnderTest(backend.runtime, backend.aimock?.env),
         concurrency,
@@ -127,18 +142,13 @@ async function runSeaTrialInternal(
           else { counts.failed += 1; }
         },
       );
-      let failures = 0;
-      for (const outcome of outcomes) {
-        if (outcome.kind === "fail") {
-          failures += 1;
-          writeOutput(io, outputError, `FAIL ${outcome.caseId}: ${outcome.reason}\n`);
-        } else {
-          writeOutput(io, outputError, `${outcome.kind.toUpperCase().padEnd(7)} ${outcome.caseId}${outcome.kind === "skipped" ? ` (missing: ${outcome.missing.join(", ")})` : ""}\n`);
-        }
+      const failures = outcomes.filter(outcome => outcome.kind === "fail").length;
+      if (!selection.json) {
+        for (const outcome of outcomes) { writeOutcome(io, outputError, outcome); }
+        const skipped = outcomes.filter(outcome => outcome.kind === "skipped").length;
+        writeOutput(io, outputError, `${target}: ${counts.passed} passed, ${skipped} skipped, ${failures} failed\n`);
+        writeOutput(io, outputError, `trace: ${tracePath}\n`);
       }
-      const skipped = outcomes.filter(outcome => outcome.kind === "skipped").length;
-      writeOutput(io, outputError, `${target}: ${counts.passed} passed, ${skipped} skipped, ${failures} failed\n`);
-      writeOutput(io, outputError, `trace: ${tracePath}\n`);
       exitCode = failures === 0 ? 0 : 1;
     }
   } catch (error) {
@@ -160,6 +170,22 @@ async function runSeaTrialInternal(
         exitCode = 1;
       }
     }
+  }
+  if (selection.kind === "run" && selection.json) {
+    writeOutput(io, outputError, `${JSON.stringify({
+      backend: selection.backend,
+      selection: {
+        cases: selection.cases,
+        concurrency: selection.concurrency ?? null,
+        requireAvailable: selection.requireAvailable,
+      },
+      availability,
+      outcomes,
+      counts,
+      trace: tracePath,
+      cleanupErrors,
+      ...(failureReason === undefined ? {} : { error: failureReason }),
+    })}\n`);
   }
   await flushOutput(io, outputError);
   if (outputError.reason !== null) {

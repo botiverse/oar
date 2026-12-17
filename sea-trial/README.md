@@ -35,8 +35,10 @@ integer. Single-backend `--list` prints all case ids or only the selected case
 filters in suite order, rejecting unknown ids before backend selection. `--help`
 prints all options; neither starts a backend. `--list-backends` prints
 the sorted union of registry runtimes and fixture selectors without probing an
-installation, starting a fixture, or creating artifacts. Invalid invocations
-print a concise diagnostic without a stack trace.
+installation, starting a fixture, or creating artifacts. Single-backend `--json`
+writes one JSON object containing the backend, requested selection, availability,
+outcomes, counts, trace path, cleanup errors and any primary error, without human
+summary decorations. Invalid invocations print a concise diagnostic without a stack trace.
 
 `pnpm tsx sea-trial/all.ts [<backend>...]` retains its bounded multi-process
 execution and accepts repeated `--backend`, `--case`, `--concurrency`, and
