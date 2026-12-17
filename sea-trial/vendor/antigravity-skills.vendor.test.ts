@@ -11,6 +11,7 @@ import { runExecutable } from "../../packages/oar/src/shared/executable/index.js
 import { asRecord, parseJson } from "../../packages/oar/src/shared/json.js";
 import { nativeRows } from "../../packages/oar/src/shared/inventory.js";
 import { startAntigravityAimock } from "../harness/aimock-acp.js";
+import { fakeAgentBinary } from "../../tests/fixtures/process-tree.js";
 
 async function skill(dir: string, name: string, flags = ""): Promise<void> {
   await mkdir(dir, { recursive: true });
@@ -35,11 +36,30 @@ async function fixture(): Promise<Awaited<ReturnType<typeof startAntigravityAimo
   return { ...f, home, cwd, nativeEnv };
 }
 
+async function jsonLines(file: string): Promise<unknown[]> {
+  try {
+    const contents = await readFile(file, "utf8");
+    return contents.trim().split("\n").filter(Boolean).map((line): unknown => JSON.parse(line));
+  } catch { return []; }
+}
+
+async function boundedFiles(home: string, files: readonly string[]): Promise<Record<string, { contents: string; truncated: boolean } | null>> {
+  return Object.fromEntries(await Promise.all(files.map(async file => {
+    try {
+      const contents = await readFile(join(home, file), "utf8");
+      return [file, { contents: contents.slice(0, 65_536), truncated: contents.length > 65_536 }] as const;
+    } catch { return [file, null] as const; }
+  })));
+}
+
 describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("Antigravity native skill query", () => {
   test("native metadata, plugin identity and invocation flags without a saved conversation", { timeout: 60_000 }, async () => {
     const installation = await antigravityRuntime.installation(); assert.equal(installation.kind, "available"); assert.equal(installation.via, "executable");
     const f = await fixture();
     let queryEvidence: unknown = null;
+    let readerEvidence: unknown[] = [];
+    let skillEvidence: Record<string, { contents: string; truncated: boolean } | null> = {};
+    let nativeLogs: Record<string, { contents: string; truncated: boolean } | null> = {};
     try {
       const config = join(f.home, ".gemini/antigravity-cli/settings.json"); const beforeConfig = await readFile(config, "utf8");
       const beforeBinary = createHash("sha256").update(await readFile(installation.command)).digest("hex");
@@ -62,7 +82,12 @@ describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("Antigravity nati
       expect(rows.some(row => row.builtin === true)).toBe(true);
       expect(rows.some(row => row.name === "oar-hidden")).toBe(false);
       const local = hasAntigravityFileSkills(installation.version);
-      const result = await antigravityRuntime.skills(installation, { cwd: f.cwd, env: overlay({ ...f.nativeEnv, AGY_CLI_DISABLE_AUTO_UPDATE: "false" }) });
+      const readerLog = join(f.home, "reader-invocations.jsonl");
+      const wrapped = fakeAgentBinary(f.home, [join(import.meta.dirname, "../../tests/fixtures/logging-executable.mjs")]);
+      const result = await antigravityRuntime.skills({ ...installation, command: wrapped }, { cwd: f.cwd, env: overlay({
+        ...f.nativeEnv, AGY_CLI_DISABLE_AUTO_UPDATE: "false", OAR_WRAPPED_COMMAND: installation.command, OAR_WRAPPED_LOG: readerLog,
+      }) });
+      readerEvidence = await jsonLines(readerLog);
       assert.equal(result.kind, "ok", JSON.stringify(result));
       // The versioned file reader declares partial and omits only this unverified builtin mount.
       // Match every other native row exactly, including local skills named swarm.
@@ -95,7 +120,15 @@ describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("Antigravity nati
         const output = resolve(process.env.OAR_TRIAL_RUN_DIR ?? "oar-trial-run", "antigravity-skills", "query-attempt.json");
         await mkdir(dirname(output), { recursive: true });
         const files = await readdir(f.home, { recursive: true });
-        await writeFile(output, JSON.stringify({ version: installation.version, query: queryEvidence, files, modelRequests: f.raw.length }, null, 2)
+        const fixtureRoot = dirname(f.home);
+        skillEvidence = await boundedFiles(f.home, [
+          "project/.agents/skills/workspace/SKILL.md", "project/.agents/skills/manual/SKILL.md", "project/.agents/skills/hidden/SKILL.md",
+          ".gemini/skills/shared/SKILL.md", ".gemini/config/skills/personal/SKILL.md", ".gemini/antigravity-cli/skills/cli/SKILL.md",
+          ".gemini/config/plugins/oar-plugin/skills/child/SKILL.md",
+        ]);
+        nativeLogs = await boundedFiles(f.home, files.filter(file => file.endsWith(".log")).slice(0, 8));
+        await writeFile(output, JSON.stringify({ version: installation.version, query: queryEvidence, reader: readerEvidence, skillFiles: skillEvidence, nativeLogs, files, modelRequests: f.raw.length }, null, 2)
+          .replaceAll(fixtureRoot, "<home>").replaceAll(JSON.stringify(fixtureRoot).slice(1, -1), "<home>")
           .replaceAll(f.home, "<home>").replaceAll(JSON.stringify(f.home).slice(1, -1), "<home>"));
       } catch (error) {
         console.error("Antigravity skill evidence could not be saved:", error instanceof Error ? error.name : "unknown");
