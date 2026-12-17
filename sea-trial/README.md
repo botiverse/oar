@@ -82,9 +82,9 @@ split across chunks. Raw output logs remain byte-for-byte unchanged. At most
 count; the full output log is unchanged. Child stdio errors also produce a null
 exit code rather than escaping the per-backend
 boundary. A backend finishes only after its stdio closes and its output log is
-finalized. A child that exits without an exact result or availability summary
-for the requested backend is a protocol failure even when its process exit code
-is zero; unrelated suffixes and another backend's result do not count. Signal
+finalized. A child that exits without exactly one exact result or availability
+summary for the requested backend is a protocol failure even when its process
+exit code is zero; duplicates, unrelated suffixes and another backend's result do not count. Signal
 termination keeps its own diagnostic. Missing-result diagnostics are retained
 in both the batch summary and output log. Unexpected worker failures wait for
 active peers before cleanup, and an unwritable combined report is a concise
