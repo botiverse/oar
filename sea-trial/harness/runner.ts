@@ -1,3 +1,4 @@
+import { runBoundedPool } from "./bounded-pool.js";
 import type { RuntimeUnderTest } from "./subject.js";
 import { record } from "./trace.js";
 import type { Runtime } from "../../packages/oar/src/contracts/runtime.js";
@@ -117,27 +118,10 @@ export async function runSuite(
   onOutcome?: (outcome: Outcome) => void,
 ): Promise<readonly Outcome[]> {
   if (!Number.isSafeInteger(concurrency) || concurrency < 1) { throw new RangeError("test concurrency must be a positive integer"); }
-  const outcomes: Outcome[] = [];
-  let next = 0;
-  let failed = false;
-  const workers = await Promise.allSettled(Array.from({ length: Math.min(concurrency, cases.length) }, async () => {
-    try {
-      while (next < cases.length) {
-        if (failed) { break; }
-        const index = next++;
-        const testCase = cases[index];
-        if (testCase !== undefined) {
-          const outcome = await runCase(testCase, subject);
-          outcomes[index] = outcome;
-          onOutcome?.(outcome);
-        }
-      }
-    } catch (error) {
-      failed = true;
-      throw error;
-    }
-  }));
-  const rejected = workers.find(worker => worker.status === "rejected");
-  if (rejected?.status === "rejected") { throw rejected.reason; }
+  const outcomes = await runBoundedPool(cases, concurrency, async testCase => {
+    const outcome = await runCase(testCase, subject);
+    onOutcome?.(outcome);
+    return outcome;
+  });
   return outcomes;
 }
