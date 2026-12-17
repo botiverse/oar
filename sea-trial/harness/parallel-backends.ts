@@ -11,11 +11,18 @@ export async function runBackends<T>(
   if (!Number.isSafeInteger(concurrency) || concurrency < 1) { throw new RangeError("backend concurrency must be a positive safe integer"); }
   const results: T[] = [];
   let next = 0;
+  let failed = false;
   const workers = await Promise.allSettled(Array.from({ length: Math.min(concurrency, targets.length) }, async () => {
-    while (next < targets.length) {
-      const index = next++;
-      const target = targets[index];
-      if (target !== undefined) { results[index] = await run(target); }
+    try {
+      while (next < targets.length) {
+        if (failed) { break; }
+        const index = next++;
+        const target = targets[index];
+        if (target !== undefined) { results[index] = await run(target); }
+      }
+    } catch (error) {
+      failed = true;
+      throw error;
     }
   }));
   const rejected = workers.find(worker => worker.status === "rejected");
