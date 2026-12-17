@@ -35,12 +35,18 @@ export class OpenSteps {
   private seq = 0;
   private page = 0;
   private preparing: number | undefined;
+  private delivery: Promise<void> = Promise.resolve();
   constructor(private readonly callback: (step: OpenStep) => unknown, start: number) { this.preparing = start; }
 
   report(step: Omit<OpenStep, "seq">): void {
     this.seq += 1;
     const paging = step.method === "session/list" ? { page: ++this.page } : {};
-    void this.deliver({ seq: this.seq, ...step, ...paging });
+    const seq = this.seq;
+    const previous = this.delivery;
+    this.delivery = (async (): Promise<void> => {
+      await previous;
+      await this.deliver({ seq, ...step, ...paging });
+    })();
   }
 
   private async deliver(step: OpenStep): Promise<void> {
