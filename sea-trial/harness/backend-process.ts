@@ -66,9 +66,11 @@ function summaryReader(target: string): SummaryReader {
     const lines = `${buffer}${text}`.split("\n");
     buffer = lines.pop() ?? "";
     for (const line of lines) {
-      if (line.length <= maximumLineLength) { include(line.endsWith("\r") ? line.slice(0, -1) : line); }
+      const normalized = line.endsWith("\r") ? line.slice(0, -1) : line;
+      if (normalized.length <= maximumLineLength) { include(normalized); }
     }
-    if (buffer.length > maximumLineLength) {
+    const pendingLength = buffer.length - (buffer.endsWith("\r") ? 1 : 0);
+    if (pendingLength > maximumLineLength) {
       buffer = "";
       skippingLine = true;
     }
