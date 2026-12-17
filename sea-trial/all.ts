@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- Batch composition includes process and output lifecycle boundaries. */
 // Run several backends with bounded concurrency: each is its own process (backend env
 // setup is process-scoped by design, so processes are the isolation unit).
 // One invocation = one run directory (see harness/trace.ts): every backend's
@@ -5,6 +6,7 @@
 // Stdout carries only grouped per-backend summaries.
 import path from "node:path";
 import { performance } from "node:perf_hooks";
+import { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { trialCases } from "./cases/suite.js";
 import { allHelp, defaultBackends, parseAllArgs } from "./cli.js";
@@ -50,11 +52,17 @@ function elapsedMilliseconds(started: number): number {
   return Math.round(performance.now() - started);
 }
 
+function writeOutput(io: Output, outputError: OutputError, text: string): void {
+  if (outputError.reason !== null) { return; }
+  try { io.stdout.write(text); } catch (error) { outputError.reason = errorText(error); }
+}
+
 async function runAllInternal(
   args: readonly string[],
-  env: NodeJS.ProcessEnv = process.env,
-  io: Output = process,
-  overrides: Partial<AllDependencies> = {},
+  env: NodeJS.ProcessEnv,
+  io: Output,
+  overrides: Partial<AllDependencies>,
+  outputError: OutputError,
 ): Promise<number> {
   const deps = { ...production, ...overrides };
   const selection = ((): ReturnType<typeof parseAllArgs> | null => {
@@ -78,8 +86,8 @@ async function runAllInternal(
     const output = selection.kind === "help" ? allHelp
       : (selection.kind === "list-backends" ? `${supportedBackendIds().join("\n")}\n`
         : `${defaultBackends.join("\n")}\n`);
-    io.stdout.write(output);
-    return 0;
+    writeOutput(io, outputError, output);
+    return outputError.reason === null ? 0 : 1;
   }
 
   const batchStarted = performance.now();
@@ -118,17 +126,12 @@ async function runAllInternal(
   if (completed === null) { return 1; }
   const { runDir, results } = completed;
 
-  let outputError: string | null = null;
-  try {
-    for (const result of results) {
-      const status = result.skippedAfter === undefined ? (result.code === 0 ? "✓" : "✗") : "NOT RUN";
-      io.stdout.write(`── ${result.target} ${status}\n`);
-      for (const line of result.summary) { io.stdout.write(`   ${line}\n`); }
-    }
-    io.stdout.write(`artifacts: ${runDir}\n`);
-  } catch (error) {
-    outputError = errorText(error);
+  for (const result of results) {
+    const status = result.skippedAfter === undefined ? (result.code === 0 ? "✓" : "✗") : "NOT RUN";
+    writeOutput(io, outputError, `── ${result.target} ${status}\n`);
+    for (const line of result.summary) { writeOutput(io, outputError, `   ${line}\n`); }
   }
+  writeOutput(io, outputError, `artifacts: ${runDir}\n`);
   const failed = results.filter(result => result.code !== 0 && result.skippedAfter === undefined);
   try {
     writeBatchReport(runDir, elapsedMilliseconds(batchStarted), results, {
@@ -142,20 +145,10 @@ async function runAllInternal(
     io.stderr.write(`sea-trial all: cannot write report: ${errorText(error)}\n`);
     return 1;
   }
-  if (outputError === null) {
-    try {
-      io.stdout.write(failed.length === 0
-        ? `all ${results.length} backends clean\n`
-        : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);
-    } catch (error) {
-      outputError = errorText(error);
-    }
-  }
-  if (outputError !== null) {
-    io.stderr.write(`sea-trial all: cannot write output: ${outputError}\n`);
-    return 1;
-  }
-  return failed.length === 0 ? 0 : 1;
+  writeOutput(io, outputError, failed.length === 0
+    ? `all ${results.length} backends clean\n`
+    : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);
+  return outputError.reason === null && failed.length === 0 ? 0 : 1;
 }
 
 export async function runAll(
@@ -170,8 +163,8 @@ export async function runAll(
   const off = io.stdout.off?.bind(io.stdout);
   if (on !== undefined && off !== undefined) { on("error", captureError); }
   try {
-    const code = await runAllInternal(args, env, io, overrides);
-    if (on !== undefined && off !== undefined) {
+    const code = await runAllInternal(args, env, io, overrides, outputError);
+    if (io.stdout instanceof Writable && outputError.reason === null) {
       try {
         await new Promise<void>((resolve, reject) => {
           io.stdout.write("", error => { if (error) { reject(error); } else { resolve(); } });

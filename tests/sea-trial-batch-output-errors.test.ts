@@ -1,6 +1,6 @@
-/* oxlint-disable eslint/max-statements -- Output failures are checked through report publication and process shutdown. */
+/* oxlint-disable eslint/max-statements, unicorn/prefer-event-target -- Output failures use synchronous EventEmitter and real process fixtures. */
 import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -65,6 +65,33 @@ test("an undefined synchronous throw is still an output failure", async () => {
   expect(writes).toBe(1);
   expect(stderr).toBe("sea-trial all: cannot write output: undefined\n");
   expect(readFileSync(path.join(runDir, "report.json"), "utf8")).toContain("mock summary");
+});
+
+test.each([false, true])("a synchronous EventEmitter writer settles with failure=%s", async failing => {
+  const runDir = mkdtempSync(path.join(tmpdir(), "oar-sea-trial-output-errors-"));
+  dirs.push(runDir);
+  const writes: string[] = [];
+  const stdout = Object.assign(new EventEmitter(), {
+    write(text: string) {
+      writes.push(text);
+      if (failing) { throw new Error("synchronous emitter failure"); }
+      return true;
+    },
+  });
+  let stderr = "";
+  const code = await runAll(["mock"], {}, {
+    stdout,
+    stderr: { write: (text: string) => { stderr += text; return true; } },
+  }, {
+    resolveRunDir: () => runDir,
+    execute: async target => ({ target, code: 0, summary: ["ok"] }),
+  });
+
+  expect(code).toBe(failing ? 1 : 0);
+  expect(writes).toHaveLength(failing ? 1 : 4);
+  expect(stdout.listenerCount("error")).toBe(0);
+  expect(stderr).toBe(failing ? "sea-trial all: cannot write output: synchronous emitter failure\n" : "");
+  expect(readFileSync(path.join(runDir, "report.json"), "utf8")).toContain("ok");
 });
 
 test("a real closed stdout pipe produces one concise error and retains the report", async () => {
