@@ -66,8 +66,9 @@ creates a permanent private (`0600` on POSIX) `trace-*.jsonl` file. The CLI
 requests `trace.jsonl` with exclusive creation; an existing name is never moved
 or replaced, and a competing invocation uses its own unique file instead.
 Writers retain their owned descriptor, so late writes cannot enter another
-trace, and failed reopens leave no active target or staged file. The CLI closes
-its descriptor after completion. Without an explicit setting,
+trace, and failed reopens leave no active target or staged file. Programmatic
+`runSeaTrial` calls use their supplied environment for trace placement rather
+than reading a different global run directory. The CLI closes its descriptor after completion. Without an explicit setting,
 each invocation gets a unique directory even when another starts in the same
 millisecond. Each output log is private (`0600` on POSIX) and opens before
 its child starts; a synchronous launch throw finalizes that log before escaping.
