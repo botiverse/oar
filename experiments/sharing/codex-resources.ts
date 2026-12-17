@@ -10,7 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { checkedProcessTable, recordProcessTableReads } from "./process-table.js";
 import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { codexFixture } from "./codex-fixture.js";
-import { resourceSample, rootsSince } from "./resources.js";
+import { resourceSample } from "./resources.js";
 import { ProbeTiming, prepareFixture } from "./observation.js";
 
 const out = path.resolve(process.argv[2] ?? "oar-trial-run/codex-sharing-resources");
@@ -37,7 +37,8 @@ for (const mode of ["isolated", "shared", "shared", "isolated"]) {
       const id = asRecord(opened.thread)?.id; assert.equal(typeof id, "string");
       sessions.push({ client, id: String(id), key: `${String.fromCodePoint(65 + index)}_resource` });
     }
-    const roots = rootsSince(before); assert.equal(roots.length, mode === "shared" ? 1 : count);
+    const roots = fixture.roots.cohort(before, mode === "shared" ? 1 : count);
+    report.rootCount = roots.length;
     report.opened = await resourceSample(roots);
     await Promise.all(sessions.map(async (session) => { await fixture.turn(session.client, session.id, session.key); }));
     await delay(sampling.settlingMs);

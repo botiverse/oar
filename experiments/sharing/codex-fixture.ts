@@ -11,7 +11,7 @@ import { startCodexAimock, namespaceMcpToolCalls } from "../../sea-trial/harness
 import { startAppServerClient, type AppServerClient } from "../../packages/oar/src/runtimes/codex/app-server-client.js";
 import { asRecord, type JsonRecord } from "../../packages/oar/src/shared/json.js";
 import { descendantsOf, killEntries, type ProcessEntry } from "../../packages/oar/src/shared/executable/process-tree.js";
-import { rootsSince } from "./resources.js";
+import { observeConnectionRoots } from "./connection-roots.js";
 import { codexInstallation } from "../../packages/oar/src/runtimes/codex/installation.js";
 import { executableInstallation } from "../../packages/oar/src/shared/installation.js";
 import { ProbeTiming, probeTimeout } from "./observation.js";
@@ -96,6 +96,7 @@ export async function codexFixture(timing = new ProbeTiming(), environmentMarker
       catch (error) { row.error = String(error); throw error; }
       finally { clearTimeout(timer); }
     };
+    const roots = observeConnectionRoots(defer);
     const connect = async (launchEnvironment: Readonly<Record<string, string>> = {}): Promise<AppServerClient> => {
       const before = checkedProcessTable();
       const client = startAppServerClient(process.env.OAR_CODEX_BIN ?? "codex", { ...environment, ...launchEnvironment },
@@ -104,7 +105,7 @@ export async function codexFixture(timing = new ProbeTiming(), environmentMarker
       client.handle({ onNotification: (method, params) => { events.push({ client: index, method, params }); },
         onServerRequest: (_id, method, params) => { events.push({ client: index, method, params }); } });
       await request(client, "initialize", { clientInfo: { name: "oar-sharing-evidence", version: "1" }, capabilities: { experimentalApi: true } });
-      const roots = rootsSince(before); assert.equal(roots.length, 1); const [root] = roots; assert.ok(root);
+      const root = roots.connection(before, client.rootPid());
       const native = identifyNativeProcess(root, "codex");
       nativeProcesses.set(client, native); processIdentities.push(native);
       client.notify("initialized", {}); return client;
@@ -125,7 +126,7 @@ export async function codexFixture(timing = new ProbeTiming(), environmentMarker
       const id = await start(client, threadId, key); await timing.until(() => ended(threadId, id) !== null, `${key} completed`);
       const result = ended(threadId, id); assert.ok(result); return result;
     };
-    return { timing, installation, home, cwds, seen, stages, gates, provider, clients, events, calls, processIdentities, connect, request, open, start, ended, turn, mcpCalls: mcp.calls, mcpStarts: mcp.starts,
+    return { roots, timing, installation, home, cwds, seen, stages, gates, provider, clients, events, calls, processIdentities, connect, request, open, start, ended, turn, mcpCalls: mcp.calls, mcpStarts: mcp.starts,
       crash(client: AppServerClient): { identity: ProcessEntry; at: string } {
         const identity = nativeProcesses.get(client)?.selected; assert.ok(identity);
         const table = checkedProcessTable("codex-before-crash");

@@ -7,7 +7,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { checkedProcessTable, recordProcessTableReads } from "./process-table.js";
 import { qoderFixture } from "./qoder-fixture.js";
-import { resourceSample, rootsSince } from "./resources.js";
+import { resourceSample } from "./resources.js";
 import { ProbeTiming, prepareFixture } from "./observation.js";
 
 const out = path.resolve(process.argv[2] ?? "oar-trial-run/qoder-sharing-resources");
@@ -26,7 +26,9 @@ for (const mode of ["isolated", "shared"]) {
       const connection = index === 0 || mode === "shared" ? first : await fixture.connect();
       sessions.push({ connection, session: await fixture.open(connection, { cwd: fixture.home, replies: [{ text: "RESOURCE_REPLY" }] }) });
     }
-    const roots = rootsSince(before); assert.equal(roots.length, mode === "shared" ? 1 : count); report.opened = await resourceSample(roots);
+    const roots = fixture.roots.cohort(before, mode === "shared" ? 1 : count);
+    report.rootCount = roots.length;
+    report.opened = await resourceSample(roots);
     await Promise.all(sessions.map(async ({ connection, session }) => { const result = await fixture.turn(connection, session.id); assert.equal(result.result, "RESOURCE_REPLY"); }));
     await delay(5000); const windows = [];
     for (let index = 0; index < 3; index += 1) { windows.push(await resourceSample(roots)); }
