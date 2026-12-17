@@ -1,5 +1,9 @@
 # experiments
 
+- [Pi live configure persistence](pi-live-configure-settings.ts) verifies on Pi 1.9.0 that embedded SDK setters (default omitted options and `persist: false`) and subprocess RPC `set_model` and `set_thinking_level` leave `settings.json` byte-identical, `setModel` re-reads configured thinking defaults unless re-applied, and explicit `persist: true` writes both model and effort defaults.
+
+- [Codex configure and queue order](codex-configure-queue-order.md) verifies on Codex CLI 0.177.4 with aimock that a mid-turn `thread/settings/update` applies retroactively to an already accepted `thread/queue/add` follow-up.
+
 - [Android Linux/proot readiness](android-proot/README.md) separates installation discovery from real session open/dispose on an ARM64 Android host, with reduced-PATH, private-temp, loopback and process-ownership guidance.
 
 - [Host-owned workspace resume across unmount](host-workspace-resume/README.md) verifies refusing before `session()` on an unmounted or wrong tree, persisting the workspace ref with exact `cwd` and native session ID, and reading an out-of-band file update after a real unmount and remount.

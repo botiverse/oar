@@ -1,24 +1,54 @@
 /**
  * Probe Pi's live model and thinking-level setters without a provider request.
  *
- * The probe answers the Session.configure design question in roadmap section 4
- * with the current Pi SDK. It uses the static model catalog, a temporary
- * agentDir, and an in-memory session. Pi's setters still check provider auth,
- * so the probe supplies a successful offline checkAuth result on the SDK
- * model runtime. No model turn or account credential is used.
+ * The probe answers the Session.configure persistence question in
+ * docs/runtimes/live-configure.md on the current Pi SDK and RPC CLI. It uses
+ * the static model catalog, a temporary agentDir, an in-memory SDK session,
+ * and a `--no-session` RPC subprocess. No model turn or real account credential
+ * is used.
  *
  * Run with `node --import tsx experiments/pi-live-configure-settings.ts`.
  */
+import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
-  VERSION,
+  RpcClient,
   SessionManager,
   SettingsManager,
+  VERSION,
   createAgentSessionFromServices,
   createAgentSessionServices,
 } from "@earendil-works/pi-coding-agent";
+
+async function probeRpcSetters(cwd: string, agentDir: string): Promise<{
+  readonly model: string;
+  readonly thinkingLevel: string;
+}> {
+  const cliPath = fileURLToPath(new URL("cli.js", import.meta.resolve("@earendil-works/pi-coding-agent")));
+  const rpc = new RpcClient({
+    cliPath,
+    cwd,
+    env: { PI_CODING_AGENT_DIR: agentDir, OPENAI_API_KEY: "sk-offline-probe" },
+    provider: "openai",
+    model: "gpt-4.1",
+    args: ["--no-session", "--no-tools", "--thinking", "low"],
+  });
+  await rpc.start();
+  try {
+    await rpc.setModel("openai", "gpt-5.5");
+    await rpc.setThinkingLevel("high");
+    const state = await rpc.getState();
+    return {
+      model: `${String(state.model?.provider)}/${String(state.model?.id)}`,
+      thinkingLevel: state.thinkingLevel,
+    };
+  } finally {
+    await rpc.stop();
+  }
+}
 
 const cwd = await mkdtemp(join(tmpdir(), "oar-pi-live-configure-cwd-"));
 const agentDir = await mkdtemp(join(tmpdir(), "oar-pi-live-configure-agent-"));
@@ -42,8 +72,9 @@ try {
   modelRuntime.checkAuth = (): Promise<{ type: "api_key"; source: "probe" }> => Promise.resolve({ type: "api_key", source: "probe" });
   const initial = modelRuntime.getModel("openai", "gpt-4.1");
   const target = modelRuntime.getModel("openai", "gpt-5.5");
-  if (initial === undefined || target === undefined) {
-    throw new Error("Pi's static catalog did not contain openai/gpt-4.1 and openai/gpt-5.5");
+  const secondReasoning = modelRuntime.getModel("openai", "o3");
+  if (initial === undefined || target === undefined || secondReasoning === undefined) {
+    throw new Error("Pi's static catalog did not contain openai/gpt-4.1, openai/gpt-5.5, and openai/o3");
   }
 
   const { session } = await createAgentSessionFromServices({
@@ -53,31 +84,89 @@ try {
     thinkingLevel: "low",
     noTools: "all",
   });
-  await session.setModel(target, { persist: false });
-  session.setThinkingLevel("high", { persist: false });
-  await settings.flush();
-  const afterSessionOnly = await readFile(settingsPath, "utf8");
-  console.log(JSON.stringify({
-    sdk: VERSION,
-    sessionOnly: {
+  try {
+    await session.setModel(target);
+    session.setThinkingLevel("high");
+    await settings.flush();
+    const afterDefaultOmitted = await readFile(settingsPath, "utf8");
+    const defaultOmitted = {
+      model: `${session.model?.provider}/${session.model?.id}`,
+      thinkingLevel: session.thinkingLevel,
+      globalDefaults: { model: settings.getDefaultModel(), effort: settings.getDefaultThinkingLevel() },
+      settingsUnchanged: afterDefaultOmitted === before,
+    };
+    assert.deepStrictEqual(defaultOmitted, {
+      model: "openai/gpt-5.5",
+      thinkingLevel: "high",
+      globalDefaults: { model: "gpt-4.1", effort: "low" },
+      settingsUnchanged: true,
+    });
+
+    // When settings.json defines a defaultThinkingLevel, setModel re-reads that
+    // configured default instead of keeping an unpersisted session level.
+    await session.setModel(secondReasoning);
+    const modelSwitchThinkingReset = {
+      model: `${session.model?.provider}/${session.model?.id}`,
+      thinkingLevelAfterModelSwitch: session.thinkingLevel,
+    };
+    assert.deepStrictEqual(modelSwitchThinkingReset, {
+      model: "openai/o3",
+      thinkingLevelAfterModelSwitch: "low",
+    });
+
+    await session.setModel(initial, { persist: false });
+    await session.setModel(target, { persist: false });
+    session.setThinkingLevel("high", { persist: false });
+    await settings.flush();
+    const afterSessionOnly = await readFile(settingsPath, "utf8");
+    const sessionOnly = {
       model: `${session.model?.provider}/${session.model?.id}`,
       thinkingLevel: session.thinkingLevel,
       globalDefaults: { model: settings.getDefaultModel(), effort: settings.getDefaultThinkingLevel() },
       settingsUnchanged: afterSessionOnly === before,
-    },
-  }, null, 2));
+    };
+    assert.deepStrictEqual(sessionOnly, defaultOmitted);
 
-  await session.setModel(initial, { persist: true });
-  session.setThinkingLevel("medium", { persist: true });
-  await settings.flush();
-  const afterPersist = await readFile(settingsPath, "utf8");
-  console.log(JSON.stringify({
-    explicitPersistence: {
-      globalDefaults: { model: settings.getDefaultModel(), effort: settings.getDefaultThinkingLevel() },
+    const rpcState = await probeRpcSetters(cwd, agentDir);
+    const afterRpc = await readFile(settingsPath, "utf8");
+    const rpcSubprocess = {
+      ...rpcState,
+      settingsUnchanged: afterRpc === before,
+    };
+    assert.deepStrictEqual(rpcSubprocess, {
+      model: "openai/gpt-5.5",
+      thinkingLevel: "high",
+      settingsUnchanged: true,
+    });
+
+    // Persist values distinct from the initial ("gpt-4.1" / "low") defaults so
+    // both setModel and setThinkingLevel persistence are independently checked.
+    await session.setModel(initial, { persist: false });
+    await session.setModel(target, { persist: true });
+    session.setThinkingLevel("medium", { persist: true });
+    await settings.flush();
+    const afterPersist = await readFile(settingsPath, "utf8");
+    const reloaded = SettingsManager.create(cwd, agentDir);
+    const explicitPersistence = {
+      globalDefaults: { model: reloaded.getDefaultModel(), effort: reloaded.getDefaultThinkingLevel() },
       settingsChanged: afterPersist !== afterSessionOnly,
-    },
-  }, null, 2));
-  session.dispose();
+    };
+    assert.deepStrictEqual(explicitPersistence, {
+      globalDefaults: { model: "gpt-5.5", effort: "medium" },
+      settingsChanged: true,
+    });
+
+    console.log(JSON.stringify({
+      sdk: VERSION,
+      defaultOmitted,
+      modelSwitchThinkingReset,
+      sessionOnly,
+      rpcSubprocess,
+      explicitPersistence,
+    }, null, 2));
+  } finally {
+    session.dispose();
+  }
 } finally {
   await rm(cwd, { recursive: true, force: true });
   await rm(agentDir, { recursive: true, force: true });

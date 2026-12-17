@@ -142,11 +142,15 @@ the `model` and `effort` events carry the effect. Today a host switches by
 disposing at a turn boundary and resuming with new options.
 
 **Gate:** a host whose restart cost is measured (hook reruns, MCP startup,
-lost prompt cache), and a decision on pi, whose setters rewrite the user's
-global defaults.
+lost prompt cache), an idle or between-turn ordering rule that does not
+retroactively mutate already queued input, and an explicit cleared-effort
+stream representation when switching to a model that takes no effort (pi's
+0.84.2 global-defaults side effect is gone from 0.84.3 onward, verified on
+1.9.0 in [live-configure](../runtimes/live-configure.md)).
 
-**Acceptance:** a change requested while input is queued lands before that
-input on every runtime, and no runtime reports a level it does not run.
+**Acceptance:** a change accepted at an idle boundary applies before later
+inputs without retroactively mutating inputs queued earlier, and no runtime
+reports a level it does not run.
 
 ### 5. Extend control across placement
 
