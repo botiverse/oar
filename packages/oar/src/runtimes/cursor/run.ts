@@ -173,6 +173,7 @@ export async function cancelActiveRun(
   void (async (): Promise<void> => {
     try {
       await current.run.cancel();
+      disarm?.();
       settled.resolve(unreachable() ?? { kind: "accepted" });
     } catch (error) {
       disarm?.();
