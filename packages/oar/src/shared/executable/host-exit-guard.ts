@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import type { Writable } from "node:stream";
+import { spawnChecked } from "./diagnostics.js";
 import { killGraceMs } from "./process-signals.js";
 
 /*
@@ -101,8 +102,11 @@ export function guardHostExit(child: ChildProcess, platform: NodeJS.Platform = p
 
 function startGuardian(args: readonly string[], runtimeStdin: Writable): ChildProcess | undefined {
   try {
-    return spawn("/bin/sh", args, { stdio: ["pipe", "ignore", "ignore", runtimeStdin], detached: true, env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" } });
+    return spawnChecked(() => spawn("/bin/sh", args, {
+      stdio: ["pipe", "ignore", "ignore", runtimeStdin], detached: true, windowsHide: true, env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
+    }));
   } catch {
+    // A guardian that cannot start leaves the runtime exactly as it ran before guardians.
     return undefined;
   }
 }
