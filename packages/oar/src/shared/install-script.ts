@@ -141,6 +141,9 @@ export async function runScriptStep(
   totalTimeoutMs: number,
   baseEnv: NodeJS.ProcessEnv,
 ): Promise<ScriptRunOutcome> {
+  if (remainingTimeoutMs <= 0) {
+    return { outcome: "timed_out", exitCode: null, output: `[oar: stopped the installer after ${String(totalTimeoutMs)} ms]\n`, ranInstaller: false };
+  }
   const deadline = Date.now() + remainingTimeoutMs;
   const temp = await privateTempDir("oar-install-script-");
   try {

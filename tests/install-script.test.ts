@@ -7,11 +7,23 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { planInstaller, scriptInstallPlan, type InstallHost } from "../packages/oar/src/shared/install.js";
-import { parseScriptInstallLine } from "../packages/oar/src/shared/install-script.js";
+import { parseScriptInstallLine, runScriptStep } from "../packages/oar/src/shared/install-script.js";
+
+vi.mock("node:child_process", { spy: true });
 
 let dir = "";
+
+test("an already expired script budget starts no download or installer", async () => {
+  vi.mocked(spawn).mockClear();
+  const result = await runScriptStep({ url: "http://127.0.0.1:9/unused", env: {}, shell: "sh", args: [] }, 0, 5000, process.env);
+  expect(result.outcome).toBe("timed_out");
+  expect(result.ranInstaller).toBe(false);
+  expect(result.exitCode).toBeNull();
+  expect(result.output).toContain("stopped the installer after 5000 ms");
+  expect(spawn).not.toHaveBeenCalled();
+});
 
 beforeAll(() => {
   dir = mkdtempSync(path.join(tmpdir(), "oar-install-script-test-"));
