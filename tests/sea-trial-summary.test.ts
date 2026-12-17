@@ -44,10 +44,11 @@ test("matching summary lines are bounded while the raw log stays complete", asyn
   child.emit("close", 1, null);
   const result = await execution;
   expect(result.code).toBe(1);
-  expect(result.summary).toHaveLength(1001);
+  expect(result.summary).toHaveLength(1002);
   expect(result.summary[0]).toBe("FAIL case-0");
   expect(result.summary[999]).toBe("FAIL case-999");
-  expect(result.summary[1000]).toBe("... 6 matching summary lines omitted");
+  expect(result.summary[1000]).toBe("... 5 matching summary lines omitted");
+  expect(result.summary[1001]).toBe("mock: 0 passed, 0 skipped, 1005 failed");
   expect(raw).toBe(text);
 });
 
