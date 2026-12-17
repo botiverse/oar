@@ -59,8 +59,9 @@ import { existsSync, writeSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 await launchClaude(${JSON.stringify(command)}, "session-1", ${JSON.stringify(options)});
 writeSync(1, String(process.pid) + "\\n");
-// Die only once claude runs, still a second before it opens its config.
+// Die once claude runs and its guardian has read it (host-exit-guard.ts), still before claude opens its config a second in.
 while (!existsSync(${JSON.stringify(`${out}.path`)})) { await delay(10); }
+await delay(300);
 process.kill(process.pid, "SIGKILL");`;
   const hostRun = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { timeout: 20_000, encoding: "utf8" });
   expect(hostRun.signal).toBe("SIGKILL");

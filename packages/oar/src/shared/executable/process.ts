@@ -121,7 +121,8 @@ export function spawnLineProcess(
   trackOwnedProcess(child);
   // Ends the child's tree if the host dies without any cleanup running (host-exit-guard.ts).
   const releaseGuard = guardHostExit(child);
-  if (releaseGuard !== undefined) { child.once("exit", releaseGuard); child.once("error", releaseGuard); }
+  // Only the exit releases it: an error on a child that runs (a stream error) leaves it guarded.
+  if (releaseGuard !== undefined) { child.once("exit", releaseGuard); }
   const { stdin, stdout } = child;
   const stderr = new StderrTail();
   const inheritStderr = options.inheritStderr ?? process.env.OAR_CHILD_STDERR === "inherit";
