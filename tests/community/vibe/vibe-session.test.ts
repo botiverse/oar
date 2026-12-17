@@ -244,17 +244,9 @@ test("credentials name where Vibe 3.2.1 reads a credential, by keyring service a
   expect(env.filter((variable) => directoryVariables.includes(variable.name))).toEqual([]);
 });
 
-test("the brand is the distributed assets, inline", () => {
+test("the brand exposes its name without bundled icons", () => {
   const { brand } = createVibeRuntime();
-  const asset = (name: string): string => readFileSync(new URL(`../../../packages/oar/assets/brands/${name}.svg`, import.meta.url), "utf8");
-  const svg = (icon: string | null): string => decodeURIComponent((icon ?? "").slice("data:image/svg+xml,".length));
   expect(brand.name).toBe("Mistral Vibe");
-  expect(svg(brand.icon)).toBe(asset("vibe"));
-  expect(svg(brand.icons?.light ?? null)).toBe(asset("vibe-on-light"));
-  expect(svg(brand.icons?.dark ?? null)).toBe(asset("vibe-on-dark"));
-  for (const icon of [brand.icons?.light, brand.icons?.dark]) {
-    expect(icon?.startsWith("data:image/svg+xml,") ?? false).toBe(true);
-    expect(icon ?? "").not.toMatch(/currentColor/u);
-  }
-  expect(svg(brand.icon)).not.toMatch(/<script|<foreignObject|\son\w+=|(?:href|src)=/iu);
+  expect(brand.icon).toBeNull();
+  expect(brand.icons).toBeUndefined();
 });

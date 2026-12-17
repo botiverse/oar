@@ -586,8 +586,8 @@ per-case concurrency, assertions and deadlines.
    model's effort menu, so every other model showed none.
 4. **Register it in `src/index.ts`**, the only composition root: import, add
    to the built-in `defaultRuntimes` registry, re-export. Give it a `runtimeBrands`
-   entry in `src/brands.ts` with its SVG in `packages/oar/assets/brands/`
-   (attribution in `NOTICE.md`). A runtime that needs something the host
+   entry in `src/brands.ts` with `icon: null` (do not bundle third-party brand
+   SVG artwork without explicit license and trademark clearance). A runtime that needs something the host
    installs (cursor's SDK) is not built in: export its constructor instead,
    and add it to `allRuntimes` in `sea-trial/harness/runtimes.ts` and to the
    CLI's registry in `packages/cli/src/runtimes.ts`

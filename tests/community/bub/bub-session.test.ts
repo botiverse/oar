@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { RequestError } from "../../../packages/oar/node_modules/@agentclientprotocol/sdk/dist/acp.js";
@@ -112,10 +112,9 @@ test("a resume is confirmed against Bub's session index, and dispose only detach
   expect(bubAcpProfile.promptTokenUsage?.({ stopReason: "end_turn", usage: { totalTokens: 3195, inputTokens: 3002, outputTokens: 193 } }, {})).toEqual({ input: 3002, output: 193 });
 });
 
-test("the brand is the distributed asset, inline", () => {
+test("the brand exposes its name without bundled icons", () => {
   const { brand } = createBubRuntime();
-  assert.ok(brand.icon?.startsWith("data:image/svg+xml,") === true);
-  const svg = decodeURIComponent(brand.icon.slice("data:image/svg+xml,".length));
-  assert.equal(svg, readFileSync(new URL("../../../packages/oar/assets/brands/bub.svg", import.meta.url), "utf8"));
-  assert.doesNotMatch(svg, /currentColor|<script|<foreignObject|\son\w+=|(?:href|src)=/iu);
+  assert.equal(brand.name, "Bub");
+  assert.equal(brand.icon, null);
+  assert.equal(brand.icons, undefined);
 });
