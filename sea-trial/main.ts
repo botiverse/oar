@@ -18,7 +18,7 @@ import { parseSeaTrialArgs, seaTrialHelp } from "./cli.js";
 import { selectBackend, type Backend } from "./harness/backends.js";
 import { isBackendId, supportedBackendIds } from "./harness/backend-ids.js";
 import { runSuite } from "./harness/runner.js";
-import { openTrace, record as recordTrace } from "./harness/trace.js";
+import { closeTrace, openTrace, record as recordTrace } from "./harness/trace.js";
 import { runtimeUnderTest } from "./harness/subject.js";
 
 interface Output {
@@ -86,7 +86,7 @@ export async function runSeaTrial(
       io.stdout.write(`${target}: not available (${installation?.kind ?? "no probe"}), ${required ? "failing" : "skipping"}\n`);
       exitCode = required ? 1 : 0;
     } else {
-      const tracePath = deps.openTrace(target);
+      const tracePath = deps.openTrace(target, { publish: true });
       tracedBackend = target;
       await backend.beforeSuite?.(installation);
       const concurrency = selection.concurrency === undefined ? backend.concurrency
@@ -149,6 +149,12 @@ export async function runSeaTrial(
       io.stderr.write(`sea-trial trace: ${errorText(error)}\n`);
       exitCode = 1;
     }
+  }
+  try {
+    closeTrace();
+  } catch (error) {
+    io.stderr.write(`sea-trial trace: ${errorText(error)}\n`);
+    exitCode = 1;
   }
   return exitCode;
 }
