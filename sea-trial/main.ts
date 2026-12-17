@@ -131,7 +131,8 @@ async function runSeaTrialInternal(
       for (const outcome of outcomes) {
         if (outcome.kind === "fail") {
           failures += 1;
-          writeOutput(io, outputError, `FAIL ${outcome.caseId}: ${outcome.reason}\n`);
+          const reason = outcome.reason.replaceAll("\r", String.raw`\r`).replaceAll("\n", String.raw`\n`);
+          writeOutput(io, outputError, `FAIL ${outcome.caseId}: ${reason}\n`);
         } else {
           writeOutput(io, outputError, `${outcome.kind.toUpperCase().padEnd(7)} ${outcome.caseId}${outcome.kind === "skipped" ? ` (missing: ${outcome.missing.join(", ")})` : ""}\n`);
         }
