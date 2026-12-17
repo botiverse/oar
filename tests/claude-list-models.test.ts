@@ -65,6 +65,19 @@ test("claude lister answers from the matching control_response only", async () =
   expect(options).toMatchObject({ cwd: process.cwd(), killTree: true });
 });
 
+test("identical concurrent listers share one process without caching the result", async () => {
+  spawnLineProcess.mockImplementation(() => fakeLineProcess((text, self) => {
+    self.emit(`${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: requestIdOf(text), response: { models: [] } } })}\n`);
+  }));
+  const first = await Promise.all([claudeListModels(installation), claudeListModels(installation)]);
+  expect(first).toEqual([{ kind: "ok", models: [] }, { kind: "ok", models: [] }]);
+  expect(spawnLineProcess).toHaveBeenCalledTimes(1);
+  await claudeListModels(installation);
+  expect(spawnLineProcess).toHaveBeenCalledTimes(2);
+  await Promise.all([claudeListModels(installation, { timeoutMs: 10_000 }), claudeListModels(installation, { timeoutMs: 20_000 })]);
+  expect(spawnLineProcess).toHaveBeenCalledTimes(4);
+});
+
 // Project settings can change what claude lists, so claude starts where a session would.
 test("claude lister starts claude in the requested directory", async () => {
   spawnLineProcess.mockReturnValue(fakeLineProcess((text, self) => {

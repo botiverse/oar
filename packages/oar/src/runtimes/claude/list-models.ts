@@ -121,11 +121,18 @@ async function readListModels(command: string, cwd: string, timeoutMs: number, e
   return result;
 }
 
+const listModelReads = new Map<string, Promise<ReadOutcome>>();
+
 async function readOutcome(command: string, cwd: string, timeoutMs: number, env: SessionOptions["env"]): Promise<ReadOutcome> {
+  const key = JSON.stringify([command, cwd, timeoutMs, Object.entries(env ?? {}).toSorted(([left], [right]) => left.localeCompare(right, "en"))]);
+  const running = listModelReads.get(key) ?? readListModels(command, cwd, timeoutMs, env);
+  listModelReads.set(key, running);
   try {
-    return await readListModels(command, cwd, timeoutMs, env);
+    return await running;
   } catch (error) {
     throw new Error(error instanceof DOMException && error.name === "TimeoutError" ? "Failed to list Claude models: timed out" : "Failed to list Claude models", { cause: error });
+  } finally {
+    if (listModelReads.get(key) === running) { listModelReads.delete(key); }
   }
 }
 
