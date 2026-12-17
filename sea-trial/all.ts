@@ -14,9 +14,19 @@ import { writeBatchReport } from "./harness/report.js";
 import { resolveRunDir } from "./harness/trace.js";
 import { runBackends } from "./harness/parallel-backends.js";
 
+interface OutputStream {
+  write(text: string, callback?: (error?: Error | null) => void): unknown;
+  on?(event: "error", listener: (error: unknown) => void): unknown;
+  off?(event: "error", listener: (error: unknown) => void): unknown;
+}
+
 interface Output {
-  readonly stdout: { write(text: string): unknown };
+  readonly stdout: OutputStream;
   readonly stderr: { write(text: string): unknown };
+}
+
+interface OutputError {
+  reason: string | null;
 }
 
 export interface BackendReportResult extends BackendProcessResult {
@@ -40,8 +50,8 @@ function elapsedMilliseconds(started: number): number {
   return Math.round(performance.now() - started);
 }
 
-export async function runAll(
-  args: readonly string[] = process.argv.slice(2),
+async function runAllInternal(
+  args: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
   io: Output = process,
   overrides: Partial<AllDependencies> = {},
@@ -108,7 +118,7 @@ export async function runAll(
   if (completed === null) { return 1; }
   const { runDir, results } = completed;
 
-  let outputError: unknown = undefined;
+  let outputError: string | null = null;
   try {
     for (const result of results) {
       const status = result.skippedAfter === undefined ? (result.code === 0 ? "✓" : "✗") : "NOT RUN";
@@ -117,7 +127,7 @@ export async function runAll(
     }
     io.stdout.write(`artifacts: ${runDir}\n`);
   } catch (error) {
-    outputError = error;
+    outputError = errorText(error);
   }
   const failed = results.filter(result => result.code !== 0 && result.skippedAfter === undefined);
   try {
@@ -132,20 +142,52 @@ export async function runAll(
     io.stderr.write(`sea-trial all: cannot write report: ${errorText(error)}\n`);
     return 1;
   }
-  if (outputError === undefined) {
+  if (outputError === null) {
     try {
       io.stdout.write(failed.length === 0
         ? `all ${results.length} backends clean\n`
         : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);
     } catch (error) {
-      outputError = error;
+      outputError = errorText(error);
     }
   }
-  if (outputError !== undefined) {
-    io.stderr.write(`sea-trial all: cannot write output: ${errorText(outputError)}\n`);
+  if (outputError !== null) {
+    io.stderr.write(`sea-trial all: cannot write output: ${outputError}\n`);
     return 1;
   }
   return failed.length === 0 ? 0 : 1;
+}
+
+export async function runAll(
+  args: readonly string[] = process.argv.slice(2),
+  env: NodeJS.ProcessEnv = process.env,
+  io: Output = process,
+  overrides: Partial<AllDependencies> = {},
+): Promise<number> {
+  const outputError: OutputError = { reason: null };
+  const captureError = (error: unknown): void => { outputError.reason ??= errorText(error); };
+  const on = io.stdout.on?.bind(io.stdout);
+  const off = io.stdout.off?.bind(io.stdout);
+  if (on !== undefined && off !== undefined) { on("error", captureError); }
+  try {
+    const code = await runAllInternal(args, env, io, overrides);
+    if (on !== undefined && off !== undefined) {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          io.stdout.write("", error => { if (error) { reject(error); } else { resolve(); } });
+        });
+      } catch (error) {
+        captureError(error);
+      }
+    }
+    if (outputError.reason !== null) {
+      io.stderr.write(`sea-trial all: cannot write output: ${outputError.reason}\n`);
+      return 1;
+    }
+    return code;
+  } finally {
+    if (on !== undefined && off !== undefined) { off("error", captureError); }
+  }
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

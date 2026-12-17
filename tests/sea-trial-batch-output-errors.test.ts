@@ -1,6 +1,10 @@
+/* oxlint-disable eslint/max-statements -- Output failures are checked through report publication and process shutdown. */
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
 import { runAll } from "../sea-trial/all.js";
 
@@ -37,3 +41,52 @@ test.each(["summary", "final"])("a %s output failure retains the report and retu
     results: [{ target: "mock", code: 0, summary: ["mock summary"] }],
   });
 });
+
+test("an undefined synchronous throw is still an output failure", async () => {
+  const runDir = mkdtempSync(path.join(tmpdir(), "oar-sea-trial-output-errors-"));
+  dirs.push(runDir);
+  let stderr = "";
+  let writes = 0;
+  const code = await runAll(["mock"], {}, {
+    stdout: {
+      write: () => {
+        writes += 1;
+        // oxlint-disable-next-line eslint/no-throw-literal, typescript/only-throw-error -- Exercise a non-Error thrown value at the output boundary.
+        throw undefined;
+      },
+    },
+    stderr: { write: (text: string) => { stderr += text; return true; } },
+  }, {
+    resolveRunDir: () => runDir,
+    execute: async target => ({ target, code: 0, summary: ["mock summary"] }),
+  });
+
+  expect(code).toBe(1);
+  expect(writes).toBe(1);
+  expect(stderr).toBe("sea-trial all: cannot write output: undefined\n");
+  expect(readFileSync(path.join(runDir, "report.json"), "utf8")).toContain("mock summary");
+});
+
+test("a real closed stdout pipe produces one concise error and retains the report", async () => {
+  const runDir = mkdtempSync(path.join(tmpdir(), "oar-sea-trial-output-errors-"));
+  dirs.push(runDir);
+  const child = spawn(process.execPath, [
+    "--import", "tsx", "sea-trial/all.ts", "--backend", "mock", "--case", "installation.snapshot",
+  ], {
+    cwd: fileURLToPath(new URL("../", import.meta.url)),
+    env: { ...process.env, OAR_TRIAL_RUN_DIR: runDir },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stderr = "";
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk: string) => { stderr += chunk; });
+  child.stdout.destroy();
+  const closed: unknown = await once(child, "close");
+
+  expect(closed).toEqual([1, null]);
+  expect(stderr).toContain("sea-trial all: cannot write output:");
+  expect(stderr.match(/cannot write output/gu)).toHaveLength(1);
+  expect(stderr).not.toMatch(/\n\s+at /u);
+  const report: unknown = JSON.parse(readFileSync(path.join(runDir, "report.json"), "utf8"));
+  expect(report).toMatchObject({ results: [{ target: "mock", code: 0 }] });
+}, 30_000);
