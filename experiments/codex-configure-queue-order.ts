@@ -88,7 +88,7 @@ try {
 } catch (error) {
   report.error = String(error);
   process.exitCode = 1;
-  process.stderr.write(`${report.error}\n`);
+  process.stderr.write(`${String(report.error)}\n`);
 } finally {
   report.events = fixture.events;
   report.provider = fixture.provider.raw;
