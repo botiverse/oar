@@ -69,6 +69,22 @@ request at any time, but when it reaches the running model calls is unknown;
 codex's `turn/settings/update` is the one surface documented for it), and a
 change racing a queued input.
 
+## Codex queue-order follow-up
+
+The latter race now has a deterministic native probe in
+[`experiments/codex-configure-queue-order.ts`](../../experiments/codex-configure-queue-order.ts).
+On Codex CLI 0.177.4 for Windows x64, using the local aimock provider, the
+probe held one turn, admitted a native `thread/queue/add`, then issued
+`thread/settings/update { effort: "high" }`. Codex returned `{}` and emitted
+`thread/settings/updated` before starting the queued turn. The queued turn's
+Responses request carried `reasoning.effort: "high"` and completed normally.
+
+This is native protocol evidence for the ordering required by
+`Session.configure`. It does not imply that OAR already exposes the control.
+The public API still needs to keep the queued input held while a configure is
+in flight, record the acknowledgement and read-back, and reproduce this case
+through the adapter on each runtime.
+
 ## What a `Session.configure` would have to settle
 
 - **A control like the others.** A `configure` request record answered by
