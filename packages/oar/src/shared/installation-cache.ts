@@ -29,12 +29,16 @@ import type { ProbeTimeoutBudget } from "./installation-timeout.js";
  * its refusal or rejection included; it stays shared only until it settles.
  * A caller with a budget runs on its own: its deadline is no other caller's.
  * Clearing replaces both maps, so a run started before the clear neither
- * serves later callers nor fills the cleared cache.
+ * serves later callers nor fills the cleared cache. At most 2048 verified
+ * environments are retained in least-recently-used order. An identity mismatch
+ * evicts its stale entry before the replacement probe runs.
  */
 interface RunCache {
   readonly versions: Map<string, { readonly identity: string; readonly version: string }>;
   readonly running: Map<string, Promise<InstallationSnapshot>>;
 }
+
+const MAX_CACHED_INSTALLATIONS = 2048;
 
 let runCache: RunCache = { versions: new Map(), running: new Map() };
 
@@ -105,7 +109,9 @@ export async function probeWithCache(request: ProbeRequest, run: (request: Probe
     return run(request);
   }
   const hit = cache.versions.get(key);
+  if (hit !== undefined) { cache.versions.delete(key); }
   if (hit?.identity === identity) {
+    cache.versions.set(key, hit);
     return { kind: "available", via: "executable", command, version: hit.version };
   }
   const slot = budget === undefined ? JSON.stringify([key, identity, options.readinessTimeoutMs ?? null, options.versionTimeoutMs ?? null]) : null;
@@ -120,7 +126,10 @@ export async function probeWithCache(request: ProbeRequest, run: (request: Probe
   try {
     const snapshot = await running;
     if (snapshot.kind === "available" && snapshot.via === "executable" && snapshot.version !== undefined && fileIdentity(command) === identity) {
+      cache.versions.delete(key);
       cache.versions.set(key, { identity, version: snapshot.version });
+      const oldest = cache.versions.size > MAX_CACHED_INSTALLATIONS ? cache.versions.keys().next().value : undefined;
+      if (oldest !== undefined) { cache.versions.delete(oldest); }
     }
     return snapshot;
   } finally {
