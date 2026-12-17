@@ -547,3 +547,30 @@ test("a synchronous launch failure finalizes the open log before rejecting", asy
   expect(log.log.writableEnded).toBe(true);
   expect(log.log.writableFinished).toBe(true);
 });
+
+
+test("a custom log opens before launch and does not invent a backing path", async () => {
+  const fake = fakeLauncher();
+  let opened = false;
+  const log = new Writable({
+    write(_chunk, _encoding, callback) { callback(); },
+  });
+  setTimeout(() => {
+    opened = true;
+    log.emit("open", 0);
+  }, 20);
+  const launch: BackendLauncher = (args, env) => {
+    expect(opened).toBe(true);
+    return fake.launch(args, env);
+  };
+  const execution = executeBackend("mock", {
+    runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
+  }, () => log, launch);
+  await fake.ready;
+  fake.stdout.write("mock: 1 passed, 0 skipped, 0 failed\n");
+  await finishFake(fake);
+
+  const result = await execution;
+  expect(result.code).toBe(0);
+  expect(result.logPath).toBeUndefined();
+});

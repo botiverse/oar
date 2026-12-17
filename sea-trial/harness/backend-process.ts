@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { createWriteStream, mkdirSync } from "node:fs";
+import { createWriteStream, lstatSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { finished } from "node:stream/promises";
@@ -11,6 +12,7 @@ export interface BackendProcessResult {
   readonly target: string;
   readonly code: number | null;
   readonly summary: readonly string[];
+  readonly logPath?: string;
   readonly signal?: NodeJS.Signals | null;
   readonly skippedAfter?: string;
 }
@@ -104,7 +106,23 @@ function summaryReader(target: string): SummaryReader {
 
 const workspaceDir = fileURLToPath(new URL("../../", import.meta.url));
 
-const createOutputLog = (file: string): Writable => createWriteStream(file, { mode: 0o600 });
+const outputLogPaths = new WeakMap<Writable, string>();
+
+const createOutputLog = (file: string): Writable => {
+  const opened = ((): { descriptor: number; destination: string } => {
+    try {
+      return { descriptor: openSync(file, "wx", 0o600), destination: file };
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) { throw error; }
+      if (lstatSync(file, { throwIfNoEntry: false })?.isDirectory() === true) { throw error; }
+      const destination = path.join(path.dirname(file), `output-${process.pid}-${randomUUID()}.log`);
+      return { descriptor: openSync(destination, "wx", 0o600), destination };
+    }
+  })();
+  const log = createWriteStream(opened.destination, { fd: opened.descriptor, mode: 0o600 });
+  outputLogPaths.set(log, opened.destination);
+  return log;
+};
 
 const launchBackend: BackendLauncher = (args, env) => spawn("pnpm", args, {
   cwd: workspaceDir,
@@ -124,7 +142,7 @@ export async function executeBackend(
   const log = createLog(path.join(backendDir, "output.log"));
   // oxlint-disable-next-line promise/prefer-await-to-then -- Capture rejection at stream creation, before child startup.
   const logFinished: Promise<string | null> = finished(log, { cleanup: true }).then(() => null, (error: unknown) => errorText(error));
-  await once(log, "open");
+  if (!("pending" in log) || log.pending === true) { await once(log, "open"); }
   const args = ["run", "sea-trial"];
   if (options.requireAvailable) { args.push("--require-available"); }
   else if (options.env.OAR_TEST_REQUIRE_AVAILABLE === "1") { args.push("--no-require-available"); }
@@ -195,8 +213,11 @@ export async function executeBackend(
   const logError = await logFinished;
   log.off("drain", resume);
   if (logError !== null) { output.summary.unshift(`error: output log: ${logError}`); }
+  const logPath = outputLogPaths.get(log)
+    ?? ("path" in log && typeof log.path === "string" ? log.path : undefined);
   return {
     target,
+    ...(logPath === undefined ? {} : { logPath }),
     code: closed.spawnError === null && streamErrors.length === 0 && logError === null
       && !missingResult && !duplicateResult && !falseGreen ? closed.code : null,
     signal: closed.signal,
