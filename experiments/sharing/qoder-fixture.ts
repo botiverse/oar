@@ -12,7 +12,7 @@ import { asRecord, parseJson, type JsonRecord } from "../../packages/oar/src/sha
 import { qoderInstallation } from "../../packages/oar/src/runtimes/qoder/installation.js";
 import { qoderControl } from "../../packages/oar/src/runtimes/qoder/control.js";
 import { startQoderNative, type QoderReply } from "../../sea-trial/harness/qoder-native.js";
-import { rootsSince } from "./resources.js";
+import { observeConnectionRoots } from "./connection-roots.js";
 import { executableInstallation } from "../../packages/oar/src/shared/installation.js";
 import { ProbeTiming, probeTimeout } from "./observation.js";
 
@@ -57,6 +57,7 @@ export async function qoderFixture(timing = new ProbeTiming()) {
       return { ...control, request: async (request, ms = probeTimeout(60_000)) => {
         const value = await timing.measure(String(request.type ?? request.subtype), ms, async () => { const reply = await control.request(request, ms); return reply; }); return value; } };
     };
+    const roots = observeConnectionRoots(defer);
     const connect = async (): Promise<Connection> => {
       const before = checkedProcessTable();
       const child = spawnLineProcess(installation.command, ["--sdk"], { cwd: fixture.options.cwd, env, killTree: true }); children.push(child);
@@ -69,7 +70,7 @@ export async function qoderFixture(timing = new ProbeTiming()) {
       child.onExit(() => { for (const entry of controls) { entry.end(); } for (const pendingTurn of turns.values()) { pendingTurn.reject(new Error("Qoder daemon exited")); } });
       await timing.wait(child.spawned, "daemon spawn");
       await control.request({ type: "daemon.initialize", daemon_protocol_version: 2, sdk_version: "oar-evidence", capabilities: ["multi_session_v2"], auth: { type: "qodercli" } });
-      const roots = rootsSince(before); assert.equal(roots.length, 1); const [root] = roots; assert.ok(root);
+      const root = roots.connection(before, child.pid);
       // npm's Windows shim is resolved before launch: the root Node process is the daemon.
       // An arbitrary first child can be a transient helper whose PID gets reused.
       return { child, control, controls, turns, root, timing };
@@ -92,7 +93,7 @@ export async function qoderFixture(timing = new ProbeTiming()) {
       connection.controls.push(control); await control.request({ subtype: "initialize" });
       return { id, control, opened };
     };
-    return { timing, home: fixture.home, installation, frames, connect, open, turn,
+    return { roots, timing, home: fixture.home, installation, frames, connect, open, turn,
       crash(connection: Connection): { identity: ProcessEntry; at: string; monotonicMs: number } {
         const table = checkedProcessTable(); assert.equal(table.get(connection.root.pid)?.start, connection.root.start, "daemon PID identity changed before fault injection");
         crashDescendants.push(...descendantsOf(table, connection.root.pid));

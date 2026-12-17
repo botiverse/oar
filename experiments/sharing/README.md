@@ -150,8 +150,19 @@ have a five-minute lifetime so the probe can inspect native cleanup before
 the fixture's own timer expires.
 
 Resource runs open ten sessions, execute one local-model turn in each, wait
-five seconds, then sample three five-second idle windows. RSS includes each
-native process tree. CPU is CPU-time delta divided by wall time, expressed as
+five seconds, then sample three five-second idle windows. Each connection
+has one runtime launch root. On POSIX it also has one detached host-exit
+guardian. The fixture pairs the guardian with its launcher using the local
+Node spawn event and checks both against the direct children seen after
+initialization. Only the runtime tree is eligible for crash injection.
+
+Before sampling, the probe checks the PID and start time of every root
+against the connections it opened. The report's `rootCount` includes both
+kinds of root. Two isolated sessions have four roots on POSIX and two on
+Windows. Two shared sessions have two roots on POSIX and one on Windows.
+RSS and CPU include all those roots and their descendants. Measurements
+from before the introduction of the guardian omit that cost.
+CPU is CPU-time delta divided by wall time, expressed as
 percent of one core. Windows uses working set and process CPU time; macOS uses
 RSS/CPU time from `ps`; Linux uses `/proc`. Windows/macOS process-table sampling
 adds overhead. Compare only the same version and platform. Exited processes

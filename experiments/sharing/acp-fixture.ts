@@ -17,7 +17,7 @@ import { opencodeAcpProfile } from "../../packages/oar/src/runtimes/opencode/ses
 import { antigravityAcpProfile } from "../../packages/oar/src/runtimes/antigravity/session.js";
 import { startAntigravityAimock, startGrokAimock, startKimiAimock, startOpencodeAimock } from "../../sea-trial/harness/aimock-acp.js";
 import { descendantsOf, killEntries, type ProcessEntry } from "../../packages/oar/src/shared/executable/process-tree.js";
-import { rootsSince } from "./resources.js";
+import { observeConnectionRoots } from "./connection-roots.js";
 import { alive, captureProcess, signalFixture, type ProcessIdentity } from "../../tests/fixtures/process-tree.js";
 import { ProbeTiming, powershellCommand, probeTimeout } from "./observation.js";
 import { scopedMcp } from "./mcp-scope.js";
@@ -129,6 +129,7 @@ export async function acpFixture(id: AcpId, timing = new ProbeTiming()) {
         calls.push({ method, params, result }); return asRecord(result) ?? {};
       } catch (error) { calls.push({ method, params, error: String(error) }); throw error; }
     };
+    const roots = observeConnectionRoots(defer);
     const connect = async (options: { cwd?: string; grantGrokTrust?: boolean } = {}): Promise<{ child: ReturnType<typeof startAcpProcess>; initialized: JsonRecord; args: readonly string[] }> => {
       const before = checkedProcessTable();
       const cwd = options.cwd ?? home;
@@ -142,7 +143,7 @@ export async function acpFixture(id: AcpId, timing = new ProbeTiming()) {
       const initialized = await request(child, "initialize", { protocolVersion: 1, clientCapabilities: { fs: {}, terminal: true },
         clientInfo: { name: "oar-sharing-evidence", version: "1" }, _meta: profile.initializeMeta?.({ cwd }) ?? {} });
       const auth = profile.selectAuthMethod?.(initialized); if (auth !== undefined) { await request(child, "authenticate", { methodId: auth }); }
-      assert.deepEqual(rootsSince(before).map(root => root.pid), [child.pid], "one native root per ACP connection");
+      roots.connection(before, child.pid);
       return { child, initialized, args: nativeArgs };
     };
     const mcpServers = (label: "A" | "B"): JsonRecord[] => [{ name: "scope", command: process.execPath, args: [mcp.script, label], env: [] }];
@@ -157,7 +158,7 @@ export async function acpFixture(id: AcpId, timing = new ProbeTiming()) {
     const prompt = async (child: (typeof children)[number], sessionId: string, key: string): Promise<JsonRecord> => {
       const result = await request(child, "session/prompt", { sessionId, prompt: [{ type: "text", text: `ACP_SHARE_${key}` }] }); return result;
     };
-    return { timing, id, home, cwds, env, mcp, installation, provider, profile, stages, seen, gates, children, terminals, terminalFor, calls, events,
+    return { roots, timing, id, home, cwds, env, mcp, installation, provider, profile, stages, seen, gates, children, terminals, terminalFor, calls, events,
       connect, request, open, prompt, mcpServers, mcpCalls: mcp.calls,
       crash(child: (typeof children)[number]): void {
         const root = nativeProcesses.get(child); assert.ok(root !== undefined);

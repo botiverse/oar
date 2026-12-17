@@ -9,7 +9,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { checkedProcessTable, recordProcessTableReads } from "./process-table.js";
 import { acpFixture, acpId } from "./acp-fixture.js";
-import { resourceSample, rootsSince } from "./resources.js";
+import { resourceSample } from "./resources.js";
 import { ProbeTiming, prepareFixture } from "./observation.js";
 
 const id = acpId(process.argv[2] ?? "kimi");
@@ -30,7 +30,8 @@ for (const mode of ["isolated", "shared"]) {
       const connection = index === 0 || mode === "shared" ? first : await fixture.connect();
       sessions.push({ connection, session: await fixture.open(connection, index % 2 === 0 ? "A" : "B", { withMcp: false }) });
     }
-    const roots = rootsSince(before); assert.equal(roots.length, mode === "shared" ? 1 : count);
+    const roots = fixture.roots.cohort(before, mode === "shared" ? 1 : count);
+    report.rootCount = roots.length;
     report.opened = await resourceSample(roots);
     await Promise.all(sessions.map(async ({ connection, session }) => { await fixture.prompt(connection.child, session.id, `${session.label}_resource`); }));
     await delay(5000); const windows = [];
