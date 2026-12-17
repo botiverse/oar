@@ -7,33 +7,46 @@ import { promptAndWait } from "../../packages/oar/src/observe/turns.js";
 import { startOpencodeAimock } from "../harness/aimock-acp.js";
 
 const SKILL = "OAR_SKILL_BODY";
+const CUSTOM = "OAR_CUSTOM_COMMAND_BODY";
 
 describe.skipIf(process.env.OAR_TEST !== "opencode-aimock")("OpenCode direct skill invocation", () => {
-  test("native prompt expansion presents the skill body to the model", { timeout: 60_000 }, async () => {
+  test.for([
+    { mode: "default", flags: "" },
+    { mode: "user-hidden", flags: "user-invocable: false\n" },
+    { mode: "model-hidden", flags: "disable-model-invocation: true\n" },
+    { mode: "collision", flags: "" },
+  ] as const)("native prompt expansion selects bodies: $mode", { timeout: 60_000 }, async ({ mode, flags }) => {
     const f = await startOpencodeAimock(mock => {
       mock.on({ predicate: request => JSON.stringify(request.messages).includes(SKILL) }, { content: "skill invoked" });
+      mock.on({ predicate: request => JSON.stringify(request.messages).includes(CUSTOM) }, { content: "custom command invoked" });
       mock.on({ predicate: () => true }, { content: "not invoked" });
     });
-    const cwd = path.join(f.env.HOME, "project");
+    const home = f.env.HOME;
+    if (home === undefined) { throw new Error("Missing fixture HOME"); }
+    const cwd = path.join(home, "project");
     let session: Session | undefined = undefined;
-    let observed = false;
     try {
       const skill = path.join(cwd, ".agents/skills/oar-default");
       await mkdir(skill, { recursive: true });
-      await writeFile(path.join(skill, "SKILL.md"), `---\nname: oar-default\ndescription: Invocation control\n---\n${SKILL}\n`);
+      await writeFile(path.join(skill, "SKILL.md"), `---\nname: oar-default\ndescription: Invocation control\n${flags}---\n${SKILL}\n`);
+      if (mode === "collision") {
+        const command = path.join(cwd, ".opencode/commands");
+        await mkdir(command, { recursive: true });
+        await writeFile(path.join(command, "oar-default.md"), `---\ndescription: Custom collision\n---\n${CUSTOM}\n`);
+      }
       const installation = await opencodeRuntime.installation();
       expect(installation.kind).toBe("available");
       if (installation.kind !== "available") { throw new Error("OpenCode installation unavailable"); }
+      const version = installation.via === "executable" ? installation.version : undefined;
+      const major = version === undefined ? 0 : Number(version.split(".")[0]);
+      const expected = mode !== "collision" ? [SKILL] : (major === 1 ? [CUSTOM] : []);
       session = await opencodeRuntime.session(installation, { cwd, env: f.env });
       const outcome = await promptAndWait(session, "/oar-default", { timeoutMs: 30_000 });
-      observed = f.raw.some(request => JSON.stringify(request).includes(SKILL));
-      expect(observed).toBe(true);
+      const bodies = [SKILL, CUSTOM].filter(body => f.raw.some(request => JSON.stringify(request).includes(body)));
+      expect(bodies).toEqual(expected);
       expect(outcome).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
     } finally {
       await session?.dispose();
-      const output = path.resolve(process.env.OAR_TRIAL_RUN_DIR ?? "oar-trial-run", "opencode-skill-invocation");
-      await mkdir(output, { recursive: true });
-      await writeFile(path.join(output, "skill.json"), JSON.stringify({ expected: SKILL, observed, modelRequests: f.raw.length }, null, 2));
       await f.stop();
     }
   });
