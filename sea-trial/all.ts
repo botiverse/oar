@@ -126,28 +126,36 @@ async function runAllInternal(
   if (completed === null) { return 1; }
   const { runDir, results } = completed;
 
-  for (const result of results) {
-    const status = result.skippedAfter === undefined ? (result.code === 0 ? "✓" : "✗") : "NOT RUN";
-    writeOutput(io, outputError, `── ${result.target} ${status}\n`);
-    for (const line of result.summary) { writeOutput(io, outputError, `   ${line}\n`); }
+  if (!selection.json) {
+    for (const result of results) {
+      const status = result.skippedAfter === undefined ? (result.code === 0 ? "✓" : "✗") : "NOT RUN";
+      writeOutput(io, outputError, `── ${result.target} ${status}\n`);
+      for (const line of result.summary) { writeOutput(io, outputError, `   ${line}\n`); }
+    }
+    writeOutput(io, outputError, `artifacts: ${runDir}\n`);
   }
-  writeOutput(io, outputError, `artifacts: ${runDir}\n`);
   const failed = results.filter(result => result.code !== 0 && result.skippedAfter === undefined);
-  try {
-    writeBatchReport(runDir, elapsedMilliseconds(batchStarted), results, {
-      backends: selection.backends,
-      cases: selection.cases,
-      concurrency: selection.concurrency ?? null,
-      requireAvailable: selection.requireAvailable,
-      failFast: selection.failFast,
-    });
-  } catch (error) {
-    io.stderr.write(`sea-trial all: cannot write report: ${errorText(error)}\n`);
-    return 1;
+  const report = ((): string | null => {
+    try {
+      return writeBatchReport(runDir, elapsedMilliseconds(batchStarted), results, {
+        backends: selection.backends,
+        cases: selection.cases,
+        concurrency: selection.concurrency ?? null,
+        requireAvailable: selection.requireAvailable,
+        failFast: selection.failFast,
+      });
+    } catch (error) {
+      io.stderr.write(`sea-trial all: cannot write report: ${errorText(error)}\n`);
+      return null;
+    }
+  })();
+  if (report === null) { return 1; }
+  if (selection.json) { writeOutput(io, outputError, report); }
+  else {
+    writeOutput(io, outputError, failed.length === 0
+      ? `all ${results.length} backends clean\n`
+      : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);
   }
-  writeOutput(io, outputError, failed.length === 0
-    ? `all ${results.length} backends clean\n`
-    : `FAILED: ${failed.map(result => result.target).join(", ")}\n`);
   return outputError.reason === null && failed.length === 0 ? 0 : 1;
 }
 

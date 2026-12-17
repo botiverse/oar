@@ -33,6 +33,7 @@ Options:
                        default: half the cores, capped at 4
   --fail-fast          do not launch new backends after a failure; active backends finish
   --no-fail-fast       override OAR_TEST_FAIL_FAST=1 and launch every backend
+  --json               write the combined report as JSON to stdout
   --require-available  fail instead of skipping an unavailable backend
   --no-require-available
                        override OAR_TEST_REQUIRE_AVAILABLE=1 and allow skipping
@@ -55,6 +56,7 @@ export interface SeaTrialSelection extends RunSelection {
 export interface AllSelection extends RunSelection {
   readonly backends: readonly string[];
   readonly failFast: boolean;
+  readonly json: boolean;
 }
 
 type InformationArgs = { readonly kind: "help" } | { readonly kind: "list-backends" };
@@ -149,6 +151,7 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
       concurrency: { type: "string" },
       "fail-fast": { type: "boolean" },
       "no-fail-fast": { type: "boolean" },
+      json: { type: "boolean" },
       "require-available": { type: "boolean" },
       "no-require-available": { type: "boolean" },
       list: { type: "boolean" },
@@ -170,5 +173,6 @@ export function parseAllArgs(args: readonly string[], env: NodeJS.ProcessEnv): A
       : positiveInteger(values.concurrency, "--concurrency"),
     requireAvailable: availabilitySelection(tokens, env),
     failFast: failFastSelection(tokens, env),
+    json: values.json === true,
   };
 }

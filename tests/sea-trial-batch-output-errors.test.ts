@@ -94,11 +94,29 @@ test.each([false, true])("a synchronous EventEmitter writer settles with failure
   expect(readFileSync(path.join(runDir, "report.json"), "utf8")).toContain("ok");
 });
 
-test("a real closed stdout pipe produces one concise error and retains the report", async () => {
+test("a synchronous JSON output failure retains the report", async () => {
+  const runDir = mkdtempSync(path.join(tmpdir(), "oar-sea-trial-output-errors-"));
+  dirs.push(runDir);
+  let stderr = "";
+  const code = await runAll(["mock", "--json"], {}, {
+    stdout: { write: () => { throw new Error("closed JSON output"); } },
+    stderr: { write: (text: string) => { stderr += text; return true; } },
+  }, {
+    resolveRunDir: () => runDir,
+    execute: async target => ({ target, code: 0, summary: ["mock summary"] }),
+  });
+
+  expect(code).toBe(1);
+  expect(stderr).toBe("sea-trial all: cannot write output: closed JSON output\n");
+  expect(readFileSync(path.join(runDir, "report.json"), "utf8")).toContain("mock summary");
+});
+
+test.each([{ mode: "text", args: [] }, { mode: "JSON", args: ["--json"] }])(
+  "a real closed stdout pipe in $mode mode produces one concise error and retains the report", async ({ args }) => {
   const runDir = mkdtempSync(path.join(tmpdir(), "oar-sea-trial-output-errors-"));
   dirs.push(runDir);
   const child = spawn(process.execPath, [
-    "--import", "tsx", "sea-trial/all.ts", "--backend", "mock", "--case", "installation.snapshot",
+    "--import", "tsx", "sea-trial/all.ts", "--backend", "mock", "--case", "installation.snapshot", ...args,
   ], {
     cwd: fileURLToPath(new URL("../", import.meta.url)),
     env: { ...process.env, OAR_TRIAL_RUN_DIR: runDir },
@@ -115,5 +133,8 @@ test("a real closed stdout pipe produces one concise error and retains the repor
   expect(stderr.match(/cannot write output/gu)).toHaveLength(1);
   expect(stderr).not.toMatch(/\n\s+at /u);
   const report: unknown = JSON.parse(readFileSync(path.join(runDir, "report.json"), "utf8"));
-  expect(report).toMatchObject({ results: [{ target: "mock", code: 0 }] });
+  expect(report).toMatchObject({
+    selection: { backends: ["mock"], cases: ["installation.snapshot"] },
+    results: [{ target: "mock", code: 0 }],
+  });
 }, 30_000);
