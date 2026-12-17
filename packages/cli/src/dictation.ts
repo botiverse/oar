@@ -4,6 +4,7 @@ import type { Command } from "commander";
 import type { DictationSource } from "@botiverse/oar";
 import { runtimeNamed } from "./runtime-named.js";
 import { runtimes } from "./runtimes.js";
+import { readWavBytes } from "./wav-file.js";
 
 interface Flags {
   readonly source?: string;
@@ -41,9 +42,8 @@ export function registerDictationCommand(program: Command): void {
       try {
         const stat = await file.stat();
         if (!stat.isFile() || stat.size > catalog.maxAudioBytes) { program.error("Expected a regular WAV file within the reported size limit"); }
-        const audio = Buffer.alloc(stat.size);
-        const { bytesRead } = await file.read(audio);
-        if (bytesRead !== stat.size) { program.error("Incomplete WAV file"); }
+        const audio = await readWavBytes(file, stat.size);
+        if (audio === null) { program.error("Incomplete WAV file"); }
         const result = await service.transcribe(installation, { cwd, source, wav: audio });
         console.log(JSON.stringify(result));
         if (result.kind !== "ok") { process.exitCode = 1; }
