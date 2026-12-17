@@ -51,9 +51,8 @@ function summaryReader(target: string): SummaryReader {
   let omitted = 0;
   let sawResult = false;
   const include = (line: string): void => {
-    const normalized = line.endsWith("\r") ? line.slice(0, -1) : line;
-    if (resultPattern.test(normalized) || availabilityPattern.test(normalized)) { sawResult = true; }
-    if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(normalized)) { return; }
+    if (resultPattern.test(line) || availabilityPattern.test(line)) { sawResult = true; }
+    if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { return; }
     if (summary.length < maximumSummaryLines) { summary.push(line); } else { omitted += 1; }
   };
   const accept = (text: string): void => {
@@ -66,9 +65,11 @@ function summaryReader(target: string): SummaryReader {
     const lines = `${buffer}${text}`.split("\n");
     buffer = lines.pop() ?? "";
     for (const line of lines) {
-      if (line.length <= maximumLineLength) { include(line); }
+      const normalized = line.endsWith("\r") ? line.slice(0, -1) : line;
+      if (normalized.length <= maximumLineLength) { include(normalized); }
     }
-    if (buffer.length > maximumLineLength) {
+    const pendingLength = buffer.length - (buffer.endsWith("\r") ? 1 : 0);
+    if (pendingLength > maximumLineLength) {
       buffer = "";
       skippingLine = true;
     }

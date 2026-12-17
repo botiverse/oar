@@ -54,7 +54,9 @@ test.each([
   "helper: 1 failed\n",
   "fixture unavailable, skipping\n",
   "codex: 1 passed, 0 skipped, 0 failed\n",
-])("an unrelated or wrong-backend result cannot report success: %s", async text => {
+  "mock: 1 passed, 0 skipped, 0 failed\r\r\n",
+  "mock: not available (not_found), skipping\r\r\n",
+])("an unrelated, wrong-backend, or malformed result cannot report success: %s", async text => {
   const { result } = await runChild(text);
   expect(result.code).toBeNull();
   expect(result.summary).toContain("error: child exited without a sea-trial result summary");
