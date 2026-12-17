@@ -1,7 +1,10 @@
 /* oxlint-disable eslint/max-statements -- Trace lifecycle assertions cover publication, retention, permissions, and failure cleanup together. */
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
 import { closeTrace, openTrace, record } from "../sea-trial/harness/trace.js";
 
@@ -25,22 +28,21 @@ function runDir(): string {
   return dir;
 }
 
-test("reopening archives every previous session and publishes a fresh private trace", () => {
+test("competing CLI opens retain both private traces without replacing the first", () => {
   const dir = runDir();
-  const first = openTrace("mock");
+  const first = openTrace("mock", { publish: true });
   record({ kind: "session_record", sessionId: "first" });
-  openTrace("mock");
+  const second = openTrace("mock", { publish: true });
   record({ kind: "session_record", sessionId: "second" });
 
-  const backendDir = path.join(dir, "mock");
-  const archives = readdirSync(backendDir).filter(file => /^trace-.*\.jsonl$/u.test(file));
-  expect(archives).toHaveLength(1);
-  expect(entries(first)).toMatchObject([{ kind: "run_started" }, { sessionId: "second" }]);
-  const archive = path.join(backendDir, archives[0] ?? "");
-  expect(entries(archive)).toMatchObject([{ kind: "run_started" }, { sessionId: "first" }]);
+  expect(path.basename(first)).toBe("trace.jsonl");
+  expect(second).not.toBe(first);
+  expect(readdirSync(path.join(dir, "mock")).filter(file => file.endsWith(".jsonl"))).toHaveLength(2);
+  expect(entries(first)).toMatchObject([{ kind: "run_started" }, { sessionId: "first" }]);
+  expect(entries(second)).toMatchObject([{ kind: "run_started" }, { sessionId: "second" }]);
   if (process.platform !== "win32") {
     expect(statSync(first).mode & 0o777).toBe(0o600);
-    expect(statSync(archive).mode & 0o777).toBe(0o600);
+    expect(statSync(second).mode & 0o777).toBe(0o600);
   }
 });
 
@@ -61,20 +63,41 @@ test("four repeated fixtures retain four independent traces", () => {
   expect(new Set(sessions.map(entry => "sessionId" in entry ? entry.sessionId : undefined))).toEqual(new Set(["one", "two", "three", "four"]));
 });
 
-test.skipIf(process.platform === "win32")("a failed reopen closes the previous target and leaves no staged file", () => {
+test("a failed reopen closes the previous target and leaves no staged file", () => {
   const dir = runDir();
   const first = openTrace("mock");
   record({ kind: "before_failed_reopen" });
-  const previous = path.join(dir, "mock", "previous.jsonl");
-  renameSync(first, previous);
-  mkdirSync(first);
+  writeFileSync(path.join(dir, "blocked"), "not a directory");
 
-  expect(() => { openTrace("mock"); }).toThrow(/not a regular file/u);
+  expect(() => { openTrace("blocked"); }).toThrow();
   record({ kind: "after_failed_reopen" });
   closeTrace();
 
-  const previousEntries = entries(previous);
+  const previousEntries = entries(first);
   expect(previousEntries).toContainEqual(expect.objectContaining({ kind: "before_failed_reopen" }));
   expect(previousEntries).not.toContainEqual(expect.objectContaining({ kind: "after_failed_reopen" }));
   expect(readdirSync(path.dirname(first)).filter(file => file.startsWith(".trace-"))).toEqual([]);
 });
+
+test("concurrent CLI processes never replace each other's published traces", async () => {
+  const dir = runDir();
+  const children = ["a", "b"].map(writer => spawn(process.execPath, [
+    "--import", "tsx", "tests/fixtures/trace-writer.ts", dir, writer,
+  ], {
+    cwd: fileURLToPath(new URL("../", import.meta.url)),
+    stdio: "ignore",
+  }));
+  const closed: unknown = await Promise.all(children.map(async child => once(child, "close")));
+  expect(closed).toEqual([[0, null], [0, null]]);
+
+  const backendDir = path.join(dir, "shared");
+  const files = readdirSync(backendDir).filter(file => file.endsWith(".jsonl"));
+  expect(files).toHaveLength(40);
+  const ids = files.flatMap(file => entries(path.join(backendDir, file)).flatMap(entry => {
+    if (typeof entry === "object" && entry !== null && "writer" in entry && "index" in entry) {
+      return [`${String(entry.writer)}:${String(entry.index)}`];
+    }
+    return [];
+  }));
+  expect(new Set(ids).size).toBe(40);
+}, 30_000);

@@ -84,7 +84,7 @@ export async function runSeaTrial(
       io.stdout.write(`${target}: not available (${installation?.kind ?? "no probe"}), ${required ? "failing" : "skipping"}\n`);
       exitCode = required ? 1 : 0;
     } else {
-      const tracePath = deps.openTrace(target);
+      const tracePath = deps.openTrace(target, { publish: true });
       tracedBackend = target;
       await backend.beforeSuite?.(installation);
       const concurrency = selection.concurrency === undefined ? backend.concurrency
