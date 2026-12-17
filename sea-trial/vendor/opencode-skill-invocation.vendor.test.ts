@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { opencodeRuntime } from "../../packages/oar/src/runtimes/opencode/index.js";
 import type { Session } from "../../packages/oar/src/contracts/session.js";
 import { promptAndWait } from "../../packages/oar/src/observe/turns.js";
+import { extractSemver } from "../../packages/oar/src/shared/semver.js";
 import { startOpencodeGitFixture } from "../harness/aimock-acp.js";
 
 const SKILL = "OAR_SKILL_BODY";
@@ -35,9 +36,11 @@ describe.skipIf(process.env.OAR_TEST !== "opencode-aimock")("OpenCode direct ski
       const installation = await opencodeRuntime.installation();
       expect(installation.kind).toBe("available");
       if (installation.kind !== "available") { throw new Error("OpenCode installation unavailable"); }
-      const version = installation.via === "executable" ? installation.version : undefined;
+      const version = extractSemver(installation.via === "executable" ? installation.version : undefined);
       const major = version === undefined ? 0 : Number(version.split(".")[0]);
-      const expected = mode !== "collision" ? [SKILL] : (major === 1 ? [CUSTOM] : []);
+      const minor = version === undefined ? 0 : Number(version.split(".")[1]);
+      const direct = major === 1 || (major === 2 && minor >= 4);
+      const expected = mode === "collision" ? (major === 1 ? [CUSTOM] : []) : (direct ? [SKILL] : []);
       session = await opencodeRuntime.session(installation, { cwd, env: f.env });
       const outcome = await promptAndWait(session, "/oar-default", { timeoutMs: 30_000 });
       const bodies = [SKILL, CUSTOM].filter(body => f.raw.some(request => JSON.stringify(request).includes(body)));
