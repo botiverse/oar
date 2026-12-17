@@ -182,11 +182,13 @@ async function runSeaTrialInternal(
       exitCode = 1;
     }
   }
-  try {
-    closeTrace();
-  } catch (error) {
-    io.stderr.write(`sea-trial trace: ${errorText(error)}\n`);
-    exitCode = 1;
+  if (tracedBackend !== undefined) {
+    try {
+      closeTrace();
+    } catch (error) {
+      io.stderr.write(`sea-trial trace: ${errorText(error)}\n`);
+      exitCode = 1;
+    }
   }
   return exitCode;
 }
