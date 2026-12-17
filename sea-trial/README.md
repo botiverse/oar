@@ -59,10 +59,14 @@ concurrency (`null` for the computed default), availability policy and fail-fast
 policy under `selection`. It also includes whole-batch and per-backend
 `durationMs` values plus a structured terminating `signal` (`null` when none). Children run from the workspace root even when `all.ts` is invoked by its
 absolute path elsewhere. A relative `OAR_TRIAL_RUN_DIR` is resolved to an
-absolute path before it reaches those children. Opening a backend trace starts
-a fresh file even when an explicit run directory is reused, and trace files are
-private (`0600` on POSIX). Without an explicit setting, each invocation gets a
-unique directory even when another starts in the same millisecond. Each output log opens before
+absolute path before it reaches those children. Every backend trace open
+exclusively creates a private (`0600` on POSIX) file and atomically publishes it
+at `trace.jsonl`; earlier sessions are archived as `trace-*.jsonl`, never
+truncated. Writers retain their owned descriptor, so late writes cannot enter a
+new process's trace, and failed reopens leave no active target or staged file.
+The CLI closes its descriptor after completion. Without an explicit setting,
+each invocation gets a unique directory even when another starts in the same
+millisecond. Each output log opens before
 its child starts; a synchronous launch throw finalizes that log before escaping.
 Later log errors retain a diagnostic, resume paused stdio, wait for that child,
 and do not discard other backend results. Output

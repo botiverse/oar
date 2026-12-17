@@ -1,4 +1,5 @@
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 /**
@@ -7,7 +8,8 @@ import path from "node:path";
  * gets a subdirectory holding everything about it. Deterministic layout:
  *
  *   <run-dir>/                 OAR_TRIAL_RUN_DIR, or ./oar-trial-run/run-<iso stamp>-<unique> (gitignored)
- *     <backend>/trace.jsonl    case boundaries + every session record
+ *     <backend>/trace.jsonl    latest case boundaries + every session record
+ *     <backend>/trace-*.jsonl  earlier traces from repeated fixtures
  *     <backend>/output.log     full process output (written by all.ts)
  *     report.json              batch summary (written by all.ts)
  *
@@ -27,27 +29,60 @@ export function resolveRunDir(env: NodeJS.ProcessEnv = process.env, cwd = proces
   return mkdtempSync(path.join(parent, `run-${new Date().toISOString().replaceAll(":", "-")}-`));
 }
 
-let traceFile: string | null = null;
+interface ActiveTrace { readonly descriptor: number }
+let activeTrace: ActiveTrace | null = null;
+
+export function closeTrace(): void {
+  const current = activeTrace;
+  activeTrace = null;
+  if (current !== null) { closeSync(current.descriptor); }
+}
+
+process.once("exit", () => {
+  try { closeTrace(); } catch { /* Descriptors are also closed by process exit. */ }
+});
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
 
 export function openTrace(backend: string): string {
+  closeTrace();
   const dir = path.join(resolveRunDir(), backend);
   mkdirSync(dir, { recursive: true });
   const destination = path.join(dir, "trace.jsonl");
-  writeFileSync(destination, "", { mode: 0o600 });
-  chmodSync(destination, 0o600);
-  traceFile = destination;
+  const unique = `${process.pid}-${randomUUID()}`;
+  const stage = path.join(dir, `.trace-${unique}.tmp`);
+  const archive = path.join(dir, `trace-${unique}.jsonl`);
+  const descriptor = openSync(stage, "wx", 0o600);
   try {
-    record({ kind: "run_started", backend });
+    writeFileSync(descriptor, `${JSON.stringify({ at: Date.now(), kind: "run_started", backend })}\n`);
+    let archived = false;
+    try {
+      if (!lstatSync(destination).isFile()) { throw new Error(`trace destination is not a regular file: ${destination}`); }
+      renameSync(destination, archive);
+      archived = true;
+    } catch (error) {
+      if (!isMissing(error)) { throw error; }
+    }
+    try {
+      renameSync(stage, destination);
+    } catch (error) {
+      if (archived) {
+        try { renameSync(archive, destination); } catch { /* Retain the publication failure and archived trace. */ }
+      }
+      throw error;
+    }
+    activeTrace = { descriptor };
+    return destination;
   } catch (error) {
-    traceFile = null;
+    try { closeSync(descriptor); } catch { /* Retain the trace setup failure. */ }
+    try { rmSync(stage, { force: true }); } catch { /* Retain the trace setup failure. */ }
     throw error;
   }
-  return destination;
 }
 
 export function record(entry: Record<string, unknown>): void {
-  if (traceFile === null) {
-    return;
-  }
-  appendFileSync(traceFile, `${JSON.stringify({ at: Date.now(), ...entry })}\n`);
+  if (activeTrace === null) { return; }
+  writeFileSync(activeTrace.descriptor, `${JSON.stringify({ at: Date.now(), ...entry })}\n`);
 }
