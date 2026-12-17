@@ -79,8 +79,9 @@ across UTF-8 chunk boundaries, and summary decoding is incremental. Windows
 CRLF line endings are normalized only in retained summaries; the carriage
 return does not count toward the decoded line limit, including when CRLF is
 split across chunks. Raw output logs remain byte-for-byte unchanged. At most
-1,000 matching summary lines are retained per backend, with an explicit omitted
-count; the full output log is unchanged. Child stdio errors also produce a null
+1,000 non-terminal matching summary lines are retained per backend, with an
+explicit omitted count; up to two terminal result lines remain visible even
+when the excerpt is full. The full output log is unchanged. Child stdio errors also produce a null
 exit code rather than escaping the per-backend
 boundary. A backend finishes only after its stdio closes and its output log is
 finalized. A child that exits without exactly one exact result or availability

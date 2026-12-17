@@ -53,6 +53,7 @@ function summaryReader(target: string): SummaryReader {
   let omitted = 0;
   let sawResult = false;
   let resultCount = 0;
+  const deferredTerminal: string[] = [];
   let reportedFailure = false;
   const include = (line: string): void => {
     const result = resultPattern.exec(line);
@@ -64,7 +65,9 @@ function summaryReader(target: string): SummaryReader {
       resultCount += 1;
     }
     if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { return; }
-    if (summary.length < maximumSummaryLines) { summary.push(line); } else { omitted += 1; }
+    if (summary.length < maximumSummaryLines) { summary.push(line); }
+    else if ((result !== null || availability) && deferredTerminal.length < 2) { deferredTerminal.push(line); }
+    else { omitted += 1; }
   };
   const accept = (text: string): void => {
     if (skippingLine) {
@@ -94,6 +97,7 @@ function summaryReader(target: string): SummaryReader {
     end(): void {
       accept(`${decoder.end()}\n`);
       if (omitted > 0) { summary.push(`... ${omitted} matching summary lines omitted`); }
+      summary.push(...deferredTerminal);
     },
   };
 }
