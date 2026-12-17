@@ -80,6 +80,28 @@ fileTest.each([
   expect(mocks.auth).not.toHaveBeenCalled(); expect(mocks.run).not.toHaveBeenCalled();
 });
 
+fileTest.each([
+  ["1.5.31", "contrib/skills", "skills"],
+  ["1.5.32", "skills", "contrib/skills"],
+] as const)("%s selects only its document skill mount in a shared home", async (version, mounted, other) => {
+  const f = await fixture();
+  const builtin = join(f.home, ".gemini/antigravity-cli/builtin");
+  const name = "document_deliverables";
+  const reader = { ...installation, version };
+  await skill(join(builtin, other, name), name);
+  const missing = await antigravityRuntime.skills(reader, f);
+  assert.equal(missing.kind, "ok");
+  expect(missing.items).toEqual([]);
+  await skill(join(builtin, mounted, name), name);
+  const both = await antigravityRuntime.skills(reader, f);
+  assert.equal(both.kind, "ok");
+  expect(both.partial).toBe(true);
+  expect(both.items).toEqual([{
+    name, scope: "builtin", path: join(builtin, mounted, name, "SKILL.md"), userInvocable: true, disableModelInvocation: false,
+  }]);
+  expect(mocks.auth).not.toHaveBeenCalled(); expect(mocks.run).not.toHaveBeenCalled();
+});
+
 fileTest("native root and alias precedence, hidden winners and plugin enable overrides", async () => {
   const f = await fixture();
   for (const [root, description] of [[join(f.home, "repo/.agent"), "repo"], [join(f.cwd, ".agent"), "cwd"], [join(f.home, ".gemini"), "global"]]) {

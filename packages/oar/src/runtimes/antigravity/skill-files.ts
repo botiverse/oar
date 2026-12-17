@@ -13,6 +13,7 @@ const builtins = ["agy-customizations", "antigravity_guide", "automation", "migr
 export const ANTIGRAVITY_FILE_SKILLS_MINIMUM_VERSION = "1.5.10";
 const AGENTS_GLOBAL_SKILLS_MINIMUM_VERSION = "1.5.16";
 const DOCUMENT_DELIVERABLES_MINIMUM_VERSION = "1.5.24";
+const DOCUMENT_DELIVERABLES_MOVE_VERSION = "1.5.32";
 const STABLE_VERSION_PATTERN = /^\d+\.\d+\.\d+$/u;
 export function hasAntigravityFileSkills(version: string | undefined, platform: NodeJS.Platform = process.platform): boolean {
   return (platform === "linux" || platform === "darwin")
@@ -126,7 +127,10 @@ export async function readAntigravityFileSkills(home: string, cwd: string, signa
   const partial = true;
   const builtinPaths = builtins.map(name => join("skills", name));
   if (version !== undefined && STABLE_VERSION_PATTERN.test(version) && versionAtLeast(version, DOCUMENT_DELIVERABLES_MINIMUM_VERSION)) {
-    builtinPaths.push("contrib/skills/document_deliverables");
+    // 1.5.31 extracts both copies but mounts only the contrib path.
+    builtinPaths.push(versionAtLeast(version, DOCUMENT_DELIVERABLES_MOVE_VERSION)
+      ? "skills/document_deliverables"
+      : "contrib/skills/document_deliverables");
   }
   for (const path of builtinPaths) {
     const skill = await antigravitySkillMetadata(join(home, ".gemini/antigravity-cli/builtin", path, "SKILL.md"), signal);
