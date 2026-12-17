@@ -94,8 +94,9 @@ exit code is zero; duplicates, unrelated suffixes and another backend's result d
 exit after either a nonzero case-failure count or a required-unavailable summary
 is also a protocol failure. A later cleanup or trace failure retains its nonzero
 exit after a clean summary. Signal termination keeps its own diagnostic. Missing-result diagnostics are retained
-in both the batch summary and output log. Unexpected worker failures wait for
-active peers before cleanup, and an unwritable combined report is a concise
+in both the batch summary and output log. Case and backend workers share one
+bounded pool: unexpected failures stop new assignments, drain active peers, and
+propagate the chronologically first rejection. An unwritable combined report is a concise
 batch failure. `all.ts --json` writes the same serialized report text to stdout
 and to `report.json`, including selection metadata and without human summary
 decorations, while retaining the
