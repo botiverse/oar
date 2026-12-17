@@ -40,6 +40,14 @@ async function runChild(text: string, code: number | null = 0): Promise<{ result
   return { result: await execution, raw };
 }
 
+test("multiple terminal summaries are a protocol failure even with a zero exit", async () => {
+  const text = "mock: 1 passed, 0 skipped, 0 failed\nmock: 0 passed, 0 skipped, 1 failed\n";
+  const { result, raw } = await runChild(text);
+  expect(result.code).toBeNull();
+  expect(result.summary).toContain("error: child emitted multiple sea-trial result summaries");
+  expect(raw).toContain("sea-trial launcher: child emitted multiple sea-trial result summaries\n");
+});
+
 test.each([0, 7])("a child with exit code %i but no result summary is a protocol failure", async code => {
   const { result, raw } = await runChild("unrelated output\n", code);
   expect(result).toMatchObject({

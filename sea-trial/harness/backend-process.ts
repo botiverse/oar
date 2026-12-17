@@ -30,6 +30,7 @@ export type BackendLauncher = (
 interface SummaryReader {
   readonly summary: string[];
   readonly sawResult: boolean;
+  readonly resultCount: number;
   write(chunk: Buffer | string): void;
   end(): void;
 }
@@ -50,8 +51,12 @@ function summaryReader(target: string): SummaryReader {
   let skippingLine = false;
   let omitted = 0;
   let sawResult = false;
+  let resultCount = 0;
   const include = (line: string): void => {
-    if (resultPattern.test(line) || availabilityPattern.test(line)) { sawResult = true; }
+    if (resultPattern.test(line) || availabilityPattern.test(line)) {
+      sawResult = true;
+      resultCount += 1;
+    }
     if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { return; }
     if (summary.length < maximumSummaryLines) { summary.push(line); } else { omitted += 1; }
   };
@@ -77,6 +82,7 @@ function summaryReader(target: string): SummaryReader {
   return {
     summary,
     get sawResult() { return sawResult; },
+    get resultCount() { return resultCount; },
     write(chunk: Buffer | string): void { accept(typeof chunk === "string" ? chunk : decoder.write(chunk)); },
     end(): void {
       accept(`${decoder.end()}\n`);
@@ -158,8 +164,11 @@ export async function executeBackend(
   });
   output.end();
   const missingResult = !output.sawResult && closed.spawnError === null && closed.signal === null;
-  if (missingResult) {
-    const message = "child exited without a sea-trial result summary";
+  const duplicateResult = output.resultCount > 1 && closed.spawnError === null && closed.signal === null;
+  if (missingResult || duplicateResult) {
+    const message = missingResult
+      ? "child exited without a sea-trial result summary"
+      : "child emitted multiple sea-trial result summaries";
     output.summary.push(`error: ${message}`);
     if (log.writable) { log.write(`sea-trial launcher: ${message}\n`); }
   }
@@ -172,7 +181,7 @@ export async function executeBackend(
   if (logError !== null) { output.summary.unshift(`error: output log: ${logError}`); }
   return {
     target,
-    code: closed.spawnError === null && streamErrors.length === 0 && logError === null && !missingResult ? closed.code : null,
+    code: closed.spawnError === null && streamErrors.length === 0 && logError === null && !missingResult && !duplicateResult ? closed.code : null,
     signal: closed.signal,
     summary: output.summary,
   };
