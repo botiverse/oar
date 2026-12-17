@@ -124,13 +124,12 @@ export function parseSeaTrialArgs(args: readonly string[], env: NodeJS.ProcessEn
   });
   if (values.help === true) { return { kind: "help" }; }
   if (values["list-backends"] === true) { return { kind: "list-backends" }; }
-  if (values.list === true) {
-    return { kind: "list", cases: unique([...positionals, ...values.case ?? []]) };
-  }
+  const cases = unique([...positionals, ...values.case ?? []]);
+  if (values.list === true) { return { kind: "list", cases }; }
   return {
     kind: "run",
     backend: values.backend ?? env.OAR_TEST ?? "mock",
-    cases: unique([...positionals, ...values.case ?? []]),
+    cases,
     concurrency: values.concurrency === undefined
       ? environmentConcurrency(env.OAR_TEST_CONCURRENCY)
       : positiveInteger(values.concurrency, "--concurrency"),
