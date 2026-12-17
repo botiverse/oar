@@ -12,7 +12,11 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) { rmSync(dir, { recursive: true, force: true }); }
 });
 
-async function runChild(text: string, code: number | null = 0): Promise<{ result: BackendProcessResult; raw: string }> {
+async function runChild(
+  text: string,
+  code: number | null = 0,
+  cases: readonly string[] = [],
+): Promise<{ result: BackendProcessResult; raw: string }> {
   const runDir = mkdtempSync(path.join(tmpdir(), "oar-sea-trial-result-summary-"));
   dirs.push(runDir);
   const stdout = new PassThrough();
@@ -28,7 +32,7 @@ async function runChild(text: string, code: number | null = 0): Promise<{ result
   queueMicrotask(() => { log.emit("open", 0); });
 
   const execution = executeBackend("mock", {
-    runDir, env: {}, cases: [], requireAvailable: false,
+    runDir, env: {}, cases, requireAvailable: false,
   }, () => log, launch);
   await ready.promise;
   const stdoutEnded = once(stdout, "end");
@@ -39,6 +43,23 @@ async function runChild(text: string, code: number | null = 0): Promise<{ result
   child.emit("close", code, null);
   return { result: await execution, raw };
 }
+
+test.each([
+  { text: "PASS    one\nPASS    other\nmock: 2 passed, 0 skipped, 0 failed\n", cases: ["one", "two"] },
+  { text: "PASS    one\nPASS    one\nmock: 2 passed, 0 skipped, 0 failed\n", cases: ["one"] },
+  { text: "mock: 0 passed, 0 skipped, 0 failed\n", cases: ["one"] },
+])("case outcomes must match the requested ids and run exactly once", async ({ text, cases }) => {
+  const { result, raw } = await runChild(text, 0, cases);
+  expect(result.code).toBeNull();
+  expect(result.summary).toContain("error: child case outcomes do not match the selected sea-trial cases");
+  expect(raw).toContain("sea-trial launcher: child case outcomes do not match the selected sea-trial cases\n");
+});
+
+test("the exact selected case ids are accepted in suite order", async () => {
+  const text = "PASS    one\nSKIPPED two (missing: steer)\nmock: 1 passed, 1 skipped, 0 failed\n";
+  const { result } = await runChild(text, 0, ["one", "two"]);
+  expect(result.code).toBe(0);
+});
 
 test("multiple terminal summaries are a protocol failure even with a zero exit", async () => {
   const text = "mock: 1 passed, 0 skipped, 0 failed\nmock: 0 passed, 0 skipped, 1 failed\n";

@@ -31,6 +31,7 @@ interface SummaryReader {
   readonly summary: string[];
   readonly sawResult: boolean;
   readonly resultCount: number;
+  readonly selectionMismatch: boolean;
   write(chunk: Buffer | string): void;
   end(): void;
 }
@@ -39,7 +40,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function summaryReader(target: string): SummaryReader {
+function summaryReader(target: string, cases: readonly string[]): SummaryReader {
   const summary: string[] = [];
   const decoder = new StringDecoder("utf8");
   const escapedTarget = target.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
@@ -51,11 +52,23 @@ function summaryReader(target: string): SummaryReader {
   let skippingLine = false;
   let omitted = 0;
   let sawResult = false;
+  let sawCaseResult = false;
   let resultCount = 0;
+  let duplicateOutcome = false;
+  const selected = new Set(cases);
+  const outcomes = new Set<string>();
   const include = (line: string): void => {
-    if (resultPattern.test(line) || availabilityPattern.test(line)) {
+    const caseResult = resultPattern.test(line);
+    if (caseResult) { sawCaseResult = true; }
+    if (caseResult || availabilityPattern.test(line)) {
       sawResult = true;
       resultCount += 1;
+    }
+    const outcome = /^(?:PASS|SKIPPED)\s+(\S+)/u.exec(line) ?? /^FAIL\s+(\S+):/u.exec(line);
+    const caseId = outcome?.[1];
+    if (caseId !== undefined) {
+      if (outcomes.has(caseId)) { duplicateOutcome = true; }
+      outcomes.add(caseId);
     }
     if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { return; }
     if (summary.length < maximumSummaryLines) { summary.push(line); } else { omitted += 1; }
@@ -83,6 +96,10 @@ function summaryReader(target: string): SummaryReader {
     summary,
     get sawResult() { return sawResult; },
     get resultCount() { return resultCount; },
+    get selectionMismatch() {
+      return sawCaseResult && selected.size > 0 && (duplicateOutcome || outcomes.size !== selected.size
+        || [...selected].some(caseId => !outcomes.has(caseId)));
+    },
     write(chunk: Buffer | string): void { accept(typeof chunk === "string" ? chunk : decoder.write(chunk)); },
     end(): void {
       accept(`${decoder.end()}\n`);
@@ -127,7 +144,7 @@ export async function executeBackend(
       throw error;
     }
   })();
-  const output = summaryReader(target);
+  const output = summaryReader(target, options.cases);
   const streamErrors: string[] = [];
   let spawnError: string | null = null;
   const resume = (): void => { child.stdout.resume(); child.stderr.resume(); };
@@ -167,10 +184,13 @@ export async function executeBackend(
   output.end();
   const missingResult = !output.sawResult && closed.spawnError === null && closed.signal === null;
   const duplicateResult = output.resultCount > 1 && closed.spawnError === null && closed.signal === null;
-  if (missingResult || duplicateResult) {
+  const selectionMismatch = output.selectionMismatch && closed.spawnError === null && closed.signal === null;
+  if (missingResult || duplicateResult || selectionMismatch) {
     const message = missingResult
       ? "child exited without a sea-trial result summary"
-      : "child emitted multiple sea-trial result summaries";
+      : (duplicateResult
+          ? "child emitted multiple sea-trial result summaries"
+          : "child case outcomes do not match the selected sea-trial cases");
     output.summary.push(`error: ${message}`);
     if (log.writable) { log.write(`sea-trial launcher: ${message}\n`); }
   }
@@ -183,7 +203,8 @@ export async function executeBackend(
   if (logError !== null) { output.summary.unshift(`error: output log: ${logError}`); }
   return {
     target,
-    code: closed.spawnError === null && streamErrors.length === 0 && logError === null && !missingResult && !duplicateResult ? closed.code : null,
+    code: closed.spawnError === null && streamErrors.length === 0 && logError === null
+      && !missingResult && !duplicateResult && !selectionMismatch ? closed.code : null,
     signal: closed.signal,
     summary: output.summary,
   };
