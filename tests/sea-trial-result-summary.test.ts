@@ -40,6 +40,24 @@ async function runChild(text: string, code: number | null = 0): Promise<{ result
   return { result: await execution, raw };
 }
 
+test.each([
+  "PASS    installation.snapshot\nmock: 0 passed, 0 skipped, 0 failed\n",
+  "SKIPPED installation.snapshot (missing: steer)\nmock: 0 passed, 0 skipped, 0 failed\n",
+  "FAIL installation.snapshot: broken\nmock: 0 passed, 0 skipped, 0 failed\n",
+  "PASS    installation.snapshot\nmock: 2 passed, 0 skipped, 0 failed\n",
+])("case outcomes that disagree with the terminal counts are a protocol failure", async text => {
+  const { result, raw } = await runChild(text);
+  expect(result.code).toBeNull();
+  expect(result.summary).toContain("error: child case outcomes disagree with the sea-trial result counts");
+  expect(raw).toContain("sea-trial launcher: child case outcomes disagree with the sea-trial result counts\n");
+});
+
+test("matching pass, skip, and fail outcomes are accepted", async () => {
+  const text = "PASS    one\nSKIPPED two (missing: steer)\nFAIL three: broken\nmock: 1 passed, 1 skipped, 1 failed\n";
+  const { result } = await runChild(text, 1);
+  expect(result.code).toBe(1);
+});
+
 test("multiple terminal summaries are a protocol failure even with a zero exit", async () => {
   const text = "mock: 1 passed, 0 skipped, 0 failed\nmock: 0 passed, 0 skipped, 1 failed\n";
   const { result, raw } = await runChild(text);

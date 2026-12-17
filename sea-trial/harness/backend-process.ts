@@ -27,10 +27,13 @@ export type BackendLauncher = (
   env: NodeJS.ProcessEnv,
 ) => ChildProcessByStdio<null, Readable, Readable>;
 
+interface ResultCounts { passed: number; skipped: number; failed: number }
+
 interface SummaryReader {
   readonly summary: string[];
   readonly sawResult: boolean;
   readonly resultCount: number;
+  readonly countsMismatch: boolean;
   write(chunk: Buffer | string): void;
   end(): void;
 }
@@ -43,7 +46,7 @@ function summaryReader(target: string): SummaryReader {
   const summary: string[] = [];
   const decoder = new StringDecoder("utf8");
   const escapedTarget = target.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
-  const resultPattern = new RegExp(`^${escapedTarget}: \\d+ passed, \\d+ skipped, \\d+ failed$`, "u");
+  const resultPattern = new RegExp(`^${escapedTarget}: (\\d+) passed, (\\d+) skipped, (\\d+) failed$`, "u");
   const availabilityPattern = new RegExp(`^${escapedTarget}: not available \\([^\\r\\n]+\\), (?:skipping|failing)$`, "u");
   const maximumLineLength = 64 * 1024;
   const maximumSummaryLines = 1000;
@@ -52,11 +55,21 @@ function summaryReader(target: string): SummaryReader {
   let omitted = 0;
   let sawResult = false;
   let resultCount = 0;
+  let declared: ResultCounts | null = null;
+  let sawOutcomes = false;
+  const observed: ResultCounts = { passed: 0, skipped: 0, failed: 0 };
   const include = (line: string): void => {
-    if (resultPattern.test(line) || availabilityPattern.test(line)) {
+    const result = resultPattern.exec(line);
+    if (result !== null) {
+      declared = { passed: Number(result[1]), skipped: Number(result[2]), failed: Number(result[3]) };
+    }
+    if (result !== null || availabilityPattern.test(line)) {
       sawResult = true;
       resultCount += 1;
     }
+    if (/^PASS\s+\S+/u.test(line)) { observed.passed += 1; sawOutcomes = true; }
+    if (/^SKIPPED\s+\S+/u.test(line)) { observed.skipped += 1; sawOutcomes = true; }
+    if (/^FAIL\s+\S+/u.test(line)) { observed.failed += 1; sawOutcomes = true; }
     if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { return; }
     if (summary.length < maximumSummaryLines) { summary.push(line); } else { omitted += 1; }
   };
@@ -83,6 +96,10 @@ function summaryReader(target: string): SummaryReader {
     summary,
     get sawResult() { return sawResult; },
     get resultCount() { return resultCount; },
+    get countsMismatch() {
+      return declared !== null && sawOutcomes
+        && (declared.passed !== observed.passed || declared.skipped !== observed.skipped || declared.failed !== observed.failed);
+    },
     write(chunk: Buffer | string): void { accept(typeof chunk === "string" ? chunk : decoder.write(chunk)); },
     end(): void {
       accept(`${decoder.end()}\n`);
@@ -167,10 +184,13 @@ export async function executeBackend(
   output.end();
   const missingResult = !output.sawResult && closed.spawnError === null && closed.signal === null;
   const duplicateResult = output.resultCount > 1 && closed.spawnError === null && closed.signal === null;
-  if (missingResult || duplicateResult) {
+  const countsMismatch = output.countsMismatch && closed.spawnError === null && closed.signal === null;
+  if (missingResult || duplicateResult || countsMismatch) {
     const message = missingResult
       ? "child exited without a sea-trial result summary"
-      : "child emitted multiple sea-trial result summaries";
+      : (duplicateResult
+          ? "child emitted multiple sea-trial result summaries"
+          : "child case outcomes disagree with the sea-trial result counts");
     output.summary.push(`error: ${message}`);
     if (log.writable) { log.write(`sea-trial launcher: ${message}\n`); }
   }
@@ -183,7 +203,8 @@ export async function executeBackend(
   if (logError !== null) { output.summary.unshift(`error: output log: ${logError}`); }
   return {
     target,
-    code: closed.spawnError === null && streamErrors.length === 0 && logError === null && !missingResult && !duplicateResult ? closed.code : null,
+    code: closed.spawnError === null && streamErrors.length === 0 && logError === null
+      && !missingResult && !duplicateResult && !countsMismatch ? closed.code : null,
     signal: closed.signal,
     summary: output.summary,
   };

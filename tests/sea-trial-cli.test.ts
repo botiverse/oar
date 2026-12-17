@@ -465,20 +465,20 @@ test("a slow output log applies backpressure and then drains every chunk", async
     runDir: tempDir(), env: {}, cases: [], requireAvailable: false,
   }, () => log, fake.launch);
   await fake.ready;
-  fake.stdout.write("mock: 1 passed, 0 skipped, 0 failed\n");
+  fake.stdout.write("mock: 0 passed, 0 skipped, 2 failed\n");
   await expect.poll(() => callbacks.length).toBe(1);
   fake.stdout.write("FAIL installation.snapshot: blocked\n");
   fake.stdout.write("FAIL installation.snapshot: later\n");
   await delay(20);
-  expect(writes).toEqual(["mock: 1 passed, 0 skipped, 0 failed\n"]);
+  expect(writes).toEqual(["mock: 0 passed, 0 skipped, 2 failed\n"]);
   release = true;
   callbacks.shift()?.();
   await expect.poll(() => writes.length).toBe(3);
-  await finishFake(fake);
+  await finishFake(fake, 1);
   expect(await resultPromise).toMatchObject({
-    code: 0,
+    code: 1,
     summary: [
-      "mock: 1 passed, 0 skipped, 0 failed",
+      "mock: 0 passed, 0 skipped, 2 failed",
       "FAIL installation.snapshot: blocked",
       "FAIL installation.snapshot: later",
     ],
