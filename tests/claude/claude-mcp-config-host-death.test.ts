@@ -6,15 +6,16 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { expect, onTestFinished, test } from "vitest";
-import { reportedProcess, reportShellSelf, signalFixture } from "../fixtures/process-tree.js";
+import { gone, reportedProcess, reportShellSelf, signalFixture } from "../fixtures/process-tree.js";
 import { sweepAbandonedMcpConfigs } from "../../packages/oar/src/runtimes/claude/mcp-config.js";
 
 /*
  * A host killed by a signal before claude has read its MCP config (the
- * startup window): no plaintext reaches the disk, and the claude left waiting
- * on the FIFO goes when the next claude session starts (it sweeps). Real
- * processes: the host is a fresh node running launchClaude, claude is a shell
- * script that reads its --mcp-config the way claude does (a blocking open).
+ * startup window): no plaintext reaches the disk, claude's guardian ends the
+ * claude left waiting on the FIFO (host-exit-guard.ts), and the next claude
+ * session sweeps the FIFO directory away. Real processes: the host is a fresh
+ * node running launchClaude, claude is a shell script that reads its
+ * --mcp-config the way claude does (a blocking open).
  */
 
 const launchUrl = pathToFileURL(path.join(import.meta.dirname, "../../packages/oar/src/runtimes/claude/launch.ts")).href;
@@ -27,7 +28,7 @@ while [ "$#" -gt 0 ]; do
   if [ "$1" = "--mcp-config" ]; then config="$2"; fi
   shift
 done
-printf '%s' "$config" > "$OAR_FAKE_OUT.path"
+printf '%s' "$config" > "$OAR_FAKE_OUT.path.tmp" && /bin/mv "$OAR_FAKE_OUT.path.tmp" "$OAR_FAKE_OUT.path"
 sleep 1
 cat "$config" > "$OAR_FAKE_OUT.part"
 mv "$OAR_FAKE_OUT.part" "$OAR_FAKE_OUT"
@@ -54,8 +55,13 @@ function fakeClaude(scratch: string): { readonly command: string; readonly out: 
 async function killedHost(command: string, out: string, scratch: string): Promise<string> {
   const options = { cwd: scratch, env: { OAR_FAKE_OUT: out }, mcpServers: [{ name: "echo", command: "node", env: { OAR_ECHO_TOKEN: SECRET } }] };
   const script = `import { launchClaude } from ${JSON.stringify(launchUrl)};
+import { existsSync, writeSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 await launchClaude(${JSON.stringify(command)}, "session-1", ${JSON.stringify(options)});
-console.log(process.pid);
+writeSync(1, String(process.pid) + "\\n");
+// Die once claude runs and its guardian has read it (host-exit-guard.ts), still before claude opens its config a second in.
+while (!existsSync(${JSON.stringify(`${out}.path`)})) { await delay(10); }
+await delay(300);
 process.kill(process.pid, "SIGKILL");`;
   const hostRun = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { timeout: 20_000, encoding: "utf8" });
   expect(hostRun.signal).toBe("SIGKILL");
@@ -94,10 +100,13 @@ test.skipIf(process.platform === "win32")("a host SIGKILLed before claude reads 
   const directory = await killedHost(command, out, scratch);
   // What the dead host left: a FIFO, nothing that holds a byte.
   expect(entries(directory).filter((entry) => !entry.fifo)).toEqual([]);
-  // claude waits on the FIFO, where no writer will come, until a sweep releases it.
+  // claude's guardian ends the claude the dead host left waiting, before it read anything.
+  const standIn: unknown = JSON.parse(readFileSync(`${out}.pid`, "utf8"));
+  expect(await gone(reportedProcess(standIn), 10_000), "claude outlived its host").toBe(true);
+  expect(existsSync(out)).toBe(false);
+  // The next claude session sweeps the FIFO directory the dead host left.
   await sweepAbandonedMcpConfigs();
-  expect(await until(() => existsSync(out), 5000)).toBe(true);
-  expect({ read: readFileSync(out, "utf8"), directory: existsSync(directory) }).toEqual({ read: "", directory: false });
+  expect(existsSync(directory)).toBe(false);
 }, 30_000);
 
 interface FifoCleanupRun {
