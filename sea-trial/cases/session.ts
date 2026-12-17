@@ -139,7 +139,7 @@ export const sessionCases: readonly TrialCase[] = [
     requires: ["installation", "session"],
     async run(subject) {
       const session = await subject.startSession();
-      const steer = await steerOrSkip(session);
+      const steer = steerOrSkip(session);
       await runTurn(session, "hello");
       const late = await steer("too late");
       assert.equal(late.response.body.kind, "rejected", "steer with no active turn must be rejected");
@@ -199,7 +199,7 @@ export const sessionCases: readonly TrialCase[] = [
     requires: ["installation", "session"],
     async run(subject) {
       const session = await subject.startSession();
-      const steer = await steerOrSkip(session);
+      const steer = steerOrSkip(session);
       const started = await accepted(session, "please answer slow-ly");
       const steered = await steer("mid-turn note");
       assert.equal(steered.request.body.kind, "steer");

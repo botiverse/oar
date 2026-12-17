@@ -28,7 +28,7 @@ export const sessionWithdrawCases: readonly TrialCase[] = [
     requires: ["installation", "session"],
     async run(subject) {
       const session = await subject.startSession();
-      const withdraw = await withdrawOrSkip(session);
+      const withdraw = withdrawOrSkip(session);
       const first = await session.prompt("please answer slow-ly");
       assert.equal(first.kind, "accepted", JSON.stringify(first.response.body));
       const queued = await session.queue("and then this");
