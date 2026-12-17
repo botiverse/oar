@@ -5,23 +5,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../../sea-trial/windows-termination.ps1')
-Add-Type -TypeDefinition @'
-using System;
-using System.Diagnostics;
-using System.IO;
-using System.Threading;
-public static class TerminationFault {
-    public static Action<Process> Create(string mode, string entered) {
-        return process => {
-            if (process.HasExited) { throw new Exception("The target must still be alive."); }
-            File.WriteAllText(entered, process.Id.ToString());
-            if (mode == "unreturned") { Thread.Sleep(Timeout.Infinite); }
-            if (mode == "returned-live") { Thread.Sleep(8000); return; }
-            throw new InvalidOperationException("Synthetic termination failure.");
-        };
-    }
-}
-'@
 $start = [System.Diagnostics.ProcessStartInfo]::new($NodePath)
 $start.UseShellExecute = $false
 foreach ($argument in @((Join-Path $PSScriptRoot 'windows-termination-child.ts'), $OutputDirectory)) {
@@ -30,8 +13,8 @@ foreach ($argument in @((Join-Path $PSScriptRoot 'windows-termination-child.ts')
 $target = [System.Diagnostics.Process]::Start($start)
 $readyPath = Join-Path $OutputDirectory 'ready.json'
 $timer = [System.Diagnostics.Stopwatch]::StartNew()
-while (-not (Test-Path $readyPath) -and $timer.ElapsedMilliseconds -lt 10000) { Start-Sleep -Milliseconds 25 }
-if (-not (Test-Path $readyPath) -or $target.HasExited) { throw 'The target must be ready and alive before termination.' }
+while (-not (Test-Path -LiteralPath $readyPath) -and $timer.ElapsedMilliseconds -lt 10000) { Start-Sleep -Milliseconds 25 }
+if (-not (Test-Path -LiteralPath $readyPath) -or $target.HasExited) { throw 'The target must be ready and alive before termination.' }
 $record = {
     param([hashtable]$Entry)
     $Entry.at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
@@ -41,5 +24,15 @@ $record = {
     [Console]::Out.Flush()
 }
 if ($Mode -eq 'normal') { Exit-TimedOutCommand -Child $target -Record $record }
-else { Exit-TimedOutCommand -Child $target -Record $record -Terminate ([TerminationFault]::Create($Mode, (Join-Path $OutputDirectory 'entered.txt'))) }
+else {
+    $fault = {
+        param($Target, $Mode, $Entered)
+        if ($Target.HasExited) { throw 'The target must still be alive.' }
+        [System.IO.File]::WriteAllText($Entered, $Target.Id.ToString())
+        if ($Mode -eq 'unreturned') { [System.Threading.Thread]::Sleep([System.Threading.Timeout]::Infinite) }
+        if ($Mode -eq 'returned-live') { [System.Threading.Thread]::Sleep(8000); return }
+        throw [System.InvalidOperationException]::new('Synthetic termination failure.')
+    }
+    Exit-TimedOutCommand -Child $target -Record $record -Terminate $fault -TerminationArguments @($Mode, (Join-Path $OutputDirectory 'entered.txt'))
+}
 throw 'The timed-out monitor must not return.'

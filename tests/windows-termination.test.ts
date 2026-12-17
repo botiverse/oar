@@ -50,7 +50,8 @@ function expectTermination(records: ReturnType<typeof asRecord>[], mode: string,
 // oxlint-disable-next-line max-statements -- Prove root exit before scoped cleanup and then reclaim the intentionally surviving target.
 test.skipIf(pwsh === undefined).each(["normal", "unreturned", "error", "returned-live"])("the monitor exits 124 when termination is %s", async (mode) => {
   assert.ok(pwsh !== undefined);
-  const directory = await mkdtemp(path.join(tmpdir(), "oar-termination-"));
+  // Keep the output path literal in the readiness check and across the runspace boundary.
+  const directory = await mkdtemp(path.join(tmpdir(), "oar-termination [case] $dir-"));
   const child = spawn(pwsh, ["-NoProfile", "-NonInteractive", "-File", path.resolve("tests/fixtures/windows-termination.ps1"),
     "-Mode", mode, "-OutputDirectory", directory, "-NodePath", process.execPath], { stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
