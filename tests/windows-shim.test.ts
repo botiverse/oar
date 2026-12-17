@@ -55,6 +55,61 @@ test("a pnpm shim (%~dp0, no _prog) resolves to node and the wrapped script", ()
   expect(parseWindowsShim(String.raw`C:\pnpm\codex.cmd`, PNPM_SHIM, () => false)).toEqual({ command: "node", prefixArgs: [codexJs] });
 });
 
+const PI_SHIM_PATH = String.raw`C:\Users\alice\.pi\agent\bin\pi.cmd`;
+const PI_LAUNCHER_JS = String.raw`C:\Users\alice\.pi\agent\bin\pi-launcher.js`;
+const PI_STANDALONE_NODE = String.raw`C:\Users\alice\AppData\Local\pi-node\current\node.exe`;
+const PI_BUNDLED_NODE = String.raw`C:\Users\alice\.pi\agent\bin\node.exe`;
+const PI_SHIM_WITH_STANDALONE = [
+  "@ECHO off",
+  "SETLOCAL",
+  'SET "node=node"',
+  String.raw`IF EXIST "%LOCALAPPDATA%\pi-node\current\node.exe" SET "node=%LOCALAPPDATA%\pi-node\current\node.exe"`,
+  String.raw`"%node%" "%~dp0pi-launcher.js" %*`,
+  "EXIT /B %ERRORLEVEL%",
+].join("\r\n");
+
+test(String.raw`a Pi managed-install shim honors standalone %LOCALAPPDATA%\pi-node when present and falls back to node otherwise`, () => {
+  const env = { LocalAppData: String.raw`C:\Users\alice\AppData\Local` };
+  expect(parseWindowsShim(PI_SHIM_PATH, PI_SHIM_WITH_STANDALONE, (candidate) => candidate === PI_STANDALONE_NODE, env)).toEqual({
+    command: PI_STANDALONE_NODE,
+    prefixArgs: [PI_LAUNCHER_JS],
+  });
+  expect(parseWindowsShim(PI_SHIM_PATH, PI_SHIM_WITH_STANDALONE, () => false, env)).toEqual({
+    command: "node",
+    prefixArgs: [PI_LAUNCHER_JS],
+  });
+  const directSetShim = [
+    "@ECHO off",
+    String.raw`SET "node=%LOCALAPPDATA%\pi-node\current\node.exe"`,
+    String.raw`"%node%" "%~dp0pi-launcher.js" %*`,
+  ].join("\r\n");
+  expect(parseWindowsShim(PI_SHIM_PATH, directSetShim, (candidate) => candidate === PI_STANDALONE_NODE, env)).toEqual({
+    command: PI_STANDALONE_NODE,
+    prefixArgs: [PI_LAUNCHER_JS],
+  });
+});
+
+test(String.raw`standalone %LOCALAPPDATA%\pi-node resolution rejects traversal and drive-less LOCALAPPDATA`, () => {
+  const env = { LocalAppData: String.raw`C:\Users\alice\AppData\Local` };
+  const traversalShim = PI_SHIM_WITH_STANDALONE.replaceAll(
+    String.raw`%LOCALAPPDATA%\pi-node\current\node.exe`,
+    String.raw`%LOCALAPPDATA%\..\..\evil\node.exe`,
+  );
+  const existsExceptBundled = (candidate: string): boolean => candidate !== PI_BUNDLED_NODE;
+  expect(parseWindowsShim(PI_SHIM_PATH, traversalShim, existsExceptBundled, env)).toEqual({
+    command: "node",
+    prefixArgs: [PI_LAUNCHER_JS],
+  });
+  expect(parseWindowsShim(PI_SHIM_PATH, traversalShim, existsExceptBundled, { LOCALAPPDATA: "C:\\" })).toEqual({
+    command: "node",
+    prefixArgs: [PI_LAUNCHER_JS],
+  });
+  expect(parseWindowsShim(PI_SHIM_PATH, PI_SHIM_WITH_STANDALONE, existsExceptBundled, { LOCALAPPDATA: String.raw`\Users\alice\AppData\Local` })).toEqual({
+    command: "node",
+    prefixArgs: [PI_LAUNCHER_JS],
+  });
+});
+
 test("a native-exe shim (npm bin is an .exe, e.g. claude) resolves to the exe, no node", () => {
   const shim = parseWindowsShim(String.raw`C:\npm\prefix\claude.CMD`, CLAUDE_SHIM, () => false);
   expect(shim).toEqual({ command: String.raw`C:\npm\prefix\node_modules\@anthropic-ai\claude-code\bin\claude.exe`, prefixArgs: [] });

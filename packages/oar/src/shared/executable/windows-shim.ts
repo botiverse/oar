@@ -56,14 +56,60 @@ function isNodeBinary(candidate: string): boolean {
   return /(?:^|[\\/])node\.exe$/iu.test(candidate);
 }
 
+/** Windows variable names are case-insensitive; Node chooses the first sorted spelling. */
+function windowsEnv(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const key = Object.keys(env).toSorted().find((candidate) => candidate.toUpperCase() === name);
+  return key === undefined ? undefined : env[key];
+}
+
+const EXPLICIT_WINDOWS_ROOT = /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/u;
+
+/**
+ * A standalone `%LOCALAPPDATA%\...\node.exe` interpreter named by a managed
+ * launcher shim (such as `pi.dev/install.ps1`'s `pi-node\current\node.exe`),
+ * resolved only when `%LOCALAPPDATA%` carries an explicit drive or UNC root,
+ * the relative suffix contains no `..` traversal, and `shimExists` confirms
+ * the binary is present.
+ */
+function standaloneLocalAppDataNode(
+  text: string,
+  env: NodeJS.ProcessEnv,
+  shimExists: (candidate: string) => boolean,
+): string | null {
+  const localAppData = windowsEnv(env, "LOCALAPPDATA");
+  if (localAppData === undefined || !EXPLICIT_WINDOWS_ROOT.test(localAppData)) {
+    return null;
+  }
+  const base = path.win32.normalize(localAppData);
+  const basePrefix = `${base.replace(/[\\/]+$/u, "")}\\`.toLowerCase();
+  for (const token of quotedTokens(text)) {
+    const suffix = /^(?:[A-Za-z_]\w*=)?%LOCALAPPDATA%[\\/]([^%]+)$/iu.exec(token)?.[1];
+    if (
+      suffix === undefined
+      || path.win32.isAbsolute(suffix)
+      || suffix.split(/[\\/]+/u).includes("..")
+      || !isNodeBinary(suffix)
+    ) {
+      continue;
+    }
+    const candidate = path.win32.resolve(base, suffix);
+    if (candidate.toLowerCase().startsWith(basePrefix) && shimExists(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 /**
  * What a global package-manager shim (`.cmd`/`.bat`) would run, or null when
  * the text is not a shim shape we recognize. npm and pnpm both wrap a
  * package's `bin`, naming every path relative to the shim's own directory
  * (`%dp0%` / `%~dp0`) and forwarding exactly `%*`:
  * - a native binary (claude's `claude.exe`) runs directly;
- * - a Node script (codex's `codex.js`) runs with the shim's own `node.exe`
- *   when it sits beside the shim, else `node` from PATH.
+ * - a Node script (codex's `codex.js`, or Pi's managed `pi-launcher.js`) runs
+ *   with the shim's own `node.exe` when it sits beside the shim, else a
+ *   verified `%LOCALAPPDATA%\...\node.exe` fallback declared in the shim, else
+ *   `node` from PATH.
  *
  * Recognized by the shim-relative target alone, so npm's and pnpm's differing
  * boilerplate both match, while an absolute target or extra fixed arguments
@@ -72,7 +118,12 @@ function isNodeBinary(candidate: string): boolean {
  * check is the file system; a test passes its own). The caller spawns
  * `command` with `[...prefixArgs, ...callerArgs]` and no shell.
  */
-export function parseWindowsShim(shimPath: string, text: string, shimExists: (candidate: string) => boolean): ResolvedShim | null {
+export function parseWindowsShim(
+  shimPath: string,
+  text: string,
+  shimExists: (candidate: string) => boolean,
+  env: NodeJS.ProcessEnv = {},
+): ResolvedShim | null {
   if (!text.includes("%*")) {
     return null;
   }
@@ -83,7 +134,10 @@ export function parseWindowsShim(shimPath: string, text: string, shimExists: (ca
   const natives = relative.filter((candidate) => NATIVE.test(candidate) && !isNodeBinary(candidate));
   if (scripts.length === 1 && natives.length === 0) {
     const bundledNode = path.win32.join(shimDir, "node.exe");
-    return { command: shimExists(bundledNode) ? bundledNode : "node", prefixArgs: [scripts[0] ?? ""] };
+    const command = shimExists(bundledNode)
+      ? bundledNode
+      : (standaloneLocalAppDataNode(text, env, shimExists) ?? "node");
+    return { command, prefixArgs: [scripts[0] ?? ""] };
   }
   if (natives.length === 1 && scripts.length === 0) {
     return { command: natives[0] ?? "", prefixArgs: [] };
@@ -112,13 +166,14 @@ export function resolveWindowsShim(
   shimPath: string,
   read: (candidate: string) => string | null = readShim,
   exists: (candidate: string) => boolean = existsSync,
+  env: NodeJS.ProcessEnv = process.env,
 ): ResolvedShim {
   let current = path.win32.normalize(shimPath);
   const visited = new Set([current.toLowerCase()]);
   for (let depth = 0; depth <= 3; depth += 1) {
     const text = read(current);
     if (text === null) { break; }
-    const direct = parseWindowsShim(current, text, exists);
+    const direct = parseWindowsShim(current, text, exists, env);
     if (direct !== null) { return direct; }
     const next = forwardedShim(current, text);
     if (depth === 3 || next === null || visited.has(next.toLowerCase()) || !exists(next)) { break; }
@@ -160,12 +215,6 @@ interface WindowsSpawnOptions {
   readonly resolve?: (name: string) => string | null;
 }
 
-/** Windows variable names are case-insensitive; Node chooses the first sorted spelling. */
-function windowsEnv(env: NodeJS.ProcessEnv, name: string): string | undefined {
-  const key = Object.keys(env).toSorted().find((candidate) => candidate.toUpperCase() === name);
-  return key === undefined ? undefined : env[key];
-}
-
 /** Search the child's cwd/PATH, without changing the host process's cwd. */
 function resolveWindowsCommand(command: string, options: WindowsSpawnOptions): string | null {
   const cwd = options.cwd ?? process.cwd();
@@ -199,7 +248,7 @@ export function windowsSpawnTarget(
   if (resolved === null || !isWindowsShim(resolved)) {
     return { command, args };
   }
-  const shim = resolveWindowsShim(resolved);
+  const shim = resolveWindowsShim(resolved, readShim, existsSync, options.env ?? process.env);
   if (!isWindowsShim(shim.command)) {
     return { command: shim.command, args: [...shim.prefixArgs, ...args] };
   }

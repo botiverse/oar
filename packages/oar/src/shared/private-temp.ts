@@ -91,6 +91,8 @@ function running(pid: number): boolean {
 
 const FALLBACK_POSIX_TMPDIR = "/tmp";
 const FALLBACK_TEMP_DIR_ENV = "OAR_FALLBACK_TEMP_DIR";
+/** Leave margin below macOS's 104-byte and Linux's 108-byte `sockaddr_un.sun_path` limits (including NUL). */
+const POSIX_MAX_SUN_PATH_BYTES = 100;
 const FALLBACK_ERROR_CODES = new Set(["ENOENT", "ENOTDIR", "EACCES", "EPERM", "EROFS", "EEXIST", "ELOOP", "EDQUOT", "ENOSPC"]);
 const POPULATE_FALLBACK_ERROR_CODES = new Set(["EDQUOT", "ENOSPC"]);
 const EDQUOT_ERRNO: number | undefined = osConstants.errno.EDQUOT;
@@ -202,20 +204,12 @@ function registerLiveDirectory(directory: string): PrivateTempDir {
   };
 }
 
-/**
- * Create a 0700 directory under the first usable candidate root (`os.tmpdir()`,
- * `/tmp` on POSIX, and `OAR_FALLBACK_TEMP_DIR` if set) and run `populate(dir)`.
- * Missing candidate roots are created with mode 0700 on `ENOENT`. If directory
- * creation fails with a fallback error code, or if `populate` throws `EDQUOT`
- * or `ENOSPC`, the failed directory is removed and the next candidate root is
- * tried, warning once per `(failedRoot, code, fallbackRoot)` on fallback.
- */
-export async function withPrivateTempDir<T>(
+async function withCandidateTempRoots<T>(
   prefix: string,
+  roots: readonly string[],
   populate: (directory: PrivateTempDir) => Promise<T> | T,
 ): Promise<T> {
   await sweepPrivateTempDirs(prefix);
-  const roots = candidateRoots();
   const stem = `${prefix}${String(process.pid)}-`;
   let priorFailure: { readonly root: string; readonly code: string } | null = null;
   for (let index = 0; index < roots.length; index += 1) {
@@ -255,8 +249,41 @@ export async function withPrivateTempDir<T>(
   throw new Error("No candidate temporary directory root was available");
 }
 
+/**
+ * Create a 0700 directory under the first usable candidate root (`os.tmpdir()`,
+ * `/tmp` on POSIX, and `OAR_FALLBACK_TEMP_DIR` if set) and run `populate(dir)`.
+ * Missing candidate roots are created with mode 0700 on `ENOENT`. If directory
+ * creation fails with a fallback error code, or if `populate` throws `EDQUOT`
+ * or `ENOSPC`, the failed directory is removed and the next candidate root is
+ * tried, warning once per `(failedRoot, code, fallbackRoot)` on fallback.
+ */
+export async function withPrivateTempDir<T>(
+  prefix: string,
+  populate: (directory: PrivateTempDir) => Promise<T> | T,
+): Promise<T> {
+  const result = await withCandidateTempRoots(prefix, candidateRoots(), populate);
+  return result;
+}
+
 /** A fresh 0700 directory for one runtime process, removed by `remove()` or, failing that, by the backstops above. */
 export async function privateTempDir(prefix: string): Promise<PrivateTempDir> {
   const directory = await withPrivateTempDir(prefix, (dir) => dir);
+  return directory;
+}
+
+/**
+ * A fresh 0700 directory on POSIX whose `<dir>/<socketName>` path stays within
+ * `sockaddr_un.sun_path` (`<= 100` UTF-8 bytes), skipping overlong `TMPDIR`
+ * roots in favor of shorter fallback roots such as `/tmp`.
+ */
+export async function privateSocketTempDir(prefix: string, socketName = "s"): Promise<PrivateTempDir> {
+  const allRoots = candidateRoots();
+  if (process.platform === "win32") {
+    const winDir = await withCandidateTempRoots(prefix, allRoots, (dir) => dir);
+    return winDir;
+  }
+  const sampleDir = `${prefix}${String(process.pid)}-XXXXXX`;
+  const fitting = allRoots.filter((root) => Buffer.byteLength(path.join(root, sampleDir, socketName), "utf8") <= POSIX_MAX_SUN_PATH_BYTES);
+  const directory = await withCandidateTempRoots(prefix, fitting.length > 0 ? fitting : allRoots, (dir) => dir);
   return directory;
 }

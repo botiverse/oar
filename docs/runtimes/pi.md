@@ -162,7 +162,7 @@ runs from `command`), and returns `available` with `via: "executable"`,
 `command`, `version`, and any `shadowed` copies. When configured specifically as
 standalone `createPiRuntime({ execution: "subprocess", command: "pi" })` without
 `args`, `installation()` also checks common off-PATH locations (`~/.local/bin`,
-the agent install directory, and `npm prefix -g`), and exposes `installPlan`
+the agent `bin` and `install` directories, and `npm prefix -g`), and exposes `installPlan`
 and `install` (`npm install -g --ignore-scripts @earendil-works/pi-coding-agent`),
 `checkUpdate` (`https://pi.dev/api/latest-version`), and `upgrade`
 (`pi update --self --no-approve`). Custom paths and wrapper configurations with
@@ -243,11 +243,17 @@ provider variables and MCP children are isolated from the host. This is broader
 than the SDK's bash/MCP-only env overlay. OAR passes `--no-mcp` and supplies
 session MCP servers through a small native extension, materialized from bundled
 source into a private directory. Instead of writing MCP configuration or
-credentials to disk or command-line arguments, the extension requests the
-startup config JSON once over the private bidirectional stdio pipe at fd 3
-before any user extension loads or tools run. Discovered provider keys travel
-over the same private fd 3 pipe, and the extension waits for the parent to
-register each key for redaction before continuing startup or a model change;
+credentials to disk or command-line arguments, the extension authenticates to a
+per-launch private local IPC socket (`AF_UNIX` inside a `0700` temp directory on
+POSIX, or a per-launch Windows named pipe with a 256-bit one-time secret and
+immediate listener teardown) and requests the startup config JSON once before
+any user extension loads or tools run. This wrapper-safe local channel works
+through intermediate launchers that forward only fds 0/1/2 (such as Windows
+`pi.dev/install.ps1`'s `pi-launcher.js`), and the extension strips the
+ephemeral handshake variables from `process.env` before user extensions run.
+Discovered provider keys travel over the same private connection, and the
+extension waits for the parent to register each key for redaction before
+continuing startup or a model change;
 keys and MCP credentials never enter OAR's private files or RPC stdout. These
 pipe and model-switch checks run on Linux, macOS and Windows. The child uses
 Pi's own `registerMcpServer`; collisions with user registrations still fail
@@ -1041,8 +1047,8 @@ in-process server had already answered.
 
 Both the bundled in-process SDK and Pi RPC accept stdio environment values and
 HTTP headers. On Pi RPC, the startup extension fetches the session's MCP
-configuration once over the private fd 3 pipe before user extensions run,
-keeping MCP credentials out of private files and process arguments.
+configuration once over the private local IPC connection before user extensions
+run, keeping MCP credentials out of private files and process arguments.
 
 `SessionOptions.mcpServers` uses pi's own MCP support as the pi CLI runs it
 ([mapping](../../packages/oar/src/runtimes/pi/mcp.ts),

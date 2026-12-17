@@ -4,14 +4,18 @@
  */
 export const piRpcExtensionSource = String.raw`import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { Socket } from "node:net";
+import { createConnection } from "node:net";
 import { createInterface } from "node:readline";
 import { CONFIG_DIR_NAME, createCodingTools, createMcpExtension, getAgentDir, SettingsManager, VERSION } from "@earendil-works/pi-coding-agent";
 
 export default async function oarPiRpcExtension(pi) {
   const directory = process.env.OAR_PI_RPC_DIRECTORY;
-  if (directory === undefined) { throw new Error("Missing OAR Pi RPC session configuration"); }
-  const keys = new Socket({ fd: 3, readable: true, writable: true });
+  const endpoint = process.env.OAR_PI_RPC_ENDPOINT;
+  const token = process.env.OAR_PI_RPC_TOKEN;
+  delete process.env.OAR_PI_RPC_ENDPOINT;
+  delete process.env.OAR_PI_RPC_TOKEN;
+  if (directory === undefined || endpoint === undefined || token === undefined) { throw new Error("Missing OAR Pi RPC session configuration"); }
+  const keys = createConnection(endpoint);
   keys.unref();
   const acknowledgments = createInterface({ input: keys, crlfDelay: Infinity });
   const waiting = [];
@@ -37,7 +41,7 @@ export default async function oarPiRpcExtension(pi) {
     waiting.push({ resolve, reject, timer });
     keys.write(JSON.stringify(payload) + "\n");
   });
-  const config = JSON.parse(await exchange({ type: "config" }));
+  const config = JSON.parse(await exchange({ type: "config", token }));
   // Match DefaultResourceLoader.discoverAppendSystemPromptFile in the selected Pi.
   // Pi loads CLI extensions before reading the prompt flags. Use the selected
   // CLI's own config directory and the trust choice passed to --[no-]approve.
