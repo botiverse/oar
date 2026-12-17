@@ -87,6 +87,8 @@ function summaryReader(target: string): SummaryReader {
 
 const workspaceDir = fileURLToPath(new URL("../../", import.meta.url));
 
+const createOutputLog = (file: string): Writable => createWriteStream(file, { mode: 0o600 });
+
 const launchBackend: BackendLauncher = (args, env) => spawn("pnpm", args, {
   cwd: workspaceDir,
   env,
@@ -97,7 +99,7 @@ const launchBackend: BackendLauncher = (args, env) => spawn("pnpm", args, {
 export async function executeBackend(
   target: string,
   options: BackendProcessOptions,
-  createLog: (file: string) => Writable = createWriteStream,
+  createLog: (file: string) => Writable = createOutputLog,
   launch: BackendLauncher = launchBackend,
 ): Promise<BackendProcessResult> {
   const backendDir = path.join(options.runDir, target);
