@@ -547,11 +547,17 @@ In 1.5.9, the native `name: mcp_<server>_<tool>` takes precedence over its
 `title: Run mcp_<server>_<tool>` in OAR; the recorded tool name and MCP
 activity classification retain the direct name.
 
-Session-provided tools use direct names `mcp_<server>_<tool>` and require
-the native `toolSummary` argument. User-configured servers from
+Through 1.5.25, session-provided tools use direct names `mcp_<server>_<tool>`
+and require the native `toolSummary` argument. User-configured servers from
 `<gemini-directory>/config/mcp_config.json` remain lazy, accessed through
 `call_mcp_tool {ServerName, ToolName, Arguments}`. The native schema for this
-wrapper rejects an extra `toolSummary`. A session entry replaces a user
+wrapper rejects an extra `toolSummary`. From 1.5.26 the model reaches every
+server, the session's too, only through `call_mcp_tool`, and agy runs that
+call only when the model's turn ends with a stop: the same scripted call
+ending as a function call is never run (bisected on macOS: 1.5.25 passes
+with direct names, 1.5.26, 1.5.28 and 1.5.32 with the dispatcher). OAR
+records the call under the dispatcher's name and classifies it as MCP
+activity. A session entry replaces a user
 entry of the same name; non-clashing user servers remain and their config
 file is unchanged.
 

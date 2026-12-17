@@ -18,6 +18,15 @@ test("classifyTool maps file / search / web / mcp across runtimes", () => {
   assert.equal(classifyTool("claude", "mcp__github__create_issue").kind, "mcp");
 });
 
+test("classifyTool reads agy's MCP dispatcher and its older direct functions as MCP", () => {
+  const dispatched = JSON.stringify({ ServerName: "echo", ToolName: "echo", Arguments: { text: "hi" } });
+  assert.equal(classifyTool("antigravity", "call_mcp_tool", dispatched).kind, "mcp");
+  assert.equal(classifyTool("antigravity-aimock", "call_mcp_tool").kind, "mcp");
+  assert.equal(classifyTool("antigravity", "mcp_echo_echo").kind, "mcp");
+  // The dispatcher's name means MCP only on agy.
+  assert.equal(classifyTool("grok", "call_mcp_tool").kind, "other");
+});
+
 test("classifyTool falls back to other with the tool name for unknown/custom tools", () => {
   const action = classifyTool("pi", "some_custom_tool");
   assert.deepEqual(action, { kind: "other", detail: "some_custom_tool" });
