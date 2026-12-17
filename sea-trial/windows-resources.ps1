@@ -12,7 +12,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'Windows resource sampling requires Windows.' }
-. (Join-Path $PSScriptRoot 'windows-termination.ps1')
 [void][System.IO.Directory]::CreateDirectory($OutputDirectory)
 $sampleFile = Join-Path $OutputDirectory "$Stage.jsonl"
 $writer = [System.IO.StreamWriter]::new($sampleFile, $true, [System.Text.UTF8Encoding]::new($false))
@@ -80,6 +79,10 @@ function Write-Sample([switch]$Startup) {
         Write-Warning 'Resource sample unavailable; see the sample_error record.'
     }
 }
+
+Write-Record @{ kind = 'termination_import_start'; samplerPid = $PID } -Startup
+. (Join-Path $PSScriptRoot 'windows-termination.ps1')
+Write-Record @{ kind = 'termination_import_end'; samplerPid = $PID } -Startup
 
 $child = $null
 try {

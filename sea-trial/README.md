@@ -218,7 +218,9 @@ CI wraps the Windows Pi RPC behavior and vendor commands with
 [`windows-resources.ps1`](windows-resources.ps1). It preserves native exit
 codes and output while flushing memory and process identity samples to
 `oar-trial-run/windows-resources/`. No command lines or environment values are
-collected. Sampling failures are recorded separately; they do not mask test
+collected. `termination_import_start` and `termination_import_end` precede the
+existing CIM and child checkpoints, localizing delayed sampler startup before
+`stage_start`. Sampling failures are recorded separately; they do not mask test
 failures. The vendor job also enables `OAR_PI_RPC_DIAGNOSTICS` in its isolated aimock
 fixtures. `pi-rpc-progress.ts` persists case names and results from Vitest's
 parent process. The vendor job uses [`windows-pi-vendor.ps1`](windows-pi-vendor.ps1)
