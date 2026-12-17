@@ -41,9 +41,9 @@ test("matching summary lines are bounded while the raw log stays complete", asyn
   stdout.end(text);
   stderr.end();
   await Promise.all([stdoutEnded, stderrEnded]);
-  child.emit("close", 0, null);
+  child.emit("close", 1, null);
   const result = await execution;
-  expect(result.code).toBe(0);
+  expect(result.code).toBe(1);
   expect(result.summary).toHaveLength(1001);
   expect(result.summary[0]).toBe("FAIL case-0");
   expect(result.summary[999]).toBe("FAIL case-999");
@@ -108,7 +108,7 @@ test("CRLF does not count toward the decoded line limit, even across chunks", as
   stdout.end(`\n${oversized}\r\n${summary}\r\n`);
   stderr.end();
   await Promise.all([stdoutEnded, stderrEnded]);
-  child.emit("close", 0, null);
+  child.emit("close", 1, null);
   const result = await execution;
   expect(result.summary).toEqual([bounded, summary]);
   expect(raw).toBe(text);
