@@ -114,8 +114,9 @@ backend command.
 
 Cases skipped before startup because the runtime lacks capabilities now emit
 `case_skipped` with every missing capability, just as session-capability skips
-remain visible after startup. Session cleanup waits for every opened session.
-Multiple disposal failures retain
+remain visible after startup. An unexpected case-worker failure stops new case
+assignments while already active cases finish; the original rejection is then
+propagated. Session cleanup waits for every opened session. Multiple disposal failures retain
 every reason in an `AggregateError`; if the case also failed, its original error
 is first in both that aggregate and the diagnostic text.
 
