@@ -46,11 +46,11 @@ function isAlreadyExists(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "EEXIST";
 }
 
-interface TraceOptions { readonly publish?: boolean }
+interface TraceOptions { readonly publish?: boolean; readonly env?: NodeJS.ProcessEnv }
 
 export function openTrace(backend: string, options: TraceOptions = {}): string {
   closeTrace();
-  const dir = path.join(resolveRunDir(), backend);
+  const dir = path.join(resolveRunDir(options.env ?? process.env), backend);
   mkdirSync(dir, { recursive: true });
   const unique = path.join(dir, `trace-${process.pid}-${randomUUID()}.jsonl`);
   const opened = ((): { readonly descriptor: number; readonly destination: string } => {
