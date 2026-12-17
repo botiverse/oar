@@ -28,3 +28,23 @@ test("a data chunk before its format is rejected", () => {
   wav.set([100, 97, 116, 97], 12);
   expect(pcm16WavDataBytes(wav)).toBeNull();
 });
+
+test("an extended fmt chunk is not canonical WAV", () => {
+  const wav = pcm16Wav();
+  new DataView(wav.buffer).setUint32(16, 18, true);
+  expect(pcm16WavDataBytes(wav)).toBeNull();
+});
+
+test("an extra chunk before data is not canonical WAV", () => {
+  const source = pcm16Wav();
+  const wav = new Uint8Array(source.length + 8);
+  wav.set(source.subarray(0, 36), 0);
+  wav.set([74, 85, 78, 75, 0, 0, 0, 0], 36);
+  wav.set(source.subarray(36), 44);
+  new DataView(wav.buffer).setUint32(4, source.length + 8 - 8, true);
+  expect(pcm16WavDataBytes(wav)).toBeNull();
+});
+
+test("a non-Uint8Array JavaScript value is invalid audio", () => {
+  expect(pcm16WavDataBytes(pcm16Wav().buffer)).toBeNull();
+});
