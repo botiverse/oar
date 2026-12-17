@@ -24,8 +24,10 @@ lives. Artifacts land under ./oar-trial-run/ per run.
 `pnpm sea-trial` runs the mock backend by default. Positional arguments and
 repeated `--case <id>` select cases; duplicates run once, and unknown ids fail
 before a fixture starts. `--backend <id>` overrides `OAR_TEST`,
-`--concurrency <n>` overrides `OAR_TEST_CONCURRENCY`, and
-`--require-available` has the same effect as `OAR_TEST_REQUIRE_AVAILABLE=1`.
+`--concurrency <n>` overrides `OAR_TEST_CONCURRENCY` up to a backend's own
+concurrency cap, so an explicit lower limit is honored without weakening a
+serialized backend. `--require-available` has the same effect as
+`OAR_TEST_REQUIRE_AVAILABLE=1`.
 `--no-require-available` explicitly overrides that environment setting and
 allows an unavailable backend to skip. Negation is limited to this option;
 unrelated `--no-*` flags remain invalid. Concurrency must be a positive safe integer. `--list` prints case ids and
