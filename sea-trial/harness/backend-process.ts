@@ -38,9 +38,12 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function summaryReader(): SummaryReader {
+function summaryReader(target: string): SummaryReader {
   const summary: string[] = [];
   const decoder = new StringDecoder("utf8");
+  const escapedTarget = target.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+  const resultPattern = new RegExp(`^${escapedTarget}: \\d+ passed, \\d+ skipped, \\d+ failed$`, "u");
+  const availabilityPattern = new RegExp(`^${escapedTarget}: not available \\([^\\r\\n]+\\), (?:skipping|failing)$`, "u");
   const maximumLineLength = 64 * 1024;
   const maximumSummaryLines = 1000;
   let buffer = "";
@@ -48,8 +51,9 @@ function summaryReader(): SummaryReader {
   let omitted = 0;
   let sawResult = false;
   const include = (line: string): void => {
-    if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(line)) { return; }
-    if (/\d+ failed$|, (?:skipping|failing)$/u.test(line)) { sawResult = true; }
+    const normalized = line.endsWith("\r") ? line.slice(0, -1) : line;
+    if (resultPattern.test(normalized) || availabilityPattern.test(normalized)) { sawResult = true; }
+    if (!/^(?:FAIL |SKIPPED )|\d+ failed$|, (?:skipping|failing)$/u.test(normalized)) { return; }
     if (summary.length < maximumSummaryLines) { summary.push(line); } else { omitted += 1; }
   };
   const accept = (text: string): void => {
@@ -114,7 +118,7 @@ export async function executeBackend(
       throw error;
     }
   })();
-  const output = summaryReader();
+  const output = summaryReader(target);
   const streamErrors: string[] = [];
   let spawnError: string | null = null;
   const resume = (): void => { child.stdout.resume(); child.stderr.resume(); };
@@ -152,7 +156,7 @@ export async function executeBackend(
     child.once("close", (exitCode, signal) => { resolve({ code: exitCode, signal, spawnError }); });
   });
   output.end();
-  const missingResult = !output.sawResult && closed.spawnError === null;
+  const missingResult = !output.sawResult && closed.spawnError === null && closed.signal === null;
   if (missingResult) {
     const message = "child exited without a sea-trial result summary";
     output.summary.push(`error: ${message}`);
