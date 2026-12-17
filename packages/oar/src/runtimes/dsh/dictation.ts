@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- Dictation composes native startup, validation, catalog, and transcription boundaries. */
 import path from "node:path";
 import type { Dictation, DictationCatalog, DictationOptions, DictationResult, DictationSource } from "../../contracts/dictation.js";
 import type { AvailableInstallation } from "../../contracts/installation.js";
@@ -8,6 +9,7 @@ import { semverAtLeast } from "../../shared/semver.js";
 import { DSH_READY_TIMEOUT_MS, DshCommandError, dshControl, type DshControl } from "./control.js";
 import { dshEnvironment, launchDsh } from "./launch.js";
 import { dshHome } from "./profile-startup.js";
+import { pcm16WavDataBytes } from "./wav.js";
 
 // DSH's voice-input bundle without the client UI. Never mount these for a coding session.
 function speechPlugins(home: string): readonly object[] {
@@ -90,7 +92,8 @@ export const transcribe: Dictation["transcribe"] = async (installation, options)
     const current = catalog.sources.find(entry => entry.id === id);
     if (current === undefined || current.location !== location) { return { kind: "unavailable", code: "source_changed" }; }
     if (current.state !== "ready") { return { kind: "unavailable", code: "not_ready" }; }
-    if (!(wav instanceof Uint8Array) || wav.byteLength < 46 || wav.byteLength > catalog.maxAudioBytes || wav.byteLength - 44 > catalog.maxDurationSeconds * 32_000) {
+    const dataBytes = pcm16WavDataBytes(wav);
+    if (dataBytes === null || wav.byteLength > catalog.maxAudioBytes || dataBytes > catalog.maxDurationSeconds * 32_000) {
       return { kind: "unavailable", code: "invalid_audio" };
     }
     try {
