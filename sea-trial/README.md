@@ -69,7 +69,7 @@ Writers retain their owned descriptor, so late writes cannot enter another
 trace, and failed reopens leave no active target or staged file. The CLI closes
 its descriptor after completion. Without an explicit setting,
 each invocation gets a unique directory even when another starts in the same
-millisecond. Each output log opens before
+millisecond. Each output log is private (`0600` on POSIX) and opens before
 its child starts; a synchronous launch throw finalizes that log before escaping.
 Later log errors retain a diagnostic, resume paused stdio, wait for that child,
 and do not discard other backend results. Output
