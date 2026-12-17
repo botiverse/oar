@@ -8,9 +8,14 @@ import { createInterface } from "node:readline";
 // SIGTERM barrier distinguishes requesting termination from observing exit.
 const { OAR_FIXTURE_PID: pid, OAR_FIXTURE_RELEASE: release, OAR_FIXTURE_STOPPING: stopping, OAR_FIXTURE_FAILURE: failure } = process.env;
 if (release !== undefined && stopping !== undefined) {
+  let stoppingRequested = false;
   process.on("SIGTERM", () => {
+    if (stoppingRequested) { return; }
+    stoppingRequested = true;
     const leave = () => { if (existsSync(release) === true) { process.exit(0); } };
     watch(dirname(release), leave);
+    // A missed watch event must not keep the barrier closed after release.
+    setInterval(leave, 20);
     writeFileSync(stopping, "stopping");
     leave();
   });
