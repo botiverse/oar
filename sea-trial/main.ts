@@ -43,6 +43,7 @@ export interface SeaTrialDependencies {
 }
 
 const production: SeaTrialDependencies = { selectBackend, openTrace, record: recordTrace, runSuite };
+let seaTrialActive = false;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -197,6 +198,11 @@ export async function runSeaTrial(
   io: Output = process,
   deps: SeaTrialDependencies = production,
 ): Promise<number> {
+  if (seaTrialActive) {
+    io.stderr.write("sea-trial: another in-process run is already active\n");
+    return 1;
+  }
+  seaTrialActive = true;
   const outputError: OutputError = { reason: null };
   const captureError = (error: unknown): void => { outputError.reason ??= errorText(error); };
   const on = io.stdout.on?.bind(io.stdout);
@@ -212,6 +218,7 @@ export async function runSeaTrial(
     return code;
   } finally {
     if (on !== undefined && off !== undefined) { off("error", captureError); }
+    seaTrialActive = false;
   }
 }
 
