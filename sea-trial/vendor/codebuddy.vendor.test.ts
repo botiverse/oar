@@ -84,7 +84,7 @@ test.skipIf(!enabled)("CodeBuddy enforces host and decline approval policies", a
       const declined = await session.prompt("APPROVAL_REJECT");
       const ended = await awaitTurnEnd(session, declined.request.seq);
       expect(["completed", "aborted"]).toContain(ended.kind);
-      expect(session.records().some(record => record.kind === "request" && record.direction === "toApp")).toBe(false);
+      expect(pendingApproval(session)).toBeUndefined();
     } finally {
       await session?.dispose();
       session = undefined;
