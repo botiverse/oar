@@ -38,6 +38,13 @@ Probed, token-free:
   change inside the conversation at the turn where it changes, keeping the
   prompt cache (`system/per_turn_effort_changed` reports a fallback).
   `update_settings` writes settings *files* and is not a session setter.
+  A fresh token-free control-channel probe on Claude `2.1.346` is recorded in
+  [`experiments/claude-live-configure-settings.md`](../../experiments/claude-live-configure-settings.md).
+  It again observed `success` for an unknown effort, while the read-back kept
+  the prior `high` level. Switching to haiku reported `high` effort on this
+  release, whereas `2.1.284` reported `null`, confirming that a configure
+  implementation must use `get_settings.applied` for every change instead of
+  inferring effort from the model name or the RPC acknowledgement.
 - **codex (aimock provider):** between two turns of one thread,
   `thread/settings/update {effort: "high"}` answered `{}`, codex pushed
   `thread/settings/updated` with `effort: "high"`, and both the next prompted
