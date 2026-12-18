@@ -12,6 +12,56 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## Multi-stage runtime installation and progress observations (2026-12-18)
+
+**Considered:** keeping `installPlan()` and `install()` as a single vendor
+command that returns `unsupported / missing_tool` whenever `npm` is absent on
+`PATH`, runs whatever `node` happens to sit on `PATH` without checking the
+package's `engines.node` range, fails `requires_privileges` when a default
+system `/usr/local` global prefix is root-owned, and buffers installer output
+silently until exit.
+
+**Decided:** model runtime installation as an ordered multi-stage pipeline
+(`InstallPlan.steps`, with optional `stage`, `label` and `reason` metadata on
+`InstallStep`) and expose non-fatal stage and transfer observations through
+`InstallOptions.onProgress` (`InstallProgress`, [spec](../spec/install.md)).
+
+Single-executable and desktop hosts (such as Raft Computer SEA and Electron
+hosts) run on user machines that often have either no `node` / `npm` on `PATH`,
+an older system `node` below a runtime's `engines.node` floor (`@deepseek-ai/dsh`
+requires `^24.22.3 || >=26.13.1`, `@botiverse/bottega` requires `>=24`,
+`@earendil-works/pi-coding-agent` requires `>=22.19.0`), or a root-owned
+`/usr/local` default global prefix. For npm-packaged runtimes, when `npm` or
+`node` is absent or `node --version` fails the package's version policy,
+`installPlan()` plans a two-stage user-space installation without `sudo` or
+shell-profile edits: Stage 1 downloads the official Node.js 24 LTS archive and
+`SHASUMS256.txt` from `nodejs.org/dist/latest-v24.x`, verifies its SHA-256
+digest (`checksum_mismatch` on tamper), and unpacks into
+`<oarData>/toolchains/node`; Stage 2 installs the runtime package into
+`<oarData>/npm/packages` and binds launchers (`<oarData>/npm/bin/<cli>` on
+POSIX, sibling `node.exe` beside `<cli>.cmd` for `parseWindowsShim` on Windows)
+so `#!/usr/bin/env node` and Windows shims execute on the compatible Node
+toolchain even when `PATH` has no `node` or an incompatible older `node`. Later
+npm runtime installs reuse an already-bootstrapped compatible toolchain in one
+stage. When `node` and `npm` on `PATH` already satisfy the policy and only the
+unconfigured default global prefix is unwritable, `installPlan()` uses the same
+user-space `<oarData>/npm` prefix bound to that system `node` instead of asking
+for elevated privileges; an explicit unwritable `NPM_CONFIG_PREFIX` still
+returns `requires_privileges`.
+
+`InstallProgress` reports `stageIndex`, `totalStages`, `step`, `phase` and
+optional `message`, and carries `completed`, `total` and `unit` (`"bytes"`,
+`"packages"`, `"percent"`) only when genuinely measured (HTTP stream bytes,
+`npm` arborist `placeDep` / `ADD` counts, or `curl` percentage frames). Stages
+whose vendor script runs silent `curl -fsSL` omit quantitative fields rather
+than fabricating percentages; `oar install` renders a determinate progress bar
+when `total` is known and an indeterminate stage bar otherwise.
+
+**What would reopen it:** a vendor shipping a verified self-contained native
+installer on all three platforms (retiring its npm fallback), or official
+Node.js publishing musl Linux binaries under `nodejs.org/dist` (enabling
+user-space toolchain bootstrap on Alpine without system `npm`).
+
 ## Bottega failure prose stays unclassified (2026-12-17)
 
 **Considered:** passing `bottega serve`'s `turn_ended.reason` through the shared

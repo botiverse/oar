@@ -1,7 +1,17 @@
 import path from "node:path";
-import { environmentValue } from "../../shared/environment.js";
+import type { InstallationProbe } from "../../contracts/installation.js";
+import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
 import { environmentHome } from "../../shared/environment-home.js";
-import { executableInstallation } from "../../shared/installation.js";
+import { resolveExecutable } from "../../shared/executable/index.js";
+import { oarManagedNpmCandidate } from "../../shared/install-managed-paths.js";
+import { npmGlobalBin, probeNpmGlobalPrefix } from "../../shared/install-npm.js";
+import {
+  createProbeTimeoutBudget,
+  executableInstallation,
+  stepProbeTimeoutMs,
+  type ExecutableInstallationOptions,
+  type ProbeTimeoutBudget,
+} from "../../shared/installation.js";
 
 const MINIMAX_CODE_VERSION = /^(\d+\.\d+\.\d+(?:-[\dA-Za-z.+-]+)?)$/u;
 
@@ -32,18 +42,47 @@ export function minimaxCodeInstalledExecutableCandidates(
   return [...new Set(dirs.map((dir) => path.posix.join(dir, "bin", "mcode")))];
 }
 
-/**
- * `mcode` on PATH (or the one `OAR_MINIMAX_CODE_BIN` pins), else an official
- * installer's launcher. The help check runs `mcode acp --help`: the `acp`
- * command is every session's transport, so a build without it is not usable.
- */
-export const minimaxCodeInstallation = executableInstallation(
+const MINIMAX_OPTIONS: ExecutableInstallationOptions = {
+  readVersion: readMinimaxCodeVersion,
+  identity: { vendor: "MiniMax Code", help: /Run MiniMax Code as an Agent Client Protocol server over stdio/u, version: MINIMAX_CODE_VERSION },
+};
+
+const directMinimaxInstallation = executableInstallation(
   "OAR_MINIMAX_CODE_BIN",
   "mcode",
-  (env) => minimaxCodeInstalledExecutableCandidates(process.platform, environmentHome(env), env),
+  (env) => [
+    ...minimaxCodeInstalledExecutableCandidates(process.platform, environmentHome(env), env),
+    oarManagedNpmCandidate("mcode", env),
+  ],
   ["acp", "--help"],
-  {
-    readVersion: readMinimaxCodeVersion,
-    identity: { vendor: "MiniMax Code", help: /Run MiniMax Code as an Agent Client Protocol server over stdio/u, version: MINIMAX_CODE_VERSION },
-  },
+  MINIMAX_OPTIONS,
 );
+
+async function probeNpmGlobalMinimax(
+  options: Parameters<InstallationProbe>[0],
+  env: NodeJS.ProcessEnv,
+  budget: ProbeTimeoutBudget | undefined,
+): ReturnType<InstallationProbe> {
+  const npm = resolveExecutable("npm", env);
+  if (npm === null) { return { kind: "not_found" }; }
+  const prefix = await probeNpmGlobalPrefix(npm, env, budget);
+  if (prefix === null) { return { kind: "not_found" }; }
+  const command = path.join(npmGlobalBin(prefix), process.platform === "win32" ? "mcode.cmd" : "mcode");
+  const remaining = stepProbeTimeoutMs(undefined, budget, `Failed to probe ${command}`);
+  return executableInstallation("OAR_MINIMAX_CODE_BIN", "mcode", [command], ["acp", "--help"], MINIMAX_OPTIONS)(
+    remaining === undefined ? options : { ...options, timeoutMs: remaining },
+  );
+}
+
+/**
+ * `mcode` on PATH (or the one `OAR_MINIMAX_CODE_BIN` pins), else an official
+ * installer's launcher, OAR's managed npm bin, or npm's global prefix.
+ */
+export const minimaxCodeInstallation: InstallationProbe = async (options = {}) => {
+  const budget = createProbeTimeoutBudget(options.timeoutMs);
+  const direct = await directMinimaxInstallation(options);
+  const env = sessionEnvironment(options.env);
+  const pinned = environmentValue(env, "OAR_MINIMAX_CODE_BIN");
+  if (direct.kind !== "not_found" || (pinned !== undefined && pinned !== "")) { return direct; }
+  return probeNpmGlobalMinimax(options, env, budget);
+};

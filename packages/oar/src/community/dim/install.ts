@@ -6,6 +6,10 @@ import { dimInstallation } from "./installation.js";
 export const dimInstallMethod: NpmInstallMethod = {
   packageName: "dimcode-alpha",
   source: "https://github.com/arcships/dim#install",
+  nodePolicy: {
+    lines: [{ major: 22, min: "22.19.0" }, { min: "23.11.0" }],
+    required: "^22.19.0 || >=23.11.0",
+  },
 };
 
 export const dimInstallPlan = npmInstallPlan(dimInstallMethod);

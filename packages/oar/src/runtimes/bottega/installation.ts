@@ -4,7 +4,7 @@ import type { InstallationProbe, InstallationSnapshot } from "../../contracts/in
 import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
 import { resolveExecutable } from "../../shared/executable/index.js";
 import { currentHostEnvironment, type HostEnvironment } from "../../shared/host-environment.js";
-import { npmGlobalBin, probeNpmGlobalPrefix } from "../../shared/install-npm.js";
+import { npmGlobalBin, oarManagedNpmCandidate, probeNpmGlobalPrefix } from "../../shared/install-npm.js";
 import { createProbeTimeoutBudget, executableInstallation, stepProbeTimeoutMs, type ExecutableInstallationOptions, type ProbeTimeoutBudget } from "../../shared/installation.js";
 import { asRecord, parseJson } from "../../shared/json.js";
 import { BOTTEGA_MINIMUM_VERSION } from "./version.js";
@@ -23,8 +23,14 @@ const BOTTEGA_EXECUTABLE_OPTIONS: ExecutableInstallationOptions = {
   },
 };
 
-/** `bottega` on PATH or the one `OAR_BOTTEGA_BIN` pins (a launcher that runs it elsewhere, a container, is pinned the same way). */
-const executableBottega = executableInstallation("OAR_BOTTEGA_BIN", "bottega", [], ["--help"], BOTTEGA_EXECUTABLE_OPTIONS);
+/** `bottega` on PATH, OAR's managed npm bin, or the one `OAR_BOTTEGA_BIN` pins (a launcher that runs it elsewhere, a container, is pinned the same way). */
+const executableBottega = executableInstallation(
+  "OAR_BOTTEGA_BIN",
+  "bottega",
+  (env) => [oarManagedNpmCandidate("bottega", env)],
+  ["--help"],
+  BOTTEGA_EXECUTABLE_OPTIONS,
+);
 
 async function probeNpmGlobalBottega(probe: Parameters<InstallationProbe>[0], budget: ProbeTimeoutBudget | undefined): Promise<InstallationSnapshot> {
   const env = sessionEnvironment(probe?.env);

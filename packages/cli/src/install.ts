@@ -1,5 +1,13 @@
 import type { Command } from "commander";
-import type { AvailableInstallation, InstallPlan, InstallResult, InstallStep, Runtime } from "@botiverse/oar";
+import type {
+  AvailableInstallation,
+  InstallOptions,
+  InstallPlan,
+  InstallResult,
+  InstallStep,
+  Runtime,
+} from "@botiverse/oar";
+import { createCliInstallProgressSink } from "./install-progress.js";
 import { timeoutOption } from "./timeout-option.js";
 
 // Pure shape of one `oar install` row, so the action stays a print loop and
@@ -19,6 +27,7 @@ export interface InstallRequest {
   readonly install: boolean;
   readonly line?: string;
   readonly timeoutMs?: number;
+  readonly onProgress?: InstallOptions["onProgress"];
 }
 
 export async function readInstall(runtime: Runtime, request: InstallRequest): Promise<InstallReport> {
@@ -26,9 +35,10 @@ export async function readInstall(runtime: Runtime, request: InstallRequest): Pr
   if (runtime.installPlan === undefined || runtime.install === undefined) {
     return { runtimeId, unsupported: `${runtimeId} has no installer oar can run` };
   }
-  const options = {
+  const options: InstallOptions = {
     ...(request.line === undefined ? {} : { line: request.line }),
     ...(request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs }),
+    ...(request.onProgress === undefined ? {} : { onProgress: request.onProgress }),
   };
   try {
     return request.install
@@ -39,8 +49,30 @@ export async function readInstall(runtime: Runtime, request: InstallRequest): Pr
   }
 }
 
+function isMultiStageList(steps: readonly InstallStep[]): boolean {
+  return steps.length > 1 || steps.some((step) => step.label !== undefined || step.reason !== undefined);
+}
+
 function renderSteps(steps: readonly InstallStep[], source: string): string[] {
-  return [...steps.map((step) => `  ${step.display}`), `  (${source})`];
+  if (!isMultiStageList(steps)) {
+    return [...steps.map((step) => `  ${step.display}`), `  (${source})`];
+  }
+  const rendered: string[] = [];
+  for (let index = 0; index < steps.length; index += 1) {
+    const step = steps[index];
+    if (step === undefined) {
+      continue;
+    }
+    const number = `${String(index + 1)}.`;
+    const title = step.label ?? step.display;
+    const reason = step.reason === undefined ? "" : ` (${step.reason})`;
+    rendered.push(`  ${number} ${title}${reason}`);
+    if (step.label !== undefined && step.display !== step.label) {
+      rendered.push(`     ${step.display}`);
+    }
+  }
+  rendered.push(`  (${source})`);
+  return rendered;
 }
 
 function versionOf(installation: AvailableInstallation): string {
@@ -72,9 +104,11 @@ export function renderInstallReport(report: InstallReport, lines: readonly strin
     return [`${runtimeId}\t${report.unsupported}`];
   }
   if (report.plan !== undefined) {
-    return report.plan.kind === "plan"
-      ? [`${runtimeId}\twould run:`, ...renderSteps(report.plan.steps, report.plan.source)]
-      : renderUnsupported(runtimeId, report.plan, lines);
+    if (report.plan.kind === "plan") {
+      const stageSuffix = report.plan.steps.length > 1 ? ` (${String(report.plan.steps.length)} stages)` : "";
+      return [`${runtimeId}\twould run${stageSuffix}:`, ...renderSteps(report.plan.steps, report.plan.source)];
+    }
+    return renderUnsupported(runtimeId, report.plan, lines);
   }
   const result = report.install;
   switch (result?.kind) {
@@ -118,11 +152,22 @@ export function registerInstallCommand(program: Command, require: (id: string) =
         return;
       }
       const runtime = require(id);
-      const report = await readInstall(runtime, {
-        install: flags.plan !== true,
-        ...(flags.line === undefined ? {} : { line: flags.line }),
-        ...(timeoutMs === undefined ? {} : { timeoutMs }),
-      });
+      const runInstall = flags.plan !== true;
+      const progressSink = runInstall && flags.json !== true
+        ? createCliInstallProgressSink(process.stderr)
+        : null;
+      const report = await (async (): Promise<InstallReport> => {
+        try {
+          return await readInstall(runtime, {
+            install: runInstall,
+            ...(flags.line === undefined ? {} : { line: flags.line }),
+            ...(timeoutMs === undefined ? {} : { timeoutMs }),
+            ...(progressSink === null ? {} : { onProgress: progressSink.onProgress }),
+          });
+        } finally {
+          progressSink?.stop();
+        }
+      })();
       if (installFailed(report)) {
         process.exitCode = 1;
       }

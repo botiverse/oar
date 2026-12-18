@@ -8,6 +8,10 @@ export const piInstallMethod: NpmInstallMethod = {
   packageName: "@earendil-works/pi-coding-agent",
   source: "https://github.com/earendil-works/pi#getting-started",
   ignoreScripts: true,
+  nodePolicy: {
+    lines: [{ min: "22.19.0" }],
+    required: ">=22.19.0",
+  },
 };
 
 export const piInstallPlan = npmInstallPlan(piInstallMethod);
