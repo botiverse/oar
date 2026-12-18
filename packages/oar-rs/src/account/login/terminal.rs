@@ -172,9 +172,10 @@ pub(in crate::account) fn suppress(
         paths.into_string().map_err(|_| unavailable())?,
     );
     if id == "devin" {
-        launch.env.insert(
-            "BROWSER".into(),
-            Some(folder.join(names[0]).to_string_lossy().into_owned()),
+        crate::installation::set_env_value(
+            &mut launch.env,
+            "BROWSER",
+            folder.join(names[0]).to_string_lossy().into_owned(),
         );
     }
     Ok(Some(temp))

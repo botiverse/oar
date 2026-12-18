@@ -38,3 +38,40 @@ async fn unknown_batch_wrappers_do_not_hide_native_executables_or_run_through_a_
         fs::remove_file(wrapper).unwrap();
     }
 }
+
+#[tokio::test]
+async fn opencode_child_receives_one_config_with_the_callers_settings_and_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let wrapper = root.join("opencode.cmd");
+    fs::write(&wrapper, r#"@node "%~dp0\startup.mjs" %*"#).unwrap();
+    fs::write(
+        root.join("startup.mjs"),
+        include_str!("fixtures/acp-startup.mjs"),
+    )
+    .unwrap();
+    let installation = Installation::executable(wrapper, Some("2.3.1".into()));
+    // This name sorts after OPENCODE_CONFIG_CONTENT in the Rust environment
+    // map. Keeping it alongside the overlay can silently replace that overlay.
+    let mut options = SessionOptions::new(root)
+        .env("SCENARIO", "prompt-overlay")
+        .env("STARTUP_NAME", "windows")
+        .env("XDG_DATA_HOME", "local-data")
+        .env(
+            "OpenCode_Config_Content",
+            r#"{"instructions":["existing"]}"#,
+        );
+    options.system_prompt = Some("host prompt".into());
+    let session = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        opencode_runtime().session(&installation, options),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    session.dispose().await.unwrap();
+    let config: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("windows-inline.json")).unwrap()).unwrap();
+    assert_eq!(config["instructions"][0], "existing");
+    assert_eq!(config["agents"]["plan"]["system"], "host prompt");
+}
