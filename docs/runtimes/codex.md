@@ -787,6 +787,14 @@ For bounded history, `experimentalCodexListThreadTurns(installation,
 Pass the cursor to the next call to traverse a large session incrementally;
 use `itemsView: "full"` when the page must include every native item.
 
+For item-level pagination, `experimentalCodexListThreadItems(installation,
+{ threadId, ... })` calls `thread/items/list`. Omit `turnId` to page across the
+thread or provide it to restrict results to one turn. `cursor` accepts either
+the opaque string returned by an earlier page or `{ type: "item", itemId }` to
+start exclusively after (or before, in descending order) that item. Each entry
+retains its native `turnId`, item payload and timestamps. `limit`,
+`sortDirection` and native `deferOutput` are forwarded unchanged.
+
 These native readers retain fields added by Codex. Native transcript data stays
 outside common `Session.events()` and does not create a second cross-runtime
 history contract.

@@ -79,6 +79,12 @@ function isCursor(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
+export function projectCodexNativeItem(value: unknown): CodexNativeItem {
+  const item = asRecord(value);
+  if (item === null) { throw new TypeError("Codex returned a non-object history item"); }
+  return item;
+}
+
 export function projectCodexNativeTurn(value: unknown): CodexNativeTurn {
   const turn = asRecord(value);
   if (turn === null || typeof turn.id !== "string") {
