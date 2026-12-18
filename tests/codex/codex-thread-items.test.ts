@@ -86,4 +86,14 @@ test("experimentalCodexListThreadItems validates identity and bounds startup", a
   await expect(experimentalCodexListThreadItems(installation, { threadId: "thread-native", timeoutMs: 20 })).rejects.toThrow("Failed to list Codex thread items");
   expect(child.killed()).toBe(true);
   await expect(experimentalCodexListThreadItems(installation, { threadId: "thread-native", timeoutMs: 0 })).rejects.toThrow(RangeError);
+  await expect(experimentalCodexListThreadItems({ kind: "available", via: "bundled" }, { threadId: "thread-native", timeoutMs: 0 })).rejects.toThrow(RangeError);
+});
+
+test("experimentalCodexListThreadItems keeps kind ok when native payload carries a kind field", async () => {
+  spawnLineProcess.mockReturnValue(appServer(method => method === "thread/items/list"
+    ? { kind: "unsupported", data: [{ turnId: "turn-1", item: { id: "item-1", type: "userMessage" } }], nextCursor: null, backwardsCursor: null }
+    : {}));
+  await expect(experimentalCodexListThreadItems(installation, { threadId: "thread-native" })).resolves.toEqual({
+    kind: "ok", data: [{ turnId: "turn-1", item: { id: "item-1", type: "userMessage" } }], nextCursor: null, backwardsCursor: null,
+  });
 });

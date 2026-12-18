@@ -56,7 +56,7 @@ async function listThreadTurns(installation: AvailableInstallation, options: Cod
     timeoutName: "Codex thread turn listing",
     failureMessage: "Failed to list Codex thread turns",
   }, options, projectCodexThreadTurnList);
-  return outcome.kind === "ok" ? { kind: "ok", ...outcome.value } : outcome;
+  return outcome.kind === "ok" ? { ...outcome.value, kind: "ok" } : outcome;
 }
 
 /** Page one Codex thread's native turns through `thread/turns/list`, without resuming it. */

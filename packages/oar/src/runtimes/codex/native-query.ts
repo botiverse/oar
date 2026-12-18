@@ -1,6 +1,6 @@
 import type { AvailableInstallation } from "../../contracts/installation.js";
 import type { SessionOptions } from "../../contracts/session-options.js";
-import { withQueryDeadline } from "../../shared/executable/query.js";
+import { assertQueryTimeout, withQueryDeadline } from "../../shared/executable/query.js";
 import type { JsonRecord } from "../../shared/json.js";
 import { startAppServerClient, type RpcOutcome } from "./app-server-client.js";
 
@@ -35,12 +35,14 @@ export async function queryCodexNative<T>(
   options: CodexNativeQueryOptions | undefined,
   project: (result: JsonRecord) => T,
 ): Promise<CodexNativeQueryOutcome<T>> {
+  const timeoutMs = options?.timeoutMs ?? 15_000;
+  assertQueryTimeout(timeoutMs);
   if (installation.via !== "executable") {
     return { kind: "unsupported", reason: "unsupported_installation" };
   }
   const state: { inCall: boolean; aborted: boolean; outcome?: RpcOutcome } = { inCall: false, aborted: false };
   try {
-    return await withQueryDeadline(query.timeoutName, options?.timeoutMs ?? 15_000, async (signal, own) => {
+    return await withQueryDeadline(query.timeoutName, timeoutMs, async (signal, own) => {
       signal.addEventListener("abort", () => { state.aborted = true; }, { once: true });
       const client = own(startAppServerClient(installation.command, options?.env, {}, undefined, { shutdown: "stdin" }));
       await client.request("initialize", {
