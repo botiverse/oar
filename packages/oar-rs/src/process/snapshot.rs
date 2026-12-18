@@ -281,6 +281,13 @@ pub(crate) async fn end_turn(root: u32, before: &Table, snapshot: &Table) -> Ses
     }
 }
 
+#[cfg(all(test, unix))]
+impl Table {
+    pub(super) fn contains(&self, pid: u32) -> bool {
+        self.0.contains_key(&pid)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,12 +337,5 @@ mod tests {
             HashSet::from([root + 2, root + 6])
         );
         assert!(snapshot.turn_targets(root, &Table::default()).is_err());
-    }
-}
-
-#[cfg(all(test, unix))]
-impl Table {
-    pub(super) fn contains(&self, pid: u32) -> bool {
-        self.0.contains_key(&pid)
     }
 }
