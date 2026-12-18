@@ -49,7 +49,7 @@ test.each(["bad_sessions", "missing_cwd", "bad_cursor"])("experimentalOpencodeLi
 test("experimentalOpencodeListSessions subtracts initialization time only once", async () => {
   const installation = await createFakeAcpSessionList();
   await expect(experimentalOpencodeListSessions(installation, {
-    env: { FAKE_ACP_MODE: "slow_initialize" }, timeoutMs: 200,
+    env: { FAKE_ACP_MODE: "slow_initialize" }, timeoutMs: 2000,
   })).resolves.toMatchObject({ kind: "ok" });
 });
 

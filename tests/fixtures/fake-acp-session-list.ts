@@ -23,7 +23,7 @@ rl.on("line", (line) => {
     },
     authMethods: [],
     agentInfo: { name: "Fake ACP", version: "1" } } };
-    if (mode === "slow_initialize") setTimeout(() => send(response), 120);
+    if (mode === "slow_initialize") setTimeout(() => send(response), 1200);
     else send(response);
     return;
   }
