@@ -194,3 +194,30 @@ fn vendor_directories_follow_the_installer_environment() {
         )
     }
 }
+
+#[tokio::test]
+async fn failed_start_falls_through_path_but_never_bypasses_a_pin() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let mut o = env(d.path());
+    let broken = d.path().join("claude");
+    fs::write(&broken, "#!/no/such/interpreter\n").unwrap();
+    fs::set_permissions(&broken, fs::Permissions::from_mode(0o700)).unwrap();
+    let valid = bin(
+        &d.path().join("second"),
+        "claude",
+        "echo '2.1.331 (Claude Code)'",
+    );
+    let path = std::env::join_paths([d.path(), valid.parent().unwrap()]).unwrap();
+    o.env
+        .insert("PATH".into(), Some(path.into_string().unwrap()));
+    assert_eq!(
+        claude_installation(&o).await.unwrap().command().unwrap(),
+        valid
+    );
+    o.env
+        .insert("OAR_CLAUDE_BIN".into(), Some(broken.display().to_string()));
+    assert!(matches!(claude_installation(&o).await.unwrap(),
+        Installation::Unsupported { code: InstallationCode::ReadinessFailed,
+            via: Some(InstallationVia::Executable), command: Some(p), .. } if p == broken));
+}

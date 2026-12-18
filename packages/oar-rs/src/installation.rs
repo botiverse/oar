@@ -199,7 +199,8 @@ fn locate(id: &str, env: &Environment) -> Vec<(PathBuf, Vec<PathBuf>)> {
         let Some(paths) = paths.as_ref().filter(|_| bare(Path::new(name))) else {
             return;
         };
-        let mut folders = HashSet::new();
+        // Keep sibling launchers for recovery if the first PATHEXT match
+        // cannot be started. Only the public shadow list groups by directory.
         let mut files = HashSet::new();
         let mut candidates = which::which_in_all(name, Some(paths), Path::new(""))
             .into_iter()
@@ -208,9 +209,7 @@ fn locate(id: &str, env: &Environment) -> Vec<(PathBuf, Vec<PathBuf>)> {
                 if !p.is_absolute() {
                     return false;
                 }
-                let parent = p.parent().unwrap_or(p);
-                folders.insert(parent.canonicalize().unwrap_or_else(|_| parent.to_owned()))
-                    && files.insert(p.canonicalize().unwrap_or_else(|_| p.clone()))
+                files.insert(p.canonicalize().unwrap_or_else(|_| p.clone()))
             });
         if let Some(first) = candidates.next() {
             result.push((first, candidates.collect()))
@@ -363,8 +362,8 @@ pub async fn probe_installation(id: &str, options: &ProbeOptions) -> Result<Inst
     q.run("installation probe", 60, async {
         let mut first = None;
         let mut version = None;
-        for (command, shadowed) in locate(id, &options.env) {
-            let snapshot = probe_command(id, command, shadowed, options, &[]).await?;
+        for (command, alternatives) in locate(id, &options.env) {
+            let snapshot = probe_command(id, command, alternatives, options, &[]).await?;
             if snapshot.is_available() {
                 return Ok(snapshot);
             }
@@ -398,16 +397,45 @@ pub async fn claude_installation(options: &ProbeOptions) -> Result<Installation>
 pub(crate) async fn probe_command(
     id: &str,
     command: PathBuf,
-    shadowed: Vec<PathBuf>,
+    alternatives: Vec<PathBuf>,
     options: &ProbeOptions,
     prefix: &[String],
 ) -> Result<Installation> {
-    cache::probe(id, command, shadowed, options, prefix).await
+    // Continue down PATH only when launching failed. A working program's
+    // identity/version result is authoritative for that name. Pins have no alternatives.
+    let mut candidates = std::iter::once(command).chain(alternatives);
+    let mut first_failure = None;
+    while let Some(command) = candidates.next() {
+        match cache::probe(id, command.clone(), options, prefix).await {
+            Err(Error::Unavailable(reason)) => {
+                first_failure.get_or_insert(Installation::Unsupported {
+                    code: InstallationCode::ReadinessFailed,
+                    via: Some(InstallationVia::Executable),
+                    command: Some(command),
+                    reason,
+                    installed_version: None,
+                    required_version: None,
+                });
+            }
+            Ok(mut found) => {
+                if let Installation::Available { shadowed, .. } = &mut found {
+                    let folder = |p: &Path| {
+                        let parent = p.parent().unwrap_or(p);
+                        parent.canonicalize().unwrap_or_else(|_| parent.to_owned())
+                    };
+                    let mut seen = HashSet::from([folder(&command)]);
+                    shadowed.extend(candidates.filter(|p| seen.insert(folder(p))));
+                }
+                return Ok(found);
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(first_failure.unwrap_or(Installation::NotFound))
 }
 async fn uncached(
     id: &str,
     command: PathBuf,
-    shadowed: Vec<PathBuf>,
     options: &ProbeOptions,
     prefix: &[String],
 ) -> Result<Installation> {
@@ -530,12 +558,7 @@ async fn uncached(
             Some(required),
         ));
     }
-    Ok(Installation::Available {
-        via: InstallationVia::Executable,
-        command: Some(command),
-        version,
-        shadowed,
-    })
+    Ok(Installation::executable(command, version))
 }
 
 #[cfg(test)]

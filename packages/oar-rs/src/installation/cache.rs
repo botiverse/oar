@@ -131,7 +131,6 @@ fn cache_key(id: &str, command: &Path, env: &Environment, prefix: &[String]) -> 
 pub(super) async fn probe(
     id: &str,
     command: PathBuf,
-    shadowed: Vec<PathBuf>,
     options: &ProbeOptions,
     prefix: &[String],
 ) -> Result<Installation> {
@@ -139,7 +138,7 @@ pub(super) async fn probe(
         id,
         "antigravity" | "devin" | "muse" | "fx" | "minimax-code" | "vibe" | "dim" | "bub" | "oi"
     ) {
-        return uncached(id, command, shadowed, options, prefix).await;
+        return uncached(id, command, options, prefix).await;
     }
     let key = cache_key(id, &command, &options.env, prefix);
     let entry = Slot::new(key);
@@ -150,22 +149,17 @@ pub(super) async fn probe(
         None
     };
     let Some(before) = stamp(&command) else {
-        return uncached(id, command, shadowed, options, prefix).await;
+        return uncached(id, command, options, prefix).await;
     };
     {
         let mut cache = CACHE.lock();
         if entry.current(&cache)
             && let Some(version) = cache.lookup(key, &before)
         {
-            return Ok(Installation::Available {
-                via: InstallationVia::Executable,
-                command: Some(command),
-                version: Some(version),
-                shadowed,
-            });
+            return Ok(Installation::executable(command, Some(version)));
         }
     }
-    let value = uncached(id, command.clone(), shadowed, options, prefix).await?;
+    let value = uncached(id, command.clone(), options, prefix).await?;
     if let Installation::Available {
         version: Some(version),
         ..
