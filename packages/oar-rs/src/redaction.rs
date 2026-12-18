@@ -271,12 +271,37 @@ impl Redactor {
             _ => {}
         }
     }
+    fn diagnostic_value(&self, value: &mut Value) {
+        match value {
+            Value::String(s) => *s = self.diagnostic(s),
+            Value::Array(a) => a.iter_mut().for_each(|v| self.diagnostic_value(v)),
+            Value::Object(m) => {
+                *m = std::mem::take(m)
+                    .into_iter()
+                    .map(|(key, mut v)| {
+                        self.diagnostic_value(&mut v);
+                        (self.diagnostic(&key), v)
+                    })
+                    .collect();
+            }
+            _ => {}
+        }
+    }
     pub(crate) fn error(&self, mut error: Error) -> Error {
         use Error::*;
-        let clean = |text: &mut String| *text = self.text(text);
+        let clean = |text: &mut String| *text = self.diagnostic(text);
         match &mut error {
             UnknownRuntime(s) | DuplicateRuntime(s) | Unavailable(s) | SessionNotFound(s)
-            | ModelConfirmation(s) | Timeout(s) | Invalid(s) | Protocol(s) => clean(s),
+            | Timeout(s) | Invalid(s) | Protocol(s) => clean(s),
+            ModelConfirmation(details) => {
+                clean(&mut details.requested);
+                if let Some(s) = &mut details.reported {
+                    clean(s);
+                }
+                if let Some(ids) = &mut details.catalog_selector_ids {
+                    ids.iter_mut().for_each(clean);
+                }
+            }
             OpencodeProviderAuth(e) => clean(&mut e.message),
             QwenProviderAuth(e) => clean(&mut e.method),
             UnsupportedOption { option, reason } => {
@@ -287,11 +312,30 @@ impl Redactor {
                 clean(id);
                 clean(reason);
             }
-            ResumeCwd { expected, actual } | CursorMismatch { expected, actual } => {
+            ResumeCwd {
+                session_id,
+                requested_cwd,
+                saved_cwd,
+                ..
+            } => {
+                clean(session_id);
+                clean(requested_cwd);
+                if let Some(s) = saved_cwd {
+                    clean(s);
+                }
+            }
+            CursorMismatch { expected, actual } => {
                 clean(expected);
                 clean(actual);
             }
-            RuntimeFailure { reason, .. } | Rejected { reason, .. } => clean(reason),
+            RuntimeFailure { reason, cause, .. } => {
+                clean(reason);
+                if let Some(diagnostic) = cause {
+                    clean(&mut diagnostic.method);
+                    self.diagnostic_value(&mut diagnostic.native);
+                }
+            }
+            Rejected { reason, .. } => clean(reason),
             Io(e) => {
                 let message = e.to_string();
                 let safe = self.text(&message);

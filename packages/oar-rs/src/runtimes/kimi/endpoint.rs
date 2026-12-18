@@ -87,7 +87,7 @@ impl Refusal {
         if let Some(model) = &o.model
             && lower.contains("model")
         {
-            return Error::ModelConfirmation(model.clone());
+            return Error::unconfirmed_model(model, None, None);
         }
         self.into()
     }
@@ -212,7 +212,7 @@ impl Endpoint {
                 });
             }
             if let Some(dir) = saved["cwd"].as_str() {
-                verify_cwd(&o.cwd, dir)?
+                verify_cwd(id, &o.cwd, dir)?
             }
             format!("{path}:resume")
         } else {

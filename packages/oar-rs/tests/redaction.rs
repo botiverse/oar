@@ -237,6 +237,13 @@ fn failure() -> Error {
     Error::RuntimeFailure {
         failure: FailureClass::Auth,
         reason: SECRET.into(),
+        code: None,
+        credential: Some(CredentialProblem::Rejected),
+        status: Some(401),
+        cause: Some(Box::new(RuntimeDiagnostic {
+            method: SECRET.into(),
+            native: json!({ "details":[SECRET, "sk-abcdefghijklmnopqr"] }),
+        })),
     }
 }
 #[async_trait]
@@ -269,8 +276,22 @@ async fn opening_redacts_probe_and_session_errors_and_keeps_error_type() {
             RuntimePlacementOptions::InProcess,
         );
         let error = runtime.open(configured()).await.unwrap_err();
-        assert!(
-            matches!(error, Error::RuntimeFailure {failure: FailureClass::Auth,reason} if reason=="[redacted]")
+        let Error::RuntimeFailure {
+            failure: FailureClass::Auth,
+            reason,
+            credential: Some(CredentialProblem::Rejected),
+            status: Some(401),
+            cause: Some(diagnostic),
+            ..
+        } = error
+        else {
+            panic!("lost typed failure")
+        };
+        assert_eq!(reason, "[redacted]");
+        assert_eq!(diagnostic.method, "[redacted]");
+        assert_eq!(
+            diagnostic.native,
+            json!({"details":["[redacted]", "[redacted]"]})
         );
     }
 }
@@ -325,7 +346,7 @@ async fn later_methods_redact_control_errors_queries_compaction_and_dispose() {
         Some(json!({"input":"[redacted]"}))
     );
     assert!(
-        matches!(s.context_breakdown().await,Err(Error::RuntimeFailure {failure:FailureClass::Auth,reason}) if reason=="[redacted]")
+        matches!(s.context_breakdown().await,Err(Error::RuntimeFailure {failure:FailureClass::Auth,reason,..}) if reason=="[redacted]")
     );
     let compact = s
         .compact(CompactionOptions {

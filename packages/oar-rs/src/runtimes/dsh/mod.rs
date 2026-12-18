@@ -59,19 +59,15 @@ fn startup_error(e: NativeError, id: &str, resume: bool) -> Error {
                 | "goals" => key(&e.native, "capability"),
                 _ if resume => "resume",
                 _ => {
-                    return Error::RuntimeFailure {
-                        failure: FailureClass::InvalidRequest,
-                        reason: e.message,
-                    };
+                    return Error::runtime_failure(FailureClass::InvalidRequest, e.message);
                 }
             };
             Error::unsupported(name, e.message)
         }
         "UNSUPPORTED_REASONING_EFFORT" => Error::unsupported("effort", e.message),
-        "UNKNOWN_MODEL" | "NO_ADAPTER" => Error::RuntimeFailure {
-            failure: FailureClass::ModelUnavailable,
-            reason: e.message,
-        },
+        "UNKNOWN_MODEL" | "NO_ADAPTER" => {
+            Error::runtime_failure(FailureClass::ModelUnavailable, e.message)
+        }
         _ => e.into(),
     }
 }
@@ -89,10 +85,10 @@ pub async fn open(
     bridge_path(&o.env)?;
     let version = version(ins, &o).await?;
     if !version_at_least(Some(&version), "0.2.1-rc.5") {
-        return Err(Error::RuntimeFailure {
-            failure: FailureClass::InvalidRequest,
-            reason: format!("DSH {version} does not meet the required version 0.2.1-rc.5"),
-        });
+        return Err(Error::policy(
+            RuntimeFailureCode::RuntimeOutdated,
+            format!("DSH {version} does not meet the required version 0.2.1-rc.5"),
+        ));
     }
     catalog().runtimes["dsh"]
         .capabilities_for(Some(&version))
@@ -156,10 +152,15 @@ pub async fn open(
                     .call("peek", json!({"sessionId":id}))
                     .await
                     .map_err(startup)?;
-                let saved = peek["header"]["cwd"].as_str().ok_or_else(|| {
-                    Error::unsupported("resume", "DSH did not report the saved directory")
-                })?;
-                verify_cwd(&o.cwd, saved)?;
+                let saved = peek["header"]["cwd"]
+                    .as_str()
+                    .ok_or_else(|| Error::ResumeCwd {
+                        session_id: id.clone(),
+                        requested_cwd: o.cwd.display().to_string(),
+                        reason: ResumeCwdReason::CwdUnreported,
+                        saved_cwd: None,
+                    })?;
+                verify_cwd(&id, &o.cwd, saved)?;
                 if peek["route"].is_object() {
                     fields["route"] = peek["route"].clone()
                 }
@@ -180,7 +181,13 @@ pub async fn open(
                     && (opened["model"]["provider"] != agent["provider"]
                         || opened["model"]["model"] != agent["model"])
                 {
-                    return Err(Error::ModelConfirmation(model.clone()));
+                    return Err(Error::unconfirmed_model(
+                        model,
+                        text(&opened["model"], "provider")
+                            .zip(text(&opened["model"], "model"))
+                            .map(|(p, m)| format!("{p}/{m}")),
+                        None,
+                    ));
                 }
                 if o.effort.is_some()
                     && opened["model"]["reasoningEffort"] != agent["reasoningEffort"]

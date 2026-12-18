@@ -198,7 +198,7 @@ pub async fn open(
                         .await
                         .is_ok_and(|v| v["status"] == "accepted"))
             {
-                return Err(Error::ModelConfirmation(model.clone()));
+                return Err(Error::unconfirmed_model(model, text(s, "modelId"), None));
             }
             if let Some(effort) = &o.effort {
                 wire.call(

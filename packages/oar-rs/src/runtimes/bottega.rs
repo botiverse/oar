@@ -236,7 +236,7 @@ pub(crate) async fn configured_open(
             if let Some(want) = &o.model
                 && model.as_ref() != Some(want)
             {
-                return Err(Error::ModelConfirmation(want.clone()));
+                return Err(Error::unconfirmed_model(want, model, None));
             }
             if let Some(effort) = &o.effort
                 && opened["thinking"] != *effort

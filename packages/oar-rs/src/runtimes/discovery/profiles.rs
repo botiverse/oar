@@ -331,6 +331,7 @@ pub(super) async fn catalog(
         Err(Error::RuntimeFailure {
             failure: FailureClass::Auth,
             reason,
+            ..
         }) => return Ok(unauth(reason)),
         Err(Error::Protocol(msg)) if auth_error(&msg) => return Ok(unauth(msg)),
         Err(e) => return Err(e),

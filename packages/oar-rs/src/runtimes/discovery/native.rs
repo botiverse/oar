@@ -185,6 +185,7 @@ pub(super) async fn streams(
         Err(Error::RuntimeFailure {
             failure: FailureClass::Auth,
             reason,
+            ..
         }) => return Ok(unauth(reason)),
         Err(e) => return Err(e),
     };

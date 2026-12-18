@@ -106,7 +106,11 @@ pub(super) async fn connect(
             if let Some(model) = &o.model
                 && Some(model) != model_id(&state["model"]).as_ref()
             {
-                return Err(Error::ModelConfirmation(model.clone()));
+                return Err(Error::unconfirmed_model(
+                    model,
+                    model_id(&state["model"]),
+                    None,
+                ));
             }
             if let Some(effort) = &o.effort
                 && state["thinkingLevel"] != *effort

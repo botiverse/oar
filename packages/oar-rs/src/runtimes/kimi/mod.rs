@@ -149,6 +149,10 @@ async fn prepare(
     if auth["models_ready"] != true {
         return Err(Error::RuntimeFailure {
             failure: FailureClass::Auth,
+            credential: Some(CredentialProblem::Missing),
+            code: None,
+            status: None,
+            cause: None,
             reason: web.endpoint.redact(
                 auth["message"]
                     .as_str()

@@ -218,3 +218,25 @@ echo "$REPORTED"
         }
     }
 }
+
+#[tokio::test]
+async fn pi_blocked_package_installation_has_a_machine_readable_code() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(
+        d.path().join("settings.json"),
+        r#"{"packages":["npm:test"]}"#,
+    )
+    .unwrap();
+    let o = SessionOptions::new(d.path())
+        .env("PI_CODING_AGENT_DIR", d.path().to_string_lossy())
+        .env("PI_OFFLINE", "0");
+    let i = Installation::executable(d.path().join("must-not-run"), Some("1.9.0".into()));
+    assert!(matches!(
+        pi_runtime().session(&i, o).await,
+        Err(Error::RuntimeFailure {
+            failure: FailureClass::InvalidRequest,
+            code: Some(RuntimeFailureCode::ProjectPackagesBlocked),
+            ..
+        })
+    ));
+}

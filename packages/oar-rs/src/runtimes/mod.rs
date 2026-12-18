@@ -213,16 +213,54 @@ pub(crate) fn prompt_files(
 }
 pub mod factory;
 
-pub(crate) fn verify_cwd(requested: &std::path::Path, saved: &str) -> Result<()> {
-    let actual = std::path::Path::new(saved);
-    let normalized = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-    if normalized(requested) != normalized(actual) {
-        return Err(Error::ResumeCwd {
-            expected: requested.display().to_string(),
-            actual: saved.to_owned(),
-        });
+// Some ACP agents report a URI path ("/D:/work") instead of a Windows
+// filename. A leading slash is significant on POSIX, even for this spelling.
+fn drive_path(path: &str, windows: bool) -> &str {
+    if windows
+        && matches!(
+            path.as_bytes(),
+            [b'/', b'A'..=b'Z' | b'a'..=b'z', b':', b'/', ..]
+        )
+    {
+        &path[1..]
+    } else {
+        path
     }
-    Ok(())
+}
+pub(crate) fn verify_cwd(id: &str, requested: &std::path::Path, saved: &str) -> Result<()> {
+    use std::path::Path;
+    let actual = Path::new(drive_path(saved, cfg!(windows)));
+    let expected = requested
+        .to_str()
+        .map(|s| Path::new(drive_path(s, cfg!(windows))))
+        .unwrap_or(requested);
+    if expected == actual
+        || expected
+            .canonicalize()
+            .is_ok_and(|p| actual.canonicalize().is_ok_and(|q| p == q))
+    {
+        return Ok(());
+    }
+    Err(Error::ResumeCwd {
+        session_id: id.into(),
+        requested_cwd: requested.display().to_string(),
+        reason: ResumeCwdReason::OtherCwd,
+        saved_cwd: Some(saved.to_owned()),
+    })
+}
+
+#[test]
+fn uri_drives_are_specific_to_windows() {
+    assert_eq!(drive_path("/D:/work", true), "D:/work");
+    assert_eq!(drive_path("/d:/work", true), "d:/work");
+    for path in ["/D:", "//server/share", "/9:/work", "/C:relative", "/"] {
+        assert_eq!(drive_path(path, true), path);
+    }
+    assert_eq!(drive_path("/D:/work", false), "/D:/work");
+    assert_eq!(
+        verify_cwd("session", std::path::Path::new("D:/work"), "/D:/work").is_ok(),
+        cfg!(windows)
+    );
 }
 pub(crate) fn managed_args(args: &[String], owned: &[&str]) -> Result<()> {
     for arg in args {

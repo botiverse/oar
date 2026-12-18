@@ -213,10 +213,10 @@ fn overrides_sandbox(args: &[String]) -> bool {
     false
 }
 fn outdated(option: &str, since: &str) -> Error {
-    Error::RuntimeFailure {
-        failure: FailureClass::InvalidRequest,
-        reason: format!("Codex runtime_outdated: {option} needs {since} or newer"),
-    }
+    Error::policy(
+        RuntimeFailureCode::RuntimeOutdated,
+        format!("Codex runtime_outdated: {option} needs {since} or newer"),
+    )
 }
 fn open_error(method: &str, o: &SessionOptions, e: wire::NativeError) -> Error {
     if e.native["code"] == -32600 {
@@ -243,20 +243,21 @@ fn open_error(method: &str, o: &SessionOptions, e: wire::NativeError) -> Error {
         }
         if message.starts_with("Invalid request: unknown variant") {
             if method == "thread/settings/update" && message.contains(method) {
-                return outdated("resumed effort", "0.133.0");
+                return outdated("resumed effort", "0.133.0").with_diagnostic(method, e.native);
             }
             if matches!(o.service_tier.as_deref(), Some("priority" | "default"))
                 && message.contains("fast")
                 && message.contains("flex")
             {
-                return outdated("serviceTier", "0.129.0");
+                return outdated("serviceTier", "0.129.0").with_diagnostic(method, e.native);
             }
         }
         if message.starts_with("failed to load configuration: ") {
-            return Error::RuntimeFailure {
-                failure: FailureClass::InvalidRequest,
-                reason: format!("Codex runtime_config_invalid: {message}"),
-            };
+            return Error::policy(
+                RuntimeFailureCode::RuntimeConfigInvalid,
+                format!("Codex runtime_config_invalid: {message}"),
+            )
+            .with_diagnostic(method, e.native);
         }
     }
     e.into()
@@ -449,7 +450,11 @@ async fn finish_open(
     if let Some(model) = &o.model
         && opened["model"].as_str().is_some_and(|m| m != model)
     {
-        return Err(Error::ModelConfirmation(model.clone()));
+        return Err(Error::unconfirmed_model(
+            model,
+            text(&opened, "model"),
+            None,
+        ));
     }
     if let Some(tier) = &o.service_tier {
         let reported = projection::service_tier(&opened);

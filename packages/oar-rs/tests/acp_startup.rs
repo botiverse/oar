@@ -175,10 +175,13 @@ async fn only_native_resume_misses_map_to_missing_session() {
         matches!(grok.session(&i,opts("missing").resume("gone")).await,Err(Error::SessionNotFound(id)) if id=="gone")
     );
     assert!(
-        matches!(grok.session(&i,opts("auth")).await,Err(Error::RuntimeFailure{failure:FailureClass::Auth,reason}) if reason=="Access denied: Please sign in")
+        matches!(grok.session(&i,opts("auth")).await,Err(Error::RuntimeFailure{
+        failure:FailureClass::Auth,reason,cause:Some(cause),..
+    }) if reason=="Access denied: Please sign in" && cause.method == "session/new" &&
+        cause.native["code"] == -32000 && cause.native["data"] == "Please sign in")
     );
     assert!(
-        matches!(grok.session(&i,opts("model").model("x")).await,Err(Error::RuntimeFailure{failure:FailureClass::ModelUnavailable,reason}) if reason=="Bad choice: Model not offered")
+        matches!(grok.session(&i,opts("model").model("x")).await,Err(Error::RuntimeFailure{failure:FailureClass::ModelUnavailable,reason,..}) if reason=="Bad choice: Model not offered")
     );
     assert!(matches!(
         create_vibe_runtime().session(&i, opts("vibe-rate")).await,
@@ -188,7 +191,7 @@ async fn only_native_resume_misses_map_to_missing_session() {
         })
     ));
     assert!(
-        matches!(antigravity_runtime().session(&i,opts("worker-exit")).await,Err(Error::RuntimeFailure{failure:FailureClass::RuntimeExited,reason}) if reason.chars().count()==1025)
+        matches!(antigravity_runtime().session(&i,opts("worker-exit")).await,Err(Error::RuntimeFailure{failure:FailureClass::RuntimeExited,reason,..}) if reason.chars().count()==1025)
     );
 }
 
@@ -383,5 +386,50 @@ async fn opencode_rejects_unconfirmed_overrides_and_cleans_up_failed_open() {
         } else {
             assert!(!root.join(format!("{name}-inline.json")).exists());
         }
+    }
+}
+
+#[tokio::test]
+async fn resume_failure_keeps_the_session_and_only_reports_a_known_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let i = installation(dir.path(), "1.5.32");
+    for (scenario, id, why, saved) in [
+        (
+            "bad-list",
+            "saved",
+            ResumeCwdReason::ListingUnavailable,
+            None,
+        ),
+        ("no-cwd", "saved", ResumeCwdReason::CwdUnreported, None),
+        (
+            "wrong-cwd",
+            "saved",
+            ResumeCwdReason::OtherCwd,
+            Some("/other"),
+        ),
+        ("unlisted", "another", ResumeCwdReason::NotListed, None),
+    ] {
+        let o = options(dir.path(), scenario, "test").resume(id);
+        let err = antigravity_runtime().session(&i, o).await.unwrap_err();
+        assert!(
+            matches!(err, Error::ResumeCwd {session_id, requested_cwd, reason, saved_cwd}
+            if session_id == id && requested_cwd == dir.path().to_string_lossy() && reason == why && saved_cwd.as_deref() == saved)
+        );
+    }
+}
+
+#[tokio::test]
+async fn model_errors_distinguish_an_empty_catalog_from_missing_readback() {
+    let dir = tempfile::tempdir().unwrap();
+    let i = installation(dir.path(), "1.5.32");
+    for (scenario, list) in [("catalog", vec!["a", "b"]), ("empty-catalog", vec![])] {
+        let o = options(dir.path(), scenario, "test").model("unknown");
+        let err = antigravity_runtime().session(&i, o).await.unwrap_err();
+        let Error::ModelConfirmation(details) = err else {
+            panic!("{err}")
+        };
+        assert_eq!(details.requested, "unknown");
+        assert_eq!(details.reported.as_deref(), Some("a"));
+        assert_eq!(details.catalog_selector_ids.unwrap(), list);
     }
 }

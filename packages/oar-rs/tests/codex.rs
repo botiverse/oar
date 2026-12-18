@@ -202,11 +202,12 @@ async fn refuse_unconfirmed_options_and_open_failures() {
     let peer = Peer::new();
     assert!(matches!(
         peer.open(peer.options("missing").resume("gone")).await,
-        Err(Error::SessionNotFound(_))
+        Err(Error::SessionNotFound(id)) if id == "gone"
     ));
     assert!(matches!(
         peer.open(peer.options("other-model").model("one")).await,
-        Err(Error::ModelConfirmation(_))
+        Err(Error::ModelConfirmation(details)) if details.requested == "one"
+            && details.reported.as_deref() == Some("other") && details.catalog_selector_ids.is_none()
     ));
     assert!(
         peer.open(peer.options("bad-effort").resume("saved").effort("high"))
@@ -225,7 +226,23 @@ async fn refuse_unconfirmed_options_and_open_failures() {
             }
             _ => {}
         }
-        assert!(peer.open(o).await.is_err(), "{mode}");
+        let err = peer.open(o).await.unwrap_err();
+        match mode {
+            "config" => assert!(matches!(err, Error::RuntimeFailure {
+                code: Some(RuntimeFailureCode::RuntimeConfigInvalid), cause: Some(d), ..
+            } if d.method == "thread/start" && d.native["code"] == -32600)),
+            "old" => assert!(matches!(
+                err,
+                Error::RuntimeFailure {
+                    code: Some(RuntimeFailureCode::RuntimeOutdated),
+                    ..
+                }
+            )),
+            _ => assert!(
+                matches!(err, Error::UnsupportedOption { .. } | Error::Protocol(_)),
+                "{mode}: {err}"
+            ),
+        }
     }
 }
 #[tokio::test]

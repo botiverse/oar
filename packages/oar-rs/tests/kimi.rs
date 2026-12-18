@@ -170,6 +170,7 @@ async fn kap_open_errors_and_fallback() {
                     err,
                     Error::RuntimeFailure {
                         failure: FailureClass::Auth,
+                        credential: Some(CredentialProblem::Missing),
                         ..
                     }
                 ),

@@ -100,7 +100,11 @@ fn confirmation(o: &SessionOptions, settings: &Value) -> Result<()> {
     if let Some(model) = &o.model
         && settings["modelId"] != *model
     {
-        return Err(Error::ModelConfirmation(model.clone()));
+        return Err(Error::unconfirmed_model(
+            model,
+            text(settings, "modelId"),
+            None,
+        ));
     }
     if let Some(effort) = &o.effort
         && settings["reasoningEffort"] != *effort
@@ -191,10 +195,10 @@ pub async fn open(
                 .request(method, params, true, None, Duration::from_secs(120))
                 .await
                 .map_err(|e| open_error(e, &o))?;
-            if o.resume.is_some()
+            if let Some(id) = &o.resume
                 && let Some(saved) = opened["cwd"].as_str()
             {
-                verify_cwd(&o.cwd, saved)?
+                verify_cwd(id, &o.cwd, saved)?
             }
             let id = o
                 .resume

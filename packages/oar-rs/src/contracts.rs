@@ -31,6 +31,8 @@ macro_rules! kinds {
 }
 kinds! {
     pub enum FailureClass {Auth,Quota,RateLimited,Billing,ModelUnavailable,InputTooLarge,ModelRefused,InvalidRequest,Overloaded,Provider,RuntimeExited,LimitReached,OutputSchema,Unknown}
+    pub enum RuntimeFailureCode { ProjectPackagesBlocked, RuntimeOutdated, RuntimeConfigInvalid }
+    pub enum ResumeCwdReason { NotListed, OtherCwd, CwdUnreported, ListingUnavailable }
     pub enum CredentialProblem { Missing, Rejected }
     pub enum RejectionCode { Aborted,Busy,NoActiveTurn,NotQueued,Unsupported,RuntimeExited,SessionReleased,Disposed,RuntimeRefused,SessionNotFound,Error }
     pub enum ControlAction {Prompt,Steer,Queue,Withdraw,StopTask,Abort,Dispose,Compact,GoalSet,GoalRead,GoalClear}

@@ -65,7 +65,7 @@
 pub mod contracts;
 pub use contracts::*;
 mod error;
-pub use error::{Error, Result};
+pub use error::{Error, ModelConfirmationError, Result, RuntimeDiagnostic};
 pub mod observe;
 pub use observe::*;
 mod options;

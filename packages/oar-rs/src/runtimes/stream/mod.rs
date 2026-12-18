@@ -125,11 +125,20 @@ async fn qoder_model(w: &Wire, k: &SessionKernel, model: &str, provider: bool) -
     if current.as_deref() == Some(model) && !provider {
         return Ok(());
     }
+    let mut selectors = None;
     for strategy in ["cache", "live"] {
         let answer = w
             .call("get_models", json!({"fetchStrategy":strategy}))
-            .await?;
+            .await
+            .map_err(|e| {
+                if e.exited {
+                    e.into()
+                } else {
+                    Error::unconfirmed_model(model, current.clone(), selectors.take())
+                }
+            })?;
         let all = list(&payload(&answer)["models"]);
+        selectors = Some(all.iter().filter_map(|m| text(m, "value")).collect());
         if let Some(resolved) = all
             .iter()
             .find(|v| v["value"] == model)
@@ -141,7 +150,7 @@ async fn qoder_model(w: &Wire, k: &SessionKernel, model: &str, provider: bool) -
             break;
         }
     }
-    Err(Error::ModelConfirmation(model.into()))
+    Err(Error::unconfirmed_model(model, current, selectors))
 }
 fn allowed_effort(o: &SessionOptions, applied: Option<&str>) -> bool {
     let Some(request) = &o.effort else {
@@ -717,7 +726,7 @@ pub(super) async fn read_models(
     }
     let result = tokio::select! {
         biased;
-        _=auth.notified()=>Err(Error::RuntimeFailure{failure:FailureClass::Auth,reason:"Configure a Qwen authentication type before listing models.".into()}),
+        _=auth.notified()=>Err(Error::runtime_failure(FailureClass::Auth,"Configure a Qwen authentication type before listing models.")),
         reply=async{
             w.call("initialize",json!({})).await?;
             let v=if runtime=="qoder"{w.call("get_models",json!({"fetchStrategy":"live"})).await?}else{w.call("get_available_models",json!({})).await?};

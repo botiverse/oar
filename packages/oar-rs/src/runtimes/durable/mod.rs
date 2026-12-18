@@ -74,9 +74,11 @@ fn validate_change(o: &SessionOptions, models: &[ModelEntry]) -> Result<(Option<
             .filter(|(p, id)| {
                 !p.is_empty() && !id.is_empty() && models.iter().any(|m| m.id == *model)
             })
-            .ok_or_else(|| Error::RuntimeFailure {
-                failure: FailureClass::ModelUnavailable,
-                reason: format!("unregistered pi-durable model {model}"),
+            .ok_or_else(|| {
+                Error::runtime_failure(
+                    FailureClass::ModelUnavailable,
+                    format!("unregistered pi-durable model {model}"),
+                )
             })?;
         change["model"] = json!({"provider":provider,"modelId":id})
     }
@@ -97,7 +99,11 @@ fn check_agent(o: &SessionOptions, models: &[ModelEntry], initial: &Value) -> Re
     if let Some(model) = &o.model
         && reported.as_ref() != Some(model)
     {
-        return Err(Error::ModelConfirmation(model.clone()));
+        return Err(Error::unconfirmed_model(
+            model,
+            reported,
+            Some(models.iter().map(|m| m.id.clone()).collect()),
+        ));
     }
     if let Some(effort) = &o.effort {
         let entry = models.iter().find(|m| Some(&m.id) == reported.as_ref());

@@ -105,7 +105,7 @@ pub(super) fn open_error(runtime: &str, method: &str, e: wire::NativeError) -> E
         }
         _ => return Error::protocol(reason),
     };
-    Error::RuntimeFailure { failure, reason }
+    Error::runtime_failure(failure, reason).with_diagnostic(method, e.native)
 }
 
 fn antigravity_quota(reason: &str, at: i64, standalone: bool) -> Option<TurnOutcome> {

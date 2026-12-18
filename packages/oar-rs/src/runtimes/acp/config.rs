@@ -8,6 +8,17 @@ pub(super) fn model_options(v: &Value) -> &[Value] {
         .find(|o| o["id"] == "model")
         .map_or(&[], |m| list(&m["options"]))
 }
+fn selectors(v: &Value) -> Option<Vec<String>> {
+    let menu = list(&v["configOptions"])
+        .iter()
+        .find(|o| o["id"] == "model");
+    if let Some(rows) = menu.and_then(|m| m["options"].as_array()) {
+        return Some(rows.iter().filter_map(|o| text(o, "value")).collect());
+    }
+    v["models"]["availableModels"]
+        .as_array()
+        .map(|rows| rows.iter().filter_map(|m| text(m, "modelId")).collect())
+}
 pub(super) fn levels(v: &Value) -> Vec<String> {
     thought_option(v).map_or_else(Vec::new, |opt| {
         list(&opt["options"])
@@ -70,7 +81,8 @@ async fn set_option(
         .request_untraced(METHOD, params, true, None, budget, None)
         .await;
     let answered = std::time::Instant::now();
-    let mut observed = false;
+    let mut observed = None;
+    let mut catalog = None;
     let result = async {
         let answer = response.map_err(map)?;
         let mut confirmed = None;
@@ -87,10 +99,10 @@ async fn set_option(
                                 "ACP exited before confirming configuration".into(),
                             ));
                         }
-                        Err(_) if observed && option == "model" => {
-                            return Err(Error::ModelConfirmation(value.into()));
+                        Err(_) if observed.is_some() && option == "model" => {
+                            return Err(Error::unconfirmed_model(value, observed, catalog));
                         }
-                        Err(_) if observed => {
+                        Err(_) if observed.is_some() => {
                             return Err(Error::unsupported(
                                 "effort",
                                 format!("ACP did not apply {option}={value}"),
@@ -114,7 +126,10 @@ async fn set_option(
             {
                 let update = &body.native["update"];
                 if let Some(actual) = current(update, option) {
-                    observed = true;
+                    observed = Some(actual.to_owned());
+                    if let Some(ids) = selectors(update) {
+                        catalog = Some(ids);
+                    }
                     confirmed = (actual == value).then(|| update.clone())
                 }
             }
@@ -157,10 +172,18 @@ pub(super) async fn apply(
                     .map(|s| (m, s))
             });
             let Some((family, level)) = candidates.next() else {
-                return Err(Error::ModelConfirmation(requested.into()));
+                return Err(Error::unconfirmed_model(
+                    requested,
+                    acp_model(opened),
+                    selectors(opened),
+                ));
             };
             if candidates.next().is_some() {
-                return Err(Error::ModelConfirmation(requested.into()));
+                return Err(Error::unconfirmed_model(
+                    requested,
+                    acp_model(opened),
+                    selectors(opened),
+                ));
             }
             if effort.is_some_and(|e| e != level) {
                 return Err(Error::unsupported(
@@ -210,7 +233,11 @@ pub(super) async fn apply(
         if matches!(runtime, "antigravity" | "dim" | "bub" | "vibe")
             && acp_model(&reply).as_deref() != Some(model)
         {
-            return Err(Error::ModelConfirmation(model.into()));
+            return Err(Error::unconfirmed_model(
+                o.model.as_deref().unwrap_or(model),
+                acp_model(&reply),
+                selectors(&reply).or_else(|| selectors(opened)),
+            ));
         }
         if reply["configOptions"].is_array() {
             menu = reply
@@ -240,8 +267,10 @@ pub(super) async fn apply(
             ));
         }
         if combined && acp_model(&reply).as_deref() != model {
-            return Err(Error::ModelConfirmation(
-                o.model.clone().unwrap_or_default(),
+            return Err(Error::unconfirmed_model(
+                o.model.as_deref().unwrap_or_default(),
+                acp_model(&reply),
+                selectors(&reply).or_else(|| selectors(&menu)),
             ));
         }
     }

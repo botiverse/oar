@@ -73,7 +73,13 @@ pub fn cursor_selection(
     let m = models
         .iter()
         .find(|v| v["id"] == id || list(&v["aliases"]).iter().any(|s| s == id))
-        .ok_or_else(|| Error::ModelConfirmation(id.into()))?;
+        .ok_or_else(|| {
+            Error::unconfirmed_model(
+                id,
+                base.and_then(|v| text(v, "id")),
+                Some(models.iter().filter_map(|m| text(m, "id")).collect()),
+            )
+        })?;
     let mut updates = vec![];
     if let Some(level) = &o.effort {
         let p = effort(m, "parameters")

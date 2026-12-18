@@ -47,12 +47,22 @@ for await(const line of createInterface({input:process.stdin})){
       if(scenario==='init-missing') {fail(-32603,'session not found');break;}
       reply({protocolVersion:1,agentCapabilities:{loadSession:true,sessionCapabilities:{list:{}},mcpCapabilities:{http:true}},authMethods:[]});
       break;
-    case 'session/list': reply({sessions:[{sessionId:'saved',cwd:process.cwd()}]});break;
+    case 'session/list':
+      if (scenario === 'bad-list') reply({sessions:null});
+      else if (scenario === 'no-cwd') reply({sessions:[{sessionId:'saved'}]});
+      else if (scenario === 'wrong-cwd') reply({sessions:[{sessionId:'saved',cwd:'/other'}]});
+      else reply({sessions:[{sessionId:'saved',cwd:process.cwd()}]});
+      break;
     case 'session/load':
     case 'session/new':{
       if(scenario==='gate'){
         mark('opening');
         await wait(name+'-open');
+      }
+      if (scenario === 'catalog' || scenario === 'empty-catalog') {
+        const options = scenario === 'catalog' ? [{value:'a'}, {value:'b'}] : [];
+        reply({sessionId:'root',configOptions:[{id:'model',currentValue:'a',options}]});
+        break;
       }
       if(scenario==='auth'){fail(-32000,'Access denied','Please sign in');break;}
       if(scenario==='missing'){fail(-32603,'unknown',{code:'FS_NOT_FOUND'});break;}

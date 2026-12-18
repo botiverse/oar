@@ -128,12 +128,15 @@ async fn verify_cwd(
     init: &Value,
     id: &str,
 ) -> Result<()> {
-    let fail = |reason: &str| Error::ResumeCwd {
-        expected: o.cwd.display().to_string(),
-        actual: reason.to_owned(),
+    use ResumeCwdReason::*;
+    let fail = |reason| Error::ResumeCwd {
+        session_id: id.into(),
+        requested_cwd: o.cwd.display().to_string(),
+        reason,
+        saved_cwd: None,
     };
     if !has(&init["agentCapabilities"]["sessionCapabilities"]["list"]) {
-        return Err(fail("listing_unavailable"));
+        return Err(fail(ListingUnavailable));
     }
     let mut seen = HashSet::new();
     let mut params = json!({});
@@ -150,12 +153,12 @@ async fn verify_cwd(
             .map_err(|e| open_error(runtime, "session/list", e))?;
         let rows = page["sessions"]
             .as_array()
-            .ok_or_else(|| fail("listing_unavailable"))?;
+            .ok_or_else(|| fail(ListingUnavailable))?;
         if rows.iter().any(|row| key(row, "sessionId").is_empty()) {
-            return Err(fail("listing_unavailable"));
+            return Err(fail(ListingUnavailable));
         }
         if let Some(row) = rows.iter().find(|v| v["sessionId"] == id) {
-            let mut saved = first_string(row, &["cwd"]).ok_or_else(|| fail("cwd_unreported"))?;
+            let mut saved = first_string(row, &["cwd"]).ok_or_else(|| fail(CwdUnreported))?;
             if runtime == "antigravity"
                 && saved.starts_with('/')
                 && saved.contains('%')
@@ -165,38 +168,30 @@ async fn verify_cwd(
                 for part in saved.split('/') {
                     let segment = percent_encoding::percent_decode_str(part)
                         .decode_utf8()
-                        .map_err(|_| fail("listing_unavailable"))?;
+                        .map_err(|_| fail(ListingUnavailable))?;
                     if segment.contains(['/', '\0']) || cfg!(windows) && segment.contains('\\') {
-                        return Err(fail("listing_unavailable"));
+                        return Err(fail(ListingUnavailable));
                     }
                     decoded.push(segment)
                 }
                 if init["agentInfo"]["version"].is_null() && saved != decoded.join("/") {
-                    return Err(fail("listing_unavailable"));
+                    return Err(fail(ListingUnavailable));
                 }
                 saved = decoded.join("/");
             }
-            let path = std::path::Path::new(&saved);
-            if path == o.cwd
-                || std::fs::canonicalize(path)
-                    .ok()
-                    .is_some_and(|p| std::fs::canonicalize(&o.cwd).as_ref().ok() == Some(&p))
-            {
-                return Ok(());
-            }
-            return Err(fail(&saved));
+            return super::verify_cwd(id, &o.cwd, &saved);
         }
         if page
             .get("nextCursor")
             .is_some_and(|c| !c.is_null() && !c.is_string())
         {
-            return Err(fail("listing_unavailable"));
+            return Err(fail(ListingUnavailable));
         }
         let Some(next) = first_string(&page, &["nextCursor"]) else {
-            return Err(fail("not_listed"));
+            return Err(fail(NotListed));
         };
         if !seen.insert(next.clone()) {
-            return Err(fail("listing_unavailable"));
+            return Err(fail(ListingUnavailable));
         }
         params = json!({"cursor":next})
     }
@@ -921,7 +916,7 @@ pub(super) async fn reader(
             if let Some(id) = auth_method(runtime, &init) {
                 wire.call("authenticate", json!({"methodId":id}))
                     .await
-                    .map_err(map)?;
+                    .map_err(|e| open_error(runtime, "authenticate", e))?;
             }
             Ok((wire, init))
         })

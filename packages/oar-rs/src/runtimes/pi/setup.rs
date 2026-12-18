@@ -140,7 +140,8 @@ pub(super) fn check_packages(config: &PiRuntimeOptions, o: &SessionOptions) -> R
     Ok(())
 }
 pub(super) fn blocked() -> Error {
-    Error::invalid(
+    Error::policy(
+        RuntimeFailureCode::ProjectPackagesBlocked,
         "project_packages_blocked: Pi configuration lists packages whose install state RPC cannot verify. Set PI_OFFLINE=1 to skip missing packages or explicitly enable allow_project_package_install.",
     )
 }

@@ -290,10 +290,15 @@ impl SessionAdapter for Driver {
     }
 }
 async fn topic(c: &Console, o: &SessionOptions) -> Result<String> {
-    if let Some(model) = &o.model
-        && !c.models().await?.iter().any(|m| m["id"] == *model)
-    {
-        return Err(Error::ModelConfirmation(model.clone()));
+    if let Some(model) = &o.model {
+        let models = c.models().await?;
+        if !models.iter().any(|m| m["id"] == *model) {
+            return Err(Error::unconfirmed_model(
+                model,
+                None,
+                Some(models.iter().filter_map(|m| text(m, "id")).collect()),
+            ));
+        }
     }
     let id = if let Some(id) = &o.resume {
         let reply = c

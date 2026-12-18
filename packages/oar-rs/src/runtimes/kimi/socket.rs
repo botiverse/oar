@@ -64,7 +64,7 @@ pub(super) async fn initial(ws: &mut Socket, id: &str, o: &SessionOptions) -> Re
                     if let Some(model) = &o.model
                         && v["model"] != *model
                     {
-                        return Err(Error::ModelConfirmation(model.clone()));
+                        return Err(Error::unconfirmed_model(model, text(&v, "model"), None));
                     }
                     if let Some(effort) = &o.effort
                         && v["thinking"] != *effort
