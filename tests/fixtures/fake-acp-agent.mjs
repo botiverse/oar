@@ -181,6 +181,16 @@ function handleSessionPrompt(message) {
     setTimeout(() => send({ jsonrpc: "2.0", method: "$/cancel_request", params: { requestId } }), 20);
     return;
   }
+  if (text === "permission-unanswered-end") {
+    const requestId = askClient("permission-unanswered-end", message.id, "session/request_permission", {
+      sessionId: "fake-session",
+      toolCall: { toolCallId: "permission-unanswered-tool", title: "Unanswered permission", kind: "execute", status: "pending" },
+      options: [{ optionId: "once", kind: "allow_once", name: "Allow once" }],
+    });
+    reverseRequests.delete(requestId);
+    setTimeout(() => completePrompt(message.id, text), 30);
+    return;
+  }
   if (text === "fail") {
     error(message.id, -32000, "Authentication required");
     return;

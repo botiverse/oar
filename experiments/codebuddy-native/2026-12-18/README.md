@@ -52,7 +52,8 @@ The raw request in the `default` case has the following safe shape:
 }
 ```
 
-This is adapter evidence. The CodeBuddy adapter uses bypass by default, while
-`approvals: "host"` and `approvals: "decline"` select
-`--permission-mode default`. The settings-precedence case proves that this
-explicit argument wins over both user and project settings.
+This is adapter evidence. The CodeBuddy adapter uses bypass by default, passes
+`--permission-mode default` for `approvals: "host"`, and passes
+`--permission-mode dontAsk` for `approvals: "decline"`. The
+settings-precedence case and vendor regression confirm that explicit
+`--permission-mode` arguments win over both user and project settings.

@@ -540,24 +540,26 @@ the vendor's security boundary.
 
 **Accepted:** `SessionOptions.approvals` has two explicit policies. `"host"`
 holds a native request and exposes `Session.answerApproval(requestId,
-decision)`. `"decline"` starts the verified non-bypass mode and selects only a
-unique `reject_once` option, or returns the protocol's `cancelled` outcome.
-The omitted value preserves the existing unattended behavior. Decisions keep
-the runtime's native option IDs and kinds. They are never upgraded to an
-`allow_always` or `reject_always` choice and never persisted across processes.
+decision)`. `"decline"` starts the runtime's verified non-bypass denial mode
+(such as CodeBuddy's `--permission-mode dontAsk`) and answers any permission
+request that still reaches OAR with only a unique `reject_once` option or the
+protocol's `cancelled` outcome. The omitted value preserves the existing
+unattended behavior. Decisions keep the runtime's native option IDs and kinds.
+They are never upgraded to an `allow_always` or `reject_always` choice and
+never persisted across processes.
 
 The answer contract is keyed only by `requestId`, because ACP tool-call IDs
 are absent from some permission protocols. A pending request is withdrawn on
-native cancellation, process exit or disposal. A late answer reports
-`already_resolved`, `runtime_exited` or `disposed` according to the stream's
-reachability. Unverified runtimes declare `approvals` in
+native cancellation, turn closure, process exit or disposal. A late answer
+reports `already_resolved`, `runtime_exited` or `disposed` according to the
+stream's reachability. Unverified runtimes declare `approvals` in
 `refusedSessionOptions` before launch.
 
 The cheapest regression is the fake ACP request test covering pending,
-allow-once, reject, cancel, ambiguous options and duplicate answers. The
-CodeBuddy vendor probe separately verifies that the explicit
-`--permission-mode default` argument takes precedence over settings that say
-`bypassPermissions`.
+allow-once, reject, cancel, turn-end withdrawal, ambiguous options and
+duplicate answers. The CodeBuddy vendor regression separately verifies that
+explicit `--permission-mode default` and `--permission-mode dontAsk` arguments
+take precedence over settings that say `bypassPermissions`.
 
 **What would reopen it:** a runtime proves a different request identity or a
 durable grant model, or supplies a host approval protocol whose lifecycle

@@ -3,6 +3,7 @@ import type { ResponseRecord } from "./records.js";
 /** The action an agent wants permission to perform. */
 export interface ApprovalAction {
   readonly title?: string;
+  readonly kind?: string;
   readonly toolCallId?: string;
   readonly toolName?: string;
   readonly input?: unknown;

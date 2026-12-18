@@ -68,6 +68,7 @@ export function createAcpTurns(deps: {
   readonly promptUsage: (response: JsonRecord) => RuntimeEventBody | null;
   readonly fallback?: (request: RequestRecord) => Promise<void>;
   readonly operationBusy?: () => boolean;
+  readonly onTurnClose?: () => void;
   /** Native turns (`nativeTurns`): params naming a prompt from its input id, and what a closing turn hands on (native-turns.ts). */ readonly native?: { readonly promptParams: (inputId: string | undefined) => JsonRecord; readonly afterClose: () => readonly RuntimeEventBody[] } | undefined;
 }): AcpTurns {
   const { kernel, runtime, profile, usageGate, capabilities, promptUsage, promptMeta } = deps;
@@ -86,6 +87,7 @@ export function createAcpTurns(deps: {
   let nextRequest = 0;
   let observingCancellation: Promise<CancellationObservation> | null = null;
   const closeTurn = (state: ActiveTurn): readonly RuntimeEventBody[] => {
+    deps.onTurnClose?.();
     state.cancellation?.complete();
     if (state.fallback !== null) {
       clearTimeout(state.fallback);

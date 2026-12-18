@@ -210,12 +210,12 @@ decision)` chooses a current native option. `allow_once` and `reject` require
 one nonblank, unambiguous `allow_once` or `reject_once` option. `cancel`
 returns the ACP `cancelled` outcome. `option` accepts only one exact option ID
 from that request. Unsupported or ambiguous choices do not send a native
-response. Runtime withdrawal, exit and disposal make later answers report
-`already_resolved`, `runtime_exited` or `disposed`.
+response. Runtime withdrawal, turn closure, exit and disposal make later
+answers report `already_resolved`, `runtime_exited` or `disposed`.
 
 | Runtime | `approvals` |
 |---|---|
-| CodeBuddy (2.191.3 evidence) | `"host"` and `"decline"` pass `--permission-mode default`; host mode holds ACP `session/request_permission`, and decline mode selects the unique `reject_once` option or `cancelled`. `--permission-mode default` is passed explicitly so it takes precedence over `permissionMode: bypassPermissions` in the isolated user or project settings files. |
+| CodeBuddy (2.191.3 evidence) | `"host"` passes `--permission-mode default` and holds ACP `session/request_permission` (`allow_once` executes the tool and completes the turn; `reject` prevents execution and CodeBuddy ends `session/prompt` with `stopReason: "cancelled"`, yielding `aborted`). `"decline"` passes `--permission-mode dontAsk`, feeding a tool denial back to the model so the turn completes without executing the tool (and selects a unique `reject_once` option or `cancelled` if any permission request still reaches OAR). Both explicit `--permission-mode` flags take precedence over `permissionMode: bypassPermissions` in user or project `settings.json`. |
 | All other runtimes | Refused at open until a non-bypass request path and its lifecycle are verified in a vendor regression. |
 
 ## User questions

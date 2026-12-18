@@ -24,6 +24,7 @@ export async function startCodebuddyAimock(configure?: (mock: LLMock) => void): 
       HOME: home,
       USERPROFILE: home,
       XDG_CONFIG_HOME: path.join(home, "config"),
+      CODEBUDDY_CONFIG_DIR: path.join(home, ".codebuddy"),
       CODEBUDDY_API_KEY: "aimock-codebuddy-synthetic",
       CODEBUDDY_BASE_URL: `${capture.url}/v1`,
       CODEBUDDY_AUTH_TOKEN: "",
