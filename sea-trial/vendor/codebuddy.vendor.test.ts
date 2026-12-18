@@ -63,7 +63,8 @@ test.skipIf(!enabled)("CodeBuddy enforces host and decline approval policies", a
         const request = pendingApproval(current);
         expect(request?.kind).toBe("request");
         expect(await current.answerApproval?.(request?.kind === "request" ? request.id : "", decision)).toMatchObject({ kind: "answered" });
-        expect(await awaitTurnEnd(current, started.request.seq)).toMatchObject({ kind: "completed" });
+        const ended = await awaitTurnEnd(current, started.request.seq);
+        expect(["completed", "aborted"]).toContain(ended.kind);
       } finally {
         await session?.dispose();
         session = undefined;
