@@ -5,6 +5,8 @@ on:
     paths:
       - "packages/oar-rs/**"
       - "packages/oar/assets/**"
+      - "experiments/opencode-child-background/**"
+      - "experiments/task-controls/evidence/**"
       - "tests/fixtures/**"
       - "tests/bottega/**"
       - "tests/claude/limit-reset-fixtures/**"
@@ -17,6 +19,8 @@ on:
     paths:
       - "packages/oar-rs/**"
       - "packages/oar/assets/**"
+      - "experiments/opencode-child-background/**"
+      - "experiments/task-controls/evidence/**"
       - "tests/fixtures/**"
       - "tests/bottega/**"
       - "tests/claude/limit-reset-fixtures/**"
