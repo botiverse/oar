@@ -62,6 +62,8 @@
 //! records. [`VoyageRecorder`] and [`read_voyage`] persist and replay the log.
 //! Treat logs as private, since they may contain prompts and tool output.
 #![forbid(unsafe_code)]
+mod approvals;
+pub use approvals::*;
 pub mod contracts;
 pub use contracts::*;
 mod error;

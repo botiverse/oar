@@ -2,7 +2,7 @@
 
 [中文快速开始](README.zh-CN.md) · [API map](API.md) · [Examples](examples) · [Upstream contracts](../../docs/spec/README.md)
 
-`oar-rs` provides the `oar` Rust library and command-line executable. It targets the `@botiverse/oar` 0.155.4 contracts and recordings at `f682de81`, with installation, login, control and experimental Codex updates through `99198b9a`. The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. The `dsh-sqlite` feature opts into bundled SQLite. The TLS stack can still require a C compiler in the default build.
+`oar-rs` provides the `oar` Rust library and command-line executable. It targets the `@botiverse/oar` 0.155.4 contracts and recordings at `f682de81`, with selected installation, login, control, Codex and ACP approval updates through `aea7f20f`. The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. The `dsh-sqlite` feature opts into bundled SQLite. The TLS stack can still require a C compiler in the default build.
 
 ## Try it offline
 
@@ -66,6 +66,22 @@ A successful control means the runtime accepted the input. Inspect `PromptRun` a
 - `observe` exposes pure and live projections for usage, conversation, tasks, progress, stall detection and session views. `open_voyage` and `read_voyage` use `oar-voyage/3`. Logs can contain source code, user text, images and native output even when known credentials are redacted. Store them as private data.
 - `agents::create_subagents` manages child sessions, concurrency, depth, followups, reports and shutdown. `serve_mcp_tools` exposes scoped host tools over loopback HTTP. `agents::serve_subagent_mcp` serves the delegation tools over stdio.
 - `RuntimeBackend`, `SessionAdapter` and `define_runtime` support application-defined runtimes. `scripted_runtime` supplies a deterministic test harness.
+
+### CodeBuddy approvals
+
+Set `SessionOptions::approvals` on each open, including resume. CodeBuddy is the only built-in runtime with a verified ACP approval channel. Other built-ins reject this option before launching a session.
+
+| Policy | CodeBuddy permission mode | When a tool requires permission |
+| --- | --- | --- |
+| `None` (default) | `bypassPermissions` | Retains unattended behavior. Use only in a trusted directory. |
+| `Some(ApprovalPolicy::Host)` | `default` | Waits for the host to call `Session::answer_approval`. |
+| `Some(ApprovalPolicy::Decline)` | `dontAsk` | Denies the operation. If the CLI still asks, OAR selects the unique one-time refusal or cancels. |
+
+Both explicit policies reject conflicting launch arguments, including `-y`, `--dangerously-skip-permissions`, `--allowedTools` and `--subagent-permission-mode`. Native tools that do not require permission can still run. Use a separate sandbox if you need filesystem or network isolation.
+
+In host mode, follow `session.raw_events(Some(&session.start()))` while the turn is running. A blocking wait for the turn alone can leave a tool waiting for you. Pass the type and native body of a `ToApp` request to `approval_of`. Show the action and choices, then answer using the **request ID**, which can differ from the tool call ID. `session.features().approvals` reports whether the control is active.
+
+`ApprovalDecision::AllowOnce` and `Reject { reason: None }` require one unambiguous native option. `Option { option_id }` selects the exact native ID and may grant lasting access. An unsupported choice leaves the request open. `Cancel` sends a cancellation. Remove a prompt on `AppRequestCancelled` and handle late answers as rejections. See the [stdio examples and regression tests](tests/acp_approvals.rs).
 
 ### Native Codex history and controls
 
@@ -143,7 +159,7 @@ cargo test --locked --test standalone
 
 ### Native CLI and SDK integration tests
 
-On Unix, opt-in tests run the vendor programs with disposable homes and local model servers. They open two separate Rust CLI processes, resume the saved conversation, check provider input and compare each JSONL record to the saved voyage. They then open a fresh session through the Rust API and exercise busy rejection, queueing, withdrawal when supported, cursor replay, interruption and disposal. The Codex tests specify a read-only sandbox. The model fixtures only call a local echo tool and Bottega's local conversation tool. No provider credentials are needed.
+On Unix, opt-in tests run the vendor programs with disposable homes and local model servers. They open two separate Rust CLI processes, resume the saved conversation, check provider input and compare each JSONL record to the saved voyage. They then open a fresh session through the Rust API and exercise busy rejection, queueing, withdrawal when supported, cursor replay, interruption and disposal. The Codex tests specify a read-only sandbox. The model fixtures exercise a local echo tool, Bottega's local conversation tool and a CodeBuddy write to a disposable directory. No provider credentials are needed.
 
 Use absolute paths to trusted installations. The test environment has a minimal `PATH`. For vendor executables distributed as scripts, set `OAR_TEST_NODE_BIN` to the interpreter directory needed by that executable. The versions below identify the local verification setup.
 
@@ -156,6 +172,7 @@ Use absolute paths to trusted installations. The test environment has a minimal 
 | `native_clients` | `OAR_TEST_ANTIGRAVITY_BIN` | Antigravity CLI 1.6.0 |
 | `native_clients` | `OAR_TEST_GROK_BIN` | Grok 1.0.112 |
 | `native_clients` | `OAR_TEST_KIMI_BIN` | Kimi Code 2.10.1 |
+| `native_clients` | `OAR_TEST_CODEBUDDY_BIN` | CodeBuddy 2.191.3 |
 | `native_clients` | `OAR_TEST_QWEN_BIN` | Qwen Code 0.30.6 |
 | `native_clients` | `OAR_TEST_BOTTEGA_BIN` | Bottega 0.3.0 |
 | `native_clients` | `OAR_TEST_PI_BIN` | Pi CLI 1.9.0 |
@@ -175,7 +192,7 @@ The OpenCode tests also check model discovery, replacement and appended system i
 
 ### TypeScript comparison
 
-For a direct comparison of session status, turn outcomes, tasks, conversation updates, usage, MCP startup and views, [build the TypeScript reference](scripts/README.md) in the isolated directory. The test reads the same record streams into both implementations and serializes Rust checkpoints between input updates. After setting the environment for all optional tests and preparing the reference, run
+For a direct comparison of session status, turn outcomes, approval prompts, tasks, conversation updates, usage, MCP startup and views, [build the TypeScript reference](scripts/README.md) in the isolated directory. The test reads the same record streams into both implementations and serializes Rust checkpoints between input updates. After setting the environment for all optional tests and preparing the reference, run
 
 ```sh
 cargo test --locked --test reference_views -- --ignored --nocapture

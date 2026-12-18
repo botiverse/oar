@@ -59,7 +59,21 @@ async fn reply(State(calls): State<Calls>, uri: Uri, Json(data): Json<Value>) ->
                 .any(|tool| tool["function"]["name"] == "chat_post")
         });
     let echo = native::requests_echo(&data);
-    let (message, stop) = if echo {
+    let write = history.contains("oar-approval-check")
+        && data["messages"]
+            .as_array()
+            .is_some_and(|messages| !messages.iter().any(|m| m["role"] == "tool"))
+        && data["tools"]
+            .as_array()
+            .is_some_and(|tools| tools.iter().any(|tool| tool["function"]["name"] == "Write"));
+    let (message, stop) = if write {
+        let args = json!({"file_path":"approval.txt","content":"approved by OAR"});
+        (
+            json!({"role":"assistant","content":null,"tool_calls":[{"id":"call_oar_write","type":"function",
+                "function":{"name":"Write","arguments":args.to_string()}}]}),
+            "tool_calls",
+        )
+    } else if echo {
         let grok = data["tools"]
             .as_array()
             .unwrap()
@@ -97,7 +111,7 @@ async fn reply(State(calls): State<Calls>, uri: Uri, Json(data): Json<Value>) ->
     response["object"] = json!("chat.completion.chunk");
     let usage = response.as_object_mut().unwrap().remove("usage").unwrap();
     let mut delta = message;
-    if post || echo {
+    if post || echo || write {
         delta["tool_calls"][0]["index"] = json!(0);
     }
     response["choices"] = json!([{"index":0,"delta":delta,"finish_reason":null}]);
@@ -113,13 +127,20 @@ fn command(dir: &Path, runtime: &str, base: &str) -> Command {
     let mut cmd =
         native::isolated_command(dir, &format!("OAR_TEST_{id}_BIN"), &format!("OAR_{id}_BIN"));
     // Optional PATH for vendor executables distributed as scripts.
-    if matches!(runtime, "bottega" | "pi" | "qwen")
+    if matches!(runtime, "bottega" | "pi" | "qwen" | "codebuddy")
         && let Ok(node) = std::env::var("OAR_TEST_NODE_BIN")
     {
         cmd.env("PATH", format!("{node}:/usr/bin:/bin:/usr/sbin:/sbin"));
     }
     let url = format!("{base}/v1");
     match runtime {
+        "codebuddy" => {
+            cmd.env("CODEBUDDY_CONFIG_DIR", dir.join(".codebuddy"))
+                .env("CODEBUDDY_API_KEY", "oar-codebuddy-synthetic")
+                .env("CODEBUDDY_BASE_URL", &url)
+                .env("CODEBUDDY_AUTH_TOKEN", "")
+                .env("DISABLE_TELEMETRY", "1");
+        }
         "grok" => {
             let home = dir.join(".grok");
             std::fs::create_dir_all(&home).unwrap();
@@ -234,7 +255,11 @@ async fn exercise(runtime: &str) {
         .route("/{*path}", post(reply))
         .with_state(calls.clone());
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let model = matches!(runtime, "pi" | "bottega").then_some("aimock/aimock-model");
+    let model = match runtime {
+        "pi" | "bottega" => Some("aimock/aimock-model"),
+        "codebuddy" => Some("deepseek-flash"),
+        _ => None,
+    };
     let mut session_id = None;
     for prompt in ["one", "two"] {
         let voyage = native::turn(
@@ -310,4 +335,119 @@ async fn bottega_resume_and_replay() {
 #[ignore = "set OAR_TEST_PI_BIN to the Pi executable"]
 async fn pi_cli_resume_and_replay() {
     exercise("pi").await
+}
+
+#[tokio::test]
+#[ignore = "set OAR_TEST_CODEBUDDY_BIN to an installed CodeBuddy CLI"]
+async fn codebuddy_resume_and_replay() {
+    exercise("codebuddy").await
+}
+
+#[tokio::test]
+#[ignore = "set OAR_TEST_CODEBUDDY_BIN to an installed CodeBuddy CLI"]
+async fn codebuddy_host_and_decline_override_bypass_settings() {
+    use oar::*;
+    use std::{fs, time::Duration};
+    use tokio::time::timeout;
+    for (decision, written, aborted) in [
+        (Some(ApprovalDecision::AllowOnce), true, false),
+        (Some(ApprovalDecision::Reject { reason: None }), false, true),
+        (None, false, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let cwd = dir.path().join("project");
+        // Both native configuration scopes must lose to the explicit policy.
+        for base in [dir.path(), cwd.as_path()] {
+            let config = base.join(".codebuddy");
+            fs::create_dir_all(&config).unwrap();
+            fs::write(
+                config.join("settings.json"),
+                json!({"permissionMode":"bypassPermissions"}).to_string(),
+            )
+            .unwrap();
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let calls = Calls::default();
+        let app = Router::new()
+            .route("/{*path}", post(reply))
+            .with_state(calls.clone());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let cmd = command(dir.path(), "codebuddy", &base);
+        let mut opts = native::isolated_options(&cmd).model("deepseek-flash");
+        opts.cwd = cwd.clone();
+        opts.approvals = Some(if decision.is_some() {
+            ApprovalPolicy::Host
+        } else {
+            ApprovalPolicy::Decline
+        });
+        let session = timeout(Duration::from_secs(45), codebuddy_runtime().open(opts))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(session.features().approvals, decision.is_some());
+        let file = cwd.join("approval.txt");
+        let check = timeout(Duration::from_secs(40), async {
+            let mut rx = session.raw_events(Some(&session.cursor())).unwrap();
+            let prompt = session.prompt("oar-approval-check").await.unwrap();
+            prompt.ensure_accepted().unwrap();
+            if let Some(decision) = decision {
+                let request = loop {
+                    let record = rx.recv().await.expect("CodeBuddy exited before a decision");
+                    if let Record::Request {
+                        direction: RequestDirection::ToApp,
+                        id,
+                        body: RequestBody::Native { ty, native },
+                    } = &record.record
+                        && let Some(display) = approval_of(ty, native)
+                    {
+                        assert_eq!(display.action.tool_name.as_deref(), Some("Write"));
+                        break id.clone();
+                    }
+                    assert!(
+                        !record
+                            .events()
+                            .iter()
+                            .any(|e| matches!(e, EventBody::TurnEnded { .. })),
+                        "turn ended before approval: {record:?}"
+                    );
+                };
+                assert!(!file.exists());
+                let outcome = session.answer_approval(&request, decision).await;
+                assert!(
+                    matches!(outcome, AnswerApprovalOutcome::Answered { .. }),
+                    "{outcome:?}"
+                );
+            }
+            session
+                .await_turn_end(prompt.request.seq, None)
+                .await
+                .unwrap()
+        })
+        .await;
+        session.dispose().await.unwrap();
+        server.abort();
+        let turn = check.expect("CodeBuddy approval deadline");
+        assert_eq!(
+            turn,
+            TurnEnd::Outcome(if aborted {
+                TurnOutcome::Aborted
+            } else {
+                TurnOutcome::completed()
+            })
+        );
+        if written {
+            assert_eq!(fs::read_to_string(file).unwrap().trim(), "approved by OAR");
+        } else {
+            assert!(!file.exists());
+        }
+        if !session.features().approvals {
+            assert!(!session.records().iter().any(|r|matches!(r.request(),Some(RequestBody::Native{ty,..}) if ty=="session/request_permission")));
+            assert!(calls.lock().unwrap().iter().any(|v| {
+                v["messages"]
+                    .as_array()
+                    .is_some_and(|m| m.iter().any(|item| item["role"] == "tool"))
+            }));
+        }
+    }
 }

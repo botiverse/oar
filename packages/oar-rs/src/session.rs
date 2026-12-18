@@ -62,6 +62,7 @@ pub struct SessionFeatures {
     pub compaction_by_response: bool,
     pub goals: bool,
     pub user_questions: bool,
+    pub approvals: bool,
     pub native_session_file: bool,
     pub resources: bool,
     pub last_model_request: bool,
@@ -167,6 +168,18 @@ pub trait SessionAdapter: std::any::Any + Send + Sync + 'static {
     }
     async fn query(&self, _query: SessionQuery) -> Result<Option<Value>> {
         Ok(None)
+    }
+    /// Settle a pending approval and return the recorded, redacted response.
+    async fn answer_approval(
+        &self,
+        id: &str,
+        _decision: ApprovalDecision,
+    ) -> AnswerApprovalOutcome {
+        AnswerApprovalOutcome::rejected(
+            id,
+            AnswerApprovalRejectionCode::Unsupported,
+            "host approvals are unavailable",
+        )
     }
     /// Return the public (redacted) version of the native reply, or a rejection.
     async fn answer(&self, _id: &str, _answer: UserQuestionAnswer) -> Result<Value> {
@@ -686,6 +699,54 @@ impl Session {
     }
     pub async fn context_breakdown(&self) -> Result<Option<Value>> {
         self.query(SessionQuery::ContextBreakdown).await
+    }
+    /// Answer a pending native permission request. A rejected ambiguous decision
+    /// leaves the request open so the host can choose an exact ID or cancel.
+    ///
+    /// With [`ApprovalPolicy::Host`], handle [`Session::raw_events`] while
+    /// the turn runs. Use the request ID, not the tool call ID. For example,
+    /// a host that cannot display a permission prompt can cancel it safely.
+    ///
+    /// ```
+    /// use oar::{approval_of, AnswerApprovalOutcome, ApprovalDecision, RawEvent,
+    ///           Record, RequestBody, RequestDirection, Session};
+    ///
+    /// async fn cancel_if_unattended(session: &Session, event: &RawEvent)
+    ///     -> Option<AnswerApprovalOutcome>
+    /// {
+    ///     let Record::Request {
+    ///         id, direction: RequestDirection::ToApp,
+    ///         body: RequestBody::Native { ty, native },
+    ///     } = &event.record else { return None };
+    ///     let _prompt = approval_of(ty, native)?;
+    ///     Some(session.answer_approval(id, ApprovalDecision::Cancel).await)
+    /// }
+    /// ```
+    pub async fn answer_approval(
+        &self,
+        request_id: &str,
+        decision: ApprovalDecision,
+    ) -> AnswerApprovalOutcome {
+        use AnswerApprovalRejectionCode as Code;
+        if !self.features().approvals {
+            return AnswerApprovalOutcome::rejected(
+                request_id,
+                Code::Unsupported,
+                "approvals require host mode",
+            );
+        }
+        if self.0.shutdown.is_cancelled() {
+            return AnswerApprovalOutcome::rejected(request_id, Code::Disposed, "session disposed");
+        }
+        if let Some(ResponseBody::Rejected { code, reason, .. }) = self.0.kernel.unreachable() {
+            let code = if code == RejectionCode::RuntimeExited {
+                Code::RuntimeExited
+            } else {
+                Code::Disposed
+            };
+            return AnswerApprovalOutcome::rejected(request_id, code, reason);
+        }
+        self.0.driver.answer_approval(request_id, decision).await
     }
     pub async fn answer_question(
         &self,

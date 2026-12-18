@@ -250,6 +250,14 @@ pub struct RuntimeInfo {
     pub versions: Vec<VersionCapabilities>,
 }
 impl RuntimeInfo {
+    pub(crate) fn check_approvals(&self, options: &SessionOptions) -> Result<()> {
+        if options.approvals.is_some()
+            && let Some(reason) = self.refused_session_options.get("approvals")
+        {
+            return Err(Error::unsupported("approvals", reason));
+        }
+        Ok(())
+    }
     pub fn capabilities_for(&self, version: Option<&str>) -> &SessionCapabilityDeclaration {
         if self.id == "opencode" {
             return version

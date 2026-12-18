@@ -137,6 +137,79 @@ async fn opencode(p: &mut Prepared, v2: bool, o: &SessionOptions) -> Result<()> 
     }
     Ok(())
 }
+
+// CodeBuddy accepts camelCase aliases even for flags that OAR passes in
+// kebab-case. Normalize only the name, keeping the original argv for launch.
+fn check_codebuddy_args(o: &SessionOptions) -> Result<()> {
+    let flags: Vec<String> = o
+        .launch_args
+        .iter()
+        .map(|arg| {
+            let flag = arg.split('=').next().unwrap_or_default();
+            if !flag.starts_with("--") {
+                return flag.to_owned();
+            }
+            let mut name = String::with_capacity(flag.len());
+            for c in flag.chars() {
+                if c.is_ascii_uppercase() {
+                    name.push('-');
+                }
+                name.push(c.to_ascii_lowercase());
+            }
+            name
+        })
+        .collect();
+    // These optional CLI overrides can pre-authorize tools or change the
+    // policy of child agents. Keep them available for unattended sessions.
+    if o.approvals.is_some() {
+        managed_args(
+            &flags,
+            &[
+                "-y",
+                "--dangerously-skip-permissions",
+                "--subagent-permission-mode",
+                "--allowed-tools",
+            ],
+        )?;
+    }
+    managed_args(
+        &flags,
+        &[
+            "--acp",
+            "--acp-transport",
+            "--serve",
+            "--print",
+            "-p",
+            "--input-format",
+            "--output-format",
+            "--resume",
+            "-r",
+            "--continue",
+            "-c",
+            "--session-id",
+            "--fork-session",
+            "--permission-mode",
+            "--permission-mode-before-plan",
+            "--permission",
+            "--disallowed-tools",
+            "--model",
+            "-m",
+            "--system-prompt",
+            "--system-prompt-file",
+            "--append-system-prompt",
+            "--append-system-prompt-file",
+            "--",
+            "--prompt",
+            "--json",
+            "--effort",
+            "--auth-setup",
+            "--cwd",
+            "--provider",
+            "acp",
+        ],
+    )
+}
+
 pub(super) async fn prepare(
     runtime: &str,
     ins: &Installation,
@@ -200,6 +273,9 @@ pub(super) async fn prepare(
             .is_some_and(|line| line.major == 2);
         opencode(&mut p, v2, o).await?
     }
+    if runtime == "codebuddy" {
+        check_codebuddy_args(o)?;
+    }
     if runtime == "dim" {
         let mut flags = vec!["runtime".to_string(), "list".into()];
         let mut args = o.launch_args.iter();
@@ -238,7 +314,15 @@ pub(super) async fn prepare(
             "--dangerously-skip-permissions",
             "--process-per-session",
         ],
-        "codebuddy" => &["--acp", "--permission-mode", "bypassPermissions"],
+        "codebuddy" => &[
+            "--acp",
+            "--permission-mode",
+            match o.approvals {
+                Some(ApprovalPolicy::Host) => "default",
+                Some(ApprovalPolicy::Decline) => "dontAsk",
+                None => "bypassPermissions",
+            },
+        ],
         "oi" if o.native_permissions.is_none() => &["rpc", "--yolo"],
         "oi" => &["rpc"],
         "vibe" => &[],
@@ -271,7 +355,7 @@ pub(super) async fn prepare(
     if matches!(runtime, "codebuddy" | "minimax-code") {
         p.files = prompt_files(&mut launch.args, o)?;
     }
-    if matches!(runtime, "codebuddy" | "dim")
+    if runtime == "dim"
         && o.launch_args.iter().any(|a| {
             matches!(
                 a.split('=').next(),

@@ -1,6 +1,6 @@
 # Public entry points
 
-This maps 119 distinct JavaScript value exports in `@botiverse/oar 0.155.4` to Rust imports. Each value appears under its first entry point. The import test checks public visibility. See [the verification notes](README.md#verification) for behavioral coverage.
+This maps 120 distinct JavaScript value exports in `@botiverse/oar 0.155.4` to Rust imports. Each value appears under its first entry point. The import test checks public visibility. See [the verification notes](README.md#verification) for behavioral coverage.
 
 The JavaScript-only exports `createPiProviderAuth`, `cursorNativeEnvironment`, `runCursorChild` are excluded. The Rust adapter uses the Pi CLI over RPC. Cursor and DSH require host configuration. See [runtime integrations](README.md#runtime-integrations) for the supported modes.
 
@@ -25,6 +25,7 @@ Rust represents optional operations as methods returning typed results. The erro
 | `.` | `antigravityRuntime` | `oar::antigravity_runtime` |
 | `.` | `appRequestKind` | `oar::app_request_kind` |
 | `.` | `appRequestText` | `oar::app_request_text` |
+| `.` | `approvalOf` | `oar::approval_of` |
 | `.` | `awaitIdle` | `oar::await_idle` |
 | `.` | `awaitTurnEnd` | `oar::await_turn_end` |
 | `.` | `bottegaRuntime` | `oar::bottega_runtime` |

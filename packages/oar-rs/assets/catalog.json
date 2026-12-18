@@ -93,6 +93,7 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
       },
       "mcpToolsListChanged": "none",
@@ -144,6 +145,7 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
         },
         "manualCompaction": {
@@ -615,6 +617,7 @@
         "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "bottega asks no approvals and has no permission or sandbox settings for a session to inherit",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "modelRequests": "bottega serve reports no provider request; this adapter has none to keep",
         "userQuestions": "bottega's agent asks through the conversation, not a question a host answers"
       },
@@ -670,6 +673,7 @@
           "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "bottega asks no approvals and has no permission or sandbox settings for a session to inherit",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "modelRequests": "bottega serve reports no provider request; this adapter has none to keep",
           "userQuestions": "bottega's agent asks through the conversation, not a question a host answers"
         },
@@ -1587,7 +1591,8 @@
         "nativeMemoryDefault": "Claude Code has no configuration layer below user settings for a soft native-memory default",
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
-        "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings"
+        "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control"
       },
       "resumedSessionOptions": {
         "systemPrompt": {
@@ -1630,6 +1635,7 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "modelRequests": "Claude model request capture needs a verified installation of 2.1.274 or later",
           "userQuestions": "Claude user questions need a verified installation of 2.1.274 or later"
         },
@@ -1661,7 +1667,8 @@
               "nativeMemoryDefault": "Claude Code has no configuration layer below user settings for a soft native-memory default",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
-              "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings"
+              "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control"
             },
             "steer": true,
             "images": true,
@@ -1694,7 +1701,8 @@
               "nativeMemoryDefault": "Claude Code has no configuration layer below user settings for a soft native-memory default",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
-              "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings"
+              "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control"
             },
             "steer": true,
             "images": true,
@@ -1729,7 +1737,8 @@
               "nativeMemoryDefault": "Claude Code has no configuration layer below user settings for a soft native-memory default",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
-              "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings"
+              "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control"
             },
             "steer": true,
             "images": true,
@@ -1769,7 +1778,8 @@
               "nativeMemoryDefault": "Claude Code has no configuration layer below user settings for a soft native-memory default",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
-              "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings"
+              "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control"
             },
             "steer": true,
             "images": true,
@@ -1861,7 +1871,8 @@
         "userConfiguration": "codex isolated homes can persist temporary history paths in the shared index, breaking resume after cleanup; user-configuration exclusion is not supported",
         "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
-        "maxTokens": "This adapter has no verified per-session output token limit"
+        "maxTokens": "This adapter has no verified per-session output token limit",
+        "approvals": "Codex approval requests are not yet exposed through Session.answerApproval"
       },
       "resumedSessionOptions": {
         "systemPrompt": {
@@ -1901,6 +1912,7 @@
           "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
+          "approvals": "Codex approval requests are not yet exposed through Session.answerApproval",
           "userQuestions": "Codex user questions need a verified installation of 0.107.0 or later",
           "ephemeral": "Codex ephemeral sessions need a verified installation of 0.169.0 or later"
         },
@@ -1928,6 +1940,7 @@
               "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
+              "approvals": "Codex approval requests are not yet exposed through Session.answerApproval",
               "ephemeral": "Codex ephemeral sessions need a verified installation of 0.169.0 or later"
             },
             "steer": true,
@@ -1954,6 +1967,7 @@
               "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
+              "approvals": "Codex approval requests are not yet exposed through Session.answerApproval",
               "ephemeral": "Codex ephemeral sessions need a verified installation of 0.169.0 or later"
             },
             "steer": true,
@@ -1987,6 +2001,7 @@
               "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
+              "approvals": "Codex approval requests are not yet exposed through Session.answerApproval",
               "ephemeral": "Codex ephemeral sessions need a verified installation of 0.169.0 or later"
             },
             "steer": true,
@@ -2020,6 +2035,7 @@
               "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
+              "approvals": "Codex approval requests are not yet exposed through Session.answerApproval",
               "ephemeral": "Codex ephemeral sessions need a verified installation of 0.169.0 or later"
             },
             "steer": true,
@@ -2056,7 +2072,8 @@
               "userConfiguration": "codex isolated homes can persist temporary history paths in the shared index, breaking resume after cleanup; user-configuration exclusion is not supported",
               "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
-              "maxTokens": "This adapter has no verified per-session output token limit"
+              "maxTokens": "This adapter has no verified per-session output token limit",
+              "approvals": "Codex approval requests are not yet exposed through Session.answerApproval"
             },
             "steer": true,
             "images": true,
@@ -2307,6 +2324,7 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
       },
       "operations": [
@@ -2346,6 +2364,7 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
         },
         "manualCompaction": {
@@ -2411,6 +2430,7 @@
         "endTurnProcessesOnAbort": "DSH cancellation leaves background jobs alive; selected Linux jobs can be killed natively, but complete per-turn process cleanup is not verified",
         "nativeMemoryDefault": "DSH exposes no verified below-user default layer for background auto-memory",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
         "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence"
       },
@@ -2466,6 +2486,7 @@
           "endTurnProcessesOnAbort": "DSH cancellation leaves background jobs alive; selected Linux jobs can be killed natively, but complete per-turn process cleanup is not verified",
           "nativeMemoryDefault": "DSH exposes no verified below-user default layer for background auto-memory",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
           "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
           "sessionLogUpload": "DSH session-log upload control requires a verified version of 0.2.1-rc.5 or later",
@@ -2506,6 +2527,7 @@
               "endTurnProcessesOnAbort": "DSH cancellation leaves background jobs alive; selected Linux jobs can be killed natively, but complete per-turn process cleanup is not verified",
               "nativeMemoryDefault": "DSH exposes no verified below-user default layer for background auto-memory",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
               "additionalDirectories": "DSH versions below 0.2.2-rc.3 have no session-scoped registerWritableRoot that preserves the existing sandbox policy",
@@ -2551,6 +2573,7 @@
               "endTurnProcessesOnAbort": "DSH cancellation leaves background jobs alive; selected Linux jobs can be killed natively, but complete per-turn process cleanup is not verified",
               "nativeMemoryDefault": "DSH exposes no verified below-user default layer for background auto-memory",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
               "additionalDirectories": "DSH versions below 0.2.2-rc.3 have no session-scoped registerWritableRoot that preserves the existing sandbox policy"
@@ -2594,6 +2617,7 @@
               "endTurnProcessesOnAbort": "DSH cancellation leaves background jobs alive; selected Linux jobs can be killed natively, but complete per-turn process cleanup is not verified",
               "nativeMemoryDefault": "DSH exposes no verified below-user default layer for background auto-memory",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
               "additionalDirectories": "DSH versions below 0.2.2-rc.3 have no session-scoped registerWritableRoot that preserves the existing sandbox policy"
@@ -2637,6 +2661,7 @@
               "endTurnProcessesOnAbort": "DSH cancellation leaves background jobs alive; selected Linux jobs can be killed natively, but complete per-turn process cleanup is not verified",
               "nativeMemoryDefault": "DSH exposes no verified below-user default layer for background auto-memory",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence"
             },
@@ -2682,6 +2707,7 @@
               "endTurnProcessesOnAbort": "DSH cancellation leaves background jobs alive; selected Linux jobs can be killed natively, but complete per-turn process cleanup is not verified",
               "nativeMemoryDefault": "DSH exposes no verified below-user default layer for background auto-memory",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence"
             },
@@ -2782,6 +2808,7 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
       },
       "operations": [
@@ -2828,6 +2855,7 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
         },
         "manualCompaction": {
@@ -2896,6 +2924,7 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
       },
       "mcpToolsListChanged": "none",
@@ -2940,6 +2969,7 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
         },
         "manualCompaction": {
@@ -2978,6 +3008,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             },
             "manualCompaction": {
@@ -3023,6 +3054,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             },
             "manualCompaction": {
@@ -3069,6 +3101,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             },
             "manualCompaction": {
@@ -3167,6 +3200,7 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
       },
       "mcpToolsListChanged": "none",
@@ -3212,6 +3246,7 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
           "appendSystemPrompt": "kimi acp has no per-session system prompt append input; its launcher does not forward --agent-file or --agent"
         },
@@ -3252,6 +3287,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "appendSystemPrompt": "kimi acp has no per-session system prompt append input; its launcher does not forward --agent-file or --agent"
             },
@@ -3295,6 +3331,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "appendSystemPrompt": "kimi acp has no per-session system prompt append input; its launcher does not forward --agent-file or --agent"
             },
@@ -3324,6 +3361,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "resumeCwdPageTimeoutMs": "Kimi probes KAP first and cannot guarantee a paged directory check"
             },
@@ -3376,6 +3414,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "resumeCwdPageTimeoutMs": "Kimi probes KAP first and cannot guarantee a paged directory check"
             },
@@ -3439,7 +3478,8 @@
         "nativeMemoryDefault": "Muse Code has no verified lowest-layer settings seam for disabling background memory below user configuration",
         "sessionLogUpload": "This adapter has no verified switch to stop vendor log upload separate from model requests; OAR never mutates Contributor mode",
         "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
-        "maxTokens": "Muse Code MSP exposes no per-session output token cap"
+        "maxTokens": "Muse Code MSP exposes no per-session output token cap",
+        "approvals": "Muse Code approvals are not yet exposed through Session.answerApproval"
       },
       "operations": [
         "skills",
@@ -3487,7 +3527,8 @@
           "nativeMemoryDefault": "Muse Code has no verified lowest-layer settings seam for disabling background memory below user configuration",
           "sessionLogUpload": "This adapter has no verified switch to stop vendor log upload separate from model requests; OAR never mutates Contributor mode",
           "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
-          "maxTokens": "Muse Code MSP exposes no per-session output token cap"
+          "maxTokens": "Muse Code MSP exposes no per-session output token cap",
+          "approvals": "Muse Code approvals are not yet exposed through Session.answerApproval"
         }
       },
       "versions": []
@@ -3655,6 +3696,7 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
       },
       "mcpToolsListChanged": "full",
@@ -3697,6 +3739,7 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
         }
       },
@@ -3726,6 +3769,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "fork": "OAR has not verified a native copy of a saved OpenCode v1 session",
               "additionalDirectories": "opencode v1 ACP exposes no additional workspace directory setting"
@@ -3761,6 +3805,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "fork": "OAR has not verified a native copy of a saved OpenCode v1 session",
               "additionalDirectories": "opencode v1 ACP exposes no additional workspace directory setting"
@@ -3803,6 +3848,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "fork": "OAR has not verified a native copy of a saved OpenCode v1 session",
               "additionalDirectories": "opencode v1 ACP exposes no additional workspace directory setting"
@@ -3841,6 +3887,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "appendSystemPrompt": "opencode 2.0.0 does not load configured instructions; 2.0.30 or later does",
               "systemPrompt": "opencode 2.0.0 cannot list its agents without the shared background service; 2.2.0 or later can"
@@ -3875,6 +3922,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "appendSystemPrompt": "opencode 2.0.22 does not load configured instructions; 2.0.30 or later does",
               "systemPrompt": "opencode 2.0.22 cannot list its agents without the shared background service; 2.2.0 or later can"
@@ -3913,6 +3961,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "appendSystemPrompt": "opencode 2.0.26 does not load configured instructions; 2.0.30 or later does",
               "systemPrompt": "opencode 2.0.26 cannot list its agents without the shared background service; 2.2.0 or later can"
@@ -3951,6 +4000,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "appendSystemPrompt": "opencode 2.0.27 does not load configured instructions; 2.0.30 or later does",
               "systemPrompt": "opencode 2.0.27 cannot list its agents without the shared background service; 2.2.0 or later can"
@@ -3989,6 +4039,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "systemPrompt": "opencode 2.0.30 cannot list its agents without the shared background service; 2.2.0 or later can"
             },
@@ -4026,6 +4077,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             },
             "manualCompaction": {
@@ -4065,6 +4117,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             },
             "manualCompaction": {
@@ -4106,6 +4159,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             },
             "manualCompaction": {
@@ -4133,6 +4187,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             }
           }
@@ -4621,6 +4676,7 @@
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userConfiguration": "Pi CLI RPC cannot exclude selected user configuration",
         "modelRequests": "Pi CLI RPC does not expose the provider request",
         "mcpServers": "Pi CLI RPC has no host MCP registration without an SDK extension"
@@ -4675,6 +4731,7 @@
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userConfiguration": "Pi CLI RPC cannot exclude selected user configuration",
           "modelRequests": "Pi CLI RPC does not expose the provider request",
           "mcpServers": "Pi CLI RPC has no host MCP registration without an SDK extension"
@@ -4927,6 +4984,7 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
       },
       "resumedSessionOptions": {
@@ -4970,6 +5028,7 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
           "nativeMemoryDefault": "Qwen below 0.26.0 has no verified system-defaults memory toggle; 0.26.0 or later is required"
         },
@@ -5003,6 +5062,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
               "nativeMemoryDefault": "Qwen below 0.26.0 has no verified system-defaults memory toggle; 0.26.0 or later is required"
             },
@@ -5041,6 +5101,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             },
             "manualCompaction": {
@@ -5081,6 +5142,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             },
             "manualCompaction": {
@@ -5124,6 +5186,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             },
             "manualCompaction": {
@@ -5180,6 +5243,7 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
       },
       "operations": [
@@ -5223,6 +5287,7 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
         },
         "manualCompaction": {
@@ -5264,6 +5329,7 @@
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
               "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+              "approvals": "This adapter has no verified non-bypass approval path for host control",
               "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
             },
             "manualCompaction": {
@@ -5333,7 +5399,8 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+        "approvals": "This adapter has no verified non-bypass approval path for host control"
       },
       "operations": [
         "skills",
@@ -5380,7 +5447,8 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+          "approvals": "This adapter has no verified non-bypass approval path for host control"
         }
       },
       "versions": []
@@ -5421,6 +5489,7 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
       },
       "resumedSessionOptions": {
@@ -5466,6 +5535,7 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
         }
       },
@@ -5495,7 +5565,8 @@
         "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "Bub's tools run without permission prompts; it has no native permission mode to inherit",
-        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+        "approvals": "This adapter has no verified non-bypass approval path for host control"
       },
       "operations": [
         "skills",
@@ -5532,7 +5603,8 @@
           "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "Bub's tools run without permission prompts; it has no native permission mode to inherit",
-          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+          "approvals": "This adapter has no verified non-bypass approval path for host control"
         },
         "manualCompaction": {
           "kind": "unsupported",
@@ -5565,7 +5637,8 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+        "approvals": "This adapter has no verified non-bypass approval path for host control"
       },
       "operations": [
         "skills",
@@ -5600,7 +5673,8 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+          "approvals": "This adapter has no verified non-bypass approval path for host control"
         }
       },
       "versions": []
@@ -5629,7 +5703,8 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter sets Dim's full-access mode; inheriting the native permission mode is unverified",
-        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+        "approvals": "This adapter has no verified non-bypass approval path for host control"
       },
       "operations": [
         "skills",
@@ -5666,7 +5741,8 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter sets Dim's full-access mode; inheriting the native permission mode is unverified",
-          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+          "approvals": "This adapter has no verified non-bypass approval path for host control"
         },
         "manualCompaction": {
           "kind": "unsupported",
@@ -5698,7 +5774,8 @@
         "ephemeral": "fx saves every ACP session it creates; it has no ephemeral session over ACP",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "fork": "fx advertises no session/fork",
-        "userQuestions": "This adapter has no verified way for a host to answer fx's ask_user_question tool"
+        "userQuestions": "This adapter has no verified way for a host to answer fx's ask_user_question tool",
+        "approvals": "This adapter has no verified non-bypass approval path for host control"
       },
       "operations": [
         "skills",
@@ -5734,7 +5811,8 @@
           "ephemeral": "fx saves every ACP session it creates; it has no ephemeral session over ACP",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "fork": "fx advertises no session/fork",
-          "userQuestions": "This adapter has no verified way for a host to answer fx's ask_user_question tool"
+          "userQuestions": "This adapter has no verified way for a host to answer fx's ask_user_question tool",
+          "approvals": "This adapter has no verified non-bypass approval path for host control"
         },
         "manualCompaction": {
           "kind": "unsupported",
@@ -5766,7 +5844,8 @@
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
         "fork": "MiniMax Code advertises session/fork, but this adapter has not verified it against a live mcode acp",
-        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+        "approvals": "This adapter has no verified non-bypass approval path for host control"
       },
       "resumedSessionOptions": {
         "appendSystemPrompt": {
@@ -5811,7 +5890,8 @@
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
           "fork": "MiniMax Code advertises session/fork, but this adapter has not verified it against a live mcode acp",
-          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+          "approvals": "This adapter has no verified non-bypass approval path for host control"
         },
         "manualCompaction": {
           "kind": "unsupported",
@@ -5842,6 +5922,7 @@
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
         "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "effort": "morph has no reasoning effort control"
       },
       "operations": [
@@ -5876,6 +5957,7 @@
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
           "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "effort": "morph has no reasoning effort control"
         }
       },
@@ -5904,6 +5986,7 @@
         "maxTokens": "oi sets its output token cap only in its config (max_tokens), not per session over ACP",
         "fork": "oi advertises no session/fork",
         "userQuestions": "This adapter has no verified way for a host to answer oi's questions",
+        "approvals": "This adapter has no verified non-bypass approval path for host control",
         "effort": "oi does not confirm reasoning effort over ACP"
       },
       "operations": [
@@ -5940,6 +6023,7 @@
           "maxTokens": "oi sets its output token cap only in its config (max_tokens), not per session over ACP",
           "fork": "oi advertises no session/fork",
           "userQuestions": "This adapter has no verified way for a host to answer oi's questions",
+          "approvals": "This adapter has no verified non-bypass approval path for host control",
           "effort": "oi does not confirm reasoning effort over ACP"
         },
         "manualCompaction": {
@@ -6038,7 +6122,8 @@
         "maxTokens": "Vibe's max_tokens caps a whole run's cumulative output, not one request",
         "nativePermissions": "OAR answers Vibe's session/request_permission itself, so native permission policy cannot be inherited",
         "userQuestions": "Vibe disables its interactive tools unless the ACP client declares elicitation.form, which OAR does not",
-        "endTurnProcessesOnAbort": "Vibe runs each tool command in a process of its own; OAR has not verified reading and ending one aborted turn's processes while its session stays usable"
+        "endTurnProcessesOnAbort": "Vibe runs each tool command in a process of its own; OAR has not verified reading and ending one aborted turn's processes while its session stays usable",
+        "approvals": "This adapter has no verified non-bypass approval path for host control"
       },
       "operations": [
         "skills",
@@ -6085,7 +6170,8 @@
           "maxTokens": "Vibe's max_tokens caps a whole run's cumulative output, not one request",
           "nativePermissions": "OAR answers Vibe's session/request_permission itself, so native permission policy cannot be inherited",
           "userQuestions": "Vibe disables its interactive tools unless the ACP client declares elicitation.form, which OAR does not",
-          "endTurnProcessesOnAbort": "Vibe runs each tool command in a process of its own; OAR has not verified reading and ending one aborted turn's processes while its session stays usable"
+          "endTurnProcessesOnAbort": "Vibe runs each tool command in a process of its own; OAR has not verified reading and ending one aborted turn's processes while its session stays usable",
+          "approvals": "This adapter has no verified non-bypass approval path for host control"
         },
         "manualCompaction": {
           "kind": "unsupported",

@@ -6,6 +6,7 @@ use super::{
 use crate::process::Launch;
 use parking_lot::Mutex;
 use std::{collections::HashSet, sync::Arc, time::Duration};
+pub(super) mod approvals;
 mod compaction;
 mod config;
 mod failure;
@@ -65,26 +66,6 @@ fn notifications(runtime: &str, installation: &Installation) -> wire::Filter {
         }
         Some(p)
     })
-}
-fn permission(p: &Value, inherit: bool) -> Value {
-    let opts = list(&p["options"]);
-    let find = |kind: &str| {
-        opts.iter()
-            .find(|o| o["kind"] == kind)
-            .and_then(|o| text(o, "optionId"))
-    };
-    let selected = if inherit {
-        find("reject_once").filter(|id| {
-            !id.trim().is_empty() && opts.iter().filter(|o| o["optionId"] == *id).count() == 1
-        })
-    } else {
-        find("allow_always").or_else(|| find("allow_once"))
-    };
-    if let Some(id) = selected {
-        json!({"outcome":{"outcome":"selected","optionId":id}})
-    } else {
-        json!({"outcome":{"outcome":"cancelled"}})
-    }
 }
 pub fn mcp_server(s: &McpServer) -> Value {
     let pairs: Vec<_> = s
@@ -261,9 +242,12 @@ pub(super) async fn connect(
     let terminals = Arc::new(Terminals::new(o, matches!(runtime, "devin" | "grok")));
     let mut options = WireOptions::new(Codec::Rpc);
     options.filter = Some(notifications(runtime, ins));
-    let inherit = o.native_permissions.is_some();
+    options.host_approvals = o.approvals == Some(ApprovalPolicy::Host);
+    // Only the default unattended policy can auto-approve a permission request.
+    let decline = o.approvals.is_some() || o.native_permissions.is_some();
     options.reply = Arc::new(move |method, p| {
-        (method == "session/request_permission").then(|| json!({"result":permission(p,inherit)}))
+        (method == crate::approvals::PERMISSION_METHOD)
+            .then(|| json!({"result":approvals::automatic(p,decline)}))
     });
     let host = terminals.clone();
     options.asynchronous = Some(Arc::new(move |method, p| {
@@ -494,6 +478,7 @@ async fn open_session(
     if !RUNTIMES.contains(&runtime) {
         return Err(Error::UnknownRuntime(runtime.into()));
     }
+    catalog().runtimes[runtime].check_approvals(&o)?;
     let normalized;
     let installation = if runtime == "opencode" {
         let release = opencode::release(installation, &o).await?;
@@ -712,6 +697,7 @@ impl Driver {
             }
             return Err(e);
         }
+        self.wire.clear_approvals();
         let weak = Arc::downgrade(&self.wire);
         let active = self.active.clone();
         tokio::spawn(async move {
@@ -735,6 +721,7 @@ impl SessionAdapter for Driver {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             steer: self.steer,
+            approvals: self.wire.host_approvals(),
             compact: self.runtime == "grok" || self.v2,
             compaction_by_response: self.runtime == "grok" || self.v2,
             resources: true,
@@ -858,7 +845,11 @@ impl SessionAdapter for Driver {
             _ => Err(Error::unsupported("control", "unsupported ACP control")),
         }
     }
+    async fn answer_approval(&self, id: &str, decision: ApprovalDecision) -> AnswerApprovalOutcome {
+        self.wire.answer_approval(id, decision)
+    }
     async fn close(&self) -> Result<Option<ResponseBody>> {
+        self.wire.clear_approvals();
         self.wire.capture_descendants().await;
         if self.active.lock().live() {
             let _ = self.abort(false).await;

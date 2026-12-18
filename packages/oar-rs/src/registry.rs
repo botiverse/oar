@@ -195,6 +195,7 @@ impl Runtime {
         }
     }
     pub async fn open(&self, options: SessionOptions) -> Result<Session> {
+        self.check_approvals(&options)?;
         let i = self
             .probe(&ProbeOptions {
                 env: options.env.clone(),
@@ -225,6 +226,7 @@ impl Runtime {
         options: SessionOptions,
     ) -> Result<Session> {
         options.validate()?;
+        self.check_approvals(&options)?;
         if !installation.is_available() {
             return Err(Error::Unavailable(match installation {
                 Installation::Unsupported { reason, .. } => reason.clone(),
@@ -305,6 +307,8 @@ impl From<testing::ScriptedRuntime> for Runtime {
     fn from(r: testing::ScriptedRuntime) -> Self {
         let info = RuntimeInfo {
             id: r.id.clone(),
+            refused_session_options: [("approvals".into(), testing::APPROVAL_REFUSAL.into())]
+                .into(),
             execution: Some("in_process".into()),
             operations: vec!["installation".into(), "listModels".into(), "session".into()],
             capabilities: SessionCapabilityDeclaration {

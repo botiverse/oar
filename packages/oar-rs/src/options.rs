@@ -194,6 +194,10 @@ pub struct SessionOptions {
     pub session_log_upload: Option<String>,
     pub native_permissions: Option<String>,
     pub user_questions: Option<String>,
+    /// Explicit native approval handling. Only CodeBuddy currently supports it.
+    /// Only omission selects the default. Explicit null is invalid.
+    #[serde(default, deserialize_with = "crate::contracts::present")]
+    pub approvals: Option<ApprovalPolicy>,
 }
 impl std::fmt::Debug for SessionOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -243,6 +247,7 @@ impl SessionOptions {
             session_log_upload: None,
             native_permissions: None,
             user_questions: None,
+            approvals: None,
         }
     }
     pub fn on_open_step(mut self, observer: impl Fn(OpenStep) + Send + Sync + 'static) -> Self {

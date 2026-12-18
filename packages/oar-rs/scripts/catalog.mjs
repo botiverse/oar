@@ -3,7 +3,7 @@ import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const base=resolve(process.env.OAR_REFERENCE_DIR || '.work/reference','git');
-const dir='../../packages/oar/src';
+const dir=resolve(process.env.OAR_REFERENCE_SOURCE || '../oar','src');
 const load=p=>import(pathToFileURL(resolve(base,'dist',p+'.js')));
 const read=path=>readFileSync(path,'utf8');
 const version=JSON.parse(read(resolve(base,'package.json'))).version;

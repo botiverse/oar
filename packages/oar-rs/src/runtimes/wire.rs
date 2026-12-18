@@ -1,6 +1,7 @@
 //! One reader per native subprocess. Responses are routed before waking
 //! callers, so notifications in the same OS read keep their wire positions.
-use super::{identifier, text};
+use super::{acp::approvals::Approvals, identifier, text};
+use crate::approvals::PERMISSION_METHOD;
 use crate::{
     process::{DiagnosticTail, Launch, Message, Process},
     *,
@@ -79,6 +80,7 @@ pub struct WireOptions {
     pub filter: Option<Filter>,
     pub reply: Callback,
     pub question: Option<Callback>,
+    pub host_approvals: bool,
     pub notice: Option<Hook>,
     pub asynchronous: Option<AsyncCallback>,
 }
@@ -93,6 +95,7 @@ impl WireOptions {
             filter: None,
             reply: Arc::new(|_, _| None),
             question: None,
+            host_approvals: false,
             notice: None,
             asynchronous: None,
         }
@@ -102,6 +105,7 @@ enum Ingress {
     Packet(Packet),
     Request(String, String, Value, RecordAt),
     Answer(String, Value, RecordAt),
+    Cancelled(FrameBody, RecordAt),
     Exit(process::Exit),
 }
 #[derive(Default)]
@@ -110,6 +114,7 @@ struct Sink {
     kernel: Option<SessionKernel>,
     projector: Option<Box<dyn Projector>>,
     pending: Vec<Ingress>,
+    approvals: Option<Box<Approvals>>,
 }
 impl Sink {
     fn publish(&mut self, entry: Ingress) {
@@ -125,6 +130,18 @@ impl Sink {
                 let mut events = projector.project(&mut p);
                 if let Some(request_id) = p.cancelled_request.take() {
                     events.push(EventBody::AppRequestCancelled { request_id })
+                }
+                // A child turn end must not cancel a parent's pending requests.
+                if let Some(approvals) = &mut self.approvals
+                    && p.at
+                        .session_id
+                        .as_deref()
+                        .is_none_or(|id| id == kernel.id())
+                    && events
+                        .iter()
+                        .any(|e| matches!(e, EventBody::TurnEnded { .. }))
+                {
+                    approvals.clear(kernel);
                 }
                 let frame = FrameBody {
                     ty: p.method.clone(),
@@ -148,8 +165,14 @@ impl Sink {
             Ingress::Answer(id, native, at) => {
                 kernel.respond_at(id, ResponseBody::Answered { native }, at);
             }
+            Ingress::Cancelled(frame, at) => {
+                kernel.frame_at(frame, at);
+            }
             Ingress::Exit(exit) => {
                 self.exited = true;
+                if let Some(approvals) = &mut self.approvals {
+                    approvals.clear(kernel);
+                }
                 projector.on_exit(kernel);
                 kernel.process_exited(exit.code, exit.reason)
             }
@@ -248,6 +271,7 @@ impl Wire {
     pub fn open(launch: Launch, options: WireOptions) -> Result<Arc<Self>> {
         let (process, mut incoming) = Process::open(&launch)?;
         let (finish, finished) = watch::channel(false);
+        let approvals = options.host_approvals.then(Box::<Approvals>::default);
         let wire = Arc::new(Self {
             process,
             options,
@@ -255,7 +279,10 @@ impl Wire {
             counter: AtomicU64::new(1),
             stopping: AtomicBool::new(false),
             pending: Mutex::new(Some(HashMap::new())),
-            sink: Default::default(),
+            sink: Mutex::new(Sink {
+                approvals,
+                ..Default::default()
+            }),
             questions: Default::default(),
             secret_outputs: Mutex::default(),
             finished,
@@ -777,6 +804,18 @@ impl Wire {
                 .await;
                 return;
             }
+            if self.options.host_approvals && method == "$/cancel_request" {
+                let mut sink = self.sink.lock();
+                if let Some(id @ (Value::String(_) | Value::Number(_))) = params.get("requestId")
+                    && let Some((frame, at)) = sink
+                        .approvals
+                        .as_mut()
+                        .and_then(|a| a.withdraw(&identifier(id)))
+                {
+                    sink.publish(Ingress::Cancelled(frame, at));
+                }
+                return;
+            }
             if method == "rawResponseItem/completed" && codec == Codec::Codex {
                 self.secret_outputs.lock().scrub(&mut params)
             }
@@ -828,6 +867,33 @@ impl Wire {
             received_at: Some(now_ms()),
             ..Default::default()
         };
+        if self.options.host_approvals && method == PERMISSION_METHOD {
+            // Register before publishing, without awaiting the host on the reader.
+            // Keep the native id (number or string) for the actual RPC reply.
+            let (tx, rx) = oneshot::channel();
+            {
+                let mut sink = self.sink.lock();
+                if !sink
+                    .approvals
+                    .as_mut()
+                    .is_some_and(|a| a.hold(&key, &params, tx))
+                {
+                    drop(sink);
+                    self.stop();
+                    return;
+                }
+                sink.publish(Ingress::Request(key, method, params, at));
+            }
+            let weak = Arc::downgrade(self);
+            tokio::spawn(async move {
+                if let Ok(result) = rx.await
+                    && let Some(w) = weak.upgrade()
+                {
+                    let _ = w.write_reply(id, json!({"result":result})).await;
+                }
+            });
+            return;
+        }
         let data = if self.options.codec == Codec::Stream {
             &params["request"]
         } else if self.options.codec == Codec::Droid {
@@ -914,6 +980,48 @@ impl Wire {
             }
         }
         self.send(&msg).await
+    }
+    pub(super) fn host_approvals(&self) -> bool {
+        self.options.host_approvals
+    }
+    pub(super) fn clear_approvals(&self) {
+        if !self.host_approvals() {
+            return;
+        }
+        let mut sink = self.sink.lock();
+        let Sink {
+            kernel: Some(k),
+            approvals: Some(approvals),
+            ..
+        } = &mut *sink
+        else {
+            return;
+        };
+        approvals.clear(k);
+    }
+    pub(super) fn answer_approval(
+        &self,
+        id: &str,
+        decision: ApprovalDecision,
+    ) -> AnswerApprovalOutcome {
+        use AnswerApprovalRejectionCode as Code;
+        let mut sink = self.sink.lock();
+        if sink.exited || self.process.exited() || self.stopping.load(Ordering::Acquire) {
+            return AnswerApprovalOutcome::rejected(id, Code::RuntimeExited, "runtime exited");
+        }
+        let Sink {
+            kernel: Some(k),
+            approvals: Some(approvals),
+            ..
+        } = &mut *sink
+        else {
+            return AnswerApprovalOutcome::rejected(
+                id,
+                Code::Unsupported,
+                "host approvals are unavailable",
+            );
+        };
+        approvals.answer(k, id, decision)
     }
     pub async fn answer(&self, id: &str, answer: UserQuestionAnswer) -> Result<Value> {
         let (native_id, prompt) = self

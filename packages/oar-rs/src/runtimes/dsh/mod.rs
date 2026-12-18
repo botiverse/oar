@@ -82,6 +82,7 @@ pub async fn open(
             "DSH uses an isolated process",
         ));
     }
+    catalog().runtimes["dsh"].check_approvals(&o)?;
     bridge_path(&o.env)?;
     let version = version(ins, &o).await?;
     if !version_at_least(Some(&version), "0.2.1-rc.5") {

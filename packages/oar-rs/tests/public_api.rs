@@ -22,6 +22,7 @@ use oar::agents::report_origin as _;
 use oar::antigravity_runtime as _;
 use oar::app_request_kind as _;
 use oar::app_request_text as _;
+use oar::approval_of as _;
 use oar::await_idle as _;
 use oar::await_turn_end as _;
 use oar::bottega_runtime as _;

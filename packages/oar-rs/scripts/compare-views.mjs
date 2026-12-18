@@ -35,6 +35,10 @@ function inspect(name, records, id = records[0]?.sessionId ?? 'root') {
     model: modelOf(records, id), effort: effortOf(records, id), serviceTier: serviceTierOf(records, id),
     context: oar.contextUsageOf(records, id), mcp: Object.fromEntries(oar.mcpStartupOf(records, id)),
   };
+  if (typeof oar.approvalOf === 'function') {
+    expected.approvals = records.filter(r => r.kind === 'request' && r.direction === 'toApp' && r.body.kind === 'native')
+      .map(r => oar.approvalOf(r.body.type, r.body.native));
+  }
   process.stdout.write(JSON.stringify({ name, records, id, expected }) + '\n');
 }
 
@@ -52,6 +56,28 @@ const frame = (events, type = 'test', rest = {}) => ({kind:'frame', body:{type,n
 const prompt = (id, rest = {}) => request(id, 'prompt', { input:'hello', inputId:id, ...rest });
 const completed = frame([{kind:'turn_ended', outcome:{kind:'completed'}}]);
 const start = [prompt('a'), reply('a')];
+// Approval prompts are open-ended. Compare both the projection and the
+// visible pending request before and after native settlement.
+for (const [i, toolCall] of [
+  { toolCallId: 'call', title: 'run', name: 'Bash', rawInput: { command: 'echo ok' } },
+  { name: ' ', toolName: 'Edit', rawInput: null },
+  { kind: 'edit', _meta: { 'codebuddy.ai/toolName': 'Write', toolName: 'ignored' } },
+  { _meta: { toolName: 'Read' } },
+  { title: '', kind: ' ', toolName: '  ' },
+  null,
+].entries()) {
+  const native = { sessionId: 'root', toolCall, options: [
+    { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
+    { optionId: 'opaque', name: ' ', kind: 'custom' },
+    { optionId: ' ', kind: 'reject_once' }, { optionId: 'bad', kind: '' },
+  ] };
+  const ask = { kind: 'request', direction: 'toApp', id: 'ask', body: { kind: 'native', type: 'session/request_permission', native } };
+  const cancel = { kind: 'frame', body: { type: '$/cancel_request', native, events: [{ kind: 'app_request_cancelled', requestId: 'ask' }] } };
+  const answer = reply('ask', 'answered', { native: { outcome: { outcome: 'selected', optionId: 'once' } } });
+  stream('approval-held-' + i, [...start, ask]);
+  stream('approval-answered-' + i, [...start, ask, answer, completed]);
+  stream('approval-withdrawn-' + i, [...start, ask, cancel, completed]);
+}
 function commands(name, rows) {
   const payloads = rows.flat().map(row => {
     if (row.kind === 'respond') return { ...row, kind:'response' };

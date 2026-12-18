@@ -1,6 +1,6 @@
 # OAR Rust SDK 与命令行
 
-Rust 包名为 `oar-rs`，代码中使用 `oar`。本实现以 `@botiverse/oar 0.155.4` 的 `f682de81` 为基线，已同步到 `99198b9a` 中的安装、登录、控制和 Codex 实验接口。Rust 版单独管理版本。接口名称和模块归属见 [API 对照表](API.md)。
+Rust 包名为 `oar-rs`，代码中使用 `oar`。本实现以 `@botiverse/oar 0.155.4` 的 `f682de81` 为基线，已对齐至 `aea7f20f` 的安装、登录、会话控制、Codex 实验接口和 ACP 审批功能。Rust 版单独管理版本。接口名称和模块归属见 [API 对照表](API.md)。
 
 ## 离线运行
 
@@ -48,6 +48,22 @@ async fn main() -> Result<()> {
 - `session.events(Some(&session.start()))` 从头回放并跟随事件。`session.cursor()` 保存当前位置。`session.raw_events` 和 `session.records` 保留底层请求、响应与原生事件。
 - `Runtime::session_capabilities` 根据具体安装版本给出能力声明。并非每个运行时都能插话、分叉、压缩、处理图片、查询配额或接受人工回答。
 - 结束后执行 `session.dispose().await`。`oar-voyage/3` 记录会过滤已知敏感字段，但还可能包含源代码、图片、输入和工具输出，请妥善保管。
+
+## CodeBuddy 工具审批
+
+每次打开或恢复会话时都要重新选择 `SessionOptions::approvals`。内置运行时中，目前只有 CodeBuddy 支持这项配置，其他运行时会在启动前拒绝它。
+
+| 配置 | CodeBuddy 权限模式 | 遇到需要审批的工具调用时 |
+| --- | --- | --- |
+| `None`（默认） | `bypassPermissions` | 延续无人值守行为，仅限可信目录 |
+| `Some(ApprovalPolicy::Host)` | `default` | 等待宿主调用 `Session::answer_approval` |
+| `Some(ApprovalPolicy::Decline)` | `dontAsk` | 拒绝执行。若仍收到请求，选择唯一的单次拒绝选项，无法确定时取消 |
+
+显式选择宿主审批或自动拒绝时，OAR 会拒绝冲突的启动参数，包括 `-y`、`--dangerously-skip-permissions`、`--allowedTools` 和 `--subagent-permission-mode`。原生工具中无需审批的操作仍可执行。需要隔离文件系统或网络时，请使用独立沙箱。
+
+宿主模式下，使用 `session.raw_events(Some(&session.start()))` 持续读取记录，并在等待回合结束期间处理审批。把发往 `ToApp` 的原生请求类型和内容交给 `approval_of`，展示动作及原生选项。回答时使用**请求 ID**，工具调用 ID 可能与它不同。
+
+`ApprovalDecision::AllowOnce` 和 `Reject { reason: None }` 只接受无歧义的单次选项。指定 `Option { option_id }` 可以选择原生选项，其中可能包含长期授权。无法匹配时请求继续等待，可以改选或用 `Cancel` 取消。收到 `AppRequestCancelled` 后应移除待审批项。详见[审批测试](tests/acp_approvals.rs)。
 
 ## Codex 历史和原生请求
 
@@ -99,8 +115,8 @@ cargo test --locked --all-features --all-targets
 cargo test --locked --doc
 ```
 
-[可选集成测试](README.md#native-cli-and-sdk-integration-tests) 在临时主目录运行 Codex、Claude Code、OpenCode 1.x 和 2.x、Grok、Antigravity、Kimi Code、Qwen Code、Pi CLI 和 Bottega，使用本机模拟模型。测试覆盖跨进程续聊、逐条核对 CLI 输出与录像、队列控制、游标重放、中止和释放。部分客户端还会检查图片和系统提示词是否送达模型。Codex、Claude、OpenCode 两个版本、Grok、Kimi 和 Qwen 还会调用 Rust 提供的本地 MCP 工具，验证工具事件、结果回传和授权值脱敏。测试无需真实账号或模型密钥。
+[可选集成测试](README.md#native-cli-and-sdk-integration-tests) 在临时主目录运行 Codex、Claude Code、OpenCode 1.x 和 2.x、Grok、Antigravity、Kimi Code、CodeBuddy、Qwen Code、Pi CLI 和 Bottega，使用本机模拟模型。测试覆盖跨进程续聊、逐条核对 CLI 输出与录像、队列控制、游标重放、中止和释放。CodeBuddy 测试用临时目录中的文件验证审批结果。部分客户端还会检查图片和系统提示词是否送达模型。Codex、Claude、OpenCode 两个版本、Grok、Kimi 和 Qwen 还会调用 Rust 提供的本地 MCP 工具，验证工具事件、结果回传和授权值脱敏。测试无需真实账号或模型密钥。
 
-[生成 TypeScript 对照环境](scripts/README.md) 后，还可执行 `cargo test --locked --test reference_views -- --ignored --nocapture`。该测试让 Rust 和同一提交的 TypeScript 读取相同记录，比较会话状态、输入更新顺序、回合结果、任务、用量和对话视图。
+[生成 TypeScript 对照环境](scripts/README.md) 后，还可执行 `cargo test --locked --test reference_views -- --ignored --nocapture`。该测试让 Rust 和同一提交的 TypeScript 读取相同记录，比较会话状态、输入更新顺序、回合结果、审批请求、任务、用量和对话视图。
 
 这些验证覆盖了代码中列出的场景。实际厂商版本、操作系统、账号登录流程和云端模型仍可能存在差异。

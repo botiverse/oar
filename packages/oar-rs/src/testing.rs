@@ -14,6 +14,7 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
+pub(crate) const APPROVAL_REFUSAL: &str = "The scripted runtime asks no approval requests";
 type Script = Arc<dyn Fn(ScriptedTurn) -> BoxFuture<'static, Result<()>> + Send + Sync>;
 #[derive(Clone)]
 pub struct ScriptedRuntime {
@@ -45,6 +46,9 @@ impl ScriptedRuntime {
     }
     pub async fn session(&self, options: SessionOptions) -> Result<Session> {
         options.validate()?;
+        if options.approvals.is_some() {
+            return Err(Error::unsupported("approvals", APPROVAL_REFUSAL));
+        }
         for (name, provided) in [
             ("effort", options.effort.is_some()),
             ("modelRequests", options.model_requests.is_some()),
