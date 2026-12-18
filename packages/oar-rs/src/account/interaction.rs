@@ -180,5 +180,24 @@ pub trait ProviderLoginInteraction: Send + Sync {
     }
     async fn on_event(&self, event: ProviderLoginEvent) -> Result<()>;
     async fn prompt(&self, prompt: ProviderLoginPrompt) -> Result<String>;
+    /// Optional hook for hosts with UI that outlives the prompt future.
+    /// The token is scoped to this prompt and is cancelled when it finishes
+    /// or is dismissed, including browser completion and login timeout.
+    async fn prompt_with_signal(
+        &self,
+        prompt: ProviderLoginPrompt,
+        _signal: CancellationToken,
+    ) -> Result<String> {
+        self.prompt(prompt).await
+    }
+}
+
+pub(crate) async fn scoped_prompt(
+    ui: &dyn ProviderLoginInteraction,
+    prompt: ProviderLoginPrompt,
+) -> Result<String> {
+    let signal = CancellationToken::new();
+    let _dismiss = signal.clone().drop_guard();
+    ui.prompt_with_signal(prompt, signal).await
 }
 pub use self::ProviderLoginInteraction as LoginInteraction;

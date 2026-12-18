@@ -224,6 +224,8 @@ struct Host {
     events: Mutex<Vec<ProviderLoginEvent>>,
     answers: Mutex<std::collections::VecDeque<String>>,
     signal: CancellationToken,
+    prompts: Mutex<Vec<CancellationToken>>,
+    mounted: Option<std::path::PathBuf>,
     stop: bool,
     fail: bool,
 }
@@ -249,6 +251,17 @@ impl LoginInteraction for Host {
             return Err(Error::protocol("private UI error"));
         }
         Ok(())
+    }
+    async fn prompt_with_signal(
+        &self,
+        p: ProviderLoginPrompt,
+        signal: CancellationToken,
+    ) -> Result<String> {
+        self.prompts.lock().unwrap().push(signal);
+        if let Some(path) = &self.mounted {
+            fs::write(path, "ready").unwrap();
+        }
+        self.prompt(p).await
     }
     async fn prompt(&self, p: ProviderLoginPrompt) -> Result<String> {
         assert!(matches!(p, ProviderLoginPrompt::ManualCode { .. }));
@@ -486,4 +499,103 @@ if(method==="auth/status")emit({id,result:{state:"authenticated",accounts:[{acti
         .unwrap();
     assert!(matches!(result, LoginResult::LoggedIn { account: Some(_) }));
     assert_eq!(host.events.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn synchronous_login_cancellation_beats_callback_failure_and_never_prompts() {
+    for id in ["claude", "antigravity"] {
+        for (stop, fail) in [(true, false), (true, true), (false, true)] {
+            let (_d, r, i, q) = mock(id, json!({}));
+            let host = Host {
+                stop,
+                fail,
+                ..Default::default()
+            };
+            let result = r.login(&i, &host, &opts(q)).await.unwrap();
+            assert!(host.prompts.lock().unwrap().is_empty(), "{id}");
+            if stop {
+                assert_eq!(result, LoginResult::Cancelled, "{id}");
+            } else {
+                assert!(
+                    matches!(
+                        result,
+                        LoginResult::Failed {
+                            reason: LoginFailureReason::InteractionFailed,
+                            ..
+                        }
+                    ),
+                    "{id}: {result:?}"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn pending_login_prompts_receive_dismissal_on_success_exit_and_timeout() {
+    // The child waits for the prompt to mount before finishing. No ordering
+    // assumptions about startup or the relative speed of UI and subprocess.
+    for mode in ["browser", "exit", "timeout"] {
+        let id = if mode == "exit" {
+            "antigravity"
+        } else {
+            "claude"
+        };
+        let (dir, r, i, q) = mock(id, json!({}));
+        let script = r#"
+if [ "$1 $2" = "auth status" ]; then
+    echo '{"loggedIn":true,"authMethod":"claude.ai","email":"user@example.invalid"}'
+    exit 0
+fi
+if [ "$LOGIN_MODE" = exit ]; then
+    printf 'https://accounts.google.com/o/oauth2/auth?state=fixture\nThen paste the authorization code\n'
+else
+    printf 'https://claude.com/cai/oauth/authorize?code=true&client_id=fixture&state=fixture-state&response_type=code&redirect_uri=https%%3A%%2F%%2Fplatform.claude.com%%2Foauth%%2Fcode%%2Fcallback&code_challenge_method=S256&code_challenge=fixture-challenge\nPaste code here if prompted >'
+fi
+while [ ! -f mounted ]; do /bin/sleep 0.02; done
+case "$LOGIN_MODE" in
+    browser) echo 'Login successful.' ;;
+    exit) exit 1 ;;
+    *) exec /bin/sleep 10 ;;
+esac
+"#;
+        let peer = common::executable(dir.path(), "login-peer", script);
+        let ins = Installation::executable(peer, i.version().map(String::from));
+        let host = Host {
+            mounted: Some(dir.path().join("mounted")),
+            ..Default::default()
+        };
+        let mut q = q.env("LOGIN_MODE", mode);
+        if mode == "timeout" {
+            q = q.timeout(Duration::from_secs(2));
+        }
+        let result = r.login(&ins, &host, &opts(q)).await.unwrap();
+        let signals = host.prompts.lock().unwrap();
+        assert_eq!(signals.len(), 1, "{mode}: {result:?}");
+        assert!(signals[0].is_cancelled());
+        assert!(!host.signal.is_cancelled());
+        match mode {
+            "browser" => assert!(matches!(result, LoginResult::LoggedIn { .. }), "{result:?}"),
+            "exit" => assert!(
+                matches!(
+                    result,
+                    LoginResult::Failed {
+                        reason: LoginFailureReason::Rejected,
+                        ..
+                    }
+                ),
+                "{result:?}"
+            ),
+            _ => assert!(
+                matches!(
+                    result,
+                    LoginResult::Failed {
+                        reason: LoginFailureReason::TimedOut,
+                        ..
+                    }
+                ),
+                "{result:?}"
+            ),
+        }
+    }
 }

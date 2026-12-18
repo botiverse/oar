@@ -4,7 +4,16 @@ pub(super) async fn ask(
     p: ProviderLoginPrompt,
     cancel: &CancellationToken,
 ) -> Result<String> {
-    tokio::select! {biased;_=cancel.cancelled()=>Err(Error::Cancelled),answer=ui.prompt(p)=>answer.map_err(|_|Error::protocol("provider login interaction failed"))}
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err(Error::Cancelled),
+        answer = scoped_prompt(ui, p) => {
+            if cancel.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            answer.map_err(|_| Error::protocol("provider login interaction failed"))
+        }
+    }
 }
 fn fields(m: &Value) -> impl Iterator<Item = &Value> {
     list(&m["form"])

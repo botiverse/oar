@@ -150,9 +150,11 @@ impl Lease {
                 instructions: instructions.clone(),
             }
         };
-        ui.on_event(event)
-            .await
-            .map_err(|_| Error::protocol("Could not present the authorization URL"))?;
+        let shown = ui.on_event(event).await;
+        if signal.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        shown.map_err(|_| Error::protocol("Could not present the authorization URL"))?;
         let paste = async {
             let message = instructions.unwrap_or_else(|| "Paste the authorization code".into());
             let code = form::ask(

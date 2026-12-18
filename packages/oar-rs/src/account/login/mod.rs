@@ -75,6 +75,7 @@ struct Flow<'a> {
     open_browser: bool,
     region: Option<&'a str>,
     ui: &'a dyn ProviderLoginInteraction,
+    ui_signal: CancellationToken,
     stored: AtomicBool,
     muse: Mutex<Option<Arc<Wire>>>,
     cancel: CancellationToken,
@@ -86,7 +87,19 @@ impl Flow<'_> {
     fn stored(&self) {
         self.stored.store(true, Ordering::Release)
     }
+    fn cancelled(&self) -> bool {
+        self.cancel.is_cancelled()
+            || self.ui_signal.is_cancelled()
+            || self
+                .q
+                .signal
+                .as_ref()
+                .is_some_and(CancellationToken::is_cancelled)
+    }
     async fn event(&self, event: ProviderLoginEvent) -> std::result::Result<(), Box<LoginResult>> {
+        if self.cancelled() {
+            return Err(Box::new(LoginResult::Cancelled));
+        }
         let url = match &event {
             ProviderLoginEvent::AuthUrl { url, .. } => Some(url),
             ProviderLoginEvent::DeviceCode {
@@ -105,10 +118,13 @@ impl Flow<'_> {
         {
             return Err(Box::new(process_failed()));
         }
-        self.ui
-            .on_event(event)
-            .await
-            .map_err(|_| Box::new(interaction_failed()))
+        let shown = self.ui.on_event(event).await;
+        // A handler may cancel synchronously, even when it also returns an
+        // error. The outer select cannot observe that until the next poll.
+        if self.cancelled() {
+            return Err(Box::new(LoginResult::Cancelled));
+        }
+        shown.map_err(|_| Box::new(interaction_failed()))
     }
     async fn verify(&self, require_verified: bool) -> Result<LoginResult> {
         let check = QueryOptions {
@@ -213,6 +229,7 @@ impl Runtime {
             open_browser: options.open_browser.unwrap_or(true),
             region: options.region.as_deref(),
             ui,
+            ui_signal: signal.clone(),
             stored: AtomicBool::new(false),
             muse: Mutex::default(),
             cancel: CancellationToken::new(),
@@ -227,6 +244,7 @@ impl Runtime {
         let stopped = matches!(
             result,
             Err(Error::Cancelled | Error::Timeout(_))
+                | Ok(LoginResult::Cancelled)
                 | Ok(LoginResult::Failed {
                     reason: Failure::InteractionFailed,
                     ..

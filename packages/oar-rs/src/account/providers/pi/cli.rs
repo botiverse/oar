@@ -199,22 +199,28 @@ impl Challenge {
             if signal.is_cancelled() {
                 return Err(Error::Cancelled);
             }
-            ui.on_event(event).await.map_err(|_| failure())?;
+            let shown = ui.on_event(event).await;
+            if signal.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            shown.map_err(|_| failure())?;
         }
         if signal.is_cancelled() {
             return Err(Error::Cancelled);
         }
-        let mut value = zeroize::Zeroizing::new(
-            ui.prompt(ProviderLoginPrompt::ManualCode {
+        let answer = scoped_prompt(
+            ui,
+            ProviderLoginPrompt::ManualCode {
                 message: self.message,
                 placeholder: None,
-            })
-            .await
-            .map_err(|_| failure())?,
-        );
+            },
+        )
+        .await
+        .map(zeroize::Zeroizing::new);
         if signal.is_cancelled() {
             return Err(Error::Cancelled);
         }
+        let mut value = answer.map_err(|_| failure())?;
         if value.len() > 8192
             || !value.bytes().all(|b| b.is_ascii_graphic())
             || !value.starts_with(&format!("{}?", self.redirect))

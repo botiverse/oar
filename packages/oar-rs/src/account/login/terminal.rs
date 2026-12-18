@@ -467,10 +467,13 @@ impl Flow<'_> {
                 return Ok(Ok(Some(0)));
             }
             if prompt.is_none() && state.retry {
+                if self.cancelled() {
+                    return Err(Error::Cancelled);
+                }
                 state.retry = state.asked;
                 let question = state.prompt(id);
                 state.retry = false;
-                prompt = Some(self.ui.prompt(question));
+                prompt = Some(Box::pin(scoped_prompt(self.ui, question)));
             }
             tokio::select! {
                 message=io.read()=>{
@@ -499,6 +502,7 @@ impl Flow<'_> {
                 }
                 response=async{prompt.as_mut().unwrap().await},if prompt.is_some()=>{
                     prompt=None;
+                    if self.cancelled() { return Err(Error::Cancelled); }
                     let Ok(response)=response else{return Ok(Err(interaction_failed()))};
                     let code=if id=="claude"{response.split_whitespace().collect::<String>()}else{response.trim().into()};
                     if id=="devin"&&(!(1..=4096).contains(&code.len())||!code.bytes().all(|b|b.is_ascii_graphic())){return Ok(Err(rejected()))}
