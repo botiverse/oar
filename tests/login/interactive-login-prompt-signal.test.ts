@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -20,6 +20,7 @@ function makeTempDir(prefix: string): string {
 
 function makeFakeClaudeBin(dir: string): string {
   return writeFakeNodeBin(dir, "fake-claude-login", [
+    "import { existsSync } from 'node:fs';",
     "const mode = process.env.LOGIN_MODE;",
     "if (process.argv[2] === 'auth' && process.argv[3] === 'status') {",
     String.raw`  process.stdout.write(JSON.stringify({ loggedIn: true, email: 'user@example.com' }) + '\n');`,
@@ -28,7 +29,12 @@ function makeFakeClaudeBin(dir: string): string {
     `const url = ${JSON.stringify(VALID_CLAUDE_URL)};`,
     "if (mode === 'browser_wins') {",
     String.raw`  process.stdout.write('If the browser did not open, visit: ' + url + '\nPaste code here if prompted >');`,
-    String.raw`  setTimeout(() => { process.stdout.write('Login successful.\n'); process.exit(0); }, 60);`,
+    "  const poll = setInterval(() => {",
+    "    if (process.env.RELEASE_FILE && existsSync(process.env.RELEASE_FILE)) {",
+    String.raw`      clearInterval(poll); process.stdout.write('Login successful.\n'); process.exit(0);`,
+    "    }",
+    "  }, 15);",
+    "  setTimeout(() => { clearInterval(poll); process.exit(2); }, 10_000);",
     "} else if (mode === 'same_chunk') {",
     String.raw`  process.stdout.write('If the browser did not open, visit: ' + url + '\nPaste code here if prompted >\n');`,
     "  setTimeout(() => {}, 10_000);",
@@ -38,14 +44,22 @@ function makeFakeClaudeBin(dir: string): string {
 
 function makeFakeAgyBin(dir: string): string {
   return writeFakeNodeBin(dir, "fake-agy-login", [
+    "import { existsSync } from 'node:fs';",
     "const mode = process.env.LOGIN_MODE;",
     `const url = ${JSON.stringify(VALID_GOOGLE_URL)};`,
     String.raw`process.stdout.write('Open this link in a browser to log in with Google:\n' + url + '\nThen paste the authorization code, or the full URL of the page you land on, and press Enter:\n');`,
-    "if (mode === 'early_exit') { setTimeout(() => { process.exit(1); }, 60); } else { setTimeout(() => {}, 10_000); }",
+    "if (mode === 'early_exit') {",
+    "  const poll = setInterval(() => {",
+    "    if (process.env.RELEASE_FILE && existsSync(process.env.RELEASE_FILE)) {",
+    "      clearInterval(poll); process.exit(1);",
+    "    }",
+    "  }, 15);",
+    "  setTimeout(() => { clearInterval(poll); process.exit(2); }, 10_000);",
+    "} else { setTimeout(() => {}, 10_000); }",
   ].join("\n"));
 }
 
-function createDismissiblePrompt(rejectMessage: string): {
+function createDismissiblePrompt(rejectMessage: string, releaseFile?: string): {
   readonly prompt: (request: ProviderLoginPrompt) => Promise<string>;
   readonly observed: () => { readonly signal: AbortSignal | undefined; readonly aborted: boolean };
 } {
@@ -60,6 +74,7 @@ function createDismissiblePrompt(rejectMessage: string): {
         aborted = true;
         deferred.reject(new Error(rejectMessage));
       }, { once: true });
+      if (releaseFile !== undefined) { writeFileSync(releaseFile, "ready"); }
       const answer = await deferred.promise;
       return answer;
     },
@@ -79,12 +94,13 @@ afterEach(() => {
 });
 
 test("claudeLogin aborts prompt.signal when browser callback wins and ignores dismissal rejection", async () => {
-  const command = makeFakeClaudeBin(makeTempDir("oar-claude-prompt-sig-"));
-  const tracker = createDismissiblePrompt("prompt modal dismissed");
+  const dir = makeTempDir("oar-claude-prompt-sig-");
+  const releaseFile = path.join(dir, "prompt-mounted");
+  const tracker = createDismissiblePrompt("prompt modal dismissed", releaseFile);
   const result = await claudeLogin(
-    { kind: "available", via: "executable", command, version: "2.1.351" },
+    { kind: "available", via: "executable", command: makeFakeClaudeBin(dir), version: "2.1.351" },
     { onEvent() {}, prompt: tracker.prompt },
-    { env: { LOGIN_MODE: "browser_wins" }, openBrowser: false, timeoutMs: 5000 },
+    { env: { LOGIN_MODE: "browser_wins", RELEASE_FILE: releaseFile }, openBrowser: false, timeoutMs: 10_000 },
   );
   expect(result).toEqual({ kind: "logged_in", account: { email: "user@example.com" } });
   expect(tracker.observed().signal?.aborted).toBe(true);
@@ -97,7 +113,7 @@ test("claudeLogin aborts prompt.signal on timeout without misclassifying dismiss
   const result = await claudeLogin(
     { kind: "available", via: "executable", command, version: "2.1.351" },
     { onEvent() {}, prompt: tracker.prompt },
-    { env: { LOGIN_MODE: "same_chunk" }, openBrowser: false, timeoutMs: 120 },
+    { env: { LOGIN_MODE: "same_chunk" }, openBrowser: false, timeoutMs: 2000 },
   );
   expect(result).toMatchObject({ kind: "failed", reason: "timed_out" });
   expect(tracker.observed().signal?.aborted).toBe(true);
@@ -143,12 +159,13 @@ test("claudeLogin resolves cancelled when onEvent aborts and throws, while plain
 });
 
 test("antigravityLogin aborts prompt.signal when process exits early and ignores dismissal rejection", async () => {
-  const command = makeFakeAgyBin(makeTempDir("oar-agy-prompt-sig-"));
-  const tracker = createDismissiblePrompt("prompt dismissed");
+  const dir = makeTempDir("oar-agy-prompt-sig-");
+  const releaseFile = path.join(dir, "prompt-mounted");
+  const tracker = createDismissiblePrompt("prompt dismissed", releaseFile);
   const result = await antigravityLogin(
-    { kind: "available", via: "executable", command, version: "1.5.32" },
+    { kind: "available", via: "executable", command: makeFakeAgyBin(dir), version: "1.5.32" },
     { onEvent() {}, prompt: tracker.prompt },
-    { env: { LOGIN_MODE: "early_exit" }, openBrowser: true, timeoutMs: 5000 },
+    { env: { LOGIN_MODE: "early_exit", RELEASE_FILE: releaseFile }, openBrowser: true, timeoutMs: 10_000 },
   );
   expect(result).toMatchObject({ kind: "failed", reason: "rejected" });
   expect(tracker.observed().signal?.aborted).toBe(true);
