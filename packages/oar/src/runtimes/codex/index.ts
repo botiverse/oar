@@ -107,6 +107,10 @@ export {
   type CodexThreadItemListPage,
 } from "./thread-items.js";
 export {
+  experimentalCodexNative,
+  type CodexNativeSession,
+} from "./native-session.js";
+export {
   experimentalCodexRealtime,
   type CodexRealtimeEvent,
   type CodexRealtimeInitialItem,

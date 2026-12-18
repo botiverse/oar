@@ -28,6 +28,7 @@ import { createUserQuestions } from "../../shared/user-questions.js";
 import { CODEX_QUESTION_CONFIG, codexQuestionWithdrawn, codexUserQuestionRefusal, createCodexSecretQuestions } from "./user-questions.js";
 import { codexTurnProcesses, refuseSharedTurnProcesses } from "./turn-processes.js";
 import { createCodexRealtime, registerCodexRealtimeSession } from "./realtime.js";
+import { registerCodexNativeSession } from "./native-session.js";
 /* App-server v2: RPC replies answer controls synchronously before later notifications. Model/effort read-back: open.ts.
  * Reachability: recorded exit/dispose. Native mappings: docs/runtimes/codex.md. */
 interface CodexSessionState {
@@ -287,6 +288,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       },
     });
     registerCodexRealtimeSession(session, realtime.handle);
+    registerCodexNativeSession(session, kernel, client);
     return session;
   } catch (error) {
     // No Session can dispose a failed open; wait for its process before rejecting.
