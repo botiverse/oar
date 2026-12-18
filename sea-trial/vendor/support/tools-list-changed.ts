@@ -35,11 +35,29 @@ export function defined(body: unknown): readonly string[] {
   return [ALPHA, BETA].filter((name) => tools.includes(name));
 }
 
-/** Direct definitions or Claude's currently searchable deferred names, never mere mentions in history. */
+/**
+ * The probe server's tools in agy's own catalog: from 1.5.26 agy reaches MCP tools only through
+ * `call_mcp_tool` and names them in the system instruction's `<mcp_servers>` block, one section per
+ * server (`# probe`, then `Eager:` and `Lazy:` headings, each tool name on a line of its own). The
+ * block's own format example is fenced and is never a section. Empty when the body has no such catalog.
+ */
+export function agyMcpCatalog(body: unknown): readonly string[] {
+  const instruction = asRecord(asRecord(body)?.systemInstruction);
+  const parts = Array.isArray(instruction?.parts) ? instruction.parts : [];
+  const text = parts.map((part) => asRecord(part)?.text).filter((part) => typeof part === "string").join("\n");
+  const block = /<mcp_servers>([\s\S]*?)<\/mcp_servers>/u.exec(text)?.[1]?.replaceAll(/```[\s\S]*?```/gu, "") ?? "";
+  const section = new RegExp(`^# ${SERVER}[ \\t]*$([\\s\\S]*?)(?=^# |(?![\\s\\S]))`, "mu").exec(block)?.[1] ?? "";
+  // Each name is a line of its own below its `Eager:` or `Lazy:` heading (agy 1.6.0).
+  const tools = new Set(section.split("\n").map((line) => line.replace(/^\s*(?:Eager|Lazy):/u, "").trim()).filter((line) => line !== ""));
+  return [ALPHA, BETA].filter((name) => tools.has(name));
+}
+
+/** Direct definitions, Claude's currently searchable deferred names, or agy's catalog; never mere mentions in history. */
 export function offered(body: unknown): readonly string[] {
   const searchable = claudeMcpCatalog(body).searchable;
   const schemas = defined(body);
-  return [ALPHA, BETA].filter((name) => schemas.includes(name) || searchable.includes(`mcp__${SERVER}__${name}`));
+  const catalog = agyMcpCatalog(body);
+  return [ALPHA, BETA].filter((name) => schemas.includes(name) || searchable.includes(`mcp__${SERVER}__${name}`) || catalog.includes(name));
 }
 
 /**
@@ -191,8 +209,8 @@ export async function runToolsListChanged(env: AimockEnv, open: (server: { reado
 /**
  * What the model saw, where requests define MCP tools or offer ToolSearch: the
  * declaration the second turn supports, or null when they define none to
- * judge by (grok reaches MCP tools through `use_tool`; opencode 2.x and
- * antigravity list them in a system update or the system instruction).
+ * judge by (grok reaches MCP tools through `use_tool`; opencode 2.x lists
+ * them in a system update). Antigravity's system-instruction catalog counts.
  */
 export function modelView(run: ToolsListChangedRun): McpToolsListChanged | null {
   const first = offered(lastWithTools(run.turns[0]));
