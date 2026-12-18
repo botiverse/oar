@@ -192,7 +192,11 @@ const calls = {
   listRuns: (id, agentId, options) => sdk.Agent.listRuns(agentId, options),
   create: (id, options) => opened(id, sdk.Agent.create(options)),
   resume: (id, agentId, options) => opened(id, sdk.Agent.resume(agentId, options)),
-  send: (id, agent, message, local) => started(id, agents.get(agent).send(message, { onDelta: ({ update }) => post({ t: "event", id, v: plain(update) }), ...(local ? { local } : {}) })),
+  send: async (id, agent, message, model, local) => {
+    const run = await agents.get(agent).send(message, { onDelta: ({ update }) => post({ t: "event", id, v: plain(update) }), ...(model ? { model } : {}), ...(local ? { local } : {}) });
+    runs.set(id, run);
+    return { runId: run.id, steer: typeof run.steer === "function", model: agents.get(agent)?.model };
+  },
   summarize: (id, agent) => started(id, agents.get(agent).summarize()),
   close: async (id, key) => { const agent = agents.get(key); agents.delete(key); if (agent !== undefined) { await closeAgent(agent); } },
   shutdown: () => { void shutdown(0); },

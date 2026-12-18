@@ -173,25 +173,26 @@ function createCallHandlers(state: ChildRuntimeState, shutdown: (code: number) =
     state.agents.set(id, agent);
     return { agentId: getProperty(agent, "agentId"), model: getProperty(agent, "model"), summarize: typeof getProperty(agent, "summarize") === "function" };
   };
-  const registerRun = async (id: number, starting: Promise<unknown>): Promise<Record<string, unknown>> => {
+  const registerRun = async (id: number, agentKey: unknown, starting: Promise<unknown>): Promise<Record<string, unknown>> => {
     const run = await starting;
     state.runs.set(id, run);
-    return { runId: getProperty(run, "id"), steer: typeof getProperty(run, "steer") === "function" };
+    return { runId: getProperty(run, "id"), steer: typeof getProperty(run, "steer") === "function", model: getProperty(state.agents.get(agentKey), "model") };
   };
   return {
     models: async (_id, options) => { const v = await invokeMethod(getProperty(getProperty(state.sdk, "Cursor"), "models"), "list", [options]); return v; },
     listRuns: async (_id, agentId, options) => { const v = await invokeMethod(getProperty(state.sdk, "Agent"), "listRuns", [agentId, options]); return v; },
     create: async (id, options) => { const v = await registerAgent(id, invokeMethod(getProperty(state.sdk, "Agent"), "create", [options])); return v; },
     resume: async (id, agentId, options) => { const v = await registerAgent(id, invokeMethod(getProperty(state.sdk, "Agent"), "resume", [agentId, options])); return v; },
-    send: async (id, agentKey, message, local) => {
+    send: async (id, agentKey, message, model, local) => {
       const options: Record<string, unknown> = {
         onDelta: ({ update }: { readonly update: unknown }): void => { postChildMessage({ t: "event", id, v: clonePlain(update) }); },
+        ...(model !== undefined && model !== null ? { model } : {}),
         ...(local !== undefined && local !== null ? { local } : {}),
       };
-      const v = await registerRun(id, invokeMethod(requireEntry(state.agents, agentKey, "agent"), "send", [message, options]));
+      const v = await registerRun(id, agentKey, invokeMethod(requireEntry(state.agents, agentKey, "agent"), "send", [message, options]));
       return v;
     },
-    summarize: async (id, agentKey) => { const v = await registerRun(id, invokeMethod(requireEntry(state.agents, agentKey, "agent"), "summarize", [])); return v; },
+    summarize: async (id, agentKey) => { const v = await registerRun(id, agentKey, invokeMethod(requireEntry(state.agents, agentKey, "agent"), "summarize", [])); return v; },
     close: async (_id, key) => {
       const agent = state.agents.get(key);
       state.agents.delete(key);

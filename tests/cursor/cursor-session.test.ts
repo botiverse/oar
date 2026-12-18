@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-lines -- Cursor session coverage keeps the adapter's ordering cases together. */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,19 @@ test("a session is one SDK agent, opened without a sandbox, reporting the model 
   assert.equal(session.id, "agent-1");
   assert.equal(session.model().value, "composer");
   assert.deepEqual(session.capabilities, { queue: { durable: false }, attribution: "attributed", images: true });
+  await session.dispose();
+});
+
+test("each Cursor run receives the agent's current model as a per-send selection", async () => {
+  const { session, agent } = await openFakeCursor({ model: "composer" });
+  const first = await session.prompt("first");
+  assert.deepEqual(agent.models, [{ id: "composer" }]);
+  agent.latest().end("finished");
+  await awaitTurnEnd(session, first.seq);
+  const queued = await session.prompt("second");
+  assert.deepEqual(agent.models, [{ id: "composer" }, { id: "composer" }]);
+  agent.latest().end("finished");
+  await awaitTurnEnd(session, queued.seq);
   await session.dispose();
 });
 

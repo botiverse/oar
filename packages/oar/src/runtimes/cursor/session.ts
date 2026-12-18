@@ -115,7 +115,7 @@ export function cursorSessionWith(source: CursorSdkSource, timings: { readonly a
       void (async (): Promise<void> => {
         try {
           const run = compact === undefined
-            ? await agent.send(content, { onDelta, ...(force ? { local: { force: true } } : {}) })
+            ? await agent.send(content, { onDelta, ...(agent.model === undefined ? {} : { model: agent.model }), ...(force ? { local: { force: true } } : {}) })
             : await compact.start();
           runId = run.id;
           for (const frame of earlyDeltas.splice(0)) { record({ ...frame, spanId: runId }); }

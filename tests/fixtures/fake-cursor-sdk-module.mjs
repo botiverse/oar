@@ -210,6 +210,7 @@ class FakeAgent {
 
   async send(message, options) {
     this.#runs += 1;
+    if (options.model !== undefined) { this.model = options.model; }
     const text = typeof message === "string" ? message : message.text;
     if (text === "slow-fail-send") {
       await delay(80);

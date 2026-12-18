@@ -51,9 +51,15 @@ function unexpected(call: string): Error {
 }
 
 /** The run a `send` or `summarize` call made, as the child described it. */
-function proxyRun(channel: CursorChannel, key: number, value: unknown): CursorRun {
+function proxyRun(channel: CursorChannel, key: number, value: unknown, onModel?: (model: ModelSelection | undefined) => void): CursorRun {
   const described = asRecord(value);
   if (typeof described?.runId !== "string") { throw unexpected("a send"); }
+  if (onModel !== undefined && Object.hasOwn(described, "model")) {
+    // Older stand-ins may omit the optional field. Preserve the last known
+    // selection in that case instead of turning a successful send into an
+    // unconfigured next run.
+    onModel(isModelSelection(described.model) ? described.model : undefined);
+  }
   const runId = described.runId;
   const run: CursorRun = {
     id: runId,
@@ -126,16 +132,16 @@ async function proxyAgent(channel: CursorChannel, opening: { readonly id: number
   const value = await opening.reply;
   const described = asRecord(value);
   if (typeof described?.agentId !== "string") { throw unexpected("an open"); }
-  const model = isModelSelection(described.model) ? described.model : undefined;
+  let model = isModelSelection(described.model) ? described.model : undefined;
   const launch = async (method: "send" | "summarize", args: readonly unknown[], onDelta?: CursorDeltaListener): Promise<CursorRun> => {
     const started = channel.start(method, [key, ...args], onDelta === undefined ? undefined : (update): void => { onDelta({ update }); });
-    return proxyRun(channel, started.id, await started.reply);
+    return proxyRun(channel, started.id, await started.reply, method === "send" ? (next) => { model = next; } : undefined);
   };
   const agent: CursorAgent = {
     agentId: described.agentId,
-    model,
+    get model() { return model; },
     send: async (message, options) => {
-      const run = await launch("send", [message, options.local], options.onDelta);
+      const run = await launch("send", [message, options.model, options.local], options.onDelta);
       return run;
     },
     close() {
@@ -145,7 +151,13 @@ async function proxyAgent(channel: CursorChannel, opening: { readonly id: number
     },
   };
   if (described.summarize !== true) { return agent; }
-  return { ...agent, summarize: async () => { const run = await launch("summarize", []); return run; } };
+  return {
+    agentId: agent.agentId,
+    get model() { return model; },
+    send: async (message, options) => { const run = await agent.send(message, options); return run; },
+    close: () => { agent.close(); },
+    summarize: async () => { const run = await launch("summarize", []); return run; },
+  };
 }
 
 /** `Cursor.auth` over the child: the login's save is decided here, and done there. */

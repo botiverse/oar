@@ -24,7 +24,7 @@ runtime starts its MCP servers again.
 | grok 1.0.41 | `session/set_model` or `session/set_config_option {configId: "model"}` | `session/set_config_option {configId: "reasoning_effort"}` | the answer's `configOptions` (current values), a `config_option_update` push, and `_x.ai/session_notification model_changed {model_id, reasoning_effort}` | adapter-held (OAR drains one prompt per turn end) |
 | kimi 2.0.0 | `session/set_model` (also a `model` config option) | `session/set_config_option {configId: "thinking"}` | the answer's `configOptions` and a `config_option_update` push | adapter-held |
 | pi SDK 1.9.0 / RPC | `AgentSession.setModel(model)` / RPC `set_model {provider, modelId}` | `AgentSession.setThinkingLevel(level)` / RPC `set_thinking_level {level}` | `thinking_level_changed {level}`; `AgentSession.model` / `thinkingLevel` getters (`get_state` over RPC) | adapter-held (OAR starts the next held input at `agent_settled`) |
-| cursor `@cursor/sdk` 1.0.35 (SDK types only, not probed) | `agent.send(message, { model })`, per run | the same selection's reasoning parameter (`effort`, `reasoning` or `reasoning_effort` by model family) | `agent.model`, updated after each successful `send({ model })`; each `run.wait()` answers with the run's `model` | adapter-held (OAR sends the next held input as a new run when the current one ends) |
+| cursor `@cursor/sdk` 1.5.3 (SDK types; adapter path covered by stand-in tests) | `agent.send(message, { model })`, per run | the same selection's reasoning parameter (`effort`, `reasoning` or `reasoning_effort` by model family) | `agent.model`, updated after each successful `send({ model })`; each `run.wait()` answers with the run's `model` | adapter-held (OAR sends the next held input as a new run when the current one ends) |
 
 Probed, token-free:
 
@@ -96,6 +96,13 @@ Probed, token-free:
   `thinkingLevel`, then clamps to the model's supported levels: a model-only
   live change on pi must re-apply an unpersisted session effort if it is meant
   to survive the model switch.
+
+The installed Cursor 1.5.3 declaration confirms the per-send `model` override
+and the mutable `agent.model` read-back. OAR now forwards that override through
+both its in-process adapter and its subprocess IPC. The regression tests use a
+stand-in SDK to verify that a successful send updates the host-side model and
+that the dynamic getter is preserved when the subprocess proxy adds
+`summarize`; this is adapter evidence, not a provider-backed Cursor run.
 
 Not probed anywhere: a change *during* a turn (claude and ACP accept the
 request at any time, but when it reaches the running model calls is unknown;

@@ -1,5 +1,5 @@
 /*
- * The part of `@cursor/sdk` (1.0.35) the adapter uses, narrowed so tests can
+ * The part of `@cursor/sdk` (1.5.3) the adapter uses, narrowed so tests can
  * stand in for it. The SDK runs Cursor's agent in this process: a local
  * agent keeps its conversation under `~/.cursor/projects/<cwd>/`, and its
  * credential is `CURSOR_API_KEY` or, without it, the key
@@ -72,7 +72,8 @@ export interface CursorAgent {
   readonly agentId: string;
   readonly model: ModelSelection | undefined;
   /** `local.force` takes the agent over from a run its store still holds as active. */
-  send(message: string | CursorUserMessage, options: { readonly onDelta: CursorDeltaListener; readonly local?: { readonly force: boolean } }): Promise<CursorRun>;
+  /** `model` is a per-send override. The SDK updates `agent.model` after a successful send. */
+  send(message: string | CursorUserMessage, options: { readonly onDelta: CursorDeltaListener; readonly model?: ModelSelection; readonly local?: { readonly force: boolean } }): Promise<CursorRun>;
   /** Native local summary run, available in SDK 1.2.0. A host stand-in may omit it. */
   summarize?(): Promise<CursorRun>;
   close(): void;

@@ -37,6 +37,21 @@ test("cursor subprocess releases finished run references on host and child and c
   }
 });
 
+test("cursor subprocess reports the SDK's post-send model selection back to the host", async () => {
+  const channel = await openCursorChannel(FAKE_SDK_MODULE, process.env, false);
+  try {
+    const sdk = proxySdk(channel);
+    const agent = await sdk.Agent.create({ model: { id: "composer" }, local: { cwd: tempDirectory(), sandboxOptions: { enabled: false } } });
+    const run = await agent.send("echo:hello", { model: { id: "gpt-5.4-mini", params: [{ id: "reasoning", value: "high" }] }, onDelta: () => {} });
+    await run.wait();
+    expect(agent.model).toEqual({ id: "gpt-5.4-mini", params: [{ id: "reasoning", value: "high" }] });
+    run.release?.();
+    agent.close();
+  } finally {
+    await channel.stop();
+  }
+});
+
 test("cursor subprocess session completes multiple turns cleanly with automatic run release", async () => {
   const session = await fakeCursorRuntime("subprocess").session(bundled, { cwd: tempDirectory(), model: "composer" });
   try {

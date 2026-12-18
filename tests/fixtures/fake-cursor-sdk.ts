@@ -105,9 +105,10 @@ export class FakeCursorRun implements CursorRun {
   }
 }
 
-/** A stand-in for `@cursor/sdk` 1.0.35's local agent: each `send` returns a run the test ends. */
+/** A stand-in for `@cursor/sdk` 1.5.3's local agent: each `send` returns a run the test ends. */
 export class FakeCursorAgent implements CursorAgent {
   readonly runs: FakeCursorRun[] = [];
+  readonly models: (ModelSelection | undefined)[] = [];
   /** Whether each `send` asked to take the agent over (`local.force`). */
   readonly forced: boolean[] = [];
   closed = false;
@@ -118,11 +119,14 @@ export class FakeCursorAgent implements CursorAgent {
   /** Set to end every new run as soon as it exists, with this status. */
   endAtOnce: RunResult["status"] | null = null;
 
-  constructor(readonly agentId: string, readonly model: ModelSelection | undefined) {}
+  constructor(readonly agentId: string, model: ModelSelection | undefined) { this.model = model; }
+
+  model: ModelSelection | undefined;
 
   // oxlint-disable-next-line eslint/max-statements -- each knob the tests turn, in the order the SDK would act.
-  async send(message: unknown, options: { readonly onDelta: CursorDeltaListener; readonly local?: { readonly force: boolean } }): Promise<CursorRun> {
+  async send(message: unknown, options: { readonly onDelta: CursorDeltaListener; readonly model?: ModelSelection; readonly local?: { readonly force: boolean } }): Promise<CursorRun> {
     this.forced.push(options.local?.force === true);
+    this.models.push(options.model);
     if (this.gate !== null) {
       await this.gate;
     }
@@ -131,6 +135,7 @@ export class FakeCursorAgent implements CursorAgent {
       this.refuse = null;
       throw refuse;
     }
+    if (options.model !== undefined) { this.model = options.model; }
     const run = new FakeCursorRun(`run-${String(this.runs.length + 1)}`, message, options.onDelta);
     this.runs.push(run);
     if (this.endAtOnce !== null) {
