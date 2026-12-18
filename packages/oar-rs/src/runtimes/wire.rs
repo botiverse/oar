@@ -168,16 +168,16 @@ struct Pending {
 pub struct NativeError {
     pub native: Value,
     pub message: String,
+    /// The transport closed without a reply, independently of stderr text.
+    pub exited: bool,
 }
 impl From<NativeError> for Error {
     fn from(e: NativeError) -> Self {
-        let lower = e.message.to_ascii_lowercase();
-        if (lower.contains("not found")
-            || lower.contains("no rollout found")
-            || lower.contains("does not exist"))
-            && (lower.contains("session") || lower.contains("thread") || lower.contains("rollout"))
-        {
-            return Error::SessionNotFound(e.message);
+        if e.exited {
+            return Error::Rejected {
+                code: RejectionCode::RuntimeExited,
+                reason: e.message,
+            };
         }
         Error::protocol(e.message)
     }
@@ -187,9 +187,19 @@ impl NativeError {
         Self {
             native: Value::Null,
             message: message.into(),
+            exited: false,
+        }
+    }
+    fn exited(message: impl Into<String>) -> Self {
+        Self {
+            exited: true,
+            ..Self::new(message)
         }
     }
     pub fn refusal(self) -> ResponseBody {
+        if self.exited {
+            return ResponseBody::rejected(RejectionCode::RuntimeExited, self.message);
+        }
         let failure = super::classify_failure(&self.message);
         ResponseBody::Rejected {
             code: RejectionCode::RuntimeRefused,
@@ -209,7 +219,7 @@ impl AwaitingReply<'_> {
     pub(super) async fn wait(mut self, method: &str, budget: Duration) -> Reply {
         match timeout(budget, &mut self.rx).await {
             Ok(Ok(reply)) => reply,
-            Ok(Err(_)) => Err(NativeError::new("runtime disconnected")),
+            Ok(Err(_)) => Err(NativeError::exited("runtime disconnected")),
             Err(_) => Err(NativeError::new(format!("timed out waiting for {method}"))),
         }
     }
@@ -217,7 +227,7 @@ impl AwaitingReply<'_> {
 impl Drop for AwaitingReply<'_> {
     fn drop(&mut self) {
         // Futures can be dropped by select! before the internal timeout.
-        self.wire.pending.lock().remove(&self.key);
+        self.wire.remove_pending(&self.key);
     }
 }
 pub struct Wire {
@@ -226,7 +236,8 @@ pub struct Wire {
     tail: Mutex<Option<tokio::task::JoinHandle<()>>>,
     counter: AtomicU64,
     stopping: AtomicBool,
-    pending: Mutex<HashMap<String, Pending>>,
+    // Closing admission and taking all outstanding calls must be atomic.
+    pending: Mutex<Option<HashMap<String, Pending>>>,
     sink: Mutex<Sink>,
     questions: Mutex<HashMap<String, (Value, Value)>>,
     secret_outputs: Mutex<super::questions::SecretOutputs>,
@@ -243,7 +254,7 @@ impl Wire {
             tail: Mutex::default(),
             counter: AtomicU64::new(1),
             stopping: AtomicBool::new(false),
-            pending: Default::default(),
+            pending: Mutex::new(Some(HashMap::new())),
             sink: Default::default(),
             questions: Default::default(),
             secret_outputs: Mutex::default(),
@@ -291,9 +302,10 @@ impl Wire {
                             .reason
                             .clone()
                             .unwrap_or_else(|| "runtime exited".into());
-                        for (_, p) in this.pending.lock().drain() {
+                        let calls = this.pending.lock().take().unwrap_or_default();
+                        for p in calls.into_values() {
                             if let Some(tx) = p.tx {
-                                let _ = tx.send(Err(NativeError::new(&reason)));
+                                let _ = tx.send(Err(NativeError::exited(&reason)));
                             }
                         }
                         let tail = this.tail.lock().take();
@@ -428,6 +440,9 @@ impl Wire {
         }
         msg
     }
+    fn remove_pending(&self, key: &str) -> Option<Pending> {
+        self.pending.lock().as_mut()?.remove(key)
+    }
     async fn issue(
         &self,
         method: &str,
@@ -435,8 +450,8 @@ impl Wire {
         pending: Pending,
         fixed: Option<&str>,
     ) -> std::result::Result<String, NativeError> {
-        if *self.finished.borrow() || self.process.exited() {
-            return Err(NativeError::new("runtime exited"));
+        if self.stopping.load(Ordering::Acquire) || self.process.exited() {
+            return Err(NativeError::exited("runtime exited"));
         }
         let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let id = if let Some(fixed) = fixed {
@@ -452,15 +467,24 @@ impl Wire {
         let key = identifier(&id);
         let msg = self.encode(Some(&id), method, params);
         {
-            let mut calls = self.pending.lock();
+            let mut pending_calls = self.pending.lock();
+            let Some(calls) = pending_calls.as_mut() else {
+                return Err(NativeError::exited("runtime exited"));
+            };
             if calls.contains_key(&key) {
                 return Err(NativeError::new("duplicate native RPC id"));
             }
             calls.insert(key.clone(), pending);
         }
         if let Err(e) = self.send(&msg).await {
-            self.pending.lock().remove(&key);
-            return Err(NativeError::new(e.to_string()));
+            self.remove_pending(&key);
+            return Err(
+                if matches!(e, Error::Io(_) | Error::Unavailable(_) | Error::Timeout(_)) {
+                    NativeError::exited(e.to_string())
+                } else {
+                    NativeError::new(e.to_string())
+                },
+            );
         }
         Ok(key)
     }
@@ -632,7 +656,7 @@ impl Wire {
         error: bool,
         record: Option<Value>,
     ) -> bool {
-        let Some(p) = self.pending.lock().remove(key) else {
+        let Some(p) = self.remove_pending(key) else {
             return false;
         };
         if let Some(observe) = p.observed {
@@ -660,6 +684,7 @@ impl Wire {
                 Err(NativeError {
                     message: self.redactor.text(reason),
                     native,
+                    exited: false,
                 })
             } else {
                 Ok(native)
@@ -890,9 +915,6 @@ impl Wire {
             super::questions::reply(self.options.codec, &prompt, &answer, &self.redactor);
         self.write_reply(native_id.clone(), wire).await?;
         Ok(self.recorded_reply(native_id, recorded))
-    }
-    pub fn has_exited(&self) -> bool {
-        self.process.exited()
     }
     pub async fn exited(&self) {
         let mut finished = self.finished.clone();

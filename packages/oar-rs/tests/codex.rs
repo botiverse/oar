@@ -252,6 +252,27 @@ async fn controls_classify_refusals_without_leaving_a_phantom_turn() {
     s.dispose().await.unwrap();
 }
 #[tokio::test]
+async fn exit_and_refusal_are_distinct_even_with_misleading_diagnostics() {
+    let peer = Peer::new();
+    let s = peer.open(peer.options("")).await.unwrap();
+    let refusal = s.prompt("refuse").await.unwrap();
+    assert_eq!(refusal.code, Some(RejectionCode::RuntimeRefused));
+    let crash = timeout(Duration::from_secs(4), s.prompt("crash"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(crash.code, Some(RejectionCode::RuntimeExited));
+    assert!(
+        matches!(crash.response.response(), Some(ResponseBody::Rejected {reason, ..}) if reason == "worker terminated unexpectedly")
+    );
+    assert_eq!(
+        s.prompt("again").await.unwrap().code,
+        Some(RejectionCode::RuntimeExited)
+    );
+    s.dispose().await.unwrap();
+}
+
+#[tokio::test]
 async fn steer_interrupt_order_and_queue_pause() {
     let peer = Peer::new();
     let s = peer.open(peer.options("")).await.unwrap();
@@ -476,13 +497,13 @@ async fn hung_interrupt_has_bounded_takeover() {
     let peer = Peer::new();
     let s = peer.open(peer.options("stuck-interrupt")).await.unwrap();
     assert!(s.prompt("hold").await.unwrap().accepted());
-    assert!(
-        timeout(Duration::from_secs(16), s.abort())
-            .await
-            .unwrap()
-            .unwrap()
-            .accepted()
-    );
+    let (steer, abort) = timeout(Duration::from_secs(16), async {
+        tokio::join!(s.steer("concurrent"), s.abort())
+    })
+    .await
+    .unwrap();
+    assert!(abort.unwrap().accepted());
+    assert_eq!(steer.unwrap().code, Some(RejectionCode::RuntimeExited));
     record(&s, |r| {
         matches!(r.response(), Some(ResponseBody::Exited { .. }))
     })

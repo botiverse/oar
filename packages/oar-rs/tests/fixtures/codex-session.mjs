@@ -60,6 +60,8 @@ for await(const line of createInterface({input:process.stdin})){
     case 'thread/goal/clear':goal=null;ok({cleared:true});break;
     case 'turn/start':{
       const input=p.input[0]?.text;
+      if(input==='crash'){process.stderr.write('worker terminated unexpectedly\n',()=>process.exit(23));break}
+      if(input==='refuse'){err(-32602,'runtime exited last time');break}
       if(input==='too-large'){err(-32602,'refused',{input_error_code:'input_too_large'});break}
       if(input==='overload'){err(-32001,'retry');break}
       if(input==='missing'){err(-32600,'thread not found: '+threadId);break}
@@ -84,6 +86,7 @@ for await(const line of createInterface({input:process.stdin})){
       break;
     }
     case 'turn/steer':
+      if(mode==='stuck-interrupt')break;
       if(p.input[0]?.text==='echo')message(p);
       ok({});if(p.input[0]?.text==='race')end('interrupted');break;
     case 'thread/queue/add':queued.push(p);ok();break;

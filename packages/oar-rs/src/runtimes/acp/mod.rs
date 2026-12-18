@@ -804,19 +804,13 @@ impl SessionAdapter for Driver {
                         Err(error) => Err(error),
                     };
                     return Ok(match reply {
+                        Err(e) if e.exited => e.refusal(),
                         Err(e) if e.native.is_null() => {
-                            if self.wire.has_exited() {
-                                ResponseBody::rejected(
-                                    RejectionCode::RuntimeExited,
-                                    "runtime exited",
-                                )
-                            } else {
-                                let mut packet = Packet::new(method, json!({"message":e.message}));
-                                packet.response_to = request_id;
-                                packet.error = true;
-                                self.wire.frame(packet);
-                                ResponseBody::rejected(RejectionCode::Error, e.message)
-                            }
+                            let mut packet = Packet::new(method, json!({"message":e.message}));
+                            packet.response_to = request_id;
+                            packet.error = true;
+                            self.wire.frame(packet);
+                            ResponseBody::rejected(RejectionCode::Error, e.message)
                         }
                         Err(e) => ResponseBody::rejected(RejectionCode::RuntimeRefused, e.message),
                         Ok(v) if self.v2 && v["outcome"] == "promptRequired" => {

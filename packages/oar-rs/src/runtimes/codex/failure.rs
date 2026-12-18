@@ -128,6 +128,9 @@ impl QuotaWindow {
 }
 
 pub(super) fn control_error(method: &str, e: NativeError) -> ResponseBody {
+    if e.exited {
+        return e.refusal();
+    }
     let n = &e.native;
     let code = n["code"].as_i64();
     let message = key(n, "message");
@@ -152,8 +155,6 @@ pub(super) fn control_error(method: &str, e: NativeError) -> ResponseBody {
     };
     let code = if session_missing {
         RejectionCode::SessionNotFound
-    } else if n.is_null() && reason.contains("runtime exited") {
-        RejectionCode::RuntimeExited
     } else {
         RejectionCode::RuntimeRefused
     };

@@ -750,6 +750,10 @@ impl Session {
                         .close()
                         .await
                         .map_err(|e| session.0.kernel.redactor().text(&e.to_string()));
+                    if result.is_err() {
+                        // Existing waiters keep this receiver. New callers can retry.
+                        session.0.dispose.lock().take();
+                    }
                     tx.send_replace(Some(result));
                 });
                 rx
@@ -767,44 +771,28 @@ impl Session {
     }
     async fn close(&self) -> Result<()> {
         let k = &self.0.kernel;
-        let already_exited = matches!(
+        let request = k.request(RequestBody::Dispose);
+        self.0.held.lock().clear();
+        self.0.shutdown.cancel();
+        if matches!(
             k.unreachable(),
             Some(ResponseBody::Rejected {
                 code: RejectionCode::RuntimeExited,
                 ..
             })
-        );
-        let request = k.request(RequestBody::Dispose);
-        self.0.held.lock().clear();
-        self.0.shutdown.cancel();
-        if already_exited {
-            k.finish(request.clone(), ResponseBody::accepted());
+        ) {
+            k.finish_dispose(&request, ResponseBody::accepted());
         }
-        let closed = self.0.driver.close().await;
-        if !already_exited
-            && !matches!(
-                k.unreachable(),
-                Some(ResponseBody::Rejected {
-                    code: RejectionCode::RuntimeExited,
-                    ..
-                })
-            )
-        {
-            match &closed {
-                Ok(Some(body)) => {
-                    k.finish(request, body.clone());
-                }
-                Ok(None) => {
-                    k.finish(request, ResponseBody::accepted());
-                }
-                Err(err) => {
-                    k.finish(
-                        request,
-                        ResponseBody::rejected(RejectionCode::Error, err.to_string()),
-                    );
-                }
-            }
-        }
+        let closed = std::panic::AssertUnwindSafe(async { self.0.driver.close().await })
+            .catch_unwind()
+            .await
+            .unwrap_or_else(|_| Err(Error::protocol("session close handler panicked")));
+        let body = match &closed {
+            Ok(Some(body)) => body.clone(),
+            Ok(None) => ResponseBody::accepted(),
+            Err(err) => ResponseBody::rejected(RejectionCode::Error, err.to_string()),
+        };
+        k.finish_dispose(&request, body);
         closed.map(|_| ())
     }
 }

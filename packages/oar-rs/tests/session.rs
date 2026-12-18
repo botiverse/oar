@@ -584,3 +584,77 @@ async fn prompt_wait_prefers_a_handled_receipt_already_observed_at_acceptance() 
     ));
     s.dispose().await.unwrap();
 }
+
+#[derive(Default)]
+struct RetryClose {
+    calls: std::sync::atomic::AtomicUsize,
+    panic: bool,
+}
+#[async_trait::async_trait]
+impl SessionAdapter for RetryClose {
+    async fn dispatch(
+        &self,
+        _: &RawEvent,
+        _: &RequestBody,
+        _: &[LoadedImage],
+    ) -> Result<ResponseBody> {
+        panic!("session is already disposed")
+    }
+    async fn close(&self) -> Result<Option<ResponseBody>> {
+        if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            assert!(!self.panic, "close panic");
+            return Err(Error::protocol("first close failed"));
+        }
+        Ok(Some(ResponseBody::Exited {
+            code: Some(0),
+            reason: None,
+        }))
+    }
+}
+
+#[tokio::test]
+async fn concurrent_dispose_shares_one_attempt_and_retries_failures() {
+    for panic in [false, true] {
+        let kernel = SessionKernel::default();
+        let adapter = std::sync::Arc::new(RetryClose {
+            panic,
+            ..Default::default()
+        });
+        let s = Session::from_adapter(kernel.clone(), Default::default(), adapter.clone());
+        let (first, second) = tokio::join!(s.dispose(), s.dispose());
+        assert_eq!(
+            first.unwrap_err().to_string(),
+            second.unwrap_err().to_string()
+        );
+        assert_eq!(
+            s.prompt("forbidden").await.unwrap().code,
+            Some(RejectionCode::Disposed)
+        );
+        if panic {
+            // An exit after the failed attempt must be unsolicited.
+            kernel.process_exited(Some(9), None);
+            assert!(
+                matches!(&s.records().last().unwrap().record, Record::Response {request_id, body: ResponseBody::Exited {..}} if request_id.is_empty())
+            );
+        }
+        s.dispose().await.unwrap();
+        s.dispose().await.unwrap();
+        assert_eq!(adapter.calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        let records = s.records();
+        let mut requests = 0;
+        for r in &records {
+            if matches!(r.request(), Some(RequestBody::Dispose)) {
+                requests += 1;
+                assert_eq!(
+                    records
+                        .iter()
+                        .filter(|reply| reply.response().is_some()
+                            && reply.request_id() == r.request_id())
+                        .count(),
+                    1
+                );
+            }
+        }
+        assert_eq!(requests, 2);
+    }
+}

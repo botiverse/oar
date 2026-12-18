@@ -242,7 +242,9 @@ struct State {
     retention: Option<Retention>,
     exited: bool,
     released: bool,
-    dispose: Option<String>,
+    // A failed close can be retried, but controls must stay blocked between attempts.
+    disposed: bool,
+    pending_dispose: Option<String>,
     placement: Option<SessionPlacement>,
 }
 impl State {
@@ -252,7 +254,7 @@ impl State {
                 RejectionCode::RuntimeExited,
                 "runtime exited",
             ))
-        } else if self.dispose.is_some() {
+        } else if self.disposed {
             Some(ResponseBody::rejected(
                 RejectionCode::Disposed,
                 "session disposed",
@@ -268,6 +270,11 @@ impl State {
     }
     fn commit(&mut self, id: &str, r: &RecordRef, ready: &mut Vec<Arc<Listener>>) {
         if r.is_root(id) {
+            if let Record::Response { request_id, .. } = &r.record
+                && self.pending_dispose.as_ref() == Some(request_id)
+            {
+                self.pending_dispose = None;
+            }
             match &r.record {
                 Record::Response {
                     body: ResponseBody::Exited { .. },
@@ -285,7 +292,10 @@ impl State {
                     id,
                     direction: RequestDirection::ToRuntime,
                     body: RequestBody::Dispose,
-                } => self.dispose = Some(id.clone()),
+                } => {
+                    self.disposed = true;
+                    self.pending_dispose = Some(id.clone());
+                }
                 _ => {}
             }
         }
@@ -666,12 +676,37 @@ impl SessionKernel {
         };
         self.finish(request, decision)
     }
+    /// A process exit can settle this same request from a different task.
+    /// Check ownership and commit under one lock to avoid a second response.
+    pub(crate) fn finish_dispose(&self, request: &RawEvent, body: ResponseBody) {
+        let mut state = self.0.state.lock();
+        let Some(id) = request.request_id() else {
+            return;
+        };
+        if state.pending_dispose.as_deref() != Some(id) {
+            return;
+        }
+        let mut ready = vec![];
+        self.push(
+            &mut state,
+            Record::Response {
+                request_id: id.into(),
+                body,
+            },
+            RecordAt::at(request),
+            &mut ready,
+        );
+        drop(state);
+        for listener in ready {
+            listener.drain();
+        }
+    }
     pub fn process_exited(&self, code: Option<i32>, reason: Option<String>) {
         let mut state = self.0.state.lock();
         if state.exited {
             return;
         }
-        let request_id = state.dispose.clone().unwrap_or_default();
+        let request_id = state.pending_dispose.clone().unwrap_or_default();
         let mut ready = vec![];
         self.push(
             &mut state,
