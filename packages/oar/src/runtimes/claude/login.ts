@@ -121,28 +121,32 @@ async function runClaudeLogin(
   assertPositiveTimerMs(timeoutMs);
   const secrets = new LoginSecrets();
   const handoffFailure = Promise.withResolvers<Ending>();
+  const promptAbort = new AbortController();
+  const abortPrompt = (): void => { promptAbort.abort(); };
   const flow: FlowState = {
     urlSent: false, pasteOffered: false, promptOpen: false, settled: false, reportedSuccess: false, failure: undefined, lastStderr: undefined,
   };
   let child: LoginProcess | null = null;
 
-  const ended = (): boolean => flow.settled;
+  const ended = (): boolean => flow.settled || interaction.signal?.aborted === true || promptAbort.signal.aborted;
   /** The caller failed: settled at once, so no answer still in flight reaches claude. */
   const interactionFailed = (error: unknown): void => {
+    if (ended()) { return; }
     flow.settled = true;
+    promptAbort.abort();
     handoffFailure.resolve({ kind: "interaction_failed", message: errorMessage(error) });
   };
   const ask = async (message: string): Promise<void> => {
-    if (flow.promptOpen || flow.settled) {
+    if (flow.promptOpen || ended()) {
       return;
     }
     flow.promptOpen = true;
     let answer = "";
     try {
-      answer = await interaction.prompt({ kind: "manual_code", message, placeholder: "code#state" });
+      answer = await interaction.prompt({ kind: "manual_code", message, placeholder: "code#state", signal: promptAbort.signal });
     } catch (error) {
-      // A prompt the caller gave up on because it aborted is a cancellation, which the bounds report.
-      if (interaction.signal?.aborted !== true) {
+      // A prompt the caller gave up on because it aborted or the login settled is not an interaction failure.
+      if (!ended()) {
         interactionFailed(error);
       }
       return;
@@ -166,12 +170,13 @@ async function runClaudeLogin(
     child?.write(`${code}\n`);
   };
   const offerPaste = (): void => {
-    if (!flow.urlSent && !flow.settled) {
+    if (!flow.urlSent && !ended()) {
       flow.settled = true;
+      promptAbort.abort();
       handoffFailure.resolve({ kind: "login_url_missing" });
       return;
     }
-    if (!flow.pasteOffered && !flow.settled) {
+    if (!flow.pasteOffered && !ended()) {
       flow.pasteOffered = true;
       void ask("Paste the code shown after signing in");
     }
@@ -190,7 +195,7 @@ async function runClaudeLogin(
   try {
     child = spawnLoginProcess(command, ["auth", "login"], env, {
       onLine(line, stream) {
-        const url = stream === "stdout" && !flow.urlSent && !flow.settled ? claudeSignInUrl(line) : undefined;
+        const url = stream === "stdout" && !flow.urlSent && !ended() ? claudeSignInUrl(line) : undefined;
         if (url !== undefined) {
           flow.urlSent = true;
           try {
@@ -212,6 +217,7 @@ async function runClaudeLogin(
         // Unanchored: with no echo of the pasted line, claude's next words continue the prompt's line.
         if (SUCCESS.test(line)) {
           flow.reportedSuccess = true;
+          promptAbort.abort();
         }
         const failed = FAILURE.exec(line)?.[1];
         if (failed !== undefined) {
@@ -228,6 +234,8 @@ async function runClaudeLogin(
     return { kind: "failed", reason: "process_failed", detail: secrets.line(errorMessage(error)) };
   }
 
+  interaction.signal?.addEventListener("abort", abortPrompt, { once: true });
+  if (interaction.signal?.aborted === true) { promptAbort.abort(); }
   const bounds = loginBounds(interaction.signal, timeoutMs);
   try {
     const ending = await Promise.race([
@@ -238,6 +246,7 @@ async function runClaudeLogin(
       handoffFailure.promise,
     ]);
     flow.settled = true;
+    promptAbort.abort();
     if (ending.kind !== "exit") {
       child.stop();
       await child.exited;
@@ -261,6 +270,8 @@ async function runClaudeLogin(
       : failedExit(ending.exit, flow, secrets);
   } finally {
     flow.settled = true;
+    promptAbort.abort();
+    interaction.signal?.removeEventListener("abort", abortPrompt);
     bounds.dispose();
   }
 }
