@@ -196,6 +196,8 @@ impl Actor {
                 }
             }
         };
+        // Signal in-flight HTTP and socket controls before process cleanup.
+        self.rx.close();
         self.actions.shutdown().await;
         if failure.is_some() {
             web.process.stop()

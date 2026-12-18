@@ -463,6 +463,7 @@ impl Session {
                 ref native,
                 failure,
             } = decision
+            && code != RejectionCode::RuntimeExited
             && k.unreachable().is_none()
             && !(code == RejectionCode::Busy && self.features().retry_held_on_busy)
         {

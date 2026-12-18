@@ -12,11 +12,16 @@ pub fn fixture(dir: &Path, name: &str, args: &str, version: &str) -> Installatio
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/fixtures")
         .join(name);
-    assert!(
-        source.is_file(),
-        "missing upstream fixture {}",
-        source.display()
-    );
+    node_fixture(dir, &source, args, version)
+}
+pub fn local_fixture(dir: &Path, name: &str, version: &str) -> Installation {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
+    node_fixture(dir, &source, "", version)
+}
+fn node_fixture(dir: &Path, source: &Path, args: &str, version: &str) -> Installation {
+    assert!(source.is_file(), "missing fixture {}", source.display());
     let exe = executable(
         dir,
         "engine",

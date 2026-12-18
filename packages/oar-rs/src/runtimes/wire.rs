@@ -357,17 +357,30 @@ impl Wire {
         self.sink.lock().publish(Ingress::Packet(packet))
     }
     pub async fn send(&self, msg: &Value) -> Result<()> {
-        if let Some(id) = &self.options.stream_session
+        let mut owned;
+        let msg = if let Some(id) = &self.options.stream_session
             && !super::key(&msg["request"], "type").starts_with("daemon.")
         {
             if msg.get("session_id").is_some_and(|v| v != id) {
                 return Err(Error::protocol("outbound session mismatch"));
             }
-            let mut owned = msg.clone();
+            owned = msg.clone();
             owned["session_id"] = json!(id);
-            return self.process.send(&owned).await;
+            &owned
+        } else {
+            msg
+        };
+        if self.stopping.load(Ordering::Acquire) || self.process.exited() {
+            return Err(NativeError::exited("runtime exited").into());
         }
-        self.process.send(msg).await
+        // A failed or timed-out write tears down the child. Notifications and
+        // stream messages have no pending RPC to carry the exit back to them.
+        self.process.send(msg).await.map_err(|e| match e {
+            Error::Io(_) | Error::Unavailable(_) | Error::Timeout(_) => {
+                NativeError::exited(e.to_string()).into()
+            }
+            _ => e,
+        })
     }
     fn notification(self: &Arc<Self>, p: Packet) {
         // An adapter may read context stats before publishing a turn end.
@@ -478,13 +491,13 @@ impl Wire {
         }
         if let Err(e) = self.send(&msg).await {
             self.remove_pending(&key);
-            return Err(
-                if matches!(e, Error::Io(_) | Error::Unavailable(_) | Error::Timeout(_)) {
-                    NativeError::exited(e.to_string())
-                } else {
-                    NativeError::new(e.to_string())
-                },
-            );
+            return Err(match e {
+                Error::Rejected {
+                    code: RejectionCode::RuntimeExited,
+                    reason,
+                } => NativeError::exited(reason),
+                _ => NativeError::new(e.to_string()),
+            });
         }
         Ok(key)
     }
@@ -947,5 +960,46 @@ impl Wire {
     pub fn stop(&self) {
         self.stopping.store(true, Ordering::Release);
         self.process.stop()
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    // Simulate the interval between a dead pipe and publication of process exit.
+    #[tokio::test]
+    async fn closed_stdin_is_an_exit_for_stream_messages_and_acp_notifications() {
+        for codec in [Codec::Stream, Codec::Rpc] {
+            let dir = tempfile::tempdir().unwrap();
+            let launch = Launch::new("/bin/sh")
+                .cwd(dir.path())
+                .args(["-c", "exec 0<&-; : > closed; exec /bin/sleep 8"]);
+            let wire = Wire::open(launch, WireOptions::new(codec)).unwrap();
+            timeout(Duration::from_secs(3), async {
+                while !dir.path().join("closed").is_file() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            let result = match codec {
+                Codec::Stream => wire.send(&json!({"type":"user"})).await,
+                _ => {
+                    wire.notify("session/cancel", json!({"sessionId":"s"}))
+                        .await
+                }
+            };
+            wire.close().await.unwrap();
+            assert!(
+                matches!(
+                    result,
+                    Err(Error::Rejected {
+                        code: RejectionCode::RuntimeExited,
+                        ..
+                    })
+                ),
+                "{codec:?}: {result:?}"
+            );
+        }
     }
 }

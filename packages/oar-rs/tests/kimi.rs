@@ -182,3 +182,91 @@ async fn kap_open_errors_and_fallback() {
         );
     }
 }
+
+async fn exit_fixture(d: &tempfile::TempDir, scenario: &str) -> Session {
+    let ins = local_fixture(d.path(), "kimi-exit.mjs", "2.7.3");
+    kimi_runtime()
+        .session(&ins, options(d, scenario))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn kap_mid_request_loss_settles_each_control_once() {
+    for scenario in [
+        "/prompts",
+        "/steer",
+        ":cancel",
+        ":compact",
+        "task.stop",
+        "ws-first",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let s = exit_fixture(&dir, scenario).await;
+        if matches!(scenario, "/steer" | ":cancel") {
+            s.prompt("hold").await.unwrap().ensure_accepted().unwrap();
+        }
+        let mut events = s.raw_events(None).unwrap();
+        let reply = timeout(WAIT, async {
+            match scenario {
+                "/steer" => {
+                    s.steer("steer").await.unwrap();
+                }
+                ":cancel" => {
+                    s.abort().await.unwrap();
+                }
+                ":compact" => {
+                    s.compact(Default::default()).await.unwrap();
+                }
+                "task.stop" => {
+                    s.stop_task("running").await.unwrap();
+                }
+                _ => {
+                    s.prompt("start").await.unwrap();
+                }
+            }
+            while let Some(event) = events.recv().await {
+                if event.response().is_some() && event.request_id().is_some_and(|s| !s.is_empty()) {
+                    return event;
+                }
+            }
+            panic!("no response")
+        })
+        .await
+        .unwrap_or_else(|_| panic!("hung during {scenario}"));
+        assert!(
+            matches!(
+                reply.response(),
+                Some(ResponseBody::Rejected {
+                    code: RejectionCode::RuntimeExited,
+                    ..
+                })
+            ),
+            "{scenario} {reply:?}"
+        );
+        s.dispose().await.unwrap();
+        assert_eq!(
+            s.records()
+                .iter()
+                .filter(|r| r.response().is_some() && r.request_id() == reply.request_id())
+                .count(),
+            1
+        );
+    }
+}
+
+#[tokio::test]
+async fn kap_an_http_failure_alone_does_not_end_the_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = exit_fixture(&dir, "http-only").await;
+    assert_eq!(
+        s.prompt("hi").await.unwrap().code,
+        Some(RejectionCode::Error)
+    );
+    s.stop_task("still-connected")
+        .await
+        .unwrap()
+        .ensure_accepted()
+        .unwrap();
+    s.dispose().await.unwrap();
+}

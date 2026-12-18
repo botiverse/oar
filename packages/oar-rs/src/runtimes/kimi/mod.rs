@@ -255,6 +255,43 @@ fn no_turn() -> ResponseBody {
     ResponseBody::rejected(RejectionCode::NoActiveTurn, "no active turn")
 }
 impl Driver {
+    fn closed(&self) -> ResponseBody {
+        self.k.unreachable().unwrap_or_else(|| {
+            ResponseBody::rejected(RejectionCode::RuntimeExited, "Kimi KAP WebSocket is closed")
+        })
+    }
+
+    async fn post_control(
+        &self,
+        kind: &str,
+        path: &str,
+        payload: &Value,
+    ) -> std::result::Result<Value, ResponseBody> {
+        let seconds = if kind == "abort" { 15 } else { 30 };
+        let result = tokio::select! {
+            biased;
+            result = self.endpoint.api(reqwest::Method::POST, path, Some(payload), seconds) => result,
+            _ = self.tx.closed() => return Err(self.closed()),
+        };
+        match result {
+            Ok(v) => Ok(v),
+            Err(e) if e.status == 0 => {
+                // On process death the HTTP EOF can arrive just before the
+                // socket close. A lone HTTP failure must leave KAP usable.
+                if self.process.exited()
+                    || timeout(Duration::from_millis(100), self.tx.closed())
+                        .await
+                        .is_ok()
+                {
+                    Err(self.closed())
+                } else {
+                    Err(e.control(kind))
+                }
+            }
+            Err(e) => Err(e.control(kind)),
+        }
+    }
+
     async fn abort(&self, url: &str, id: &str) -> ResponseBody {
         {
             let mut l = self.live.lock();
@@ -275,13 +312,7 @@ impl Driver {
             }
         });
         let result = self
-            .endpoint
-            .api(
-                reqwest::Method::POST,
-                &format!("{url}:cancel"),
-                Some(&json!({})),
-                15,
-            )
+            .post_control("abort", &format!("{url}:cancel"), &json!({}))
             .await;
         let mut l = self.live.lock();
         let reply = match result {
@@ -300,7 +331,7 @@ impl Driver {
                     queued: None,
                 };
             }
-            Err(err) => err.control("abort"),
+            Err(reply) => reply,
         };
         if l.aborts.remove(id)
             && !l.active()
@@ -375,34 +406,29 @@ impl SessionAdapter for Driver {
                     }
                 }
                 let method = if steer { "steer" } else { "prompts" };
-                self.endpoint
-                    .post(
-                        &format!("{url}/{method}"),
-                        &json!({"prompt_id":prompt,"content":content}),
-                    )
-                    .await
-                    .map_err(|e| {
-                        let mut l = self.live.lock();
-                        if steer {
-                            l.steers.remove(prompt);
-                        } else if l.awaiting && l.prompt.as_deref() == Some(prompt) {
-                            l.awaiting = false;
-                            l.prompt = None;
-                            l.aborts.clear();
-                        }
-                        e.control(if steer { "steer" } else { "prompt" })
-                    })
+                self.post_control(
+                    if steer { "steer" } else { "prompt" },
+                    &format!("{url}/{method}"),
+                    &json!({"prompt_id":prompt,"content":content}),
+                )
+                .await
+                .inspect_err(|_| {
+                    let mut l = self.live.lock();
+                    if steer {
+                        l.steers.remove(prompt);
+                    } else if l.awaiting && l.prompt.as_deref() == Some(prompt) {
+                        l.awaiting = false;
+                        l.prompt = None;
+                        l.aborts.clear();
+                    }
+                })
             }
             RequestBody::Abort => return Ok(self.abort(&url, id).await),
             RequestBody::Compact { .. } => {
                 self.live.lock().compact = true;
-                self.endpoint
-                    .post(&format!("{url}:compact"), &json!({}))
+                self.post_control("compact", &format!("{url}:compact"), &json!({}))
                     .await
-                    .map_err(|e| {
-                        self.live.lock().compact = false;
-                        e.control("compact")
-                    })
+                    .inspect_err(|_| self.live.lock().compact = false)
             }
             RequestBody::StopTask { task_id } => {
                 let agent = self
@@ -414,13 +440,17 @@ impl SessionAdapter for Driver {
                     .unwrap_or_else(|| "main".into());
                 let (reply, rx) = oneshot::channel();
                 let value = json!({"type":"task.stop","task_id":task_id,"session_id":self.k.id(),"agent_id":agent,"request_id":id});
-                self.tx
-                    .send(socket::Command { value, reply })
-                    .map_err(|_| Error::protocol("KAP WebSocket is closed"))?;
-                return timeout(Duration::from_secs(15), rx)
-                    .await
-                    .map_err(|_| Error::timeout("task.stop"))?
-                    .map_err(|_| Error::protocol("KAP socket stopped"));
+                if self.tx.send(socket::Command { value, reply }).is_err() {
+                    return Ok(self.closed());
+                }
+                return tokio::select! {
+                    biased;
+                    result = timeout(Duration::from_secs(15), rx) => {
+                        let reply = result.map_err(|_| Error::timeout("task.stop"))?;
+                        Ok(reply.unwrap_or_else(|_| self.closed()))
+                    }
+                    _ = self.tx.closed() => Ok(self.closed()),
+                };
             }
             _ => return Err(Error::unsupported("control", "unsupported Kimi control")),
         };
