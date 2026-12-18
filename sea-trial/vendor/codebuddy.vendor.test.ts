@@ -43,40 +43,52 @@ test.skipIf(!enabled)("CodeBuddy ACP sends immediate consecutive inputs once, th
 }, 120_000);
 
 test.skipIf(!enabled)("CodeBuddy enforces host and decline approval policies", async () => {
-  const provider = await startCodebuddyAimock((mock) => {
-    mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_ALLOW_ONCE") && !request.messages.some(message => message.role === "tool") }, approvalToolCall("approval-allow"));
-    mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_ALLOW_ONCE") && request.messages.some(message => message.role === "tool") }, { content: "allow complete" });
-    mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_REJECT") && !request.messages.some(message => message.role === "tool") }, approvalToolCall("approval-reject"));
-    mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_REJECT") && request.messages.some(message => message.role === "tool") }, { content: "reject complete" });
-  });
   let session: Session | undefined = undefined;
   try {
     const installation = await codebuddyRuntime.installation();
     expectAvailable(installation, "CodeBuddy");
-    const options = { cwd: provider.cwd, env: provider.env, model: "deepseek-flash" };
     const runHostApproval = async (marker: string, decision: { readonly kind: "allow_once" | "reject" }) => {
-      session = await codebuddyRuntime.session(installation, { ...options, approvals: "host" });
-      expect("answerApproval" in session).toBe(true);
-      const current = session;
-      const started = await current.prompt(marker);
-      expect(started.response.body.kind).toBe("accepted");
-      await expect.poll(() => pendingApproval(current), { timeout: 30_000 }).toBeDefined();
-      const request = pendingApproval(current);
-      expect(request?.kind).toBe("request");
-      expect(await current.answerApproval?.(request?.kind === "request" ? request.id : "", decision)).toMatchObject({ kind: "answered" });
-      expect(await awaitTurnEnd(current, started.request.seq)).toMatchObject({ kind: "completed" });
-      await current.dispose();
-      session = undefined;
+      const provider = await startCodebuddyAimock((mock) => {
+        mock.on({ predicate: request => JSON.stringify(request.messages).includes(marker) && !request.messages.some(message => message.role === "tool") }, approvalToolCall(`approval-${decision.kind}`));
+        mock.on({ predicate: request => JSON.stringify(request.messages).includes(marker) && request.messages.some(message => message.role === "tool") }, { content: `${decision.kind} complete` });
+      });
+      try {
+        const options = { cwd: provider.cwd, env: provider.env, model: "deepseek-flash" };
+        session = await codebuddyRuntime.session(installation, { ...options, approvals: "host" });
+        expect("answerApproval" in session).toBe(true);
+        const current = session;
+        const started = await current.prompt(marker);
+        expect(started.response.body.kind).toBe("accepted");
+        await expect.poll(() => pendingApproval(current), { timeout: 30_000 }).toBeDefined();
+        const request = pendingApproval(current);
+        expect(request?.kind).toBe("request");
+        expect(await current.answerApproval?.(request?.kind === "request" ? request.id : "", decision)).toMatchObject({ kind: "answered" });
+        expect(await awaitTurnEnd(current, started.request.seq)).toMatchObject({ kind: "completed" });
+      } finally {
+        await session?.dispose();
+        session = undefined;
+        await provider.stop();
+      }
     };
     for (const [marker, decision] of [["APPROVAL_ALLOW_ONCE", { kind: "allow_once" }], ["APPROVAL_REJECT", { kind: "reject" }]] as const) {
       await runHostApproval(marker, decision);
     }
-    session = await codebuddyRuntime.session(installation, { ...options, approvals: "decline" });
-    expect("answerApproval" in session).toBe(false);
-    const declined = await session.prompt("APPROVAL_REJECT");
-    expect(await awaitTurnEnd(session, declined.request.seq)).toMatchObject({ kind: "completed" });
-    expect(session.records().some(record => record.kind === "request" && record.direction === "toApp")).toBe(false);
-  } finally { await session?.dispose(); await provider.stop(); }
+    const provider = await startCodebuddyAimock((mock) => {
+      mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_REJECT") && !request.messages.some(message => message.role === "tool") }, approvalToolCall("approval-decline"));
+    });
+    try {
+      const options = { cwd: provider.cwd, env: provider.env, model: "deepseek-flash" };
+      session = await codebuddyRuntime.session(installation, { ...options, approvals: "decline" });
+      expect("answerApproval" in session).toBe(false);
+      const declined = await session.prompt("APPROVAL_REJECT");
+      expect(await awaitTurnEnd(session, declined.request.seq)).toMatchObject({ kind: "completed" });
+      expect(session.records().some(record => record.kind === "request" && record.direction === "toApp")).toBe(false);
+    } finally {
+      await session?.dispose();
+      session = undefined;
+      await provider.stop();
+    }
+  } finally { session = undefined; }
 }, 180_000);
 
 test.skipIf(!enabled)("CodeBuddy ACP reports a provider failure rather than a successful answer", async () => {
