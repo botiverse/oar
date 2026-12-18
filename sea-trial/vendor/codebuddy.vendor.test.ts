@@ -54,11 +54,10 @@ test.skipIf(!enabled)("CodeBuddy enforces host and decline approval policies", a
     const installation = await codebuddyRuntime.installation();
     expectAvailable(installation, "CodeBuddy");
     const options = { cwd: provider.cwd, env: provider.env, model: "deepseek-flash" };
-    session = await codebuddyRuntime.session(installation, { ...options, approvals: "host" });
-    expect("answerApproval" in session).toBe(true);
-    const current = session;
-    // oxlint-disable-next-line eslint/no-loop-func -- Each iteration intentionally binds its marker to one approval scenario.
-    for (const [marker, decision] of [["APPROVAL_ALLOW_ONCE", { kind: "allow_once" }], ["APPROVAL_REJECT", { kind: "reject" }]] as const) {
+    const runHostApproval = async (marker: string, decision: { readonly kind: "allow_once" | "reject" }) => {
+      session = await codebuddyRuntime.session(installation, { ...options, approvals: "host" });
+      expect("answerApproval" in session).toBe(true);
+      const current = session;
       const started = await current.prompt(marker);
       expect(started.response.body.kind).toBe("accepted");
       await expect.poll(() => pendingApproval(current), { timeout: 30_000 }).toBeDefined();
@@ -66,8 +65,12 @@ test.skipIf(!enabled)("CodeBuddy enforces host and decline approval policies", a
       expect(request?.kind).toBe("request");
       expect(await current.answerApproval?.(request?.kind === "request" ? request.id : "", decision)).toMatchObject({ kind: "answered" });
       expect(await awaitTurnEnd(current, started.request.seq)).toMatchObject({ kind: "completed" });
+      await current.dispose();
+      session = undefined;
+    };
+    for (const [marker, decision] of [["APPROVAL_ALLOW_ONCE", { kind: "allow_once" }], ["APPROVAL_REJECT", { kind: "reject" }]] as const) {
+      await runHostApproval(marker, decision);
     }
-    await session.dispose();
     session = await codebuddyRuntime.session(installation, { ...options, approvals: "decline" });
     expect("answerApproval" in session).toBe(false);
     const declined = await session.prompt("APPROVAL_REJECT");

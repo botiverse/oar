@@ -193,6 +193,7 @@ const NON_RPC_PENDING_STATE_MAPS: readonly string[] = [
   "runtimes/codex/user-questions.ts",
   "runtimes/muse/approvals.ts",
   "runtimes/muse/user-questions.ts",
+  "shared/acp/approvals.ts",
   "shared/acp/turn-terminals.ts",
   "shared/user-questions.ts",
 ];
