@@ -19,7 +19,7 @@ runtime starts its MCP servers again.
 
 | Runtime | Model, live | Effort, live | The runtime's word afterwards | Queue that a change must be ordered against |
 |---|---|---|---|---|
-| claude 2.1.284 | control request `set_model {model}` | control request `apply_flag_settings {settings: {effortLevel}}` (`set_max_thinking_tokens` is the older budget knob) | both answered `success` only; `get_settings.applied.{model, effort}` then reports the change | adapter-held (OAR drains one message per turn end by writing stdin) |
+| claude 2.1.284 / 2.1.352 | control request `set_model {model}` | control request `apply_flag_settings {settings: {effortLevel}}` (`set_max_thinking_tokens` is the older budget knob) | `set_model` answers `{model}` (and sends a 1-token `/v1/messages` validation probe for concrete non-alias model ids, failing `error` if validation fails); `apply_flag_settings` answers a bare `success`; `get_settings.applied.{model, effort}` reports what took effect | adapter-held (OAR drains one message per turn end by writing stdin) |
 | codex 0.155.1 | `thread/settings/update {threadId, model}` (experimental API, which OAR enables; OAR already uses it at open to set a resumed thread's effort) | `thread/settings/update {threadId, effort}` | reply `{}`, then `thread/settings/updated {threadSettings: {model, effort, ...}}` | native (`thread/queue/add`): a drained submission runs the thread's current settings |
 | grok 1.0.41 | `session/set_model` or `session/set_config_option {configId: "model"}` | `session/set_config_option {configId: "reasoning_effort"}` | the answer's `configOptions` (current values), a `config_option_update` push, and `_x.ai/session_notification model_changed {model_id, reasoning_effort}` | adapter-held (OAR drains one prompt per turn end) |
 | kimi 2.0.0 | `session/set_model` (also a `model` config option) | `session/set_config_option {configId: "thinking"}` | the answer's `configOptions` and a `config_option_update` push | adapter-held |
@@ -32,19 +32,33 @@ Probed, token-free:
   `set_model opus` moved `get_settings.applied` to `claude-opus-5-5` / `low`,
   `apply_flag_settings {effortLevel: "high"}` to `high`, and `set_model haiku`
   to `claude-haiku-4-5-20251001` / `null` (the model takes no effort). Every
-  answer was a bare `success`, including `apply_flag_settings` with an unknown
+  answer had `subtype: "success"`, including `apply_flag_settings` with an unknown
   level, so only a `get_settings` read-back tells what took effect.
   `system/init` says `per_turn_effort_active: true`: claude sends an effort
   change inside the conversation at the turn where it changes, keeping the
   prompt cache (`system/per_turn_effort_changed` reports a fallback).
   `update_settings` writes settings *files* and is not a session setter.
-  A fresh token-free control-channel probe on Claude `2.1.346` is recorded in
+  Follow-up control-channel probes on Claude `2.1.346` and `2.1.352` (with local
+  `claude-aimock`) are recorded in
   [`experiments/claude-live-configure-settings.md`](../../experiments/claude-live-configure-settings.md).
-  It again observed `success` for an unknown effort, while the read-back kept
-  the prior `high` level. Switching to haiku reported `high` effort on this
-  release, whereas `2.1.284` reported `null`, confirming that a configure
-  implementation must use `get_settings.applied` for every change instead of
-  inferring effort from the model name or the RPC acknowledgement.
+  Unknown effort levels still answer `success` while keeping the prior applied
+  level. Switching to `haiku` reported `claude-haiku-5-5` / `high` because the
+  moving `haiku` alias switched from effort-less Haiku 4.5 (`2.1.284`) to
+  effort-capable Haiku 5.5 in `2.1.293`; concrete `claude-opus-4-6` silently
+  clamps `xhigh` to `high`, concrete `claude-haiku-4-5-20251001` still clears
+  `applied.effort` to `null`, and switching back to `opus` revives `xhigh`
+  because `apply_flag_settings` retains `effortLevel` in memory across clamped
+  and effort-less model hops. Built-in short aliases (`sonnet`, `opus`, `haiku`)
+  resolve locally (`response: {model}`), whereas concrete model ids trigger a
+  1-token `/v1/messages` validation probe on first selection in the process
+  before answering (failing `error` with `check_failed` or `check_unreachable`
+  and leaving `applied.model` unchanged when validation fails, without emitting
+  stream frames or counting toward `get_usage` `session.model_usage`). Neither
+  setter writes `settings.json`, and
+  the next prompt turn sends the live-configured model and `output_config.effort`
+  on the wire. Every `configure` call must therefore read `get_settings.applied`
+  after its control(s) complete rather than trusting the acknowledgement or
+  inferring effort from the model name.
 - **codex (aimock provider):** between two turns of one thread,
   `thread/settings/update {effort: "high"}` answered `{}`, codex pushed
   `thread/settings/updated` with `effort: "high"`, and both the next prompted
@@ -110,11 +124,14 @@ prevents this mutation. OAR still does not expose the public control.
 - **A control like the others.** A `configure` request record answered by
   the runtime's own acknowledgement. The effect is the `model` / `effort`
   events the runtime then says, never the request echoed (the rule the
-  open-time read-back follows). claude acknowledges with a bare `success`,
-  and its only report is `get_settings`, whose answer also dumps the merged
-  settings. It would be consumed unrecorded, as at open
-  ([decision](../design/decisions.md#recording-claudes-effort-read-back-2026-09-29)),
-  and claude's `effort()` would stay null.
+  open-time read-back follows). claude's `set_model` reports only `{model}`
+  and `apply_flag_settings` reports a bare `success`; only `get_settings`
+  reports `applied.{model, effort}`, alongside the merged user settings. As at
+  open ([decision](../design/decisions.md#recording-claudes-effort-read-back-2026-09-29)),
+  the raw `get_settings` answer would be redacted to `applied` before entering
+  the stream, and switching to a model whose `applied.effort` is `null` would
+  also need an explicit cleared-effort representation so `Session.effort()`
+  does not retain a stale level.
 - **Turn boundaries and queues.** Every accepted input must keep the settings
   in force when it was admitted. On the adapter-held queues (claude, grok,
   kimi, pi, cursor) the adapter drains one held input at each turn end, while
