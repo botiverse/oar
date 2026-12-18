@@ -4611,7 +4611,7 @@
         "goals": "This runtime interface exposes no structured native goal controls",
         "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
         "endTurnProcessesOnAbort": "pi has no verified per-turn process ownership: its SDK form runs in the host process and its RPC form was not probed for this",
-        "outputSchema": "Pi SDK exposes no final-output schema option",
+        "outputSchema": "Pi CLI RPC exposes no final-output schema option",
         "additionalDirectories": "pi's SDK configures one cwd and exposes no additional workspace directory option",
         "launchArgs": "OAR owns Pi's RPC startup arguments; arbitrary CLI flags are not supported",
         "serviceTier": "pi exposes no verified per-session service-tier setting and readback",
@@ -4665,7 +4665,7 @@
           "goals": "This runtime interface exposes no structured native goal controls",
           "ephemeral": "This adapter has no verified switch to open an ephemeral session without native persistence",
           "endTurnProcessesOnAbort": "pi has no verified per-turn process ownership: its SDK form runs in the host process and its RPC form was not probed for this",
-          "outputSchema": "Pi SDK exposes no final-output schema option",
+          "outputSchema": "Pi CLI RPC exposes no final-output schema option",
           "additionalDirectories": "pi's SDK configures one cwd and exposes no additional workspace directory option",
           "launchArgs": "OAR owns Pi's RPC startup arguments; arbitrary CLI flags are not supported",
           "serviceTier": "pi exposes no verified per-session service-tier setting and readback",
@@ -5841,7 +5841,8 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "This adapter has no verified per-session output token limit",
         "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+        "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+        "effort": "morph has no reasoning effort control"
       },
       "operations": [
         "skills",
@@ -5874,7 +5875,8 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
           "nativePermissions": "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions"
+          "userQuestions": "This adapter has no verified way for a host to answer the agent's questions",
+          "effort": "morph has no reasoning effort control"
         }
       },
       "versions": []
@@ -5901,7 +5903,8 @@
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
         "maxTokens": "oi sets its output token cap only in its config (max_tokens), not per session over ACP",
         "fork": "oi advertises no session/fork",
-        "userQuestions": "This adapter has no verified way for a host to answer oi's questions"
+        "userQuestions": "This adapter has no verified way for a host to answer oi's questions",
+        "effort": "oi does not confirm reasoning effort over ACP"
       },
       "operations": [
         "skills",
@@ -5936,7 +5939,8 @@
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "oi sets its output token cap only in its config (max_tokens), not per session over ACP",
           "fork": "oi advertises no session/fork",
-          "userQuestions": "This adapter has no verified way for a host to answer oi's questions"
+          "userQuestions": "This adapter has no verified way for a host to answer oi's questions",
+          "effort": "oi does not confirm reasoning effort over ACP"
         },
         "manualCompaction": {
           "kind": "unsupported",

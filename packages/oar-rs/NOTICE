@@ -8,7 +8,7 @@ are documented in packages/oar/assets/brands/NOTICE.md.
 OAR for Rust
 Adapted from botiverse/oar 0.155.4, commit f682de81904b09f5585627ff525ac58e1a600998.
 The implementation, examples, and tests in Rust are new or translated and
-modified for Rust. Brand attributions are in assets/brands/NOTICE.md.
+modified for Rust. Brand attributions are in assets/upstream/brands/NOTICE.md.
 The context overflow predicate in src/runtimes/pi/failure.rs is adapted from
 @earendil-works/pi-ai 1.9.0, https://github.com/earendil-works/pi/tree/v1.9.0
 

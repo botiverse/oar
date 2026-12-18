@@ -46,7 +46,7 @@ for(const r of [...runtimes,...peers,...community]){
       versionsOf.push({min:v,capabilities:cap});previous=next;
     }
   }
-  brands[r.id]=r.brand;
+  brands[r.id]=r.brand.name;
   const {id,minVersion,execution,credentials,verifiedPlatforms,refusedSessionOptions,resumedSessionOptions,mcpToolsListChanged,installLines}=r;
   const operations=r===durable?['installation','listModels','session']:Object.keys(r).filter(k=>typeof r[k]==='function'&&!['sessionCapabilities','withPlacement'].includes(k));
   if(r.dictation)operations.push('dictation');
@@ -62,9 +62,19 @@ for(const cap of [pi.capabilities,...pi.versions.map(v=>v.capabilities)]) {
   cap.refusedSessionOptions={...cap.refusedSessionOptions,
     mcpServers:'Pi CLI RPC has no host MCP registration without an SDK extension',
     userConfiguration:'Pi CLI RPC cannot exclude selected user configuration',
-    modelRequests:'Pi CLI RPC does not expose the provider request'};
+    modelRequests:'Pi CLI RPC does not expose the provider request',
+    outputSchema:'Pi CLI RPC exposes no final-output schema option'};
 }
 pi.refusedSessionOptions=pi.capabilities.refusedSessionOptions;
+for (const [id,effort] of Object.entries({
+  morph:'morph has no reasoning effort control',
+  oi:'oi does not confirm reasoning effort over ACP',
+})) {
+  const runtime = catalog[id];
+  for (const declaration of [runtime,runtime.capabilities,...runtime.versions.map(v=>v.capabilities)]) {
+    declaration.refusedSessionOptions={...declaration.refusedSessionOptions,effort};
+  }
+}
 write('catalog',{version,defaults,community:community.map(r=>r.id),runtimes:catalog});
 write('runtime-brands',brands);
 write('forms',configForms);

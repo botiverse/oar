@@ -64,3 +64,46 @@ async fn registry_is_ordered_and_accepts_custom_harness() {
     s.dispose().await.unwrap();
     assert!(default_runtimes().get("scripted").is_none());
 }
+
+#[test]
+fn declarations_match_rust_adapter_limits_at_every_version() {
+    for (id, option) in [
+        ("morph", "effort"),
+        ("oi", "effort"),
+        ("pi", "outputSchema"),
+    ] {
+        let rt = &catalog().runtimes[id];
+        let message = &rt.refused_session_options[option];
+        assert!(!message.is_empty());
+        assert!(!message.contains("Pi SDK"));
+        for cap in
+            std::iter::once(&rt.capabilities).chain(rt.versions.iter().map(|v| &v.capabilities))
+        {
+            assert_eq!(&cap.refused_session_options[option], message);
+        }
+    }
+}
+#[test]
+fn brand_icons_are_read_from_shared_sources() {
+    for (id, brand) in runtime_brands() {
+        for (suffix, uri) in [
+            ("", brand.icon.as_ref()),
+            ("-on-dark", brand.icons.as_ref().and_then(|m| m.get("dark"))),
+            (
+                "-on-light",
+                brand.icons.as_ref().and_then(|m| m.get("light")),
+            ),
+        ] {
+            let file = format!("../oar/assets/brands/{id}{suffix}.svg");
+            let raw = std::fs::read(&file).ok();
+            assert_eq!(
+                uri.map(|u| percent_encoding::percent_decode_str(
+                    u.strip_prefix("data:image/svg+xml,").unwrap()
+                )
+                .collect::<Vec<_>>()),
+                raw,
+                "{file}"
+            );
+        }
+    }
+}

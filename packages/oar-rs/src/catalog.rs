@@ -31,7 +31,11 @@ impl RuntimeBrand {
 }
 pub fn runtime_brands() -> &'static IndexMap<String, RuntimeBrand> {
     static BRANDS: LazyLock<IndexMap<String, RuntimeBrand>> = LazyLock::new(|| {
-        serde_json::from_str(include_str!("../assets/runtime-brands.json")).expect("runtime brands")
+        serde_json::from_str(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/runtime-brands.json"
+        )))
+        .expect("runtime brands")
     });
     &BRANDS
 }
@@ -103,8 +107,11 @@ pub fn parse_suggested_versions(value: &Value) -> Option<SuggestedVersionsManife
 }
 pub fn suggested_versions() -> &'static SuggestedVersionsManifest {
     static MANIFEST: LazyLock<SuggestedVersionsManifest> = LazyLock::new(|| {
-        serde_json::from_str(include_str!("../assets/suggested-versions.json"))
-            .expect("suggested versions")
+        serde_json::from_str(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/suggested-versions.json"
+        )))
+        .expect("suggested versions")
     });
     &MANIFEST
 }
