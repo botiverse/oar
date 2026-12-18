@@ -8,25 +8,12 @@ use tokio_util::sync::CancellationToken;
 const DUMMY: &str = "sk-realtime-fake-secret-9921";
 fn fixture(mode: &str) -> (TempDir, Installation, QueryOptions) {
     let d = tempfile::tempdir().unwrap();
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/fake-codex-realtime.ts");
-    let source = std::fs::read_to_string(file).unwrap();
-    let worker = source
-        .split_once("const FAKE_CODEX_REALTIME = \x60")
-        .unwrap()
-        .1
-        .split_once("\n\x60;")
-        .unwrap()
-        .0
-        .replace("\\\x60", "\x60")
-        .replace("\\\\", "\\");
-    std::fs::write(d.path().join("fake.mjs"), worker).unwrap();
-    let cmd = common::executable(d.path(), "codex", "exec node fake.mjs \"$@\"");
+    let installation = common::local_fixture(d.path(), "codex-realtime.mjs", "0.174.0");
     let q = QueryOptions::new(d.path())
         .env("HOME", d.path().to_str().unwrap())
         .env("OPENAI_API_KEY", DUMMY)
         .env("FAKE_REALTIME_MODE", mode);
-    (d, Installation::executable(cmd, Some("0.174.0".into())), q)
+    (d, installation, q)
 }
 async fn open(mode: &str) -> (TempDir, Session, CodexRealtimeSession) {
     let (d, ins, q) = fixture(mode);
