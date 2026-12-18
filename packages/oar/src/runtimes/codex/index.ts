@@ -98,6 +98,15 @@ export {
   type CodexThreadTurnListPage,
 } from "./thread-turns.js";
 export {
+  experimentalCodexListThreadItems,
+  type CodexNativeItemEntry,
+  type CodexThreadItemAnchor,
+  type CodexThreadItemCursor,
+  type CodexThreadItemListOptions,
+  type CodexThreadItemListOutcome,
+  type CodexThreadItemListPage,
+} from "./thread-items.js";
+export {
   experimentalCodexRealtime,
   type CodexRealtimeEvent,
   type CodexRealtimeInitialItem,
