@@ -157,7 +157,8 @@ pub trait SessionAdapter: std::any::Any + Send + Sync + 'static {
         images: &[LoadedImage],
     ) -> Result<ResponseBody>;
     /// Stop owned work. Return a release or exit response unless the driver
-    /// already called SessionKernel::process_exited.
+    /// already called SessionKernel::process_exited. An error or a rejected
+    /// response fails this attempt and allows a subsequent dispose to retry.
     async fn close(&self) -> Result<Option<ResponseBody>> {
         Ok(Some(ResponseBody::Exited {
             code: Some(0),
@@ -793,6 +794,11 @@ impl Session {
             Err(err) => ResponseBody::rejected(RejectionCode::Error, err.to_string()),
         };
         k.finish_dispose(&request, body);
-        closed.map(|_| ())
+        match closed? {
+            Some(ResponseBody::Rejected { code, reason, .. }) => {
+                Err(Error::Rejected { code, reason })
+            }
+            _ => Ok(()),
+        }
     }
 }

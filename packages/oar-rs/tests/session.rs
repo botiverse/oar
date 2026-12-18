@@ -585,10 +585,15 @@ async fn prompt_wait_prefers_a_handled_receipt_already_observed_at_acceptance() 
     s.dispose().await.unwrap();
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy)]
+enum FirstClose {
+    Error,
+    Panic,
+    Rejected,
+}
 struct RetryClose {
     calls: std::sync::atomic::AtomicUsize,
-    panic: bool,
+    first: FirstClose,
 }
 #[async_trait::async_trait]
 impl SessionAdapter for RetryClose {
@@ -602,8 +607,14 @@ impl SessionAdapter for RetryClose {
     }
     async fn close(&self) -> Result<Option<ResponseBody>> {
         if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
-            assert!(!self.panic, "close panic");
-            return Err(Error::protocol("first close failed"));
+            return match self.first {
+                FirstClose::Panic => panic!("close panic"),
+                FirstClose::Error => Err(Error::protocol("first close failed")),
+                FirstClose::Rejected => Ok(Some(ResponseBody::rejected(
+                    RejectionCode::RuntimeRefused,
+                    "retry cleanup",
+                ))),
+            };
         }
         Ok(Some(ResponseBody::Exited {
             code: Some(0),
@@ -614,11 +625,11 @@ impl SessionAdapter for RetryClose {
 
 #[tokio::test]
 async fn concurrent_dispose_shares_one_attempt_and_retries_failures() {
-    for panic in [false, true] {
+    for outcome in [FirstClose::Error, FirstClose::Panic, FirstClose::Rejected] {
         let kernel = SessionKernel::default();
         let adapter = std::sync::Arc::new(RetryClose {
-            panic,
-            ..Default::default()
+            first: outcome,
+            calls: Default::default(),
         });
         let s = Session::from_adapter(kernel.clone(), Default::default(), adapter.clone());
         let (first, second) = tokio::join!(s.dispose(), s.dispose());
@@ -630,7 +641,11 @@ async fn concurrent_dispose_shares_one_attempt_and_retries_failures() {
             s.prompt("forbidden").await.unwrap().code,
             Some(RejectionCode::Disposed)
         );
-        if panic {
+        if matches!(outcome, FirstClose::Rejected) {
+            let expected = ResponseBody::rejected(RejectionCode::RuntimeRefused, "retry cleanup");
+            assert!(s.records().iter().any(|r| r.response() == Some(&expected)));
+        }
+        if matches!(outcome, FirstClose::Panic) {
             // An exit after the failed attempt must be unsolicited.
             kernel.process_exited(Some(9), None);
             assert!(
