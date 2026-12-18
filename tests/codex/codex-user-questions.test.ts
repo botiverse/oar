@@ -237,17 +237,19 @@ test("content-parts output is scrubbed and malformed or unknown secret output fa
   await session.dispose();
 });
 
-test("short PIN flushed in rawResponseItem/completed during dispose() before child exit is still scrubbed", async () => {
+test("short secret flushed in rawResponseItem/completed during dispose() before child exit is still scrubbed", async () => {
   const { session, child, ask } = await open(true, { ignoreEof: true });
+  // A non-hex character keeps this short answer out of generated request UUIDs.
+  const answer = "4Q29";
   ask(0);
-  await session.answerQuestion?.("0", { kind: "answered", answers: { color: { selected: ["Blue"] }, key: { text: "4829" } } });
+  await session.answerQuestion?.("0", { kind: "answered", answers: { color: { selected: ["Blue"] }, key: { text: answer } } });
   const disposing = session.dispose();
   await Promise.resolve();
-  rawOutput(child, "call", JSON.stringify({ answers: { color: { answers: ["Blue"] }, key: { answers: ["user_note: 4829"] } } }));
+  rawOutput(child, "call", JSON.stringify({ answers: { color: { answers: ["Blue"] }, key: { answers: [`user_note: ${answer}`] } } }));
   child.end(0);
   await disposing;
   const frame = session.records().find((record) => record.kind === "frame" && record.body.type === "rawResponseItem/completed");
   expect(asRecord(asRecord(frame?.kind === "frame" ? frame.body.native : null)?.item)?.output)
     .toBe(JSON.stringify({ answers: { color: { answers: ["Blue"] }, key: { answers: ["[redacted]"] } } }));
-  expect(stringifyWithoutReceivedAt(session.records())).not.toContain("4829");
+  expect(JSON.stringify(session.records())).not.toContain(answer);
 });
