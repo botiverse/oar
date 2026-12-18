@@ -94,9 +94,7 @@ async fn opencode(p: &mut Prepared, v2: bool, o: &SessionOptions) -> Result<()> 
     }
     let file = p.files.last().map(|f| f.path().to_string_lossy());
     let encoded = prompt_config::overlay(&source, v2, &p.agents, system, file.as_deref())?;
-    p.launch
-        .env
-        .insert("OPENCODE_CONFIG_CONTENT".into(), Some(encoded));
+    crate::installation::set_env_value(&mut p.launch.env, "OPENCODE_CONFIG_CONTENT", encoded);
     if inline.is_some() {
         if v2 {
             let current = primary_agents(&p.launch, o).await?;

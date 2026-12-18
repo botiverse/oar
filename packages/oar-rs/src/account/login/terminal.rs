@@ -521,6 +521,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn codebuddy_disables_the_browser_even_with_mixed_case_overrides() {
+        let q = QueryOptions::default()
+            .env("Browser", "caller")
+            .unset("browser");
+        let mut launch = Launch::new("codebuddy").env(&q.env);
+        suppress("codebuddy", &mut launch, &q).unwrap();
+        assert_eq!(launch.env["BROWSER"], Some(browser_noop(&q)));
+        for other in ["Browser", "browser"] {
+            assert_eq!(launch.env.contains_key(other), !cfg!(windows));
+        }
+    }
+
+    #[test]
     fn browser_shim_precedes_the_callers_path() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().display().to_string();

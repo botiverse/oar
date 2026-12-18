@@ -213,11 +213,11 @@ impl Flow<'_> {
             "--output-format",
             "stream-json",
         ]);
-        if !self.open_browser {
-            launch
-                .env
-                .insert("BROWSER".into(), Some(browser_noop(self.q)));
-        }
+        let _browser = if self.open_browser {
+            None
+        } else {
+            terminal::suppress(self.id(), &mut launch, self.q)?
+        };
         let w = Wire::open(launch, opts)?;
         w.call("initialize", json!({})).await?;
         let call = w.request(

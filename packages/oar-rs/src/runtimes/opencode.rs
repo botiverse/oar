@@ -1,5 +1,6 @@
 //! OpenCode v1 verbose catalogs and v2 loopback discovery.
 use super::*;
+use crate::installation::set_env_value;
 use crate::process::{Launch, Message, Process};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::Method;
@@ -151,6 +152,34 @@ fn loopback(line: &str, stdio: bool) -> Option<String> {
     let n = raw.parse::<u16>().ok()?;
     (n > 0).then(|| format!("http://127.0.0.1:{n}"))
 }
+fn configure_server(launch: &mut Launch, stdio: bool, password: &str) {
+    if stdio {
+        launch.args.push("--stdio".into());
+    } else {
+        set_env_value(
+            &mut launch.env,
+            "OPENCODE_DISABLE_MODELS_FETCH",
+            "1".to_owned(),
+        );
+    }
+    launch
+        .args
+        .extend(["--hostname", "127.0.0.1", "--port", "0"].map(str::to_owned));
+    set_env_value(&mut launch.env, "OPENCODE_SERVER_USERNAME", None);
+    for k in ["OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD"] {
+        set_env_value(&mut launch.env, k, password.to_owned());
+    }
+    set_env_value(
+        &mut launch.env,
+        "OPENCODE_DISABLE_AUTOUPDATE",
+        "1".to_owned(),
+    );
+    if cfg!(unix) {
+        set_env_value(&mut launch.env, "BROWSER", "true".to_owned());
+    }
+    launch.redactor.add(password);
+}
+
 impl Server {
     pub(crate) fn exited(&self) -> bool {
         self.child.exited()
@@ -161,25 +190,7 @@ impl Server {
             .map_err(|_| Error::Unavailable("OS random source unavailable".into()))?;
         let password = URL_SAFE_NO_PAD.encode(bytes);
         let mut launch = Launch::new(ins.command()?).with_options(o).args(["serve"]);
-        if stdio {
-            launch.args.push("--stdio".into())
-        } else {
-            launch
-                .env
-                .insert("OPENCODE_DISABLE_MODELS_FETCH".into(), Some("1".into()));
-        }
-        launch = launch.args(["--hostname", "127.0.0.1", "--port", "0"]);
-        launch.env.insert("OPENCODE_SERVER_USERNAME".into(), None);
-        for k in ["OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD"] {
-            launch.env.insert(k.into(), Some(password.clone()));
-        }
-        launch
-            .env
-            .insert("OPENCODE_DISABLE_AUTOUPDATE".into(), Some("1".into()));
-        if cfg!(unix) {
-            launch.env.insert("BROWSER".into(), Some("true".into()));
-        }
-        launch.redactor.add(&password);
+        configure_server(&mut launch, stdio, &password);
         let (child, mut rx) = Process::open(&launch)?;
         child
             .clone()
@@ -307,4 +318,49 @@ pub(crate) async fn list_models(
     let mut models = rows.iter().map(project_v2).collect::<Result<Vec<_>>>()?;
     models.sort_by_key(|m| m.id.to_lowercase());
     Ok(ListModelsResult::Ok { models })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn server_controls_override_caller_settings_without_changing_unix_key_semantics() {
+        let opts = SessionOptions::default()
+            .env("OpenCode_Server_Username", "caller")
+            .env("opencode_password", "caller")
+            .env("Opencode_Server_Password", "caller")
+            .env("opencode_disable_autoupdate", "0")
+            .env("opencode_disable_models_fetch", "0")
+            .env("Browser", "caller");
+        for stdio in [true, false] {
+            let mut launch = Launch::new("opencode").with_options(&opts);
+            configure_server(&mut launch, stdio, "local-test");
+            for (key, expected) in [
+                ("OPENCODE_SERVER_USERNAME", None),
+                ("OPENCODE_PASSWORD", Some("local-test")),
+                ("OPENCODE_SERVER_PASSWORD", Some("local-test")),
+                ("OPENCODE_DISABLE_AUTOUPDATE", Some("1")),
+                ("OPENCODE_DISABLE_MODELS_FETCH", Some("1")),
+            ] {
+                if stdio && key == "OPENCODE_DISABLE_MODELS_FETCH" {
+                    assert!(!launch.env.contains_key(key));
+                    assert_eq!(
+                        launch.env["opencode_disable_models_fetch"].as_deref(),
+                        Some("0")
+                    );
+                    continue;
+                }
+                assert_eq!(launch.env[key].as_deref(), expected);
+                let alias = opts
+                    .env
+                    .keys()
+                    .find(|k| k.eq_ignore_ascii_case(key))
+                    .unwrap();
+                assert_eq!(launch.env.contains_key(alias), !cfg!(windows));
+            }
+            assert_eq!(launch.env["Browser"].as_deref(), Some("caller"));
+            assert_eq!(launch.env.contains_key("BROWSER"), cfg!(unix));
+        }
+    }
 }

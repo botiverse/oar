@@ -63,8 +63,9 @@ impl Extractor {
             }
             Self::PowerShell(ps) => {
                 let mut env = env.clone();
-                env.insert("OAR_ZIP_SRC".into(), Some(from.display().to_string()));
-                env.insert("OAR_ZIP_DST".into(), Some(to.display().to_string()));
+                use crate::installation::set_env_value;
+                set_env_value(&mut env, "OAR_ZIP_SRC", from.display().to_string());
+                set_env_value(&mut env, "OAR_ZIP_DST", to.display().to_string());
                 Launch::new(ps).env(&env).args([
                     "-NoProfile",
                     "-NonInteractive",
@@ -197,8 +198,13 @@ mod tests {
     fn powershell_expansion_suppresses_progress_and_keeps_paths_out_of_the_script() {
         let from = Path::new("OAR's [archive].zip");
         let to = Path::new("OAR's [destination]");
-        let launch =
-            Extractor::PowerShell("powershell".into()).launch(from, to, &Environment::new());
+        let mut env = Environment::new();
+        env.insert("Oar_Zip_Src".into(), Some("caller".into()));
+        env.insert("Oar_Zip_Dst".into(), None);
+        let launch = Extractor::PowerShell("powershell".into()).launch(from, to, &env);
+        for key in ["Oar_Zip_Src", "Oar_Zip_Dst"] {
+            assert_eq!(launch.env.contains_key(key), !cfg!(windows));
+        }
         assert_eq!(launch.env["OAR_ZIP_SRC"].as_deref(), from.to_str());
         assert_eq!(launch.env["OAR_ZIP_DST"].as_deref(), to.to_str());
         let command = launch.args.last().unwrap();
