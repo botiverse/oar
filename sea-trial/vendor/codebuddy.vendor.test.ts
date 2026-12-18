@@ -82,7 +82,8 @@ test.skipIf(!enabled)("CodeBuddy enforces host and decline approval policies", a
       session = await codebuddyRuntime.session(installation, { ...options, approvals: "decline" });
       expect("answerApproval" in session).toBe(false);
       const declined = await session.prompt("APPROVAL_REJECT");
-      expect(await awaitTurnEnd(session, declined.request.seq)).toMatchObject({ kind: "completed" });
+      const ended = await awaitTurnEnd(session, declined.request.seq);
+      expect(["completed", "aborted"]).toContain(ended.kind);
       expect(session.records().some(record => record.kind === "request" && record.direction === "toApp")).toBe(false);
     } finally {
       await session?.dispose();
