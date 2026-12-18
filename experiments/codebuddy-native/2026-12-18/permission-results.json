@@ -4,6 +4,8 @@
   "date": "2026-12-18",
   "provider": "loopback OpenAI-compatible fixture",
   "accountUsed": false,
+  "isolatedConfigDirectory": true,
+  "inheritedAuthTokenCleared": true,
   "cases": [
     {
       "mode": "default",
@@ -41,7 +43,7 @@
         "end_turn"
       ],
       "secondStop": [],
-      "filesCreated": 2,
+      "filesCreated": 1,
       "sameSession": null,
       "observation": "no request, completed"
     },
@@ -58,13 +60,13 @@
         "end_turn"
       ],
       "secondStop": [],
-      "filesCreated": 3,
+      "filesCreated": 2,
       "sameSession": null,
       "observation": "one allow_always request reused in same session"
     },
     {
       "mode": "resume",
-      "permissionRequests": 1,
+      "permissionRequests": 2,
       "optionKinds": [
         "allow_always",
         "allow_once",
@@ -76,9 +78,9 @@
       "secondStop": [
         "end_turn"
       ],
-      "filesCreated": 3,
+      "filesCreated": 2,
       "sameSession": true,
-      "observation": "one allow_always request reused after session/load"
+      "observation": "fresh process emitted a second request after session/load"
     }
   ]
 }

@@ -24,6 +24,7 @@ const cwd = join(root, "workspace");
 mkdirSync(home);
 mkdirSync(cwd);
 const requests = [];
+const servedMarkers = new Set();
 let toolCalls = 0;
 
 const server = createServer(async (request, response) => {
@@ -43,8 +44,10 @@ const server = createServer(async (request, response) => {
   response.flushHeaders();
   const send = (delta, finish = null) => response.write(`data: ${JSON.stringify({ id: `probe-${String(requests.length)}`, object: "chat.completion.chunk", model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
   const lastUser = [...(body.messages ?? [])].reverse().find(message => message.role === "user");
-  const wantsTool = Array.isArray(body.tools) && body.tools.length > 0 && JSON.stringify(lastUser?.content ?? "").includes("PERMISSION_PROBE_TOOL");
-  if (wantsTool && toolCalls < 3) {
+  const marker = /PERMISSION_PROBE_TOOL_(?<marker>\d+)/u.exec(JSON.stringify(lastUser?.content ?? ""))?.groups?.marker;
+  const wantsTool = Array.isArray(body.tools) && body.tools.length > 0 && marker !== undefined && !servedMarkers.has(marker);
+  if (wantsTool) {
+    servedMarkers.add(marker);
     const number = ++toolCalls;
     const file = join(cwd, `permission-sentinel-${String(number)}.txt`);
     send({ role: "assistant" });
@@ -62,10 +65,11 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const endpoint = `http://127.0.0.1:${server.address().port}`;
 
 function start(permissionMode) {
+  const configDir = join(home, "codebuddy-config");
   return spawn(process.execPath, [binary, "--acp", "--permission-mode", permissionMode], {
     cwd,
     stdio: ["pipe", "pipe", "pipe"],
-    env: { ...process.env, HOME: home, USERPROFILE: home, CODEBUDDY_API_KEY: "synthetic-local-fixture", CODEBUDDY_BASE_URL: endpoint, CI: "1", BROWSER: "true" },
+    env: { ...process.env, HOME: home, USERPROFILE: home, CODEBUDDY_CONFIG_DIR: configDir, CODEBUDDY_API_KEY: "synthetic-local-fixture", CODEBUDDY_BASE_URL: endpoint, CI: "1", BROWSER: "true", CODEBUDDY_AUTH_TOKEN: undefined },
   });
 }
 
@@ -114,14 +118,21 @@ function attach(child, wire) {
 }
 
 async function stop(child) {
-  child.stdin.end();
+  if (child.exitCode !== null || child.signalCode !== null) { return; }
   await new Promise(resolve => {
+    const onExit = () => { clearTimeout(timer); resolve(); };
+    child.once("exit", onExit);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      child.off("exit", onExit);
+      resolve();
+      return;
+    }
+    child.stdin.end();
     const timer = setTimeout(() => { try { child.kill(); } catch {} }, 2_000);
-    child.once("exit", () => { clearTimeout(timer); resolve(); });
   });
 }
 
-async function openAndPrompt(permissionMode, promptCount, resumeId) {
+async function openAndPrompt(permissionMode, promptCount, resumeId, markerStart = 0) {
   const wire = [];
   const sent = [];
   const child = start(permissionMode);
@@ -136,7 +147,7 @@ async function openAndPrompt(permissionMode, promptCount, resumeId) {
       ? await drive(child, "session/new", { cwd, mcpServers: [] }, wire, pending, sent)
       : { ...await drive(child, "session/load", { sessionId: resumeId, cwd, mcpServers: [] }, wire, pending, sent), sessionId: resumeId };
     for (let index = 0; index < promptCount; index += 1) {
-      prompts.push(await drive(child, "session/prompt", { sessionId: opened.sessionId, prompt: [{ type: "text", text: "PERMISSION_PROBE_TOOL" }] }, wire, pending, sent));
+      prompts.push(await drive(child, "session/prompt", { sessionId: opened.sessionId, prompt: [{ type: "text", text: `PERMISSION_PROBE_TOOL_${String(markerStart + index + 1)}` }] }, wire, pending, sent));
     }
   } catch (caught) { error = String(caught); }
   const sessionId = opened?.sessionId;
@@ -153,36 +164,48 @@ let second;
 try {
   if (mode === "resume") {
     first = await openAndPrompt("default", 1);
-    second = first.sessionId === undefined ? undefined : await openAndPrompt("default", 1, first.sessionId);
+    second = first.sessionId === undefined ? undefined : await openAndPrompt("default", 1, first.sessionId, 1);
   } else {
     first = await openAndPrompt(mode === "grant" ? "default" : mode, mode === "grant" ? 2 : 1);
   }
   const permissionRequests = [first, second].filter(Boolean).flatMap(entry => entry.wire.filter(frame => frame.method === "session/request_permission"));
-  const files = [1, 2, 3].map(number => {
+  const files = [1, 2].map(number => {
     const file = join(cwd, `permission-sentinel-${String(number)}.txt`);
     return { file, exists: existsSync(file), content: existsSync(file) ? readFileSync(file, "utf8") : undefined };
   });
   const createdFiles = files.filter(file => file.exists).length;
+  assert.equal(first.error, undefined);
   if (mode === "default") {
     assert.equal(permissionRequests.length, 1);
+    assert.equal(toolCalls, 1);
     assert.equal(first.prompts[0]?.stopReason, "cancelled");
     assert.equal(createdFiles, 0);
   } else if (mode === "dontAsk") {
     assert.equal(permissionRequests.length, 0);
+    assert.equal(toolCalls, 1);
+    assert.equal(first.prompts[0]?.stopReason, "end_turn");
     assert.equal(createdFiles, 0);
   } else if (mode === "bypassPermissions") {
     assert.equal(permissionRequests.length, 0);
-    assert.ok(createdFiles > 0);
+    assert.equal(toolCalls, 1);
+    assert.equal(first.prompts[0]?.stopReason, "end_turn");
+    assert.equal(files[0]?.exists, true);
   } else if (mode === "grant") {
     assert.equal(permissionRequests.length, 1);
+    assert.equal(toolCalls, 2);
     assert.equal(first.prompts.length, 2);
-    assert.ok(createdFiles > 0);
+    assert.ok(first.prompts.every(prompt => prompt.stopReason === "end_turn"));
+    assert.equal(files[0]?.exists, true);
+    assert.equal(files[1]?.exists, true);
   } else {
-    assert.equal(permissionRequests.length, 1);
+    assert.equal(second?.error, undefined);
+    assert.equal(permissionRequests.length, 2);
+    assert.equal(toolCalls, 2);
     assert.equal(first.prompts[0]?.stopReason, "end_turn");
     assert.equal(second?.prompts[0]?.stopReason, "end_turn");
     assert.equal(first.opened.sessionId, second?.opened.sessionId);
-    assert.ok(createdFiles > 0);
+    assert.equal(files[0]?.exists, true);
+    assert.equal(files[1]?.exists, true);
   }
   console.log(JSON.stringify({ version: "2.191.3 probe target", mode, endpoint, permissionRequests, first: { initialized: first.initialized, opened: first.opened, prompts: first.prompts, error: first.error, stderr: first.stderr, sent: first.sent }, second: second === undefined ? undefined : { initialized: second.initialized, opened: second.opened, prompts: second.prompts, error: second.error, stderr: second.stderr, sent: second.sent }, files, providerRequests: requests, toolCalls }, null, 2));
 } finally {
