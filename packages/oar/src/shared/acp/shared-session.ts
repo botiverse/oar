@@ -201,6 +201,7 @@ export function sharedAcpSession(profile: AcpSessionProfile, shared: AcpSharedOp
       });
     } catch (error) {
       const safeError = routing.redactValue(error);
+      state.approvalState.clear();
       owner.stopRequests();
       const cleaned = await Promise.allSettled([cleanup()]);
       owner.dispose();

@@ -75,6 +75,7 @@ export function acpSession(profile: AcpSessionProfile): StartSession {
         recorder.step(step.method, step.response);
       }, { ...state, steps: openSteps(context) }, initializeStartedAt).catch(async (error: unknown) => {
         releaseStartup?.();
+        state.approvalState.clear();
         runtime.kill();
         await runtime.exited;
         await terminalHost.dispose();
@@ -263,7 +264,7 @@ export function finishAcpSession(
       return (async (): Promise<ResponseBody> => {
         const claim = turnTerminals.aborting(state, request);
         const answer = await turns.abort(state, request);
-        if (answer.kind === "accepted") { claim.accepted(); } else { claim.refused(); }
+        if (answer.kind === "accepted") { approvals?.clear(); claim.accepted(); } else { claim.refused(); }
         return answer;
       })();
     }),
@@ -275,11 +276,11 @@ export function finishAcpSession(
       if (lifecycle !== undefined && ownership !== undefined) {
         await lifecycle.dispose(async run => {
           await serial(async () => {
-            ownership.stopRequests(); turns.onExit();
+            ownership.stopRequests(); approvals?.clear(); turns.onExit();
             try { await run(); } finally { ownership.detach(); }
           });
         });
-        ownership.stopRequests(); turns.onExit(); ownership.detach();
+        ownership.stopRequests(); approvals?.clear(); turns.onExit(); ownership.detach();
         return;
       }
       await kernel.dispose(async () => {

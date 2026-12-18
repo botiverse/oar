@@ -14,7 +14,7 @@ function unique(request: RequestPermissionRequest, kind: string): string | null 
 function responseFor(request: RequestPermissionRequest, decision: ApprovalDecision): RequestPermissionResponse | null {
   if (decision.kind === "cancel") { return { outcome: { outcome: "cancelled" } }; }
   if (decision.kind === "allow_once") { const optionId = unique(request, "allow_once"); return optionId === null ? null : { outcome: { outcome: "selected", optionId } }; }
-  if (decision.kind === "reject") { const optionId = unique(request, "reject_once"); return optionId === null ? { outcome: { outcome: "cancelled" } } : { outcome: { outcome: "selected", optionId } }; }
+  if (decision.kind === "reject") { const optionId = unique(request, "reject_once"); return optionId === null ? null : { outcome: { outcome: "selected", optionId } }; }
   const option = request.options.filter(candidate => candidate.optionId === decision.optionId);
   return option.length === 1 && decision.optionId.trim() !== "" ? { outcome: { outcome: "selected", optionId: decision.optionId } } : null;
 }
@@ -24,16 +24,17 @@ export interface AcpApprovals {
   readonly withdraw: (requestId: string) => void;
   readonly clear: () => void;
 }
-export function createAcpApprovals(kernel: SessionKernel, settled?: (requestId: string) => void): AcpApprovals {
+export function createAcpApprovals(kernel: SessionKernel, settled?: (requestId: string) => void, cancelled?: (requestId: string, native?: unknown) => void): AcpApprovals {
   const pending = new Map<string, Pending>(); const resolved = new Set<string>();
   const cancel = (requestId: string, held: Pending): void => {
-    pending.delete(requestId); resolved.add(requestId); settled?.(requestId);
-    kernel.frame({ type: "session/request_permission", native: held.request, events: [{ kind: "app_request_cancelled", requestId }] }, held.request.sessionId === kernel.sessionId ? undefined : { sessionId: held.request.sessionId });
+    pending.delete(requestId); resolved.add(requestId);
+    cancelled?.(requestId, held.request);
+    settled?.(requestId);
     held.resolve({ outcome: { outcome: "cancelled" } });
   };
   const clear = (): void => { for (const [requestId, held] of pending) { cancel(requestId, held); } };
   return {
-    request: (requestId, request) => new Promise(resolve => { pending.set(requestId, { request, resolve }); }),
+    request: (requestId, request) => new Promise(resolve => { resolved.delete(requestId); pending.set(requestId, { request, resolve }); }),
     // oxlint-disable-next-line typescript/promise-function-async, eslint/require-await -- The public control is asynchronous even though resolution is synchronous.
     answer: async (requestId, decision) => {
       await Promise.resolve();

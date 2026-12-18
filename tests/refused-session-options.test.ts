@@ -210,7 +210,7 @@ test("claude, codex, muse and opencode can take fork, and they refuse one withou
 
 test("the scripted runtime declares and refuses fork: a script keeps no conversation to copy", async () => {
   const runtime = scriptedRuntime({ turn: () => assert.fail("never opened") });
-  expect(runtime.refusedSessionOptions).toEqual({ fork: "a scripted runtime keeps no saved conversation to fork", modelRequests: "The scripted runtime sends no provider request", userQuestions: "The scripted runtime asks no questions" });
+  expect(runtime.refusedSessionOptions).toEqual({ fork: "a scripted runtime keeps no saved conversation to fork", modelRequests: "The scripted runtime sends no provider request", userQuestions: "The scripted runtime asks no questions", approvals: "The scripted runtime asks no approval requests" });
   await expect(runtime.session({ kind: "available", via: "bundled" }, { cwd: "/tmp", resume: "source", fork: {} })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "fork", message: "a scripted runtime keeps no saved conversation to fork" });
 });
 
@@ -274,6 +274,15 @@ test("unexpected userQuestions values are rejected before opening", () => {
     refuseSessionOptions({}, { cwd: "/tmp", userQuestions: "auto" });
   }).toThrow(UnsupportedOptionError);
   expect(() => { refuseSessionOptions({}, { cwd: "/tmp", userQuestions: "host" }); }).not.toThrow();
+});
+
+test("unexpected approvals values are rejected before opening", () => {
+  expect(() => {
+    // @ts-expect-error -- Verify runtime validation rejects values outside the union.
+    refuseSessionOptions({}, { cwd: "/tmp", approvals: "auto" });
+  }).toThrow(UnsupportedOptionError);
+  expect(() => { refuseSessionOptions({}, { cwd: "/tmp", approvals: "host" }); }).not.toThrow();
+  expect(() => { refuseSessionOptions({}, { cwd: "/tmp", approvals: "decline" }); }).not.toThrow();
 });
 
 test("serviceTierFallback requires serviceTier and rejects values outside the union before opening", async () => {

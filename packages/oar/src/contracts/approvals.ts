@@ -4,6 +4,7 @@ import type { ResponseRecord } from "./records.js";
 export interface ApprovalAction {
   readonly title?: string;
   readonly toolCallId?: string;
+  readonly toolName?: string;
   readonly input?: unknown;
 }
 

@@ -81,6 +81,22 @@
       "filesCreated": 2,
       "sameSession": true,
       "observation": "fresh process emitted a second request after session/load"
+    },
+    {
+      "mode": "settings-precedence",
+      "permissionRequests": 1,
+      "optionKinds": [
+        "allow_always",
+        "allow_once",
+        "reject_once"
+      ],
+      "firstStop": [
+        "cancelled"
+      ],
+      "secondStop": [],
+      "filesCreated": 0,
+      "sameSession": null,
+      "observation": "explicit --permission-mode default overrides user and project bypassPermissions settings"
     }
   ]
 }

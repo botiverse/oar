@@ -22,10 +22,14 @@ export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
     options.push({ optionId, kind, ...(label === undefined ? {} : { label }) });
   }
   const title = text(toolCall.title); const toolCallId = text(toolCall.toolCallId);
+  // oxlint-disable-next-line eslint/no-underscore-dangle -- ACP reserves _meta for vendor metadata.
+  const meta = asRecord(toolCall._meta);
+  const toolName = text(meta?.["codebuddy.ai/toolName"]);
   return {
     action: {
       ...(title === undefined ? {} : { title }),
       ...(toolCallId === undefined ? {} : { toolCallId }),
+      ...(toolName === undefined ? {} : { toolName }),
       ...(toolCall.rawInput === undefined ? {} : { input: toolCall.rawInput }),
     },
     options,

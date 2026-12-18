@@ -18,6 +18,8 @@ import type { SessionOptions } from "../../contracts/session.js";
 import type { JsonRecord } from "../json.js";
 import type { AcpTerminalHost } from "./terminal.js";
 
+export type { RequestPermissionRequest } from "@agentclientprotocol/sdk";
+
 /**
  * What the session records about the runtime→app traffic the SDK routes to
  * this client: every request (permission, terminal) with its id and params,
@@ -42,9 +44,9 @@ export interface AcpClientHooks {
 /** Never save a rejection for the user. An ambiguous ID could also select a grant. */
 export function answerPermission(request: RequestPermissionRequest, policy: SessionOptions["nativePermissions"]): RequestPermissionResponse {
   if (policy === "inherit") {
-    const reject = request.options.find(option => option.kind === "reject_once");
-    if (reject === undefined || reject.optionId.trim() === ""
-      || request.options.some(option => option !== reject && option.optionId === reject.optionId)) {
+    const rejects = request.options.filter(option => option.kind === "reject_once" && option.optionId.trim() !== "");
+    const reject = rejects[0];
+    if (rejects.length !== 1 || reject === undefined || request.options.filter(option => option.optionId === reject.optionId).length !== 1) {
       return { outcome: { outcome: "cancelled" } };
     }
     return { outcome: { outcome: "selected", optionId: reject.optionId } };
@@ -131,17 +133,25 @@ export function createRoutedAcpClientApp(routing: {
       const id = requestIdOf(context);
       const { hooks, receivedAt, active } = await routing.target(methods.client.session.requestPermission, context.params, context.requestId);
       hooks.requested(id, methods.client.session.requestPermission, context.params, receivedAt);
-      context.signal.throwIfAborted();
-      if (active?.() === false) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
-      if (hooks.approvals === "host" && hooks.approvalRequest !== undefined) {
-        const cancelled = (): void => { hooks.approvalCancelled?.(id); };
-        context.signal.addEventListener("abort", cancelled, { once: true });
-        try { return await hooks.approvalRequest(id, context.params); }
-        finally { context.signal.removeEventListener("abort", cancelled); }
-      }
-      const reply = hooks.approvals === "decline" ? answerPermission(context.params, "inherit") : answerPermission(context.params, hooks.nativePermissions);
-      hooks.answered(id, reply);
-      return reply;
+      let wasCancelled = false;
+      const cancelled = (): void => { if (!wasCancelled && hooks.approvalCancelled !== undefined) { wasCancelled = true; hooks.approvalCancelled(id); } };
+      const approvalRequest = hooks.approvalRequest;
+      context.signal.addEventListener("abort", cancelled, { once: true });
+      try {
+        if (context.signal.aborted) { cancelled(); context.signal.throwIfAborted(); }
+        if (active?.() === false) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
+        if (hooks.approvals === "host") {
+          if (approvalRequest === undefined) { throw new Error("approval handler is not ready"); }
+          return await approvalRequest(id, context.params);
+        }
+        const reply = hooks.approvals === "decline" ? answerPermission(context.params, "inherit") : answerPermission(context.params, hooks.nativePermissions);
+        hooks.answered(id, reply);
+        return reply;
+      } catch (error) {
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- The abort callback can mutate this state while approvalRequest awaits.
+        if (!wasCancelled) { hooks.answered(id, { error: error instanceof Error ? error.message : String(error) }); }
+        throw error;
+      } finally { context.signal.removeEventListener("abort", cancelled); }
     })
     .onRequest(methods.client.terminal.create, observed(methods.client.terminal.create, (params: CreateTerminalRequest, terminal) => terminal.create(params)))
     .onRequest(methods.client.terminal.output, observed(methods.client.terminal.output, (params: TerminalOutputRequest, terminal) => terminal.output(params)))

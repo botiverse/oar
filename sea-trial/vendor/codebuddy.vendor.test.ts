@@ -4,12 +4,13 @@ import path from "node:path";
 import { echoServers, startHttpEcho, scriptEchoes, echoesReceived, EXPECTED_ECHOES, HTTP_AUTHORIZATION, STDIO_TOKEN, leakedCredentials } from "./support/echo-mcp.js";
 import { expect, test } from "vitest";
 import { codebuddyRuntime } from "../../packages/oar/src/runtimes/codebuddy/index.js";
-import { promptAndWait } from "../../packages/oar/src/observe/turns.js";
+import { awaitTurnEnd, promptAndWait } from "../../packages/oar/src/observe/turns.js";
 import type { Session } from "../../packages/oar/src/contracts/session.js";
 import { startCodebuddyAimock } from "../harness/codebuddy-aimock.js";
 import { expectAvailable } from "./support/asserts.js";
 
 const enabled = process.env.OAR_TEST === "codebuddy-aimock";
+const approvalToolCall = (id: string) => ({ toolCalls: [{ id, name: "Write", arguments: JSON.stringify({ file_path: `${id}.txt`, content: id }) }] });
 
 test.skipIf(!enabled)("CodeBuddy ACP sends immediate consecutive inputs once, then resumes with its history", async () => {
   const provider = await startCodebuddyAimock((mock) => { mock.onMessage(/[\s\S]*/u, { content: "ok" }); });
@@ -36,6 +37,40 @@ test.skipIf(!enabled)("CodeBuddy ACP sends immediate consecutive inputs once, th
     expect(typeof session.steer).toBe("undefined");
   } finally { await session?.dispose(); await provider.stop(); }
 }, 120_000);
+
+test.skipIf(!enabled)("CodeBuddy enforces host and decline approval policies", async () => {
+  const provider = await startCodebuddyAimock((mock) => {
+    mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_ALLOW_ONCE") && !request.messages.some(message => message.role === "tool") }, approvalToolCall("approval-allow"));
+    mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_ALLOW_ONCE") && request.messages.some(message => message.role === "tool") }, { content: "allow complete" });
+    mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_REJECT") && !request.messages.some(message => message.role === "tool") }, approvalToolCall("approval-reject"));
+    mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_REJECT") && request.messages.some(message => message.role === "tool") }, { content: "reject complete" });
+  });
+  let session: Session | undefined = undefined;
+  try {
+    const installation = await codebuddyRuntime.installation();
+    expectAvailable(installation, "CodeBuddy");
+    const options = { cwd: provider.cwd, env: provider.env, model: "deepseek-flash" };
+    session = await codebuddyRuntime.session(installation, { ...options, approvals: "host" });
+    expect("answerApproval" in session).toBe(true);
+    // oxlint-disable-next-line eslint/no-loop-func -- Each iteration intentionally binds its marker to one approval scenario.
+    for (const [marker, decision] of [["APPROVAL_ALLOW_ONCE", { kind: "allow_once" }], ["APPROVAL_REJECT", { kind: "reject" }]] as const) {
+      const started = await session.prompt(marker);
+      expect(started.response.body.kind).toBe("accepted");
+      // oxlint-disable-next-line eslint/no-loop-func -- Poll this iteration's approval request.
+      await expect.poll(() => session?.records().find(record => record.kind === "request" && record.direction === "toApp"), { timeout: 30_000 }).toBeDefined();
+      const request = session.records().find(record => record.kind === "request" && record.direction === "toApp");
+      expect(request?.kind).toBe("request");
+      expect(await session.answerApproval?.(request?.kind === "request" ? request.id : "", decision)).toMatchObject({ kind: "answered" });
+      expect(await awaitTurnEnd(session, started.request.seq)).toMatchObject({ kind: "completed" });
+    }
+    await session.dispose();
+    session = await codebuddyRuntime.session(installation, { ...options, approvals: "decline" });
+    expect("answerApproval" in session).toBe(false);
+    const declined = await session.prompt("APPROVAL_REJECT");
+    expect(await awaitTurnEnd(session, declined.request.seq)).toMatchObject({ kind: "completed" });
+    expect(session.records().some(record => record.kind === "request" && record.direction === "toApp")).toBe(false);
+  } finally { await session?.dispose(); await provider.stop(); }
+}, 180_000);
 
 test.skipIf(!enabled)("CodeBuddy ACP reports a provider failure rather than a successful answer", async () => {
   const provider = await startCodebuddyAimock((mock) => { mock.onMessage(/[\s\S]*/u, { status: 401, error: { type: "invalid_request_error", code: "invalid_api_key", message: "Invalid synthetic key" } }); });
