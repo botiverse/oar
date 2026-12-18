@@ -127,18 +127,21 @@ impl QuotaWindow {
     }
 }
 
-pub(super) fn control_error(method: &str, e: NativeError) -> ResponseBody {
+pub(super) fn control_error(method: &str, mut e: NativeError) -> ResponseBody {
+    if method == "turn/steer" && !e.exited {
+        e.message = format!("not_steerable: {}", e.message);
+    }
+    native_refusal(e)
+}
+
+pub(super) fn native_refusal(e: NativeError) -> ResponseBody {
     if e.exited {
         return e.refusal();
     }
     let n = &e.native;
     let code = n["code"].as_i64();
     let message = key(n, "message");
-    let reason = if method == "turn/steer" {
-        format!("not_steerable: {}", e.message)
-    } else {
-        e.message
-    };
+    let reason = e.message;
     let session_missing = code == Some(-32600) && message.starts_with("thread not found: ");
     let failure = match code {
         Some(-32602) if n["data"]["input_error_code"] == "input_too_large" => {

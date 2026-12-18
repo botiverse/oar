@@ -35,6 +35,12 @@ for await(const line of createInterface({input:process.stdin})){
       ok({userAgent:'codex/'+(mode==='old'?'0.120.0':'0.174.0')+' (fixture)'});
       break;
     case 'initialized': break;
+    case 'thread/loaded/list':
+      ok({data:[{id:threadId,turns:[]}],nextCursor:null,backwardsCursor:null});
+      note('future/notice');
+      break;
+    case 'oar/test/nativeError': err(-32600,'native refusal '+process.env.OPENAI_API_KEY,{value:process.env.OPENAI_API_KEY});break;
+    case 'oar/test/nativeExit': process.exit(17); break;
     case 'config/read':ok({config:{features:{goals:true},developer_instructions:mode==='badconfig'?{}:'native',mcp_servers:{existing:{disabled_tools:['old']}}}});break;
     case 'thread/resume':
     case 'thread/fork':

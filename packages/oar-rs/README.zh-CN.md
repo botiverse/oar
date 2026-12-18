@@ -1,6 +1,6 @@
 # OAR Rust SDK 与命令行
 
-Rust 包名为 `oar-rs`，代码中使用 `oar`。本实现对照当前仓库的 TypeScript 版 `@botiverse/oar 0.155.4`，对应提交 `f682de81`。Rust 版单独管理版本。接口名称和模块归属见 [API 对照表](API.md)。
+Rust 包名为 `oar-rs`，代码中使用 `oar`。本实现以 `@botiverse/oar 0.155.4` 的 `f682de81` 为基线，已同步到 `99198b9a` 中的安装、登录、控制和 Codex 实验接口。Rust 版单独管理版本。接口名称和模块归属见 [API 对照表](API.md)。
 
 ## 离线运行
 
@@ -49,11 +49,18 @@ async fn main() -> Result<()> {
 - `Runtime::session_capabilities` 根据具体安装版本给出能力声明。并非每个运行时都能插话、分叉、压缩、处理图片、查询配额或接受人工回答。
 - 结束后执行 `session.dispose().await`。`oar-voyage/3` 记录会过滤已知敏感字段，但还可能包含源代码、图片、输入和工具输出，请妥善保管。
 
+## Codex 历史和原生请求
+
+`oar::runtimes::codex` 模块提供 `experimental_codex_list_threads`、`experimental_codex_read_thread`、`experimental_codex_list_thread_turns` 和 `experimental_codex_list_thread_items`。查询使用独立的短时 app-server，不会恢复会话。列表接口每次只返回一页，翻页时把游标原样传回。可空选项用 `None` 表示省略字段，`Some(None)` 表示显式传入 null。未识别的返回字段保留在 `native` 中。
+
+对于已打开的 Codex 会话，`experimental_codex_native(&session)` 返回复用当前连接的通道。调用 `channel.request("thread/loaded/list", None).await?` 后，请求和回复都会进入会话记录。原生方法可以使用会话权限并修改状态，请仅转发可信的方法和参数。
+
 ## 错误处理
 
 - `Error::ModelConfirmation` 提供请求与实际报告的模型标识，以及可用的目录候选标识。未读取目录和目录为空可以区分。
 - `Error::ResumeCwd` 提供会话标识、请求目录、已保存目录和具体原因。`Error::RuntimeFailure` 可附带错误码、凭据问题、HTTP 状态及脱敏后的厂商诊断。
 - 运行时退出时，等待中的控制请求会收到 `RejectionCode::RuntimeExited`。若 `dispose()` 返回错误，可以再次调用。并发调用会共享同一次关闭结果。
+- 登录界面可实现 `ProviderLoginInteraction::prompt_with_signal`。输入结束或提示框被关闭时，SDK 会取消本次提示的令牌。`on_event` 同步取消并报错时，登录结果优先返回 `Cancelled`。
 
 ## 运行时与权限
 
@@ -74,7 +81,7 @@ Rust 库和命令行工具的构建、启动都不需要 Node.js。发布包不�
 
 安装流程跟进了 [OAR #1632](https://github.com/botiverse/oar/pull/1632)。只有显式调用 `oar install` 或 `Runtime::install` 安装 npm 分发的外部 CLI，才可能触发 Node.js 自举。系统工具链兼容且 npm 全局目录可写时，使用厂商提供的 npm 安装命令。否则可复用兼容工具链、切换到用户目录，或在支持的平台下载 Node.js 24 LTS。解压前会比对官方 SHA-256 清单，校验不符会返回 `checksum_mismatch` 并停止。厂商的 JavaScript SDK 仍不受支持。
 
-如需指定托管安装位置，请将 `OAR_DATA_DIR` 设置为用户私有目录的**绝对路径**。Rust 安装器拒绝相对路径。Unix 默认使用 `$XDG_DATA_HOME/oar` 或 `~/.local/share/oar`，Windows 使用 `%LOCALAPPDATA%\oar` 或 `~/AppData/Local/oar`。托管的 Pi 自更新仍沿用原有 npm 目录。
+如需指定托管安装位置，请将 `OAR_DATA_DIR` 设置为用户私有目录的**绝对路径**。Rust 安装器拒绝相对路径。Unix 默认使用 `$XDG_DATA_HOME/oar` 或 `~/.local/share/oar`，Windows 使用 `%LOCALAPPDATA%\oar` 或 `~/AppData/Local/oar`。托管的 Pi 自更新沿用原有 npm 目录，并保留共享启动器绑定的较新兼容 Node.js 版本。下载最多跟随十次 HTTPS 重定向。若旧的半成品目录妨碍安装，非空内容会保存在 `toolchains/node/.incomplete-node-*`。
 
 通过 `InstallOptions::on_progress` 观察从零开始的阶段索引、阶段总数、当前步骤、状态和实际测得的字节数、包数或百分比。回调同步运行，请尽快返回。命令行将进度写入标准错误流，`--plan` 和 `--json` 模式不输出进度。
 

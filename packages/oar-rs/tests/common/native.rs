@@ -164,13 +164,7 @@ pub fn verify_echo(calls: &[Value]) {
     );
 }
 
-/// Use exactly the disposable CLI home and provider settings for a new SDK
-/// session. Never inherit login variables or mutate process-wide settings.
-pub async fn controls(command: Command, id: &str, model: Option<&str>, mcp: bool) {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    };
+pub fn isolated_options(command: &Command) -> SessionOptions {
     let cmd = command.as_std();
     let mut opts = SessionOptions::new(cmd.get_current_dir().unwrap());
     for (name, _) in std::env::vars_os() {
@@ -182,6 +176,17 @@ pub async fn controls(command: Command, id: &str, model: Option<&str>, mcp: bool
             value.map(|v| v.to_str().unwrap().into()),
         );
     }
+    opts
+}
+
+/// Use exactly the disposable CLI home and provider settings for a new SDK
+/// session. Never inherit login variables or mutate process-wide settings.
+pub async fn controls(command: Command, id: &str, model: Option<&str>, mcp: bool) {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let mut opts = isolated_options(&command);
     opts.model = model.map(str::to_owned);
     let calls = Arc::new(AtomicUsize::new(0));
     let server = if mcp {
@@ -214,6 +219,11 @@ pub async fn controls(command: Command, id: &str, model: Option<&str>, mcp: bool
         .await
         .unwrap()
         .unwrap();
+    if id == "codex" {
+        let channel = runtimes::codex::experimental_codex_native(&session).unwrap();
+        let loaded = channel.request("thread/loaded/list", None).await.unwrap();
+        loaded.ensure_accepted().unwrap();
+    }
     let checked = timeout(Duration::from_secs(35), check_turns(&session, mcp)).await;
     timeout(Duration::from_secs(20), session.dispose())
         .await

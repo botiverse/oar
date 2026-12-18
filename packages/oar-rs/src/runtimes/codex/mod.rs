@@ -7,9 +7,13 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 mod cleanup;
 #[path = "failure.rs"]
 mod diagnostic;
+mod history;
+mod native;
 mod projection;
 mod realtime;
 mod tasks;
+pub use history::*;
+pub use native::*;
 pub use projection::CodexProjection;
 pub use realtime::*;
 
@@ -545,6 +549,7 @@ async fn finish_open(
     let (realtime, subscription) = CodexRealtimeSession::attach(&wire, &kernel)?;
     let driver = Driver {
         id,
+        native: CodexNativeSession::attach(&wire, &kernel),
         wire,
         live,
         file,
@@ -569,6 +574,7 @@ struct Driver {
     tracker: Option<Arc<cleanup::Tracker>>,
     abort: abort::AbortFallback,
     realtime: CodexRealtimeSession,
+    native: CodexNativeSession,
     _subscription: Subscription,
     id: String,
     wire: Arc<Wire>,
@@ -817,10 +823,8 @@ impl SessionAdapter for Driver {
             let expected = text(&p, "expectedTurnId");
             let input = input_id.clone();
             self.wire
-                .observed(method, p, move |v, failed| {
-                    if failed {
-                        return;
-                    }
+                .observed(method, p, move |result| {
+                    let Ok(v) = result else { return };
                     let mut state = live.lock();
                     if method == "turn/start"
                         && let Some(id) = text(&v["turn"], "id")

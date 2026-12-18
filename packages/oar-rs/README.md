@@ -2,7 +2,7 @@
 
 [中文快速开始](README.zh-CN.md) · [API map](API.md) · [Examples](examples) · [Upstream contracts](../../docs/spec/README.md)
 
-`oar-rs` provides the `oar` Rust library and command-line executable. It targets the contracts and recordings in this checkout of `@botiverse/oar` 0.155.4 (commit `f682de81`). The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. The `dsh-sqlite` feature opts into bundled SQLite. The TLS stack can still require a C compiler in the default build.
+`oar-rs` provides the `oar` Rust library and command-line executable. It targets the `@botiverse/oar` 0.155.4 contracts and recordings at `f682de81`, with installation, login, control and experimental Codex updates through `99198b9a`. The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. The `dsh-sqlite` feature opts into bundled SQLite. The TLS stack can still require a C compiler in the default build.
 
 ## Try it offline
 
@@ -67,11 +67,18 @@ A successful control means the runtime accepted the input. Inspect `PromptRun` a
 - `agents::create_subagents` manages child sessions, concurrency, depth, followups, reports and shutdown. `serve_mcp_tools` exposes scoped host tools over loopback HTTP. `agents::serve_subagent_mcp` serves the delegation tools over stdio.
 - `RuntimeBackend`, `SessionAdapter` and `define_runtime` support application-defined runtimes. `scripted_runtime` supplies a deterministic test harness.
 
+### Native Codex history and controls
+
+The `oar::runtimes::codex` module provides `experimental_codex_list_threads`, `experimental_codex_read_thread`, `experimental_codex_list_thread_turns` and `experimental_codex_list_thread_items`. These queries open a short-lived app-server without resuming a thread. Each list call returns one page. Pass its opaque cursor to the next call. For nullable options, `None` omits a field and `Some(None)` sends explicit null. Unknown response fields are preserved in `native`.
+
+For a live session, `experimental_codex_native(&session)` returns a channel on the existing connection. For example, `channel.request("thread/loaded/list", None).await?` records the request and reply in the session. Native methods may mutate state and use the session's permissions. Only forward methods and arguments you trust.
+
 ### Handling session errors
 
 - `Error::ModelConfirmation` keeps the requested and reported model IDs and any catalog selector IDs. An absent catalog and an empty catalog have different meanings.
 - `Error::ResumeCwd` includes the session ID, the requested and saved directories, and a `ResumeCwdReason`. `Error::RuntimeFailure` can include a code, credential problem, HTTP status and redacted native evidence.
 - An interrupted transport rejects pending controls with `RejectionCode::RuntimeExited`. If `dispose()` returns an error, callers can retry it. Concurrent callers share one attempt.
+- Login hosts with a separate UI can override `ProviderLoginInteraction::prompt_with_signal`. Its token is cancelled when the prompt finishes or is dismissed. Synchronous cancellation inside `on_event` takes priority over an interaction error.
 
 ## Runtime integrations
 
@@ -111,7 +118,7 @@ Use `oar install pi --plan` or `Runtime::install_plan` to inspect the stages. Pl
 
 The installer follows [OAR #1632](https://github.com/botiverse/oar/pull/1632). Only an explicit `oar install` or `Runtime::install` can bootstrap Node.js for an external npm CLI. With a compatible system Node.js and a writable npm prefix, the plan uses the vendor's global npm command. Otherwise it can reuse a compatible toolchain, use a private prefix, or download Node.js 24 LTS on supported hosts. OAR verifies the archive against the official SHA-256 manifest before extraction. A mismatch produces `checksum_mismatch` and stops the install. This does not enable JavaScript SDK integrations.
 
-For a managed install, set `OAR_DATA_DIR` to an **absolute** private directory. The Rust installer rejects relative overrides. Defaults are `$XDG_DATA_HOME/oar` or `~/.local/share/oar` on Unix, and `%LOCALAPPDATA%\oar` or `~/AppData/Local/oar` on Windows. The toolchains and CLI launchers live below this root. A managed Pi self-update keeps the same npm prefix.
+For a managed install, set `OAR_DATA_DIR` to an **absolute** private directory. The Rust installer rejects relative overrides. Defaults are `$XDG_DATA_HOME/oar` or `~/.local/share/oar` on Unix, and `%LOCALAPPDATA%\oar` or `~/AppData/Local/oar` on Windows. The toolchains and CLI launchers live below this root. A managed Pi self-update keeps the same npm prefix and preserves a newer compatible Node.js binding shared by other launchers. Downloads follow up to ten HTTPS redirects. If a partial toolchain blocks publication, OAR preserves nonempty remnants under `toolchains/node/.incomplete-node-*`.
 
 `InstallOptions::on_progress` receives a zero-based stage index, stage count, step, phase and any measured byte, package or percentage counts. Return promptly from the callback. The CLI writes progress to stderr and suppresses it for `--plan` and `--json`.
 

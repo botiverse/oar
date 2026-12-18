@@ -1,6 +1,6 @@
 # Public entry points
 
-This maps 114 distinct JavaScript value exports in `@botiverse/oar 0.155.4` to Rust imports. Each value appears under its first entry point. The import test checks public visibility. See [the verification notes](README.md#verification) for behavioral coverage.
+This maps 119 distinct JavaScript value exports in `@botiverse/oar 0.155.4` to Rust imports. Each value appears under its first entry point. The import test checks public visibility. See [the verification notes](README.md#verification) for behavioral coverage.
 
 The JavaScript-only exports `createPiProviderAuth`, `cursorNativeEnvironment`, `runCursorChild` are excluded. The Rust adapter uses the Pi CLI over RPC. Cursor and DSH require host configuration. See [runtime integrations](README.md#runtime-integrations) for the supported modes.
 
@@ -119,6 +119,11 @@ Rust represents optional operations as methods returning typed results. The erro
 | `./pi-durable` | `createPiDurableRuntime` | `oar::create_pi_durable_runtime` |
 | `./runtimes/codex/installation-candidates` | `codexInstalledExecutableCandidates` | `oar::codex_installed_executable_candidates` |
 | `./runtimes/codex` | `experimentalCodexListRealtimeVoices` | `oar::runtimes::codex::experimental_codex_list_realtime_voices` |
+| `./runtimes/codex` | `experimentalCodexListThreadItems` | `oar::runtimes::codex::experimental_codex_list_thread_items` |
+| `./runtimes/codex` | `experimentalCodexListThreadTurns` | `oar::runtimes::codex::experimental_codex_list_thread_turns` |
+| `./runtimes/codex` | `experimentalCodexListThreads` | `oar::runtimes::codex::experimental_codex_list_threads` |
+| `./runtimes/codex` | `experimentalCodexNative` | `oar::runtimes::codex::experimental_codex_native` |
+| `./runtimes/codex` | `experimentalCodexReadThread` | `oar::runtimes::codex::experimental_codex_read_thread` |
 | `./runtimes/codex` | `experimentalCodexReadVoiceSettings` | `oar::runtimes::codex::experimental_codex_read_voice_settings` |
 | `./runtimes/codex` | `experimentalCodexRealtime` | `oar::runtimes::codex::experimental_codex_realtime` |
 | `./runtimes/codex` | `experimentalCodexWriteVoiceSettings` | `oar::runtimes::codex::experimental_codex_write_voice_settings` |

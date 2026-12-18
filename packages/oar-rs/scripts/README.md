@@ -19,6 +19,15 @@ node scripts/reference-usage.mjs
 cargo test --locked --test public_api --test catalog --test views --test codex_replay --test acp_replay --test stream_replay --test pi_replay --test usage
 ```
 
+The checked-in public API map includes the five Codex exports at `99198b9a`. To regenerate it from an older branch after preparing the dependencies above, point the reference build at that revision of `packages/oar`. This leaves the working tree's TypeScript source untouched.
+
+```sh
+mkdir -p .work/reference/source
+git -C ../.. archive 99198b9a:packages/oar src assets package.json | tar -xf - -C .work/reference/source
+OAR_REFERENCE_SOURCE=.work/reference/source node scripts/reference-build.mjs
+node scripts/reference-api.mjs
+```
+
 Run the direct observer comparison with `cargo test --locked --test reference_views -- --ignored --nocapture`. It only needs the reference build, the existing fixtures and Node.js 24. Set `OAR_TEST_NODE_BIN` to the directory containing `node` if needed. The test starts `scripts/compare-views.mjs`, reads a JSON line per scenario and reports any mismatched field paths. It includes recorded vendor traffic, merged and withdrawn input, reordered receipts, concurrent child sessions and termination. The generated stream stays in memory.
 
 Review any changed files in `assets`, `API.md`, `tests/public_api.rs` and `tests/fixtures` when updating the reference. The raw traces stay in the repository's `tests/replay/fixtures` directory. A regenerated oracle is useful only after the corresponding behavior has been reviewed.

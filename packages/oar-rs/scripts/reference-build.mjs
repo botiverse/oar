@@ -5,10 +5,11 @@ import { readdirSync, mkdirSync, copyFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const source=resolve('../oar/src');
+const packageRoot=resolve(process.env.OAR_REFERENCE_SOURCE || '../oar');
+const source=resolve(packageRoot,'src');
 const target=resolve(process.env.OAR_REFERENCE_DIR || '.work/reference','git');
 mkdirSync(target,{recursive:true});
-copyFileSync('../oar/package.json',resolve(target,'package.json'));
+copyFileSync(resolve(packageRoot,'package.json'),resolve(target,'package.json'));
 const files=readdirSync(source,{recursive:true})
   .filter(name=>name.endsWith('.ts') && !name.endsWith('.d.ts'));
 execFileSync('esbuild',[...files,'--format=esm','--target=node22','--log-level=warning',

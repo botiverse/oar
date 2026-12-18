@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 const root=resolve(process.env.OAR_REFERENCE_DIR||'.work/reference','git/dist');
-const version=JSON.parse(readFileSync('../oar/package.json','utf8')).version;
+const version=JSON.parse(readFileSync(resolve(root,'../package.json'),'utf8')).version;
 const entryPoints=['index','observe/index','kernel','brands','suggested-versions','forms/index','capabilities','mcp/index','testing/index','agents/index','agents/report','community/index','community/minimax-code/index','browser','pi-durable','runtimes/codex/installation-candidates'];
 for(const name of readdirSync(root+'/runtimes').sort()) {
   const entry='runtimes/'+name+'/index';

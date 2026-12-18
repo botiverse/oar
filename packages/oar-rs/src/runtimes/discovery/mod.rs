@@ -125,13 +125,15 @@ pub(crate) async fn codex_client(
         Launch::new(ins.command()?)
             .with_options(o)
             .args(["app-server", "--listen", "stdio://"]);
+    launch.redactor.remember_runtime("codex", &o.env);
     let w = Wire::open(launch, WireOptions::new(Codec::Codex))?;
-    w.call(
-        "initialize",
-        json!({"clientInfo":{"name":name,"version":"0"},"capabilities":{"experimentalApi":true}}),
-    )
-    .await?;
-    w.notify("initialized", json!({})).await?;
+    w.startup(async {
+        w.call(
+            "initialize",
+            json!({"clientInfo":{"name":name,"version":"0"},"capabilities":{"experimentalApi":true}}),
+        ).await?;
+        w.notify("initialized", json!({})).await
+    }).await?;
     Ok(w)
 }
 pub(crate) async fn muse_client(

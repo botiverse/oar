@@ -527,3 +527,82 @@ async fn hung_interrupt_has_bounded_takeover() {
     .await;
     s.dispose().await.unwrap();
 }
+
+#[tokio::test]
+async fn native_session_preserves_reply_order_redaction_and_disposal() {
+    use oar::runtimes::codex::experimental_codex_native;
+    let peer = Peer::new();
+    let secret = "synthetic-native-session-secret";
+    let s = peer
+        .open(peer.options("ok").env("OPENAI_API_KEY", secret))
+        .await
+        .unwrap();
+    let native = experimental_codex_native(&s).unwrap();
+    let before = s.records().len();
+    assert!(native.request("  ", None).await.is_err());
+    assert!(native.request("method", Value::Null).await.is_err());
+    assert_eq!(s.records().len(), before);
+    let reply = native
+        .request("thread/loaded/list", json!({"limit":1}))
+        .await
+        .unwrap();
+    let notice = frame(&s, "future/notice").await;
+    assert!(reply.request.seq < reply.response.seq && reply.response.seq < notice.seq);
+    assert!(
+        matches!(reply.request.request(),Some(RequestBody::Native{ty,native})
+        if ty=="thread/loaded/list" && native==&json!({"limit":1}))
+    );
+    assert!(
+        matches!(reply.response.response(),Some(ResponseBody::Accepted{native:Some(data),..})
+        if data["data"][0]["id"]==s.id())
+    );
+    let refusal = native
+        .request("oar/test/nativeError", json!({"value":secret}))
+        .await
+        .unwrap();
+    assert_eq!(refusal.code, Some(RejectionCode::RuntimeRefused));
+    assert!(refusal.reason.as_ref().unwrap().contains("native refusal"));
+    assert!(!json!(refusal).to_string().contains(secret));
+    assert!(!json!(s.records()).to_string().contains(secret));
+    s.dispose().await.unwrap();
+    let blocked = native.request("thread/loaded/list", None).await.unwrap();
+    assert_eq!(blocked.code, Some(RejectionCode::RuntimeExited));
+    assert_eq!(
+        peer.transcript()
+            .iter()
+            .filter(|v| v["method"] == "thread/loaded/list")
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn native_session_settles_connection_loss_and_is_codex_only() {
+    use oar::runtimes::codex::experimental_codex_native;
+    let other = scripted_runtime(|_| async { Ok(()) })
+        .session(SessionOptions::default())
+        .await
+        .unwrap();
+    assert!(experimental_codex_native(&other).is_none());
+    other.dispose().await.unwrap();
+    let peer = Peer::new();
+    let s = peer.open(peer.options("ok")).await.unwrap();
+    let native = experimental_codex_native(&s).unwrap();
+    let reply = timeout(
+        Duration::from_secs(5),
+        native.request("oar/test/nativeExit", None),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(reply.code, Some(RejectionCode::RuntimeExited));
+    assert_eq!(peer.params("oar/test/nativeExit"), json!({}));
+    assert_eq!(
+        s.records()
+            .iter()
+            .filter(|r| r.response().is_some() && r.request_id() == Some(reply.request_id.as_str()))
+            .count(),
+        1
+    );
+    s.dispose().await.unwrap();
+}

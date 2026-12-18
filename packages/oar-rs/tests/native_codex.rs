@@ -145,6 +145,7 @@ stream_max_retries = 0
     let first = turn(dir.path(), &base, "one", None).await;
     let second = turn(dir.path(), &base, "two", Some(&first.header.session_id)).await;
     assert_eq!(first.header.session_id, second.header.session_id);
+    check_history(dir.path(), &base, &second.header.session_id).await;
     for (i, run) in [first, second].into_iter().enumerate() {
         let text = native::reply(&run);
         assert_eq!(text, format!("offline reply {}", i + 1));
@@ -179,4 +180,67 @@ fn codex_command(dir: &Path, base: &str) -> tokio::process::Command {
         .env("OAR_CODEX_SANDBOX", "read-only")
         .env("OPENAI_BASE_URL", base);
     command
+}
+
+async fn check_history(dir: &Path, base: &str, id: &str) {
+    use oar::runtimes::codex::*;
+    let opts = native::isolated_options(&codex_command(dir, base));
+    let query = QueryOptions::from(&opts);
+    let ins = Installation::executable(std::env::var_os("OAR_TEST_CODEX_BIN").unwrap(), None);
+    let threads = experimental_codex_list_threads(
+        &ins,
+        &CodexThreadListOptions {
+            query: query.clone(),
+            model_providers: Some(Some(vec!["oar_local".into()])),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(&threads, CodexNativeQueryOutcome::Ok(page) if page.data.iter().any(|t|t.id==id)),
+        "{threads:?}"
+    );
+    let read = experimental_codex_read_thread(
+        &ins,
+        &CodexThreadReadOptions {
+            query: query.clone(),
+            thread_id: id.into(),
+            include_turns: Some(true),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(&read,CodexNativeQueryOutcome::Ok(r) if r.thread.id==id && r.thread.turns.as_ref().is_some_and(|v|v.len()>=2)),
+        "{read:?}"
+    );
+    let turns = experimental_codex_list_thread_turns(
+        &ins,
+        &CodexThreadTurnListOptions {
+            query: query.clone(),
+            thread_id: id.into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(&turns,CodexNativeQueryOutcome::Ok(page) if !page.data.is_empty()),
+        "{turns:?}"
+    );
+    let items = experimental_codex_list_thread_items(
+        &ins,
+        &CodexThreadItemListOptions {
+            query,
+            thread_id: id.into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(&items,CodexNativeQueryOutcome::Ok(page) if !page.data.is_empty()),
+        "{items:?}"
+    );
 }

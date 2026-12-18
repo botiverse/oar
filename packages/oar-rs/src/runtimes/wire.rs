@@ -156,7 +156,7 @@ impl Sink {
         }
     }
 }
-type OnReply = Box<dyn FnOnce(&Value, bool) + Send>;
+type OnReply = Box<dyn FnOnce(&Reply) + Send>;
 struct Pending {
     observed: Option<OnReply>,
     method: String,
@@ -164,7 +164,7 @@ struct Pending {
     response_to: Option<String>,
     tx: Option<oneshot::Sender<std::result::Result<Value, NativeError>>>,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct NativeError {
     pub native: Value,
     pub message: String,
@@ -595,7 +595,7 @@ impl Wire {
         &self,
         method: &str,
         params: Value,
-        observe: impl FnOnce(&Value, bool) + Send + 'static,
+        observe: impl FnOnce(&Reply) + Send + 'static,
     ) -> Reply {
         let (tx, rx) = oneshot::channel();
         let key = self
@@ -672,9 +672,6 @@ impl Wire {
         let Some(p) = self.remove_pending(key) else {
             return false;
         };
-        if let Some(observe) = p.observed {
-            observe(&native, error);
-        }
         if p.emit {
             let mut packet = Packet::new(p.method, record.unwrap_or_else(|| native.clone()));
             packet.error = error;
@@ -702,6 +699,9 @@ impl Wire {
             } else {
                 Ok(native)
             };
+            if let Some(observe) = p.observed {
+                observe(&reply);
+            }
             let _ = tx.send(reply);
         }
         true
