@@ -11,6 +11,10 @@ import { expectAvailable } from "./support/asserts.js";
 
 const enabled = process.env.OAR_TEST === "codebuddy-aimock";
 const approvalToolCall = (id: string) => ({ toolCalls: [{ id, name: "Write", arguments: JSON.stringify({ file_path: `${id}.txt`, content: id }) }] });
+function pendingApproval(session: Session): ReturnType<Session["records"]>[number] | undefined {
+  const records = session.records();
+  return records.findLast(record => record.kind === "request" && record.direction === "toApp" && !records.some(response => response.kind === "response" && response.requestId === record.id));
+}
 
 test.skipIf(!enabled)("CodeBuddy ACP sends immediate consecutive inputs once, then resumes with its history", async () => {
   const provider = await startCodebuddyAimock((mock) => { mock.onMessage(/[\s\S]*/u, { content: "ok" }); });
@@ -52,16 +56,16 @@ test.skipIf(!enabled)("CodeBuddy enforces host and decline approval policies", a
     const options = { cwd: provider.cwd, env: provider.env, model: "deepseek-flash" };
     session = await codebuddyRuntime.session(installation, { ...options, approvals: "host" });
     expect("answerApproval" in session).toBe(true);
+    const current = session;
     // oxlint-disable-next-line eslint/no-loop-func -- Each iteration intentionally binds its marker to one approval scenario.
     for (const [marker, decision] of [["APPROVAL_ALLOW_ONCE", { kind: "allow_once" }], ["APPROVAL_REJECT", { kind: "reject" }]] as const) {
-      const started = await session.prompt(marker);
+      const started = await current.prompt(marker);
       expect(started.response.body.kind).toBe("accepted");
-      // oxlint-disable-next-line eslint/no-loop-func -- Poll this iteration's approval request.
-      await expect.poll(() => session?.records().find(record => record.kind === "request" && record.direction === "toApp"), { timeout: 30_000 }).toBeDefined();
-      const request = session.records().find(record => record.kind === "request" && record.direction === "toApp");
+      await expect.poll(() => pendingApproval(current), { timeout: 30_000 }).toBeDefined();
+      const request = pendingApproval(current);
       expect(request?.kind).toBe("request");
-      expect(await session.answerApproval?.(request?.kind === "request" ? request.id : "", decision)).toMatchObject({ kind: "answered" });
-      expect(await awaitTurnEnd(session, started.request.seq)).toMatchObject({ kind: "completed" });
+      expect(await current.answerApproval?.(request?.kind === "request" ? request.id : "", decision)).toMatchObject({ kind: "answered" });
+      expect(await awaitTurnEnd(current, started.request.seq)).toMatchObject({ kind: "completed" });
     }
     await session.dispose();
     session = await codebuddyRuntime.session(installation, { ...options, approvals: "decline" });
