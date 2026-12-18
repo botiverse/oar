@@ -40,6 +40,7 @@ function sessionCredentials(options: SessionOptions, context: SessionOpenContext
       ...(adapter.withdraw === undefined ? {} : { withdraw: guard(adapter.withdraw.bind(adapter), clean) }),
       ...(adapter.stopTask === undefined ? {} : { stopTask: guard(adapter.stopTask.bind(adapter), clean) }),
       ...(adapter.answerQuestion === undefined ? {} : { answerQuestion: guard(adapter.answerQuestion.bind(adapter), clean) }),
+      ...(adapter.answerApproval === undefined ? {} : { answerApproval: guard(adapter.answerApproval.bind(adapter), clean) }),
       abort: guard(adapter.abort.bind(adapter), clean),
       dispose: guard(adapter.dispose.bind(adapter), clean),
       ...(adapter.lastModelRequest === undefined ? {} : { lastModelRequest: guard(adapter.lastModelRequest.bind(adapter), clean, true) }),

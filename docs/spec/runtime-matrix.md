@@ -200,6 +200,24 @@ through an offered choice.
 | Community fx and oi | [fx](../runtimes/fx.md) omits `--permission-mode full-access` and [oi](../runtimes/oi.md) omits `--yolo`. For an [ACP permission request](https://agentclientprotocol.com/protocol/v1/tool-calls#requesting-permission) that reaches OAR, the session selects a unique, nonblank `reject_once` option ID or returns `cancelled`. It never saves a denial. |
 | Community Bub, Cybion, Dim, MiniMax Code, Morph and Mistral Vibe | Refused at open through `refusedSessionOptions.nativePermissions`. |
 
+## Host approvals
+
+`SessionOptions.approvals` controls a verified runtime approval channel. The
+option is supplied again on resume and fork and is never recorded as a grant.
+Omission preserves the adapter's existing unattended policy. With `"host"`, a
+`toApp` approval remains pending until `Session.answerApproval(requestId,
+decision)` chooses a current native option. `allow_once` and `reject` require
+one nonblank, unambiguous `allow_once` or `reject_once` option. `cancel`
+returns the ACP `cancelled` outcome. `option` accepts only one exact option ID
+from that request. Unsupported or ambiguous choices do not send a native
+response. Runtime withdrawal, exit and disposal make later answers report
+`already_resolved`, `runtime_exited` or `disposed`.
+
+| Runtime | `approvals` |
+|---|---|
+| CodeBuddy (2.191.3 evidence) | `"host"` and `"decline"` pass `--permission-mode default`; host mode holds ACP `session/request_permission`, and decline mode selects the unique `reject_once` option or `cancelled`. `--permission-mode default` is passed explicitly so it takes precedence over `permissionMode: bypassPermissions` in the isolated user or project settings files. |
+| All other runtimes | Refused at open until a non-bypass request path and its lifecycle are verified in a vendor regression. |
+
 ## User questions
 
 `SessionOptions.userQuestions: "host"` leaves the agent's questions to the
@@ -1115,7 +1133,7 @@ reading the message.
 
 `Runtime.refusedSessionOptions` declares, before any session opens, the
 `SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer; `resumeCwdPageTimeoutMs`: any supplied value), each with that reason. The adapter checks the same map, so
+non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `approvals`: `"host"` or `"decline"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer; `resumeCwdPageTimeoutMs`: any supplied value), each with that reason. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even

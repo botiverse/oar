@@ -27,6 +27,9 @@ import type { AcpTerminalHost } from "./terminal.js";
 export interface AcpClientHooks {
   /** Scoped to the owning session, including its routed children. */
   readonly nativePermissions?: SessionOptions["nativePermissions"];
+  readonly approvals?: SessionOptions["approvals"];
+  readonly approvalRequest?: (id: string, request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
+  readonly approvalCancelled?: (id: string) => void;
   readonly update: (notification: SessionNotification, receivedAt?: number) => void;
   /** A runtime→app request arrived. */
   readonly requested: (id: string, method: string, params: unknown, receivedAt?: number) => void;
@@ -124,8 +127,22 @@ export function createRoutedAcpClientApp(routing: {
     }
   };
   let app = createClient({ name: "oar" })
-    .onRequest(methods.client.session.requestPermission, observed(methods.client.session.requestPermission,
-      (request: RequestPermissionRequest, _terminal, hooks) => answerPermission(request, hooks.nativePermissions)))
+    .onRequest(methods.client.session.requestPermission, async (context): Promise<RequestPermissionResponse> => {
+      const id = requestIdOf(context);
+      const { hooks, receivedAt, active } = await routing.target(methods.client.session.requestPermission, context.params, context.requestId);
+      hooks.requested(id, methods.client.session.requestPermission, context.params, receivedAt);
+      context.signal.throwIfAborted();
+      if (active?.() === false) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
+      if (hooks.approvals === "host" && hooks.approvalRequest !== undefined) {
+        const cancelled = (): void => { hooks.approvalCancelled?.(id); };
+        context.signal.addEventListener("abort", cancelled, { once: true });
+        try { return await hooks.approvalRequest(id, context.params); }
+        finally { context.signal.removeEventListener("abort", cancelled); }
+      }
+      const reply = hooks.approvals === "decline" ? answerPermission(context.params, "inherit") : answerPermission(context.params, hooks.nativePermissions);
+      hooks.answered(id, reply);
+      return reply;
+    })
     .onRequest(methods.client.terminal.create, observed(methods.client.terminal.create, (params: CreateTerminalRequest, terminal) => terminal.create(params)))
     .onRequest(methods.client.terminal.output, observed(methods.client.terminal.output, (params: TerminalOutputRequest, terminal) => terminal.output(params)))
     .onRequest(methods.client.terminal.waitForExit, observed(methods.client.terminal.waitForExit, (params: WaitForTerminalExitRequest, terminal) => terminal.waitForExit(params)))

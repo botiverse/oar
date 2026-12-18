@@ -23,4 +23,5 @@ export const cybionRefusedSessionOptions: RefusedSessionOptions = {
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
+  approvals: "This adapter has no verified non-bypass approval path for host control",
 };

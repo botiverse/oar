@@ -25,4 +25,5 @@ export const vibeRefusedSessionOptions: RefusedSessionOptions = {
   nativePermissions: "OAR answers Vibe's session/request_permission itself, so native permission policy cannot be inherited",
   userQuestions: "Vibe disables its interactive tools unless the ACP client declares elicitation.form, which OAR does not",
   endTurnProcessesOnAbort: "Vibe runs each tool command in a process of its own; OAR has not verified reading and ending one aborted turn's processes while its session stays usable",
+  approvals: "This adapter has no verified non-bypass approval path for host control",
 };

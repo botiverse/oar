@@ -1,4 +1,4 @@
-/* oxlint-disable import/max-dependencies -- Session assembly wires the environment, process, terminal host, recorder and control machinery. */
+/* oxlint-disable import/max-dependencies, max-lines -- Session assembly wires the environment, process, terminal host, recorder and control machinery. */
 import type { SessionCleanup } from "../../contracts/placement.js";
 import { appendCleanupFailure, cleanupFailureReason } from "../executable/process-cleanup.js";
 import { reportedStderr } from "../executable/reported-stderr.js";
@@ -108,6 +108,7 @@ export function finishAcpSession(
 ): Session {
   const { terminalHost, recorder, usageGate, tokenUsage, nativeTurns } = sessionState;
   const kernel = credentials.kernel(opened.sessionId, shared?.redact);
+  const approvals = options.approvals === "host" ? sessionState.approvalState.bind(kernel) : undefined;
 
   const capabilities = { ...profile.capabilities, images: profile.capabilities.images ?? acpTakesImages(opened.initialized) };
   const ownership = shared;
@@ -156,11 +157,12 @@ export function finishAcpSession(
     catch (error) { kernel.respond("", { kind: "cleanup", result: { kind: "failed", reason: error instanceof Error ? error.message : String(error) } }); }
   };
   const observedLease = ownership === undefined ? undefined : { ...ownership.lease, onExit: (listener: (code: number | null) => void): (() => void) => ownership.lease.onExit((code) => {
-    listener(code); turns.onExit(); void disposeTerminals();
+    listener(code); approvals?.clear(); turns.onExit(); void disposeTerminals();
   }) };
   const lifecycle = observedLease === undefined || ownership === undefined ? undefined : processSessionLifecycle(kernel, observedLease, ownership.cleanup, 5000);
   // oxlint-disable-next-line promise/prefer-await-to-then, promise/always-return -- Exit observation outlives session creation.
   if (ownership === undefined) { void runtime.exited.then((code) => {
+    approvals?.clear();
     void disposeTerminals();
     // An outcome only oar observes: answers our dispose when we caused the
     // exit, stands alone (requestId "") when the runtime died on its own.
@@ -247,6 +249,7 @@ export function finishAcpSession(
   return credentials.seal({
     id: kernel.sessionId,
     capabilities,
+    ...(approvals === undefined ? {} : { answerApproval: approvals.answer }),
     prompt: (input, inputOptions?: InputOptions): Promise<ControlResult> => control({ kind: "prompt", input, ...inputOptions }, (request): ResponseBody =>
       (turns.active() === null && !turns.queued() && compaction?.busy() !== true ? turns.begin(request, input, inputOptions?.images) : { kind: "rejected", code: "busy", reason: "busy" })),
     ...steer,
@@ -282,6 +285,7 @@ export function finishAcpSession(
       await kernel.dispose(async () => {
         // Native cancel can orphan tools before exit, including detached POSIX tools.
         await runtime.prepareShutdown();
+        approvals?.clear();
         const state = turns.active();
         if (state !== null && !runtime.closed) {
           if (!state.abortRequested) { runtime.markNativeStop(); }

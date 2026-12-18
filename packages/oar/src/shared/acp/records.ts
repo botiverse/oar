@@ -33,6 +33,8 @@ export interface AcpRecorder {
   requested(id: string, method: string, params: unknown, receivedAt?: number): void;
   /** oar's answer to a runtime→app request. */
   answered(id: string, reply: unknown): void;
+  /** Remove a request whose response was recorded by a host control. */
+  settled(id: string): void;
 }
 
 function stringField(record: JsonRecord, names: readonly string[]): string | null {
@@ -205,5 +207,6 @@ export function createAcpRecorder(usageGate: UsageUpdateGate, attributeUpdate?: 
         kernel.respond(id, { kind: "answered", native: reply ?? null }, sessionId === undefined ? undefined : { sessionId });
       });
     },
+    settled(id) { hostRequests.delete(id); },
   };
 }
