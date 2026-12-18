@@ -99,9 +99,20 @@ async fn thread_history_and_controls() {
     .unwrap();
     let task = tokio::spawn(async move { axum::serve(net, app).await.unwrap() });
     let o = SessionOptions::new(d.path()).model("test").effort("high");
+    assert!(matches!(
+        r.open(o.clone().env("EXAMPLE_TOKEN", "fake-env-credential")).await,
+        Err(Error::UnsupportedOption { option, .. }) if option=="env"
+    ));
     let s = r.open(o.clone()).await.unwrap();
     assert_eq!(prompt(&s, "first").await.text(), "answer:first");
     assert_eq!(s.usage().value.total.unwrap().input, 2);
+    let run = prompt(&s, "test example-ephemeral-key").await;
+    assert_eq!(run.text(), "answer:test [redacted]");
+    assert!(
+        !json!(s.records())
+            .to_string()
+            .contains("example-ephemeral-key")
+    );
     s.dispose().await.unwrap();
     let s = r.open(o.clone().resume("t")).await.unwrap();
     assert_eq!(prompt(&s, "second").await.text(), "answer:second");

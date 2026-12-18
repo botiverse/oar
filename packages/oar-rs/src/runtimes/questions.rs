@@ -93,14 +93,14 @@ pub(super) fn reply(
         let mut words = given.selected.clone().unwrap_or_default();
         if secret {
             for word in &words {
-                redactor.add_secret(word)
+                redactor.add(word)
             }
         }
         if let Some(text) = &given.text
             && !text.is_empty()
         {
             if secret {
-                redactor.add_secret(text)
+                redactor.add(text)
             }
             words.push(if codec == Codec::Codex {
                 format!("user_note: {text}")

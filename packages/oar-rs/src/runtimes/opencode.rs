@@ -179,7 +179,7 @@ impl Server {
         if cfg!(unix) {
             launch.env.insert("BROWSER".into(), Some("true".into()));
         }
-        launch.redactor.add_secret(&password);
+        launch.redactor.add(&password);
         let (child, mut rx) = Process::open(&launch)?;
         let origin = loop {
             match rx.recv().await {

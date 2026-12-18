@@ -174,8 +174,8 @@ impl QwenProviderAuth {
     ) -> Result<QwenProviderConnectResult> {
         provider_id(&params.provider_id)?;
         if let Some(secret) = &params.api_key {
-            self.redactor.add_secret(secret);
-            self.redactor.add_secret(secret.trim());
+            self.redactor.add(secret);
+            self.redactor.add(secret.trim());
         }
         let value = self.request(CONNECT, serde_json::to_value(params)?).await?;
         if value["success"] != true

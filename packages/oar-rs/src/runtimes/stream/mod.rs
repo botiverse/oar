@@ -55,7 +55,7 @@ fn qoder_auth(o: &SessionOptions, redactor: &Redactor) -> Result<Value> {
         let value = installation::env_value(&o.env, k)
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
-        redactor.add_secret(&value);
+        redactor.add(&value);
         value
     };
     let access = read("QODER_PERSONAL_ACCESS_TOKEN");

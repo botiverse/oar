@@ -324,7 +324,7 @@ pub async fn open(
     o: SessionOptions,
     placement: PlacementRequest,
 ) -> Result<Session> {
-    let dir = state_dir(&o.env)?;
+    let dir = state_dir(&Environment::default())?;
     open_in(ins, o, placement, &dir).await
 }
 pub async fn open_in(
@@ -353,7 +353,11 @@ pub async fn open_in(
             return Err(e);
         }
     };
-    let k = SessionKernel::build(id, lease.console.redactor.clone(), o.retained_bytes);
+    let k = SessionKernel::build(
+        id,
+        lease.console.redactor.for_session("morph", &o),
+        o.retained_bytes,
+    );
     let stop = CancellationToken::new();
     if let Some(child) = lease.child() {
         let cancel = stop.clone();

@@ -67,7 +67,7 @@ async fn attach_to_existing_peer() {
         .route("/topics",post(||async{Json(json!({"id":"topic"}))}))
         .route("/workspace",put(||async{Json(json!({}))}))
         .route("/tasks",post(||async{Json(json!({"id":"a"}))}))
-        .route("/tasks/a",get(||async{Json(json!({"id":"a","status":"done","result":{"final":{"output":"settled"}}}))}))
+        .route("/tasks/a",get(||async{Json(json!({"id":"a","status":"done","result":{"final":{"output":"settled test-private"}}}))}))
         .route("/topic/topic/metadata",get(||async{Json(json!({"context":{"available":true,"used_input_tokens":15,"usage_ratio":0.125}}))}));
     let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = server.local_addr().unwrap();
@@ -91,7 +91,9 @@ async fn attach_to_existing_peer() {
     )
     .await
     .unwrap();
-    assert_eq!(prompt(&s, "go").await.text(), "settled");
+    assert_eq!(prompt(&s, "go").await.text(), "settled [redacted]");
+    let log = json!(s.records()).to_string();
+    assert!(!log.contains("test-private"));
     assert_eq!(s.context_usage().value.unwrap().percent, Some(12.5));
     s.dispose().await.unwrap();
     assert_eq!(models(&i, dir).await.unwrap().len(), 1);

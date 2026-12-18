@@ -334,7 +334,7 @@ impl Web {
         else {
             return Ok(None);
         };
-        launch.redactor.add_secret(&token);
+        launch.redactor.add(&token);
         let client = Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())

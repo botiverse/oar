@@ -195,13 +195,20 @@ impl Terminals {
                     }
                 };
                 group.kill();
-                status.ok()
+                Ok(status.ok())
             };
-            let (status, _, _) = tokio::join!(
-                wait,
-                collect(out, output.clone(), limit),
-                collect(err, output, limit)
-            );
+            let pipes = async {
+                Ok(tokio::join!(
+                    collect(out, output.clone(), limit),
+                    collect(err, output.clone(), limit)
+                ))
+            };
+            let (status, drained) = crate::process::wait_with_pipes(wait, pipes)
+                .await
+                .unwrap_or_default();
+            if drained.is_none() {
+                output.lock().truncated = true;
+            }
             #[cfg(unix)]
             let signal = status
                 .as_ref()
@@ -256,5 +263,40 @@ impl Terminals {
 impl Drop for Terminals {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn exited_terminal_with_inherited_pipes_is_truncated_and_releasable() {
+        let o =
+            SessionOptions::new(std::env::current_dir().unwrap()).env("OAR_TEST_HOLD_PIPES", "1");
+        let t = Terminals::new(&o, false);
+        let created = t
+            .create(&json!({
+                "sessionId":"s", "command": std::env::current_exe().unwrap(),
+                "args":["--exact","process::tests::held_pipes_peer","--nocapture"]
+            }))
+            .unwrap();
+        let p = json!({"sessionId":"s","terminalId":created["terminalId"]});
+        let status =
+            tokio::time::timeout(Duration::from_secs(2), t.handle("terminal/waitForExit", &p))
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(status["exitCode"], 0);
+        let report = t.handle("terminal/output", &p).await.unwrap();
+        assert_eq!(report["truncated"], true);
+        assert!(
+            report["output"]
+                .as_str()
+                .unwrap()
+                .contains("probe diagnostic")
+        );
+        t.handle("terminal/release", &p).await.unwrap();
+        t.dispose().await.unwrap();
     }
 }

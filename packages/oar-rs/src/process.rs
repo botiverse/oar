@@ -119,7 +119,7 @@ impl Launch {
             child.stdout.take().unwrap(),
             child.stderr.take().unwrap(),
         );
-        let task = async {
+        let pipes = async move {
             let feed = async move {
                 if let Some(input) = input {
                     stdin.write_all(input).await?;
@@ -127,32 +127,53 @@ impl Launch {
                 drop(stdin);
                 Ok::<(), Error>(())
             };
-            let wait = async {
-                let status = child.wait().await?;
-                // A descendant must not keep inherited query pipes open.
-                group.kill();
-                Ok::<_, Error>(status)
-            };
-            let (status, stdout, stderr, _) =
-                tokio::try_join!(wait, read_capped(stdout), read_capped(stderr), feed)?;
-            Ok::<_, Error>(Output {
+            tokio::try_join!(read_capped(stdout), read_capped(stderr), feed)
+        };
+        let wait = async {
+            let status = timeout(limit, child.wait())
+                .await
+                .map_err(|_| Error::timeout("runtime query"))??;
+            group.kill();
+            Ok(status)
+        };
+        match wait_with_pipes(wait, pipes).await {
+            Ok((status, Some((stdout, stderr, ())))) => Ok(Output {
                 success: status.success(),
                 code: status.code(),
-                stdout: String::from_utf8_lossy(&stdout).into_owned(),
-                stderr: self.redactor.text(&String::from_utf8_lossy(&stderr)),
-            })
-        };
-        match timeout(limit, task).await {
-            Ok(Ok(out)) => Ok(out),
-            other => {
+                stdout: self.redactor.diagnostic(&String::from_utf8_lossy(&stdout)),
+                stderr: self.redactor.diagnostic(&String::from_utf8_lossy(&stderr)),
+            }),
+            Ok((status, None)) => Err(Error::protocol(format!(
+                "OUTPUT_INCOMPLETE: runtime query {status}, {HELD_PIPES}"
+            ))),
+            Err(error) => {
                 group.kill();
                 let _ = child.start_kill();
                 let _ = timeout(Duration::from_secs(2), child.wait()).await;
-                match other {
-                    Ok(Err(err)) => Err(err),
-                    _ => Err(Error::timeout("runtime query")),
-                }
+                Err(error)
             }
+        }
+    }
+}
+
+// Root termination and pipe EOF are independent. Start a single deadline at
+// root exit, even for a continuously writing holder. Dropping the pipe futures
+// closes our descriptors without leaving background reader tasks behind.
+pub(crate) const PIPE_CLOSE: Duration = Duration::from_millis(400);
+const HELD_PIPES: &str = "pipes still open after root exit, output may be incomplete";
+pub(crate) async fn wait_with_pipes<T, U>(
+    wait: impl Future<Output = Result<T>>,
+    pipes: impl Future<Output = Result<U>>,
+) -> Result<(T, Option<U>)> {
+    tokio::pin!(wait, pipes);
+    tokio::select! {
+        status = &mut wait => {
+            let status = status?;
+            Ok((status, timeout(PIPE_CLOSE, pipes).await.ok().transpose()?))
+        }
+        result = &mut pipes => {
+            let result = result?;
+            Ok((wait.await?, Some(result)))
         }
     }
 }
@@ -269,16 +290,12 @@ impl DiagnosticTail {
         }
     }
     pub(crate) fn report(&self, redactor: &Redactor) -> Option<String> {
-        static SHAPE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-            regex::Regex::new(r"(?-u:\b(?:sk-[\w-]{16,}|eyJ[\w-]+\.[\w-]+\.[\w-]+))").unwrap()
-        });
         let offset = if self.partial {
             self.bytes.iter().position(|&b| b == b'\n')? + 1
         } else {
             0
         };
-        let text = redactor.text(&String::from_utf8_lossy(&self.bytes[offset..]));
-        let text = SHAPE.replace_all(&text, "[redacted]");
+        let text = redactor.diagnostic(&String::from_utf8_lossy(&self.bytes[offset..]));
         let text = text.trim_end();
         (!text.is_empty()).then(|| text.to_string())
     }
@@ -505,19 +522,41 @@ pub(crate) struct IsolatedOutput {
     pub timed_out: bool,
     pub output: String,
 }
-async fn last_megabyte(mut reader: impl AsyncRead + Unpin) -> String {
-    const CAP: usize = 1024 * 1024;
-    let mut buf = vec![0; 8192];
-    let mut bytes = std::collections::VecDeque::new();
-    while let Ok(n) = reader.read(&mut buf).await {
-        if n == 0 {
-            break;
+#[derive(Default)]
+struct InstallerTail {
+    bytes: std::collections::VecDeque<u8>,
+    partial: bool,
+    complete: bool,
+}
+impl InstallerTail {
+    async fn collect(&mut self, mut reader: impl AsyncRead + Unpin) -> Result<()> {
+        const CAP: usize = 1024 * 1024;
+        let mut buf = vec![0; 8192];
+        loop {
+            let n = reader.read(&mut buf).await?;
+            if n == 0 {
+                self.complete = true;
+                return Ok(());
+            }
+            let excess = (self.bytes.len() + n).saturating_sub(CAP);
+            if excess > 0 {
+                self.partial = self.bytes[excess - 1] != b'\n';
+                self.bytes.drain(..excess);
+            }
+            self.bytes.extend(&buf[..n]);
         }
-        let excess = (bytes.len() + n).saturating_sub(CAP);
-        bytes.drain(..excess);
-        bytes.extend(&buf[..n]);
     }
-    String::from_utf8_lossy(bytes.make_contiguous()).into_owned()
+    fn report(&mut self, redactor: &Redactor) -> String {
+        let mut bytes: &[u8] = self.bytes.make_contiguous();
+        // A partial line may start or end in the middle of a credential.
+        if self.partial {
+            bytes = bytes.splitn(2, |&b| b == b'\n').nth(1).unwrap_or_default();
+        }
+        if !self.complete {
+            bytes = &bytes[..bytes.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1)];
+        }
+        redactor.diagnostic(&String::from_utf8_lossy(bytes))
+    }
 }
 impl Launch {
     pub async fn isolated(
@@ -539,17 +578,22 @@ impl Launch {
                 Err(_) => {
                     group.kill();
                     let _ = child.start_kill();
-                    let _ = child.wait().await;
+                    let _ = timeout(Duration::from_secs(2), child.wait()).await;
                     (None, true)
                 }
             };
             group.kill();
             Ok::<_, Error>(code)
         };
-        let (status, stdout, stderr) =
-            tokio::join!(wait, last_megabyte(stdout), last_megabyte(stderr));
-        let (code, timed_out) = status?;
-        let mut output = self.redactor.text(&format!("{stdout}{stderr}"));
+        let mut out = InstallerTail::default();
+        let mut err = InstallerTail::default();
+        let pipes = async { tokio::try_join!(out.collect(stdout), err.collect(stderr)) };
+        let ((code, timed_out), drained) = wait_with_pipes(wait, pipes).await?;
+        let mut output = out.report(&self.redactor);
+        output.push_str(&err.report(&self.redactor));
+        if drained.is_none() {
+            output.push_str(&format!("\n[oar: {HELD_PIPES}]\n"));
+        }
         if timed_out {
             output.push_str(&format!(
                 "\n[oar: stopped the {label} after {} ms]\n",
@@ -565,3 +609,70 @@ impl Launch {
 }
 
 pub(crate) mod terminal;
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::process::CommandExt;
+
+    // Test-only child whose helper inherits the pipes in its own process group.
+    #[test]
+    fn held_pipes_peer() {
+        if std::env::var_os("OAR_TEST_HOLD_PIPES").is_none() {
+            return;
+        }
+        let mut holder = std::process::Command::new("/bin/sleep")
+            .arg("3")
+            .process_group(0)
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap();
+        // Reap it if the test process is still alive when the helper exits.
+        std::thread::spawn(move || holder.wait());
+        println!("probe output");
+        eprintln!("probe diagnostic");
+    }
+
+    #[tokio::test]
+    async fn inherited_pipes_have_a_post_exit_deadline() {
+        let peer = Launch::new(std::env::current_exe().unwrap())
+            .args(["--exact", "process::tests::held_pipes_peer", "--nocapture"])
+            .env(&Environment::from([(
+                "OAR_TEST_HOLD_PIPES".into(),
+                Some("1".into()),
+            )]));
+        let limit = Duration::from_secs(10);
+        let (query, install) = timeout(Duration::from_secs(2), async {
+            tokio::join!(
+                peer.capture(limit, None),
+                peer.isolated(None, limit, "installer", limit)
+            )
+        })
+        .await
+        .expect("inherited pipes outlived the root");
+        assert!(matches!(query, Err(Error::Protocol(s)) if s.contains("OUTPUT_INCOMPLETE")));
+        let result = install.unwrap();
+        assert!(!result.timed_out);
+        assert_eq!(result.code, Some(0));
+        assert!(
+            result.output.contains("probe output") && result.output.contains("probe diagnostic")
+        );
+        assert!(result.output.contains("output may be incomplete"));
+    }
+
+    #[tokio::test]
+    async fn both_pipes_scrub_declared_and_token_shaped_secrets() {
+        let o = SessionOptions::default()
+            .env("TEST_TOKEN", "example-env-value")
+            .env("TEST_KEY", "dev");
+        let cmd = Launch::new("/bin/sh").with_options(&o).args(["-c",
+            r#"s="$TEST_TOKEN sk-12345678901234567890 eyJ12345.xyz.ghi dev"; echo "$s"; echo "$s" >&2"#]);
+        let limit = Duration::from_secs(3);
+        let output = cmd.capture(limit, None).await.unwrap();
+        let expected = "[redacted] [redacted] [redacted] dev\n";
+        assert_eq!(output.stdout, expected);
+        assert_eq!(output.stderr, expected);
+        let install = cmd.isolated(None, limit, "installer", limit).await.unwrap();
+        assert_eq!(install.output, expected.repeat(2));
+    }
+}

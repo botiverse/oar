@@ -64,7 +64,7 @@ impl Api {
             .build()
             .map_err(|_| Error::protocol("invalid HTTP client"))?;
         let redactor = Redactor::default();
-        redactor.add_secret(&options.api_key);
+        redactor.add(&options.api_key);
         Ok(Self {
             client,
             base: options.base_url.trim_end_matches('/').to_owned(),

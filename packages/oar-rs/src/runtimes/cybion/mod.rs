@@ -60,7 +60,11 @@ impl RuntimeBackend for Api {
         let thread = self.thread(&o).await?;
         let id = first_string(&thread, &["id"])
             .ok_or_else(|| Error::protocol("Cybion did not supply a Thread id"))?;
-        let k = SessionKernel::build(id.clone(), self.redactor.clone(), o.retained_bytes);
+        let k = SessionKernel::build(
+            id.clone(),
+            self.redactor.for_session("cybion", &o),
+            o.retained_bytes,
+        );
         let model = first_string(&thread, &["model"]);
         let mut events = vec![];
         if let Some(model) = model.clone() {

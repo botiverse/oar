@@ -200,8 +200,11 @@ async fn capture(launch: &Launch) -> Result<String> {
     let mut a = [0; 8192];
     let mut b = [0; 8192];
     let (mut done_out, mut done_err, mut status) = (false, false, None);
+    let mut drain_until = None;
     while !done_out || !done_err || status.is_none() {
         tokio::select! {
+            _ = async { tokio::time::sleep_until(drain_until.unwrap()).await }, if drain_until.is_some() =>
+                return Err(Failure::InvalidOutput),
             result=stdout.read(&mut a),if !done_out=>{
                 let read=result.map_err(|_|Failure::InvalidOutput)?;
                 done_out=read==0;nbytes+=read;out.extend_from_slice(&a[..read])
@@ -211,7 +214,9 @@ async fn capture(launch: &Launch) -> Result<String> {
                 done_err=read==0;nbytes+=read
             }
             exit=child.wait(),if status.is_none()=>{
-                status=Some(exit.map_err(|_|Failure::ShellFailed)?);group.kill();
+                status = Some(exit.map_err(|_|Failure::ShellFailed)?);
+                group.kill();
+                drain_until = Some(tokio::time::Instant::now() + crate::process::PIPE_CLOSE);
             }
         }
         if nbytes > MAX_BYTES {

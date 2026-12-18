@@ -94,6 +94,15 @@ impl Redactor {
         }
         this
     }
+    /// Shared clients must not accumulate credentials from other sessions.
+    pub(crate) fn for_session(&self, id: &str, options: &SessionOptions) -> Self {
+        let redactor = Self::from_options(options);
+        redactor.remember_runtime(id, &options.env);
+        for value in self.0.read().iter() {
+            redactor.remember_literal(value);
+        }
+        redactor
+    }
     /// Include inherited credentials identified by the runtime's own manifest.
     /// Explicit unsets in the overlay take priority over the parent's values.
     pub fn remember_runtime(&self, id: &str, env: &Environment) {
@@ -155,10 +164,10 @@ impl Redactor {
         };
         // A short password alone would corrupt unrelated text. The entire
         // connection string is unambiguous regardless of the password length.
-        self.add_secret(value);
+        self.remember_literal(value);
         let remember = |s: &str| {
             if s.encode_utf16().count() >= 8 {
-                self.add_secret(s)
+                self.remember_literal(s)
             }
         };
         remember(password);
@@ -199,13 +208,14 @@ impl Redactor {
                 .as_bytes()
                 .first()
                 .is_some_and(u8::is_ascii_alphabetic)
-                && value.as_bytes().get(1..3) == Some(b":\\"))
+                && matches!(value.as_bytes().get(1..3), Some(b":\\" | b":/")))
+            || value.starts_with("\\\\")
         {
             return;
         }
-        self.add_secret(value)
+        self.remember_literal(value)
     }
-    pub fn add_secret(&self, value: &str) {
+    fn remember_literal(&self, value: &str) {
         if value.is_empty() {
             return;
         }
@@ -226,6 +236,14 @@ impl Redactor {
         let mut result = value.to_string();
         self.clean(&mut result);
         result
+    }
+    /// Diagnostic output can also contain credentials not supplied to this session.
+    /// Apply this only to diagnostics and probes, never indiscriminately to native frames.
+    pub(crate) fn diagnostic(&self, value: &str) -> String {
+        static SHAPE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"(?-u:\b(?:sk-[\w-]{16,}|eyJ[\w-]+\.[\w-]+\.[\w-]+))").unwrap()
+        });
+        SHAPE.replace_all(&self.text(value), HIDDEN).into_owned()
     }
     pub fn value(&self, v: &mut Value) {
         match v {
@@ -517,6 +535,37 @@ impl Redactor {
             | Usage { .. }
             | Reasoning { .. }
             | GoalChanged { goal: None } => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shared_credentials_are_combined_without_cross_session_pollution() {
+        let client = Redactor::default();
+        client.add("client-secret");
+        client.add("test");
+        client.add("dev");
+        let mut o = SessionOptions::default().env("API_KEY", "session-1");
+        o.mcp_servers = serde_json::from_value(serde_json::json!([
+            {"name":"tool","type":"http","url":"https://example.invalid",
+             "headers":{"Authorization":"Bearer tool-secret"}}
+        ]))
+        .unwrap();
+        for id in ["morph", "cybion"] {
+            let first = client.for_session(id, &o);
+            let second = client.for_session(id, &SessionOptions::default());
+            let sample = "dev test client-secret session-1 tool-secret";
+            assert_eq!(
+                first.text(sample),
+                "dev test [redacted] [redacted] [redacted]"
+            );
+            assert_eq!(
+                second.text(sample),
+                "dev test [redacted] session-1 tool-secret"
+            );
         }
     }
 }

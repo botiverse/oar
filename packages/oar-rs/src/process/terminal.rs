@@ -9,6 +9,7 @@ pub struct Dialogue {
     err: ChildStderr,
     eof: [bool; 2],
     exit: Option<Option<i32>>,
+    drain_until: Option<tokio::time::Instant>,
 }
 pub enum Read {
     Chunk { stderr: bool, bytes: Vec<u8> },
@@ -28,6 +29,7 @@ impl Dialogue {
             err,
             eof: [false; 2],
             exit: None,
+            drain_until: None,
         })
     }
     pub async fn write(&mut self, bytes: &[u8]) -> Result<()> {
@@ -47,8 +49,13 @@ impl Dialogue {
             tokio::select! {
                 n=self.out.read(&mut stdout),if !self.eof[0]=>{let n=n?;if n==0{self.eof[0]=true}else{stdout.truncate(n);return Ok(Read::Chunk{stderr:false,bytes:stdout})}}
                 n=self.err.read(&mut stderr),if !self.eof[1]=>{let n=n?;if n==0{self.eof[1]=true}else{stderr.truncate(n);return Ok(Read::Chunk{stderr:true,bytes:stderr})}}
-                result=self.child.wait(),if self.exit.is_none()=>{self.exit=Some(result?.code());self.group.kill();}
-                _=tokio::time::sleep(Duration::from_millis(500)),if self.exit.is_some()=>return Ok(Read::Exit(self.exit.unwrap()))
+                result = self.child.wait(), if self.exit.is_none() => {
+                    self.exit = Some(result?.code());
+                    self.drain_until = Some(tokio::time::Instant::now() + PIPE_CLOSE);
+                    self.group.kill();
+                }
+                _ = async { tokio::time::sleep_until(self.drain_until.unwrap()).await }, if self.exit.is_some() =>
+                    return Err(Error::protocol(HELD_PIPES))
             }
         }
     }

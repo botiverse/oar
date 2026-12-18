@@ -180,7 +180,7 @@ async fn discover(dir: &Path) -> Option<Console> {
         .build()
         .ok()?;
     let redactor = Redactor::default();
-    redactor.add_secret(&token);
+    redactor.add(&token);
     let c = Console {
         client,
         url,

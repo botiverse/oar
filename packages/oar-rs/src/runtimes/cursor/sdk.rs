@@ -48,7 +48,7 @@ impl CursorRuntimeOptions {
         let redactor = Redactor::from_options(o);
         redactor.remember_runtime("cursor", &o.env);
         if let Some(key) = self.api_key(&o.env) {
-            redactor.add_secret(&key);
+            redactor.add(&key);
         }
         Ok(((self.create)()?, redactor))
     }

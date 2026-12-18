@@ -17,6 +17,9 @@ struct Host {
 }
 #[async_trait::async_trait]
 impl CursorSdk for Host {
+    fn features(&self) -> Value {
+        json!({"auth":true,"store":true,"logout":true,"summarize":true})
+    }
     async fn call(
         &self,
         method: &str,
@@ -29,7 +32,7 @@ impl CursorSdk for Host {
             }
             "listRuns" => json!({"items":[{"createdAt":1,"model":{"id":"composer-2.5"}}]}),
             "open" => {
-                json!({"agentId":args[0].as_str().unwrap_or("agent-1"),"summarize":true,"model":args[1]["model"]})
+                json!({"agentId":args[0].as_str().unwrap_or("agent-1"),"summarize":"native-value","unknown":[1,2],"model":args[1]["model"]})
             }
             "send" => {
                 let key = args[0].as_str().unwrap();
@@ -109,6 +112,9 @@ async fn cursor_host_controls_without_a_worker() {
         .effort("high");
     let s = r.open(o).await.unwrap();
     assert_eq!(s.effort().value.as_deref(), Some("high"));
+    assert!(s.features().compact);
+    assert!(s.records().iter().any(|r| matches!(&r.record,Record::Frame{body}
+        if body.ty=="cursor/agent_opened" && body.native["summarize"]=="native-value" && body.native["unknown"] == json!([1,2]))));
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(3), s.prompt_and_wait("echo:hello"))
             .await

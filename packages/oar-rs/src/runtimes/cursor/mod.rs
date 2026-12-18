@@ -165,24 +165,26 @@ impl RuntimeBackend for CursorRuntimeOptions {
         let (sdk, redactor) = self.access(&o)?;
         let result = async {
             let options = model::options(sdk.as_ref(), &o).await?;
-            sdk.call("open", json!([o.resume, options]), None).await
+            let agent = sdk.call("open", json!([o.resume, options]), None).await?;
+            let id = first_string(&agent, &["agentId"])
+                .ok_or_else(|| Error::protocol("Cursor returned no agentId"))?;
+            let k = SessionKernel::build(id, redactor, o.retained_bytes);
+            k.opened(p, SessionPlacement::InProcess)?;
+            Ok((agent, k))
         }
         .await;
-        let mut agent = match result {
+        let (agent, k) = match result {
             Ok(v) => v,
             Err(err) => {
                 let _ = sdk.shutdown().await;
                 return Err(err);
             }
         };
-        let id = first_string(&agent, &["agentId"])
-            .ok_or_else(|| Error::protocol("Cursor returned no agentId"))?;
-        let compact = agent["summarize"] == true;
-        if let Some(map) = agent.as_object_mut() {
-            map.shift_remove("summarize");
-        }
-        let k = SessionKernel::build(id, redactor, o.retained_bytes);
-        k.opened(p, SessionPlacement::InProcess)?;
+        // Host capabilities travel out of band. Preserve the complete native
+        // open response, including the legacy per-agent capability hint.
+        let compact = sdk.features()["summarize"]
+            .as_bool()
+            .unwrap_or(agent["summarize"] == true);
         let events = selection_events(&agent["model"]);
         k.frame(FrameBody::new("cursor/agent_opened", agent, events));
         Ok(session::start(k, sdk, compact, o.resume.is_some()))
