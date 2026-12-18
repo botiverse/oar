@@ -333,3 +333,28 @@ async fn mcp_stdio_lists_tools_and_stops_without_waiting_for_client_eof() {
     );
     drop(input);
 }
+
+#[tokio::test]
+async fn install_progress_uses_stderr_and_respects_json_and_plan_modes() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    std::os::unix::fs::symlink("/bin/sh", d.join("sh")).unwrap();
+    common::executable(
+        d,
+        "curl",
+        r#"printf '#!/bin/sh\necho "50%%"\necho "100%%"\nexit 7\n' >"$3""#,
+    );
+    let plan = call(d, &["install", "codex", "--plan"], "").await;
+    assert!(plan.stderr.is_empty());
+    assert!(ok(plan).contains("would run"));
+    let json_result = call(d, &["install", "codex", "--json"], "").await;
+    assert!(json_result.stderr.is_empty());
+    let response: Value = serde_json::from_slice(&json_result.stdout).unwrap();
+    assert_eq!(response["install"]["reason"], "installer_failed");
+    let text = call(d, &["install", "codex"], "").await;
+    let progress = String::from_utf8(text.stderr).unwrap();
+    assert!(progress.contains("[1/1]"), "{progress:?}");
+    assert!(progress.contains("100%"));
+    assert!(!progress.contains('\x1b'));
+    assert!(!String::from_utf8(text.stdout).unwrap().contains("[1/1]"));
+}

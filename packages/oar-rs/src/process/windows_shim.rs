@@ -56,6 +56,19 @@ fn local_node(token: &str, env: &Environment) -> Option<PathBuf> {
 
 fn parse(path: &Path, text: &str, env: &Environment) -> Option<Target> {
     let dir = path.parent()?;
+    // Node's official distribution uses an npm.cmd bootstrapper whose last
+    // line expands NPM_CLI_JS. The bundled entry point has a fixed location.
+    let script = dir.join("node_modules/npm/bin/npm-cli.js");
+    if path.file_name()?.eq_ignore_ascii_case("npm.cmd")
+        && text.contains("%NPM_CLI_JS%")
+        && script.is_file()
+        && dir.join("node.exe").is_file()
+    {
+        return Some(Target {
+            program: dir.join("node.exe"),
+            script: Some(script),
+        });
+    }
     // npm and pnpm differ in boilerplate. The target must be the last
     // quoted token immediately before the unmodified argument list.
     let mut targets = HashSet::new();
@@ -189,6 +202,19 @@ mod tests {
         );
         assert!(local_node(r"%LOCALAPPDATA%\..\pi\node.exe", &env).is_none());
         write(root.join("node.exe"), []).unwrap();
+        let npm = root.join("node_modules/npm/bin/npm-cli.js");
+        std::fs::create_dir_all(npm.parent().unwrap()).unwrap();
+        write(&npm, []).unwrap();
+        assert_eq!(
+            parse(
+                &root.join("npm.cmd"),
+                r#""%NODE_EXE%" "%NPM_CLI_JS%" %*"#,
+                &env
+            )
+            .unwrap()
+            .script,
+            Some(npm)
+        );
         assert_eq!(
             parse(&wrapper, managed, &env).unwrap().program,
             root.join("node.exe")

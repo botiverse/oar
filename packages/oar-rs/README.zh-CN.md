@@ -4,7 +4,7 @@ Rust 包名为 `oar-rs`，代码中使用 `oar`。本实现对照当前仓库的
 
 ## 离线运行
 
-需要 Rust 1.88 或更新版本和 Cargo。只有启用 `dsh-sqlite` 时才会编译内置 SQLite，需要相应的 C 工具链。在仓库根目录执行以下命令。
+需要 Rust 1.88 或更新版本和 Cargo。启用 `dsh-sqlite` 才会编译内置 SQLite。默认构建中的 TLS 依赖仍可能需要 C 工具链。在仓库根目录执行以下命令。
 
 ```sh
 cd packages/oar-rs
@@ -49,6 +49,12 @@ async fn main() -> Result<()> {
 - `Runtime::session_capabilities` 根据具体安装版本给出能力声明。并非每个运行时都能插话、分叉、压缩、处理图片、查询配额或接受人工回答。
 - 结束后执行 `session.dispose().await`。`oar-voyage/3` 记录会过滤已知敏感字段，但还可能包含源代码、图片、输入和工具输出，请妥善保管。
 
+## 错误处理
+
+- `Error::ModelConfirmation` 提供请求与实际报告的模型标识，以及可用的目录候选标识。未读取目录和目录为空可以区分。
+- `Error::ResumeCwd` 提供会话标识、请求目录、已保存目录和具体原因。`Error::RuntimeFailure` 可附带错误码、凭据问题、HTTP 状态及脱敏后的厂商诊断。
+- 运行时退出时，等待中的控制请求会收到 `RejectionCode::RuntimeExited`。若 `dispose()` 返回错误，可以再次调用。并发调用会共享同一次关闭结果。
+
 ## 运行时与权限
 
 默认注册表包含 14 个运行时，另有 8 个社区运行时。Cursor、DSH 和 Pi Durable 需要宿主提供实现或配置。完整列表见[运行时说明](README.md#runtime-integrations)。
@@ -61,6 +67,16 @@ Rust 库和命令行工具的构建、启动都不需要 Node.js。发布包不�
 - DSH 默认关闭。编译时加上 `--features dsh-sqlite`，宿主需将 `OAR_DSH_BRIDGE` 指向可信的协议 v1 插件绝对路径，插件及其依赖由宿主负责。
 
 **请注意 Codex 权限。** 上游兼容默认值包含 `approvalPolicy = "never"` 和 `danger-full-access`。可设置 `OAR_CODEX_SANDBOX=read-only`，或设置 `SessionOptions::native_permissions` 为 `Some("inherit".into())` 继承厂商权限策略。仅在可信的目录运行代理。
+
+## 安装外部命令行工具
+
+通过 `oar install pi --plan` 或 `Runtime::install_plan` 检查安装步骤。探测和规划可能使用临时缓存执行 `npm prefix -g` 等本地查询，不会下载或安装软件。用 `OAR_<RUNTIME>_BIN` 指定程序时，请使用绝对路径或单独的程序名。探测会忽略相对 PATH 项，不会把当前工作目录当作用户主目录。
+
+安装流程跟进了 [OAR #1632](https://github.com/botiverse/oar/pull/1632)。只有显式调用 `oar install` 或 `Runtime::install` 安装 npm 分发的外部 CLI，才可能触发 Node.js 自举。系统工具链兼容且 npm 全局目录可写时，使用厂商提供的 npm 安装命令。否则可复用兼容工具链、切换到用户目录，或在支持的平台下载 Node.js 24 LTS。解压前会比对官方 SHA-256 清单，校验不符会返回 `checksum_mismatch` 并停止。厂商的 JavaScript SDK 仍不受支持。
+
+如需指定托管安装位置，请将 `OAR_DATA_DIR` 设置为用户私有目录的**绝对路径**。Rust 安装器拒绝相对路径。Unix 默认使用 `$XDG_DATA_HOME/oar` 或 `~/.local/share/oar`，Windows 使用 `%LOCALAPPDATA%\oar` 或 `~/AppData/Local/oar`。托管的 Pi 自更新仍沿用原有 npm 目录。
+
+通过 `InstallOptions::on_progress` 观察从零开始的阶段索引、阶段总数、当前步骤、状态和实际测得的字节数、包数或百分比。回调同步运行，请尽快返回。命令行将进度写入标准错误流，`--plan` 和 `--json` 模式不输出进度。
 
 ## 等待排队消息
 

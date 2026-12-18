@@ -31,6 +31,9 @@ macro_rules! kinds {
 }
 kinds! {
     pub enum FailureClass {Auth,Quota,RateLimited,Billing,ModelUnavailable,InputTooLarge,ModelRefused,InvalidRequest,Overloaded,Provider,RuntimeExited,LimitReached,OutputSchema,Unknown}
+    pub enum KnownInstallFailureReason { DownloadFailed, NonScriptResponse, ChecksumMismatch, TimedOut, InstallerFailed, NotFoundAfterInstall, UnusableAfterInstall }
+    pub enum InstallProgressPhase { Started, Progress, Completed, Failed }
+    pub enum InstallProgressUnit { Bytes, Packages, Percent }
     pub enum RuntimeFailureCode { ProjectPackagesBlocked, RuntimeOutdated, RuntimeConfigInvalid }
     pub enum ResumeCwdReason { NotListed, OtherCwd, CwdUnreported, ListingUnavailable }
     pub enum CredentialProblem { Missing, Rejected }

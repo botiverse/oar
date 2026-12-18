@@ -40,6 +40,7 @@ impl Method {
             Source::Script { display, .. } => InstallStep {
                 command: vec!["sh".into(), "-c".into(), display.clone()],
                 display: display.clone(),
+                ..Default::default()
             },
             Source::Npm {
                 package_name,
@@ -53,12 +54,13 @@ impl Method {
                 InstallStep {
                     display: command.join(" "),
                     command,
+                    ..Default::default()
                 }
             }
         }
     }
 }
-fn blocked(dir: &Path) -> Option<PathBuf> {
+pub(super) fn blocked(dir: &Path) -> Option<PathBuf> {
     let dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_owned());
     let ancestor = dir.ancestors().find(|p| p.exists())?;
     #[cfg(unix)]
@@ -69,15 +71,30 @@ fn blocked(dir: &Path) -> Option<PathBuf> {
         .is_ok_and(|m| !m.permissions().readonly());
     (!writable).then(|| ancestor.into())
 }
-pub(crate) async fn npm_prefix(
+/// Only controlled categories reach the public plan. npm can echo credentials
+/// and arbitrary user configuration on both output streams.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum PrefixError {
+    #[error("local query failed")]
+    Failed,
+    #[error("query timed out")]
+    Timeout,
+    #[error("query exited with code {0}")]
+    Exit(i32),
+    #[error("query output is not an absolute path")]
+    Relative,
+    #[error("query output is not a single path")]
+    Multiple,
+}
+
+pub(super) async fn npm_prefix(
     npm: &Path,
     env: &Environment,
-) -> std::result::Result<PathBuf, String> {
-    let failure = || "local query failed".to_owned();
+) -> std::result::Result<PathBuf, PrefixError> {
     let temp = tempfile::Builder::new()
         .prefix("oar-npm-prefix-")
         .tempdir()
-        .map_err(|_| failure())?;
+        .map_err(|_| PrefixError::Failed)?;
     let out = Launch::new(npm)
         .args([
             "prefix",
@@ -92,11 +109,15 @@ pub(crate) async fn npm_prefix(
         .env(&updater_env(env))
         .capture(Duration::from_secs(15), None)
         .await
-        .map_err(|_| failure())?;
+        .map_err(|e| {
+            if matches!(e, Error::Timeout(_)) {
+                PrefixError::Timeout
+            } else {
+                PrefixError::Failed
+            }
+        })?;
     if !out.success {
-        return Err(out
-            .code
-            .map_or_else(failure, |code| format!("query exited with code {code}")));
+        return Err(out.code.map_or(PrefixError::Failed, PrefixError::Exit));
     }
     let raw = out
         .stdout
@@ -104,10 +125,10 @@ pub(crate) async fn npm_prefix(
         .or_else(|| out.stdout.strip_suffix('\n'))
         .unwrap_or(&out.stdout);
     if !Path::new(raw).is_absolute() {
-        return Err("query output is not an absolute path".into());
+        return Err(PrefixError::Relative);
     }
     if raw.contains(['\r', '\n', '\0']) {
-        return Err("query output is not a single path".into());
+        return Err(PrefixError::Multiple);
     }
     Ok(raw.into())
 }
@@ -172,19 +193,41 @@ fn dirs(id: &str, env: &Environment) -> Result<Vec<PathBuf>> {
         _ => vec![local],
     })
 }
-fn refusal(
+pub(super) enum Prepared {
+    Unsupported(InstallUnsupported),
+    Plan {
+        method: &'static Method,
+        steps: Vec<InstallStep>,
+        npm: Option<npm::Plan>,
+    },
+}
+impl Prepared {
+    pub(super) fn public(self) -> InstallPlan {
+        match self {
+            Self::Plan { method, steps, .. } => InstallPlan::Plan {
+                steps,
+                source: method.source.clone(),
+                network: true,
+                privileges: false,
+            },
+            Self::Unsupported(reason) => InstallPlan::Unsupported(reason),
+        }
+    }
+}
+
+pub(super) fn refusal(
     reason: InstallUnsupportedReason,
     detail: impl Into<String>,
     recipe: Option<&Method>,
-) -> InstallPlan {
-    InstallPlan::Unsupported(InstallUnsupported {
+) -> Prepared {
+    Prepared::Unsupported(InstallUnsupported {
         reason,
         detail: Some(detail.into()),
         steps: recipe.map(|m| vec![m.step()]),
         source: recipe.map(|m| m.source.clone()),
     })
 }
-async fn selection(runtime: &Runtime, o: &InstallOptions) -> Result<Option<InstallPlan>> {
+async fn selection(runtime: &Runtime, o: &InstallOptions) -> Result<Option<Prepared>> {
     let id = runtime.id.as_str();
     if !matches!(id, "antigravity" | "devin" | "muse" | "pi") {
         return Ok(None);
@@ -235,7 +278,7 @@ async fn selection(runtime: &Runtime, o: &InstallOptions) -> Result<Option<Insta
     }
     Ok(None)
 }
-pub(super) async fn make(runtime: &Runtime, o: &InstallOptions) -> Result<InstallPlan> {
+pub(super) async fn make(runtime: &Runtime, o: &InstallOptions) -> Result<Prepared> {
     let id = runtime.id.as_str();
     if !runtime.supports("installPlan") {
         return Err(Error::unsupported(
@@ -264,7 +307,7 @@ pub(super) async fn make(runtime: &Runtime, o: &InstallOptions) -> Result<Instal
     let env = &o.env;
     let tool = |s: &str| resolve_bin(Path::new(s), env);
     let paths = match &method.method {
-        Source::Npm { package_name, .. } => {
+        Source::Npm { .. } => {
             if !cfg!(any(target_os = "macos", target_os = "linux", windows)) {
                 return Ok(refusal(
                     Platform,
@@ -275,32 +318,7 @@ pub(super) async fn make(runtime: &Runtime, o: &InstallOptions) -> Result<Instal
             if let Some(plan) = selection(runtime, o).await? {
                 return Ok(plan);
             }
-            let Some(npm) = tool("npm") else {
-                return Ok(refusal(MissingTool, "npm", Some(method)));
-            };
-            let prefix = match npm_prefix(&npm, env).await {
-                Ok(path) => path,
-                Err(reason) => {
-                    return Ok(refusal(
-                        LocationUnknown,
-                        format!(
-                            "Could not determine npm's global installation directory: {reason}."
-                        ),
-                        Some(method),
-                    ));
-                }
-            };
-            let bin = if cfg!(windows) {
-                prefix.clone()
-            } else {
-                prefix.join("bin")
-            };
-            let lib = if cfg!(windows) {
-                prefix.join("node_modules")
-            } else {
-                prefix.join("lib/node_modules")
-            };
-            vec![prefix, bin, lib.join(package_name)]
+            return npm::prepare(id, method, env).await;
         }
         Source::Script { shell, windows, .. } => {
             if !cfg!(any(target_os = "macos", target_os = "linux"))
@@ -340,10 +358,9 @@ pub(super) async fn make(runtime: &Runtime, o: &InstallOptions) -> Result<Instal
             ));
         }
     }
-    Ok(InstallPlan::Plan {
+    Ok(Prepared::Plan {
+        method,
         steps: vec![method.step()],
-        source: method.source.clone(),
-        network: true,
-        privileges: false,
+        npm: None,
     })
 }

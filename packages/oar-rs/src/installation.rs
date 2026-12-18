@@ -224,7 +224,10 @@ fn locate(id: &str, env: &Environment) -> Vec<(PathBuf, Vec<PathBuf>)> {
     if id == "morph" {
         on_path("mistermorph")
     }
-    for path in executable_candidates(id, env) {
+    let managed = crate::install::npm::packaged(id)
+        .then(|| crate::install::npm::managed_candidate(id, env))
+        .flatten();
+    for path in executable_candidates(id, env).into_iter().chain(managed) {
         if let Some(p) = resolve_bin(&path, env)
             && !result.iter().any(|(first, _)| *first == p)
         {
@@ -376,6 +379,14 @@ pub async fn probe_installation(id: &str, options: &ProbeOptions) -> Result<Inst
             } else {
                 first.get_or_insert(snapshot);
             }
+        }
+        if first.is_none()
+            && version.is_none()
+            && crate::install::npm::packaged(id)
+            && env_value(&options.env, &executable_override(id)).is_none_or(|s| s.is_empty())
+            && let Some(command) = crate::install::npm::global_candidate(id, &options.env).await?
+        {
+            return probe_command(id, command, vec![], options, &[]).await;
         }
         Ok(version.or(first).unwrap_or(Installation::NotFound))
     })

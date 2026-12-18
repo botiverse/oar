@@ -98,6 +98,11 @@ fi"#,
 async fn bottega_discovers_executables_without_node_or_npm() {
     let dir = tempfile::tempdir().unwrap();
     let q = empty_home(dir.path()).env("PATH", dir.path().to_string_lossy());
+    let q = q.env("OAR_BOTTEGA_DIR", dir.path().display().to_string());
+    let body = r#"if [ "$1" = --help ];then echo 'bottega — a coding agent';else echo '0.3.2';fi"#;
+    let r = bottega_runtime();
+    assert_eq!(r.probe(&probe(&q)).await.unwrap(), Installation::NotFound);
+    // A direct or pinned executable wins before any npm fallback.
     for name in ["npm", "node"] {
         executable(
             dir.path(),
@@ -105,11 +110,6 @@ async fn bottega_discovers_executables_without_node_or_npm() {
             r#"echo unexpected > "$HOME/called"; exit 1"#,
         );
     }
-    let q = q.env("OAR_BOTTEGA_DIR", dir.path().display().to_string());
-    let body = r#"if [ "$1" = --help ];then echo 'bottega — a coding agent';else echo '0.3.2';fi"#;
-    let r = bottega_runtime();
-    assert_eq!(r.probe(&probe(&q)).await.unwrap(), Installation::NotFound);
-    assert!(!dir.path().join("called").exists());
     let direct = executable(dir.path(), "bottega", body);
     assert_eq!(
         r.probe(&probe(&q)).await.unwrap().command().unwrap(),
@@ -121,6 +121,46 @@ async fn bottega_discovers_executables_without_node_or_npm() {
         r.probe(&probe(&q)).await.unwrap().command().unwrap(),
         pinned
     );
+    assert!(!dir.path().join("called").exists());
+}
+
+#[tokio::test]
+async fn npm_fallback_only_probes_the_global_cli_and_honors_a_missing_pin() {
+    let d = tempfile::tempdir().unwrap();
+    let q = empty_home(d.path()).env("PATH", d.path().to_string_lossy());
+    executable(
+        d.path(),
+        "npm",
+        r#"
+test "$1 $2 $3" = "prefix -g --cache"
+test -d "$4"
+echo "$4" > "$HOME/cache"
+echo "$HOME/prefix""#,
+    );
+    let bin = d.path().join("prefix/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let path = executable(
+        &bin,
+        "bottega",
+        r#"if [ "$1" = --help ]; then echo "bottega - CLI"; else echo 0.3.2; fi"#,
+    );
+    let runtime = bottega_runtime();
+    assert_eq!(
+        runtime.probe(&probe(&q)).await.unwrap().command().unwrap(),
+        path
+    );
+    let cache = std::fs::read_to_string(d.path().join("cache")).unwrap();
+    assert!(!Path::new(cache.trim()).exists());
+    std::fs::remove_file(d.path().join("cache")).unwrap();
+    let q = q.env(
+        "OAR_BOTTEGA_BIN",
+        d.path().join("missing").display().to_string(),
+    );
+    assert_eq!(
+        runtime.probe(&probe(&q)).await.unwrap(),
+        Installation::NotFound
+    );
+    assert!(!d.path().join("cache").exists());
 }
 
 #[tokio::test]

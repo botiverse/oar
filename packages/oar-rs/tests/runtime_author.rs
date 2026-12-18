@@ -201,3 +201,60 @@ async fn preflight_images_then_send_the_whole_batch() {
     .await;
     assert!(matches!(ok, ResponseBody::Accepted { .. }));
 }
+
+struct Installer;
+
+#[async_trait]
+impl RuntimeBackend for Installer {
+    async fn session(
+        &self,
+        _: &Installation,
+        _: SessionOptions,
+        _: PlacementRequest,
+    ) -> Result<Session> {
+        unreachable!()
+    }
+    async fn operation(
+        &self,
+        method: &str,
+        _: &QueryOptions,
+        _: serde_json::Value,
+        tx: tokio::sync::mpsc::UnboundedSender<serde_json::Value>,
+    ) -> Result<serde_json::Value> {
+        use serde_json::json;
+        assert_eq!(method, "install");
+        tx.send(json!({
+            "stageIndex": 0, "totalStages": 1, "phase": "progress",
+            "step": {"command": ["tool", "private-value-marker"], "display": "tool",
+                     "label": "\u{1b}[32mStage 1\u{1b}[0m"},
+            "message": "fetch private-value-marker sk-abcdefghijklmnopqr"
+        }))
+        .unwrap();
+        Ok(json!({"kind":"failed", "reason":"checksum_mismatch", "exitCode":null, "output":""}))
+    }
+}
+
+#[tokio::test]
+async fn install_drains_and_sanitizes_backend_progress_before_returning() {
+    let mut spec = info();
+    spec.operations.push("install".into());
+    let r = define_runtime(spec, Installer, RuntimePlacementOptions::InProcess);
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let observed = events.clone();
+    let options = InstallOptions::default()
+        .env("TEST_TOKEN", "private-value-marker")
+        .on_progress(move |event| observed.lock().unwrap().push(event));
+    let result = r.install(&options).await.unwrap();
+    assert_eq!(
+        result.known_failure(),
+        Some(KnownInstallFailureReason::ChecksumMismatch)
+    );
+    let events = events.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].step.label.as_deref(), Some("Stage 1"));
+    assert_eq!(events[0].step.command, ["tool", "[redacted]"]);
+    assert_eq!(
+        events[0].message.as_deref(),
+        Some("fetch [redacted] [redacted]")
+    );
+}

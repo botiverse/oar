@@ -240,3 +240,93 @@ async fn timeouts_are_bounded() {
     let r = codex_runtime().install(&o).await.unwrap();
     assert_eq!(json!(r)["reason"], "timed_out");
 }
+
+#[tokio::test]
+async fn stages_observe_live_script_progress_without_contaminating_output() {
+    use parking_lot::Mutex;
+    use std::sync::Arc;
+    let d = tempfile::tempdir().unwrap();
+    let seen = Arc::new(Mutex::new(vec![]));
+    let observations = seen.clone();
+    let flag = d.path().join("live");
+    let o = options(&d)
+        .env("OPENAI_API_KEY", "private-value-marker")
+        .on_progress(move |event| {
+            let percent = event.phase == InstallProgressPhase::Progress
+                && event.completed == Some(45.5)
+                && !flag.exists();
+            observations.lock().push(event);
+            if percent {
+                std::fs::write(&flag, "ok").unwrap();
+                panic!("application observer failed");
+            }
+        });
+    std::os::unix::fs::symlink("/bin/sh", d.path().join("sh")).unwrap();
+    executable(
+        d.path(),
+        "curl",
+        r#"/bin/cat >"$3" <<'END_SCRIPT'
+#!/bin/sh
+printf '\033[32mDownloading release...\033[0m\r'
+printf 'private-value-marker sk-abcdefghijklmnopqr\n'
+printf '# 45.5%%\r' >&2
+n=0
+while [ ! -f "$HOME/live" ]; do
+    /bin/sleep .02
+    n=$((n+1))
+    if [ "$n" -gt 100 ]; then exit 7; fi
+done
+printf '# 100%%\r' >&2
+exit 3
+END_SCRIPT"#,
+    );
+    let plan = codex_runtime().install_plan(&o).await.unwrap();
+    assert!(seen.lock().is_empty());
+    let result = codex_runtime().install(&o).await.unwrap();
+    assert_eq!(
+        result.known_failure(),
+        Some(KnownInstallFailureReason::InstallerFailed)
+    );
+    assert_eq!(json!(result)["exitCode"], 3);
+    let events = seen.lock();
+    assert_eq!(events.first().unwrap().phase, InstallProgressPhase::Started);
+    assert_eq!(events.last().unwrap().phase, InstallProgressPhase::Failed);
+    assert_eq!(json!(events[0])["step"], json!(plan)["steps"][0]);
+    assert!(
+        events
+            .iter()
+            .any(|e| e.message.as_deref() == Some("Downloading release..."))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| e.unit == Some(InstallProgressUnit::Percent) && e.completed == Some(100.))
+    );
+    for hidden in ["private-value-marker", "sk-abcdefghijklmnopqr", "\\u001b"] {
+        assert!(!json!(&*events).to_string().contains(hidden));
+    }
+}
+
+#[tokio::test]
+async fn node_requirements_are_checked_before_querying_an_incompatible_npm() {
+    let d = tempfile::tempdir().unwrap();
+    let o = options(&d).env("OAR_DATA_DIR", d.path().join("data").display().to_string());
+    executable(d.path(), "node", "echo v18.19.0");
+    executable(d.path(), "npm", "echo unexpected > \"$HOME/called\"");
+    std::os::unix::fs::symlink("/usr/bin/tar", d.path().join("tar")).unwrap();
+    let plan = bottega_runtime().install_plan(&o).await.unwrap();
+    assert!(!d.path().join("called").exists());
+    assert!(!d.path().join("data").exists());
+    if cfg!(any(
+        target_os = "macos",
+        all(target_os = "linux", target_env = "gnu")
+    )) && cfg!(any(target_arch = "aarch64", target_arch = "x86_64"))
+    {
+        let steps = json!(plan)["steps"].clone();
+        assert_eq!(
+            steps[0]["reason"],
+            "node v18.19.0 on PATH does not satisfy >=24.0.0"
+        );
+        assert_eq!(steps[1]["stage"], "npm-package");
+    }
+}

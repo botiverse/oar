@@ -1,4 +1,5 @@
 use super::*;
+mod install_progress;
 fn tail(v: &Value) -> String {
     let lines = s(v, "output")
         .trim()
@@ -19,8 +20,16 @@ fn exit(v: &Value) -> String {
 }
 fn steps(v: &Value) -> String {
     let mut text = String::new();
-    for step in v["steps"].as_array().into_iter().flatten() {
-        text.push_str(&format!("\n  {}", s(step, "display")))
+    for (index, step) in v["steps"].as_array().into_iter().flatten().enumerate() {
+        if let Some(label) = step["label"].as_str() {
+            text.push_str(&format!("\n  {}. {label}", index + 1));
+            if let Some(reason) = step["reason"].as_str() {
+                text.push_str(&format!(" ({reason})"));
+            }
+            text.push_str(&format!("\n     {}", s(step, "display")));
+        } else {
+            text.push_str(&format!("\n  {}", s(step, "display")));
+        }
     }
     if let Some(source) = v["source"].as_str() {
         text.push_str(&format!("\n  ({source})"))
@@ -42,6 +51,13 @@ fn render_install(runtime: &Runtime, r: &Value) -> String {
         ins["version"].as_str().unwrap_or("unknown version")
     };
     match kind(v) {
+        "plan" if v["steps"].as_array().is_some_and(|steps| steps.len() > 1) => {
+            format!(
+                "would run ({} stages):{}",
+                v["steps"].as_array().unwrap().len(),
+                steps(v)
+            )
+        }
         "plan" => format!("would run:{}", steps(v)),
         "installed" => format!("installed {version}{}", suffix(v, "line")),
         "already_installed" => format!("already installed: {version}"),
@@ -90,11 +106,14 @@ pub(super) async fn install(
     output: Output,
 ) -> Result<u8> {
     let id = &runtime.id;
-    let opts = InstallOptions {
+    let mut opts = InstallOptions {
         line: release,
         timeout: output.timeout,
         ..Default::default()
     };
+    if !plan && !output.json {
+        opts.on_progress = Some(install_progress::observer());
+    }
     let result = if !runtime.supports("installPlan") || !runtime.supports("install") {
         Ok(json!({"runtimeId":id,"unsupported":format!("{id} has no installer oar can run")}))
     } else if plan {

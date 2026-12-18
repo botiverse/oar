@@ -597,22 +597,71 @@ struct InstallerTail {
     partial: bool,
     complete: bool,
 }
+type OutputObserver<'a> = &'a (dyn Fn(bool, &str) -> bool + Sync);
 impl InstallerTail {
-    async fn collect(&mut self, mut reader: impl AsyncRead + Unpin) -> Result<()> {
-        const CAP: usize = 1024 * 1024;
+    const CAP: usize = 1024 * 1024;
+    fn push(&mut self, bytes: &[u8]) {
+        let excess = (self.bytes.len() + bytes.len()).saturating_sub(Self::CAP);
+        if excess > 0 {
+            self.partial = self.bytes[excess - 1] != b'\n';
+            self.bytes.drain(..excess);
+        }
+        self.bytes.extend(bytes);
+    }
+    async fn collect(
+        &mut self,
+        mut reader: impl AsyncRead + Unpin,
+        stderr: bool,
+        observer: Option<OutputObserver<'_>>,
+    ) -> Result<()> {
         let mut buf = vec![0; 8192];
+        let mut line = Vec::new();
+        let mut overlong = false;
+        let mut dropped_cr = false;
         loop {
             let n = reader.read(&mut buf).await?;
             if n == 0 {
+                if !line.is_empty()
+                    && observer
+                        .is_some_and(|observe| observe(stderr, &String::from_utf8_lossy(&line)))
+                {
+                    self.push(&line);
+                }
                 self.complete = true;
                 return Ok(());
             }
-            let excess = (self.bytes.len() + n).saturating_sub(CAP);
-            if excess > 0 {
-                self.partial = self.bytes[excess - 1] != b'\n';
-                self.bytes.drain(..excess);
+            let Some(observe) = observer else {
+                self.push(&buf[..n]);
+                continue;
+            };
+            // Do not expose half a token to progress observers. Oversized
+            // lines still drain to the bounded output tail without callbacks.
+            for part in buf[..n].split_inclusive(|b| matches!(b, b'\r' | b'\n')) {
+                // A suppressed CRLF diagnostic may span two reads.
+                if std::mem::take(&mut dropped_cr) && part == b"\n" {
+                    continue;
+                }
+                if !overlong && line.len() + part.len() > 64 * 1024 {
+                    self.push(&line);
+                    line.clear();
+                    overlong = true;
+                }
+                let end = matches!(part.last(), Some(b'\r' | b'\n'));
+                if overlong {
+                    self.push(part);
+                    overlong = !end;
+                } else {
+                    line.extend_from_slice(part);
+                    if end {
+                        if observe(stderr, &String::from_utf8_lossy(&line)) {
+                            self.push(&line);
+                        } else {
+                            dropped_cr = line.last() == Some(&b'\r');
+                        }
+                        line.clear();
+                    }
+                }
             }
-            self.bytes.extend(&buf[..n]);
         }
     }
     fn report(&mut self, redactor: &Redactor) -> String {
@@ -635,6 +684,17 @@ impl Launch {
         label: &str,
         total: Duration,
     ) -> Result<IsolatedOutput> {
+        self.isolated_observed(input, limit, label, total, None)
+            .await
+    }
+    pub async fn isolated_observed(
+        &self,
+        input: Option<std::fs::File>,
+        limit: Duration,
+        label: &str,
+        total: Duration,
+        observer: Option<OutputObserver<'_>>,
+    ) -> Result<IsolatedOutput> {
         let mut command = self.command()?;
         command.stdin(input.map_or_else(Stdio::null, Stdio::from));
         let (mut child, mut group) = self.spawn_command(command)?;
@@ -655,7 +715,12 @@ impl Launch {
         };
         let mut out = InstallerTail::default();
         let mut err = InstallerTail::default();
-        let pipes = async { tokio::try_join!(out.collect(stdout), err.collect(stderr)) };
+        let pipes = async {
+            tokio::try_join!(
+                out.collect(stdout, false, observer),
+                err.collect(stderr, true, observer)
+            )
+        };
         let ((code, timed_out), drained) = wait_with_pipes(wait, pipes).await?;
         let mut output = out.report(&self.redactor);
         output.push_str(&err.report(&self.redactor));

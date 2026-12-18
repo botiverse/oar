@@ -15,16 +15,43 @@ use std::{
     time::Duration,
 };
 use tokio::time::Instant;
+mod node;
+pub(crate) mod npm;
 pub(crate) mod plan;
-use plan::{Method, Source, lookup};
+mod progress;
+use plan::{Method, Source};
+use progress::Stage;
+pub use progress::{InstallProgress, InstallProgressObserver};
 pub const DEFAULT_INSTALL_TIMEOUT_MS: u64 = 600_000;
 #[derive(Clone, Default)]
 pub struct InstallOptions {
     pub line: Option<String>,
     pub timeout: Option<Duration>,
     pub env: Environment,
+    /// Synchronous observer of executed stages. A panic never cancels an install.
+    pub on_progress: Option<InstallProgressObserver>,
 }
 impl InstallOptions {
+    /// Observe each executed step. Stages are zero-based and share one timeout.
+    /// Callbacks run synchronously. Return promptly to keep draining installer output.
+    ///
+    /// ```no_run
+    /// use oar::{InstallOptions, Result, pi_runtime};
+    /// # async fn example() -> Result<()> {
+    /// let options = InstallOptions::default().on_progress(|p| {
+    ///     eprintln!("Step {}/{} {}", p.stage_index + 1, p.total_stages, p.phase);
+    /// });
+    /// let result = pi_runtime().install(&options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn on_progress(
+        mut self,
+        callback: impl Fn(InstallProgress) + Send + Sync + 'static,
+    ) -> Self {
+        self.on_progress = Some(std::sync::Arc::new(callback));
+        self
+    }
     pub fn line(mut self, line: impl Into<String>) -> Self {
         self.line = Some(line.into());
         self
@@ -40,8 +67,12 @@ impl InstallOptions {
         }
     }
 }
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[skip_serializing_none]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstallStep {
+    pub stage: Option<String>,
+    pub label: Option<String>,
+    pub reason: Option<String>,
     pub command: Vec<String>,
     pub display: String,
 }
@@ -108,6 +139,19 @@ pub enum InstallResult {
     },
     Unsupported(InstallUnsupported),
 }
+impl InstallResult {
+    /// Vendor-specific reason strings remain available in the original result.
+    pub fn known_failure(&self) -> Option<KnownInstallFailureReason> {
+        let Self::Failed {
+            reason: Some(reason),
+            ..
+        } = self
+        else {
+            return None;
+        };
+        serde_json::from_value(json!(reason)).ok()
+    }
+}
 pub(crate) fn budget(timeout: Option<Duration>, fallback: u64) -> Result<Duration> {
     let d = timeout.unwrap_or(Duration::from_millis(fallback));
     if d.as_millis() == 0 || d.as_millis() > i32::MAX as u128 {
@@ -159,25 +203,86 @@ struct Run {
     reason: Option<&'static str>,
     ran: bool,
 }
-async fn run(method: &Method, env: &Environment, limit: Duration) -> Result<Run> {
+impl Run {
+    fn failed(reason: &'static str, message: &str) -> Self {
+        Self {
+            command: IsolatedOutput {
+                code: None,
+                timed_out: reason == "timed_out",
+                output: format!("[oar: {message}]\n"),
+            },
+            reason: Some(reason),
+            ran: false,
+        }
+    }
+    fn executed(command: IsolatedOutput) -> Self {
+        let reason = if command.timed_out {
+            Some("timed_out")
+        } else if command.code != Some(0) {
+            Some("installer_failed")
+        } else {
+            None
+        };
+        Self {
+            command,
+            reason,
+            ran: true,
+        }
+    }
+}
+
+struct Execution<'a> {
+    env: Environment,
+    deadline: Instant,
+    total: Duration,
+    stage: Stage<'a>,
+}
+impl Execution<'_> {
+    fn remaining(&self) -> Duration {
+        self.deadline.saturating_duration_since(Instant::now())
+    }
+    fn timeout(&self) -> Run {
+        Run::failed(
+            "timed_out",
+            &format!("stopped the installer after {} ms", self.total.as_millis()),
+        )
+    }
+    async fn command(
+        &self,
+        launch: Launch,
+        input: Option<std::fs::File>,
+        npm: bool,
+        injected: bool,
+    ) -> Result<Run> {
+        let remaining = self.remaining();
+        if remaining.is_zero() {
+            return Ok(self.timeout());
+        }
+        let observer = |stderr, line: &str| {
+            self.stage
+                .line(stderr, line, npm, injected, &launch.redactor)
+        };
+        let result = launch
+            .isolated_observed(
+                input,
+                remaining,
+                "installer",
+                self.total,
+                self.stage.enabled().then_some(&observer),
+            )
+            .await?;
+        Ok(Run::executed(result))
+    }
+}
+async fn run_script(method: &Method, exec: &Execution<'_>) -> Result<Run> {
     use std::io::{Read, Seek};
-    let start = Instant::now();
-    let mut env = updater_env(env);
-    let mut diagnostics = String::new();
+    let mut env = exec.env.clone();
     let bin = |s: &str| {
         resolve_bin(Path::new(s), &env)
             .ok_or_else(|| Error::Unavailable(format!("missing installer tool {s}")))
     };
-    let (exec, input) = match &method.method {
-        Source::Npm { .. } => {
-            let args = method.step().command;
-            (
-                Launch::new(bin("npm")?)
-                    .env(&env)
-                    .args(args.into_iter().skip(1)),
-                None,
-            )
-        }
+    let (launch, input, mut diagnostics) = match &method.method {
+        Source::Npm { .. } => return Err(Error::invalid("expected a script installer")),
         Source::Script {
             url,
             shell,
@@ -191,10 +296,12 @@ async fn run(method: &Method, env: &Environment, limit: Duration) -> Result<Run>
                 .prefix("oar-install-script-")
                 .tempdir()?;
             let path = dir.path().join("install.sh");
+            exec.stage
+                .message(format!("Downloading installer script from {url}..."));
             let mut result = Launch::new(curl)
                 .env(&env)
                 .args(["-fsSL", "-o", &path.to_string_lossy(), "--", url])
-                .isolated(None, limit, "installer", limit)
+                .isolated(None, exec.remaining(), "installer", exec.total)
                 .await?;
             if result.code != Some(0) {
                 let reason = if result.timed_out {
@@ -246,41 +353,60 @@ async fn run(method: &Method, env: &Environment, limit: Duration) -> Result<Run>
             }
             let mut file = file.expect("verified script file");
             file.rewind()?;
-            diagnostics = result.output;
             env.extend(overlay.clone());
             (
                 Launch::new(program).env(&env).args(args.clone()),
                 Some(file),
+                result.output,
             )
         }
     };
-    let remaining = limit.saturating_sub(start.elapsed());
-    if remaining.is_zero() {
-        return Ok(Run {
-            command: IsolatedOutput {
-                timed_out: true,
-                code: None,
-                output: diagnostics,
-            },
-            reason: Some("timed_out"),
-            ran: false,
+    let mut run = exec.command(launch, input, false, false).await?;
+    append(&mut diagnostics, &run.command.output);
+    run.command.output = diagnostics;
+    Ok(run)
+}
+
+async fn execute(
+    method: &Method,
+    steps: &[InstallStep],
+    mut npm: Option<npm::Plan>,
+    o: &InstallOptions,
+    total: Duration,
+) -> Run {
+    let deadline = Instant::now() + total;
+    let mut output = String::new();
+    let mut last = Run::failed("installer_failed", "installer has no stages");
+    for index in 0..steps.len() {
+        let exec = Execution {
+            env: updater_env(&o.env),
+            deadline,
+            total,
+            stage: Stage::new(o, steps, index),
+        };
+        exec.stage.start();
+        let run = if exec.remaining().is_zero() {
+            Ok(exec.timeout())
+        } else if let Some(npm) = &mut npm {
+            npm.run(method, &exec).await
+        } else {
+            run_script(method, &exec).await
+        };
+        last = run.unwrap_or_else(|err| {
+            if matches!(err, Error::Timeout(_)) {
+                return exec.timeout();
+            }
+            let redactor = Launch::new("").env(&exec.env).redactor;
+            Run::failed("installer_failed", &redactor.diagnostic(&err.to_string()))
         });
+        append(&mut output, &last.command.output);
+        exec.stage.finish(last.reason.is_none());
+        if last.reason.is_some() {
+            break;
+        }
     }
-    let mut command = exec.isolated(input, remaining, "installer", limit).await?;
-    append(&mut diagnostics, &command.output);
-    command.output = diagnostics;
-    let reason = if command.timed_out {
-        Some("timed_out")
-    } else if command.code != Some(0) {
-        Some("installer_failed")
-    } else {
-        None
-    };
-    Ok(Run {
-        command,
-        reason,
-        ran: true,
-    })
+    last.command.output = output;
+    last
 }
 impl Runtime {
     pub async fn install_plan(&self, o: &InstallOptions) -> Result<InstallPlan> {
@@ -300,7 +426,7 @@ impl Runtime {
                     .await?,
             )?);
         }
-        plan::make(self, o).await
+        Ok(plan::make(self, o).await?.public())
     }
     pub async fn install(&self, o: &InstallOptions) -> Result<InstallResult> {
         let limit = budget(o.timeout, DEFAULT_INSTALL_TIMEOUT_MS)?;
@@ -308,17 +434,34 @@ impl Runtime {
             return Err(Error::unsupported("install", "runtime has no installer"));
         }
         if let Some(backend) = &self.backend {
-            let (tx, _) = tokio::sync::mpsc::unbounded_channel();
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
             let q = QueryOptions {
                 env: o.env.clone(),
                 timeout: o.timeout,
                 ..Default::default()
             };
-            return Ok(serde_json::from_value(
-                backend
-                    .operation("install", &q, json!({"line":o.line}), tx)
-                    .await?,
-            )?);
+            let install = backend.operation("install", &q, json!({"line":o.line}), tx);
+            tokio::pin!(install);
+            let redactor = Launch::new("").env(&o.env).redactor;
+            let dispatch = |value| {
+                if let Some(callback) = &o.on_progress
+                    && let Ok(mut event) = serde_json::from_value::<InstallProgress>(value)
+                {
+                    event.sanitize(&redactor);
+                    progress::emit(callback, event);
+                }
+            };
+            let result = loop {
+                tokio::select! {
+                    result = &mut install => break result,
+                    Some(value) = rx.recv() => dispatch(value),
+                }
+            };
+            rx.close();
+            while let Ok(value) = rx.try_recv() {
+                dispatch(value);
+            }
+            return Ok(serde_json::from_value(result?)?);
         }
         let before = self.probe(&o.probe()).await?;
         if before.is_available() {
@@ -327,16 +470,16 @@ impl Runtime {
                 installation: before,
             });
         }
-        if let InstallPlan::Unsupported(reason) = self.install_plan(o).await? {
-            return Ok(InstallResult::Unsupported(reason));
-        }
-        let method = lookup(&self.id, o.line.as_deref())
-            .ok_or_else(|| Error::invalid("missing installer recipe"))?;
         let Run {
             command,
             reason,
             ran,
-        } = run(method, &o.env, limit).await?;
+        } = match plan::make(self, o).await? {
+            plan::Prepared::Unsupported(reason) => return Ok(InstallResult::Unsupported(reason)),
+            plan::Prepared::Plan { method, steps, npm } => {
+                execute(method, &steps, npm, o, limit).await
+            }
+        };
         let mut output = command.output;
         let mut failure = reason.map(String::from);
         let mut probe_code = None;

@@ -2,7 +2,7 @@
 
 [中文快速开始](README.zh-CN.md) · [API map](API.md) · [Examples](examples) · [Upstream contracts](../../docs/spec/README.md)
 
-`oar-rs` provides the `oar` Rust library and command-line executable. It targets the contracts and recordings in this checkout of `@botiverse/oar` 0.155.4 (commit `f682de81`). The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. Only builds with the `dsh-sqlite` feature include bundled SQLite and require a C compiler for it.
+`oar-rs` provides the `oar` Rust library and command-line executable. It targets the contracts and recordings in this checkout of `@botiverse/oar` 0.155.4 (commit `f682de81`). The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. The `dsh-sqlite` feature opts into bundled SQLite. The TLS stack can still require a C compiler in the default build.
 
 ## Try it offline
 
@@ -58,7 +58,7 @@ A successful control means the runtime accepted the input. Inspect `PromptRun` a
 
 ## Working with sessions
 
-- `Runtime::installation` probes local installation and version. `Runtime::session` uses a selected installation. `Runtime::open` probes and opens in one call. Set `OAR_<RUNTIME>_BIN` to an explicit executable path, using underscores for dashes. An override is authoritative.
+- `Runtime::installation` probes local installation and version. `Runtime::session` uses a selected installation. `Runtime::open` probes and opens in one call. Set `OAR_<RUNTIME>_BIN` to an absolute executable path or a bare name, using underscores for dashes. An override is authoritative. Discovery ignores relative PATH entries and never substitutes the working directory for a missing home directory.
 - Use `installed_session_capabilities` with the actual installation before showing version-dependent options. `Session::features` reports available controls. Explicit shared placement is refused for built-in runtimes that have no admitted shared implementation.
 - Use `prompt`, `steer`, `queue`, `withdraw`, `deliver`, `abort`, `compact` and `stop_task` for interactive work. Goal, user question, voice, context, model-request and native-session-file support depend on the runtime. A timed-out compaction can still be in progress. Consult later records before submitting more work.
 - `await_turn_end(after_seq, input_id)` waits for the next root turn end unless the stream establishes a more specific admission or queue boundary. A durable Codex queue does not emit an input-specific `input_queued` and `turn_active` pair. If you enqueue during a running turn, the first end after `queue()` can belong to that running turn. Observe its root `TurnEnded` record and use the record's sequence number to wait for the following turn. See the [control tests](tests/common/native.rs).
@@ -66,6 +66,12 @@ A successful control means the runtime accepted the input. Inspect `PromptRun` a
 - `observe` exposes pure and live projections for usage, conversation, tasks, progress, stall detection and session views. `open_voyage` and `read_voyage` use `oar-voyage/3`. Logs can contain source code, user text, images and native output even when known credentials are redacted. Store them as private data.
 - `agents::create_subagents` manages child sessions, concurrency, depth, followups, reports and shutdown. `serve_mcp_tools` exposes scoped host tools over loopback HTTP. `agents::serve_subagent_mcp` serves the delegation tools over stdio.
 - `RuntimeBackend`, `SessionAdapter` and `define_runtime` support application-defined runtimes. `scripted_runtime` supplies a deterministic test harness.
+
+### Handling session errors
+
+- `Error::ModelConfirmation` keeps the requested and reported model IDs and any catalog selector IDs. An absent catalog and an empty catalog have different meanings.
+- `Error::ResumeCwd` includes the session ID, the requested and saved directories, and a `ResumeCwdReason`. `Error::RuntimeFailure` can include a code, credential problem, HTTP status and redacted native evidence.
+- An interrupted transport rejects pending controls with `RejectionCode::RuntimeExited`. If `dispose()` returns an error, callers can retry it. Concurrent callers share one attempt.
 
 ## Runtime integrations
 
@@ -99,16 +105,26 @@ OAR_CODEX_SANDBOX=read-only cargo run --locked --bin oar -- \
 
 The commands are `installation`, `install`, `upgrade`, `account`, `models`, `inventory`, `run`, `dictation` and `mcp`. The final two examples above require an installed runtime. A model turn can incur provider fees. Install, upgrade, login, logout and reset operations can modify local or account state. Inspect command help before using them.
 
+### Install an external CLI
+
+Use `oar install pi --plan` or `Runtime::install_plan` to inspect the stages. Planning and discovery can run local probes such as `npm prefix -g` with a temporary cache. They do not install tools or download packages.
+
+The installer follows [OAR #1632](https://github.com/botiverse/oar/pull/1632). Only an explicit `oar install` or `Runtime::install` can bootstrap Node.js for an external npm CLI. With a compatible system Node.js and a writable npm prefix, the plan uses the vendor's global npm command. Otherwise it can reuse a compatible toolchain, use a private prefix, or download Node.js 24 LTS on supported hosts. OAR verifies the archive against the official SHA-256 manifest before extraction. A mismatch produces `checksum_mismatch` and stops the install. This does not enable JavaScript SDK integrations.
+
+For a managed install, set `OAR_DATA_DIR` to an **absolute** private directory. The Rust installer rejects relative overrides. Defaults are `$XDG_DATA_HOME/oar` or `~/.local/share/oar` on Unix, and `%LOCALAPPDATA%\oar` or `~/AppData/Local/oar` on Windows. The toolchains and CLI launchers live below this root. A managed Pi self-update keeps the same npm prefix.
+
+`InstallOptions::on_progress` receives a zero-based stage index, stage count, step, phase and any measured byte, package or percentage counts. Return promptly from the callback. The CLI writes progress to stderr and suppresses it for `--plan` and `--json`.
+
 ## Verification
 
 The repository tests use the Rust implementation, upstream recordings, isolated fake executables, temporary homes and local HTTP/WebSocket servers. Node is needed for the subprocess fixtures. Run from this directory in a full repository checkout.
 
 ```sh
 cargo fmt --all --check
-cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-features --all-targets
-cargo test --locked --doc
-cargo doc --locked --no-deps
+cargo test --locked --all-features --doc
+cargo doc --locked --all-features --no-deps
 cargo run --locked --example offline
 ```
 

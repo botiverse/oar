@@ -364,6 +364,15 @@ impl Runtime {
         if signal.is_cancelled() {
             return Err(Error::Cancelled);
         }
+        let managed = if id == "pi" {
+            tokio::select! {
+                biased;
+                _ = signal.cancelled() => return Err(Error::Cancelled),
+                binding = crate::install::npm::pi_upgrade(path, &mut q.env, limit) => binding?,
+            }
+        } else {
+            None
+        };
         let mut before = version_now(path, &q).await;
         if id == "opencode" {
             before = before.or_else(|| ins.version().and_then(release_version));
@@ -423,6 +432,9 @@ impl Runtime {
         if let (Some(from), Some(to)) = (before, after.clone())
             && from != to
         {
+            if let Some(binding) = managed {
+                binding.sync()?;
+            }
             return Ok(UpgradeResult::Upgraded { from, to, output });
         }
         if let Some(version) = after
