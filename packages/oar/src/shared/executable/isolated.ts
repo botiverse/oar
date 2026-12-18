@@ -17,6 +17,8 @@ export interface IsolatedRunOptions {
   readonly timeoutMs: number;
   /** File descriptor passed as child stdin; defaults to `"ignore"`. */
   readonly stdinFd?: number;
+  /** Live chunk observer; throws are isolated so observation never disrupts execution. */
+  readonly onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
 }
 
 const OUTPUT_LIMIT = 1024 * 1024;
@@ -66,9 +68,11 @@ export async function runIsolated(command: string, args: readonly string[], opti
   child.stderr?.setEncoding("utf8");
   child.stdout?.on("data", (chunk: string) => {
     stdout = keepTail(stdout + chunk);
+    try { options.onOutput?.("stdout", chunk); } catch { /* Observer failures must not disrupt child pipe draining. */ }
   });
   child.stderr?.on("data", (chunk: string) => {
     stderr = keepTail(stderr + chunk);
+    try { options.onOutput?.("stderr", chunk); } catch { /* Observer failures must not disrupt child pipe draining. */ }
   });
   const timer = setTimeout(() => {
     stop.timedOut = true;

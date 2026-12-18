@@ -118,3 +118,79 @@ test("npmInstallPlan passes --ignore-scripts when requested", async () => {
     privileges: false,
   });
 });
+
+test.each(["linux", "darwin", "win32"] as const)("missing npm with an archive extractor plans a 2-stage Node 24 LTS bootstrap on %s", async (platform) => {
+  const plan = await npmInstallPlan(method, {
+    ...host,
+    platform,
+    locate: (tool) => (tool === "tar" ? "/usr/bin/tar" : null),
+  })();
+  expect(plan.kind).toBe("plan");
+  if (plan.kind === "plan") {
+    expect(plan.steps).toHaveLength(2);
+    expect(plan.steps[0]).toMatchObject({
+      stage: "node-toolchain",
+      label: "Install Node.js 24 LTS toolchain",
+      reason: "npm was not found on PATH",
+    });
+    expect(plan.steps[1]).toMatchObject({
+      stage: "npm-package",
+      label: `Install ${method.packageName} via npm`,
+    });
+  }
+  expect(runExecutable).not.toHaveBeenCalled();
+});
+
+test("an incompatible node version on PATH triggers a 2-stage Node 24 LTS bootstrap", async () => {
+  const strictMethod = {
+    ...method,
+    nodePolicy: { lines: [{ min: "24.0.0" }], required: ">=24.0.0" },
+  };
+  const plan = await npmInstallPlan(strictMethod, {
+    ...host,
+    locate: (tool) => `/usr/bin/${tool}`,
+    nodeVersion: async () => "18.19.0",
+  })();
+  expect(plan.kind).toBe("plan");
+  if (plan.kind === "plan") {
+    expect(plan.steps).toHaveLength(2);
+    expect(plan.steps[0]?.reason).toBe("node v18.19.0 on PATH does not satisfy >=24.0.0");
+  }
+  expect(runExecutable).not.toHaveBeenCalled();
+});
+
+test("musl Linux without npm returns missing_tool rather than planning glibc Node binaries", async () => {
+  const plan = await npmInstallPlan(method, {
+    ...host,
+    platform: "linux",
+    libc: "musl",
+    locate: (tool) => (tool === "tar" ? "/bin/tar" : null),
+  })();
+  expect(plan).toEqual({
+    kind: "unsupported",
+    reason: "missing_tool",
+    detail: "npm",
+    steps,
+    source: method.source,
+  });
+});
+
+test("unwritable default global prefix falls back to OAR user-space npm prefix when system node is verified and no prefix override is pinned", async () => {
+  vi.stubEnv("npm_config_prefix", "");
+  vi.stubEnv("NPM_CONFIG_PREFIX", "");
+  prefixResult();
+  const plan = await npmInstallPlan(method, {
+    ...host,
+    locate: (tool) => `/usr/local/bin/${tool}`,
+    nodeVersion: async () => "24.24.0",
+    unwritable: (directory) => (directory === prefix ? "/usr/local" : null),
+  })();
+  expect(plan).toMatchObject({
+    kind: "plan",
+    steps: [{
+      stage: "npm-package",
+      reason: `default npm global prefix ${prefix} is not writable without elevated privileges`,
+    }],
+  });
+  vi.unstubAllEnvs();
+});

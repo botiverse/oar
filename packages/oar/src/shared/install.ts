@@ -11,11 +11,23 @@ import type {
   Installer,
 } from "../contracts/install.js";
 import type { AvailableInstallation, InstallationProbe, InstallationSnapshot } from "../contracts/installation.js";
-import { isolatedOutput, resolveExecutable, runIsolated } from "./executable/index.js";
-import { appendStepOutput, parseScriptInstallLine, runScriptStep, type ScriptRunOutcome, type ScriptStepSpec } from "./install-script.js";
+import { resolveExecutable } from "./executable/index.js";
+import { parseScriptInstallLine } from "./install-script.js";
+import {
+  readHostNodeVersion,
+  registerScriptStepSpec,
+  runInstallSteps,
+  type StepExecutionOutcome,
+} from "./install-steps.js";
 import { assertPositiveTimerMs } from "./timer.js";
-import { updaterEnv } from "./update.js";
 import { clearInstallationCache } from "./installation.js";
+
+export {
+  hasScriptStepSpec,
+  registerInstallStepRunner,
+  type CustomStepRunner,
+  type StepExecutionOutcome,
+} from "./install-steps.js";
 
 const INSTALL_TIMEOUT_MS = 600_000;
 
@@ -50,6 +62,12 @@ export interface InstallHost {
   readonly locate: (tool: string) => string | null;
   /** The existing directory at or above `dir` that this user cannot write, or null when the installer could create `dir`. */
   readonly unwritable: (dir: string) => string | null;
+  /** Read the semver of a `node` executable located on PATH, or `null` when unreadable. */
+  readonly nodeVersion?: (nodeCommand: string) => Promise<string | null>;
+  /** Linux C library override (`"glibc"` or `"musl"`), for testing official Node binary compatibility. */
+  readonly libc?: "glibc" | "musl";
+  /** Override the official Node.js distribution URL in hermetic loopback tests. */
+  readonly nodeDistBaseUrl?: string;
 }
 
 function nearestExisting(dir: string): string {
@@ -80,16 +98,11 @@ export const defaultInstallHost: InstallHost = {
   arch: process.arch,
   locate: (tool) => resolveExecutable(tool),
   unwritable: unwritableAncestor,
+  nodeVersion: readHostNodeVersion,
 };
 
 const SCRIPT_PLATFORMS: ReadonlySet<NodeJS.Platform> = new Set(["darwin", "linux"]);
 const SCRIPT_ARCHES: ReadonlySet<string> = new Set(["x64", "arm64"]);
-const scriptStepSpecs = new WeakMap<InstallStep, ScriptStepSpec>();
-
-/** Whether `step` carries a parsed script-installer specification for verified execution. */
-export function hasScriptStepSpec(step: InstallStep): boolean {
-  return scriptStepSpecs.has(step);
-}
 
 /**
  * The plan for a script installer on `host`: `platform` off macOS and Linux
@@ -103,8 +116,7 @@ export function hasScriptStepSpec(step: InstallStep): boolean {
  */
 export function scriptInstallPlanOn(method: ScriptInstallMethod, host: InstallHost): InstallPlan {
   const spec = parseScriptInstallLine(method.line);
-  const step: InstallStep = { command: ["sh", "-c", method.line], display: method.line };
-  scriptStepSpecs.set(step, spec);
+  const step = registerScriptStepSpec({ command: ["sh", "-c", method.line], display: method.line }, spec);
   const steps: readonly InstallStep[] = [step];
   if (!SCRIPT_PLATFORMS.has(host.platform)) {
     return {
@@ -183,54 +195,6 @@ export function unsupportedInstallPlan(unsupported: InstallUnsupported): Install
   };
 }
 
-/** Run the steps in order, without a terminal or interactive prompts, stopping at the first that fails; one deadline bounds them all. */
-async function runSteps(steps: readonly InstallStep[], timeoutMs: number): Promise<ScriptRunOutcome> {
-  const deadline = Date.now() + timeoutMs;
-  const env = updaterEnv();
-  let output = "";
-  let exitCode: number | null = 0;
-  let outcome: ScriptRunOutcome["outcome"] = "completed";
-  let ranInstaller = false;
-  for (const step of steps) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      outcome = "timed_out";
-      exitCode = null;
-      output = appendStepOutput(output, `[oar: stopped the installer after ${String(timeoutMs)} ms]\n`);
-      break;
-    }
-    const scriptSpec = scriptStepSpecs.get(step);
-    if (scriptSpec !== undefined) {
-      const run = await runScriptStep(scriptSpec, remaining, timeoutMs, env);
-      output = appendStepOutput(output, run.output);
-      exitCode = run.exitCode;
-      outcome = run.outcome;
-      ranInstaller ||= run.ranInstaller;
-      if (outcome !== "completed") {
-        break;
-      }
-      continue;
-    }
-    const [command, ...args] = step.command;
-    if (command === undefined) {
-      continue;
-    }
-    ranInstaller = true;
-    const run = await runIsolated(command, args, { env, timeoutMs: remaining });
-    output = appendStepOutput(output, isolatedOutput(run, timeoutMs, "installer"));
-    exitCode = run.exitCode;
-    if (run.timedOut) {
-      outcome = "timed_out";
-      break;
-    }
-    if (exitCode !== 0) {
-      outcome = "installer_failed";
-      break;
-    }
-  }
-  return { outcome, exitCode, output, ranInstaller };
-}
-
 async function probeAfter(probe: InstallationProbe): Promise<{ readonly snapshot?: InstallationSnapshot; readonly note: string }> {
   clearInstallationCache();
   try {
@@ -248,6 +212,12 @@ function withLine(installation: AvailableInstallation, lineOf: InstallLineOf | u
   const line = lineOf?.(installation);
   return line === undefined ? { installation } : { installation, line };
 }
+
+const PRE_INSTALLER_FAILURES: ReadonlySet<StepExecutionOutcome["outcome"]> = new Set([
+  "download_failed",
+  "non_script_response",
+  "checksum_mismatch",
+]);
 
 /**
  * An installer from the runtime's installation probe and its plan. The
@@ -272,8 +242,8 @@ export function planInstaller(probe: InstallationProbe, plan: InstallPlanner, li
     if (planned.kind === "unsupported") {
       return planned;
     }
-    const run = await runSteps(planned.steps, options.timeoutMs ?? INSTALL_TIMEOUT_MS);
-    if (run.outcome === "download_failed" || run.outcome === "non_script_response" || (run.outcome === "timed_out" && !run.ranInstaller)) {
+    const run = await runInstallSteps(planned.steps, options.timeoutMs ?? INSTALL_TIMEOUT_MS, options.onProgress);
+    if (PRE_INSTALLER_FAILURES.has(run.outcome) || (run.outcome === "timed_out" && !run.ranInstaller)) {
       return { kind: "failed", reason: run.outcome, exitCode: run.exitCode, output: run.output };
     }
     const after = await probeAfter(probe);

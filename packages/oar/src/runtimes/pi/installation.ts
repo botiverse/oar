@@ -3,7 +3,7 @@ import type { AvailableInstallation, InstallationProbe, InstallationSnapshot } f
 import { environmentHome } from "../../shared/environment-home.js";
 import { resolveExecutable } from "../../shared/executable/index.js";
 import { checkHostEnvironment, currentHostEnvironment, type HostEnvironment } from "../../shared/host-environment.js";
-import { npmGlobalBin, probeNpmGlobalPrefix } from "../../shared/install-npm.js";
+import { npmGlobalBin, oarManagedNpmCandidate, probeNpmGlobalPrefix } from "../../shared/install-npm.js";
 import { createProbeTimeoutBudget, executableInstallation, stepProbeTimeoutMs, type ExecutableFallbacks, type ExecutableInstallationOptions, type ProbeTimeoutBudget } from "../../shared/installation.js";
 import { piAgentDirectories, piSubprocessEnv, piSubprocessEnvOverlay } from "./environment.js";
 import type { PiRuntimeOptions } from "./options.js";
@@ -159,7 +159,10 @@ export function piInstallationFor(
   const standalone = isStandalonePiCommand(runtimeOptions);
   const commandProbeOptions = piCommandProbeOptions(runtimeOptions.args);
   const fallbacks: ExecutableFallbacks = standalone
-    ? (env) => piInstalledExecutableCandidates(process.platform, environmentHome(env), env)
+    ? (env) => [
+        ...piInstalledExecutableCandidates(process.platform, environmentHome(env), env),
+        oarManagedNpmCandidate("pi", env),
+      ]
     : [];
   const commandProbe = runtimeOptions.execution === "subprocess" && runtimeOptions.command !== undefined
     ? executableInstallation("", runtimeOptions.command, fallbacks, undefined, commandProbeOptions)
