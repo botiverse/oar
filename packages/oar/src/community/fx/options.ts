@@ -23,4 +23,5 @@ export const fxRefusedSessionOptions: RefusedSessionOptions = {
   maxTokens: "This adapter has no verified per-session output token limit",
   fork: "fx advertises no session/fork",
   userQuestions: "This adapter has no verified way for a host to answer fx's ask_user_question tool",
+  approvals: "This adapter has no verified non-bypass approval path for host control",
 };

@@ -22,6 +22,7 @@ export const factoryRefusedSessionOptions: RefusedSessionOptions = {
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+  approvals: "This adapter has no verified non-bypass approval path for host control",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
 };
 

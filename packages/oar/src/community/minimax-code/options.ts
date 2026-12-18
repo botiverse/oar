@@ -23,4 +23,5 @@ export const minimaxCodeRefusedSessionOptions: RefusedSessionOptions = {
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
   fork: "MiniMax Code advertises session/fork, but this adapter has not verified it against a live mcode acp",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
+  approvals: "This adapter has no verified non-bypass approval path for host control",
 };

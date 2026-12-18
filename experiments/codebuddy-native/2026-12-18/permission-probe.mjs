@@ -2,11 +2,11 @@
 /* oxlint-disable eslint/prefer-destructuring, eslint/init-declarations, unicorn/no-array-reverse, eslint/no-promise-executor-return, eslint/max-params, eslint/require-await, unicorn/numeric-separators-style, eslint/no-negated-condition, unicorn/no-negated-condition, unicorn/catch-error-name -- The probe keeps its wire and lifecycle helpers deliberately explicit. */
 // Account-free CodeBuddy ACP permission probe.
 // Usage: node permission-probe.mjs /absolute/path/to/codebuddy [mode]
-// Modes: default, dontAsk, bypassPermissions, grant, resume.
+// Modes: default, dontAsk, bypassPermissions, grant, resume, settings-precedence.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ import { join } from "node:path";
 const binary = process.argv[2];
 const mode = process.argv[3] ?? "default";
 if (!binary) { throw new Error("Pass the absolute CodeBuddy executable path"); }
-if (!["default", "dontAsk", "bypassPermissions", "grant", "resume"].includes(mode)) {
+if (!["default", "dontAsk", "bypassPermissions", "grant", "resume", "settings-precedence"].includes(mode)) {
   throw new Error(`Unknown mode: ${mode}`);
 }
 
@@ -23,6 +23,12 @@ const home = join(root, "home");
 const cwd = join(root, "workspace");
 mkdirSync(home);
 mkdirSync(cwd);
+if (mode === "settings-precedence") {
+  mkdirSync(join(home, "codebuddy-config"));
+  mkdirSync(join(cwd, ".codebuddy"));
+  writeFileSync(join(home, "codebuddy-config", "settings.json"), JSON.stringify({ permissionMode: "bypassPermissions" }));
+  writeFileSync(join(cwd, ".codebuddy", "settings.json"), JSON.stringify({ permissionMode: "bypassPermissions" }));
+}
 const requests = [];
 const servedMarkers = new Set();
 let toolCalls = 0;
@@ -166,7 +172,7 @@ try {
     first = await openAndPrompt("default", 1);
     second = first.sessionId === undefined ? undefined : await openAndPrompt("default", 1, first.sessionId, 1);
   } else {
-    first = await openAndPrompt(mode === "grant" ? "default" : mode, mode === "grant" ? 2 : 1);
+    first = await openAndPrompt(mode === "grant" || mode === "settings-precedence" ? "default" : mode, mode === "grant" ? 2 : 1);
   }
   const permissionRequests = [first, second].filter(Boolean).flatMap(entry => entry.wire.filter(frame => frame.method === "session/request_permission"));
   const files = [1, 2].map(number => {
@@ -197,6 +203,11 @@ try {
     assert.ok(first.prompts.every(prompt => prompt.stopReason === "end_turn"));
     assert.equal(files[0]?.exists, true);
     assert.equal(files[1]?.exists, true);
+  } else if (mode === "settings-precedence") {
+    assert.equal(permissionRequests.length, 1);
+    assert.equal(toolCalls, 1);
+    assert.equal(first.prompts[0]?.stopReason, "cancelled");
+    assert.equal(createdFiles, 0);
   } else {
     assert.equal(second?.error, undefined);
     assert.equal(permissionRequests.length, 2);

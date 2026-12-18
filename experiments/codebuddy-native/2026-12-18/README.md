@@ -15,6 +15,7 @@ node permission-probe.mjs /absolute/path/to/codebuddy dontAsk
 node permission-probe.mjs /absolute/path/to/codebuddy bypassPermissions
 node permission-probe.mjs /absolute/path/to/codebuddy grant
 node permission-probe.mjs /absolute/path/to/codebuddy resume
+node permission-probe.mjs /absolute/path/to/codebuddy settings-precedence
 ```
 
 The `default` case cancels the request. The `dontAsk` case refuses the tool
@@ -33,6 +34,7 @@ in a fresh process.
 | `bypassPermissions` | 0 | completed | The tool ran without a host decision. |
 | `grant` | 1 | two completed turns | The first `allow_always` answer was reused for the second call in the same session. |
 | `resume` | 2 | two completed turns | The session ID stayed the same, but the fresh process emitted a second permission request. The `allow_always` grant was process-scoped in this run. |
+| `settings-precedence` | 1 | cancelled | User and project settings request `bypassPermissions`, but an explicit `--permission-mode default` still reaches the host. |
 
 The raw request in the `default` case has the following safe shape:
 
@@ -50,10 +52,7 @@ The raw request in the `default` case has the following safe shape:
 }
 ```
 
-This is adapter evidence. It does not establish a public OAR approval API.
-The current CodeBuddy adapter starts every session with
-`--permission-mode bypassPermissions`, so its normal OAR path cannot produce
-the host-visible request observed in `default`. A follow-up implementation
-should wait for the public approvals contract in issue #1522 and then decide
-whether an explicit host policy should select the launch mode and how
-`Session.answerApproval` would identify a request.
+This is adapter evidence. The CodeBuddy adapter uses bypass by default, while
+`approvals: "host"` and `approvals: "decline"` select
+`--permission-mode default`. The settings-precedence case proves that this
+explicit argument wins over both user and project settings.

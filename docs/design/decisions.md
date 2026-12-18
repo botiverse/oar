@@ -528,7 +528,46 @@ request, or stop reaching the shell or MCP servers; a platform other than
 Linux, which needs the same measurement before it shares this way; and, for
 hooks, a native way to give them the thread's values.
 
+## Host approvals for verified ACP runtimes (2026-12-18)
+
+**Considered:** keeping ACP permission requests on OAR's unattended bypass
+policy for every session. The CodeBuddy probe found that its default mode
+emits `session/request_permission`, while `dontAsk` silently rejects tools and
+`bypassPermissions` executes them. The probe also showed that an
+`allow_always` grant is process-scoped and is requested again after
+`session/load` in a new process. Persisting such a grant in OAR would change
+the vendor's security boundary.
+
+**Accepted:** `SessionOptions.approvals` has two explicit policies. `"host"`
+holds a native request and exposes `Session.answerApproval(requestId,
+decision)`. `"decline"` starts the verified non-bypass mode and selects only a
+unique `reject_once` option, or returns the protocol's `cancelled` outcome.
+The omitted value preserves the existing unattended behavior. Decisions keep
+the runtime's native option IDs and kinds. They are never upgraded to an
+`allow_always` or `reject_always` choice and never persisted across processes.
+
+The answer contract is keyed only by `requestId`, because ACP tool-call IDs
+are absent from some permission protocols. A pending request is withdrawn on
+native cancellation, process exit or disposal. A late answer reports
+`already_resolved`, `runtime_exited` or `disposed` according to the stream's
+reachability. Unverified runtimes declare `approvals` in
+`refusedSessionOptions` before launch.
+
+The cheapest regression is the fake ACP request test covering pending,
+allow-once, reject, cancel, ambiguous options and duplicate answers. The
+CodeBuddy vendor probe separately verifies that the explicit
+`--permission-mode default` argument takes precedence over settings that say
+`bypassPermissions`.
+
+**What would reopen it:** a runtime proves a different request identity or a
+durable grant model, or supplies a host approval protocol whose lifecycle
+cannot be represented by the current request and response records.
+
 ## Noninteractive native permission modes, not host approvals (2026-10-28)
+
+This historical decision is superseded for verified ACP runtimes by the
+2026-12-18 host-approval contract above. Its Claude-specific launch policy
+and evidence remain unchanged.
 
 **Accepted:** a Claude host can tighten native policy through `launchArgs`
 without adding a general approval API. The Claude adapter omits its default

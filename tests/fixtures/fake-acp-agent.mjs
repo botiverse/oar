@@ -1,4 +1,4 @@
-/* oxlint-disable eslint/max-statements, eslint/max-params, eslint/max-lines-per-function, eslint/prefer-destructuring, eslint/no-underscore-dangle, import/no-nodejs-modules, unicorn/numeric-separators-style, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-argument, typescript/no-unsafe-return, typescript/no-confusing-void-expression -- Standalone untyped child-process fixture for exercising raw ACP framing. */
+/* oxlint-disable eslint/max-statements, eslint/max-params, eslint/max-lines, eslint/max-lines-per-function, eslint/prefer-destructuring, eslint/no-underscore-dangle, import/no-nodejs-modules, unicorn/numeric-separators-style, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-argument, typescript/no-unsafe-return, typescript/no-confusing-void-expression -- Standalone untyped child-process fixture for exercising raw ACP framing. */
 import codebuddyOpening from "./fake-acp-codebuddy.mjs";
 import replacingPrompt from "./fake-acp-agy.mjs";
 import { appendFileSync } from "node:fs";
@@ -32,6 +32,7 @@ function askClient(kind, outerId, method, params) {
   const id = `${kind}-${reverseId}`;
   reverseRequests.set(id, { kind, outerId });
   send({ jsonrpc: "2.0", id, method, params });
+  return id;
 }
 
 /** The prompt's text block; each image block before it is echoed as `[image <mimeType> <uri>]`. */
@@ -169,6 +170,15 @@ function handleSessionPrompt(message) {
         { optionId: "reject", kind: "reject_once", name: "Reject" },
       ],
     });
+    return;
+  }
+  if (text === "permission-cancel") {
+    const requestId = askClient("permission-cancel", message.id, "session/request_permission", {
+      sessionId: "fake-session",
+      toolCall: { toolCallId: "permission-cancel-tool", title: "Permission cancellation", kind: "execute", status: "pending" },
+      options: [{ optionId: "once", kind: "allow_once", name: "Allow once" }],
+    });
+    setTimeout(() => send({ jsonrpc: "2.0", method: "$/cancel_request", params: { requestId } }), 20);
     return;
   }
   if (text === "fail") {

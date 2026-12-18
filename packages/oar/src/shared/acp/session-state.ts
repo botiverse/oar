@@ -1,4 +1,6 @@
+/* oxlint-disable import/max-dependencies, typescript/unbound-method -- Session state wires each ACP recorder and lifecycle component. */
 import type { SessionOptions } from "../../contracts/session.js";
+import type { RequestPermissionRequest } from "@agentclientprotocol/sdk";
 import type { AcpClientHooks } from "./client-app.js";
 import { createAcpConfigUpdates } from "./config-updates.js";
 import { createAcpNativeTurnTracker, type AcpNativeTurnTracker } from "./native-turns.js";
@@ -8,6 +10,8 @@ import { createUsageUpdateGate, type AcpSessionProfile } from "./profile.js";
 import { createAcpRecorder } from "./records.js";
 import { createAcpTerminalHost } from "./terminal.js";
 import { createAcpTokenUsage } from "./token-usage.js";
+import { createAcpApprovals, type AcpApprovals } from "./approvals.js";
+import type { SessionKernel } from "../session-kernel.js";
 
 /** Everything one ACP session records through, created before its process opens. */
 export interface AcpSessionState extends AcpOpenObservers {
@@ -19,6 +23,13 @@ export interface AcpSessionState extends AcpOpenObservers {
   readonly recorder: ReturnType<typeof createAcpRecorder>;
   readonly hooks: AcpClientHooks;
   readonly nativeTurns: AcpNativeTurnTracker | undefined;
+  readonly approvalState: { readonly bind: (kernel: SessionKernel) => AcpApprovals; readonly request: AcpApprovals["request"]; readonly withdraw: AcpApprovals["withdraw"]; readonly clear: () => void; };
+}
+
+type ApprovalResponse = Awaited<ReturnType<AcpApprovals["request"]>>;
+interface QueuedApproval { readonly request: RequestPermissionRequest; readonly resolve: (response: ApprovalResponse) => void; }
+async function settleQueued(current: AcpApprovals, id: string, held: QueuedApproval): Promise<void> {
+  held.resolve(await current.request(id, held.request));
 }
 
 export function createAcpSessionState(profile: AcpSessionProfile, options: SessionOptions, environment: NodeJS.ProcessEnv, associations?: Parameters<typeof createAcpRecorder>[3], agentPid?: () => number | undefined): AcpSessionState {
@@ -35,8 +46,25 @@ export function createAcpSessionState(profile: AcpSessionProfile, options: Sessi
   const configUpdates = createAcpConfigUpdates();
   const readiness = profile.openReadiness?.(options);
   const recorder = createAcpRecorder(usageGate, profile.attributeUpdate, tokenUsage, associations, profile.projectUpdate, profile.projectExtension, nativeTurns, profile);
+  let approvals: AcpApprovals | undefined = undefined;
+  const queued = new Map<string, QueuedApproval>();
+  const approvalState = {
+    bind: (kernel: SessionKernel): AcpApprovals => {
+      // oxlint-disable-next-line typescript/prefer-nullish-coalescing -- Separate assignment keeps the returned reference explicit.
+      if (approvals === undefined) { approvals = createAcpApprovals(kernel, recorder.settled, recorder.cancelled); }
+      const current = approvals;
+      for (const [id, held] of queued) { queued.delete(id); void settleQueued(current, id, held); }
+      return current;
+    },
+    // oxlint-disable-next-line typescript/promise-function-async -- Queue insertion must happen synchronously before ACP can deliver cancellation.
+    request: (id: string, request: RequestPermissionRequest): Promise<ApprovalResponse> => approvals?.request(id, request) ?? new Promise<ApprovalResponse>(resolve => { queued.set(id, { request, resolve }); }),
+    withdraw: (id: string): void => { if (approvals !== undefined) { approvals.withdraw(id); return; } const held = queued.get(id); if (held !== undefined) { queued.delete(id); recorder.cancelled(id, held.request); held.resolve({ outcome: { outcome: "cancelled" } }); } },
+    clear: (): void => { approvals?.clear(); for (const [id, held] of queued) { queued.delete(id); recorder.cancelled(id, held.request); held.resolve({ outcome: { outcome: "cancelled" } }); } },
+  };
   const hooks: AcpClientHooks = {
-    nativePermissions: options.nativePermissions,
+    ...(options.nativePermissions === undefined ? {} : { nativePermissions: options.nativePermissions }),
+    ...(options.approvals === undefined ? {} : { approvals: options.approvals }),
+    ...(options.approvals !== "host" ? {} : { /* oxlint-disable-next-line eslint/require-await -- This callback preserves the SDK's async request contract. */ approvalRequest: async (id: string, request: RequestPermissionRequest) => approvalState.request(id, request), approvalCancelled: (id: string) => { approvalState.withdraw(id); } }),
     update: (notification, receivedAt) => {
       recorder.update(notification, receivedAt);
       configUpdates.observe(notification);
@@ -53,5 +81,5 @@ export function createAcpSessionState(profile: AcpSessionProfile, options: Sessi
     },
     extensionNotifications: profile.extensionNotifications ?? [],
   };
-  return { terminalHost, usageGate, tokenUsage, opening, configUpdates, readiness, recorder, hooks, nativeTurns };
+  return { terminalHost, usageGate, tokenUsage, opening, configUpdates, readiness, recorder, hooks, nativeTurns, approvalState };
 }

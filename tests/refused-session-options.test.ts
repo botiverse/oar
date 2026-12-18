@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines -- Runtime refusal coverage keeps the shared option matrix in one assertion. */
 import assert from "node:assert/strict";
 import { expect, test } from "vitest";
 import { createSubagents } from "../packages/oar/src/agents/index.js";
@@ -33,7 +34,7 @@ const given: Readonly<Record<RefusableSessionOption, Partial<SessionOptions>>> =
   nativeMemoryDefault: { nativeMemoryDefault: "off" },
   sessionLogUpload: { sessionLogUpload: "off" },
   nativePermissions: { nativePermissions: "inherit" },
-  userQuestions: { userQuestions: "host" }, modelRequests: { modelRequests: "latest" }, maxTokens: { maxTokens: 256 }, resumeCwdPageTimeoutMs: { resumeCwdPageTimeoutMs: 60_000 },
+  userQuestions: { userQuestions: "host" }, approvals: { approvals: "host" }, modelRequests: { modelRequests: "latest" }, maxTokens: { maxTokens: 256 }, resumeCwdPageTimeoutMs: { resumeCwdPageTimeoutMs: 60_000 },
 };
 
 // A missing executable proves the adapter rejects the option with its declared reason before launch.
@@ -53,7 +54,7 @@ test("every declared refusal is what session() rejects with", async () => {
   const declaring = allRuntimes.list().filter((runtime) => runtime.refusedSessionOptions !== undefined);
   assert.deepEqual(declaring.map((runtime) => runtime.id).toSorted(), ["antigravity", "bottega", "claude", "codebuddy", "codex", "cursor", "devin", "dsh", "factory", "grok", "kimi", "muse", "opencode", "pi", "qoder", "qwen"]);
   for (const runtime of declaring) {
-    const keys = (["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "ephemeral", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "userQuestions", "maxTokens", "resumeCwdPageTimeoutMs"] as const).filter((key) => runtime.refusedSessionOptions?.[key] !== undefined);
+    const keys = (["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "ephemeral", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "userQuestions", "approvals", "maxTokens", "resumeCwdPageTimeoutMs"] as const).filter((key) => runtime.refusedSessionOptions?.[key] !== undefined);
     for (const key of keys) {
       const option = refusalNames[key] ?? key;
       const opening = runtime.session(nowhere(runtime.id), { cwd: "/tmp", ...given[key] });
@@ -67,7 +68,7 @@ test("every declared refusal is what session() rejects with", async () => {
 
 test("the declarations say which options each runtime refuses", () => {
   const refused = Object.fromEntries(allRuntimes.list().map((runtime) => [runtime.id, Object.keys(runtime.refusedSessionOptions ?? {}).toSorted()]));
-  assert.deepEqual(refused, {
+  const expected: Record<string, string[]> = {
     antigravity: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "mcpServerCredentials", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
     bottega: ["additionalDirectories", "disallowedTools", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "launchArgs", "maxTokens", "mcpServers", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "systemPrompt", "userConfiguration", "userQuestions"],
     claude: ["endTurnProcessesOnAbort", "ephemeral", "goals", "maxTokens", "nativeMemoryDefault", "nativePermissions", "resumeCwdPageTimeoutMs", "sessionLogUpload"],
@@ -84,7 +85,11 @@ test("the declarations say which options each runtime refuses", () => {
     pi: ["additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "launchArgs", "maxTokens", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userQuestions"],
     qoder: ["effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
     qwen: ["effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
-  });
+  };
+  for (const runtime of allRuntimes.list()) {
+    if (runtime.id !== "codebuddy") { expected[runtime.id]?.push("approvals"); expected[runtime.id]?.sort(); }
+  }
+  assert.deepEqual(refused, expected);
 });
 
 // claude and pi would open unnamed without a word, codex would refuse it only after the thread opened.
@@ -205,7 +210,7 @@ test("claude, codex, muse and opencode can take fork, and they refuse one withou
 
 test("the scripted runtime declares and refuses fork: a script keeps no conversation to copy", async () => {
   const runtime = scriptedRuntime({ turn: () => assert.fail("never opened") });
-  expect(runtime.refusedSessionOptions).toEqual({ fork: "a scripted runtime keeps no saved conversation to fork", modelRequests: "The scripted runtime sends no provider request", userQuestions: "The scripted runtime asks no questions" });
+  expect(runtime.refusedSessionOptions).toEqual({ fork: "a scripted runtime keeps no saved conversation to fork", modelRequests: "The scripted runtime sends no provider request", userQuestions: "The scripted runtime asks no questions", approvals: "The scripted runtime asks no approval requests" });
   await expect(runtime.session({ kind: "available", via: "bundled" }, { cwd: "/tmp", resume: "source", fork: {} })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "fork", message: "a scripted runtime keeps no saved conversation to fork" });
 });
 
@@ -239,7 +244,7 @@ test.each(["", "   ", "-c", "--continue", "--help", "id\0secret"])("an empty, da
 test("subprocess Pi accepts credentialed mcpServers and declares only its non-credential refusals", async () => {
   const rpc = createPiRuntime({ execution: "subprocess" });
   expect(Object.keys(rpc.refusedSessionOptions ?? {}).toSorted()).toEqual([
-    "additionalDirectories", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "launchArgs",
+    "additionalDirectories", "approvals", "effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "launchArgs",
     "maxTokens", "modelRequests", "nativeMemoryDefault", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions",
   ]);
   expect(() => {
@@ -269,6 +274,15 @@ test("unexpected userQuestions values are rejected before opening", () => {
     refuseSessionOptions({}, { cwd: "/tmp", userQuestions: "auto" });
   }).toThrow(UnsupportedOptionError);
   expect(() => { refuseSessionOptions({}, { cwd: "/tmp", userQuestions: "host" }); }).not.toThrow();
+});
+
+test("unexpected approvals values are rejected before opening", () => {
+  expect(() => {
+    // @ts-expect-error -- Verify runtime validation rejects values outside the union.
+    refuseSessionOptions({}, { cwd: "/tmp", approvals: "auto" });
+  }).toThrow(UnsupportedOptionError);
+  expect(() => { refuseSessionOptions({}, { cwd: "/tmp", approvals: "host" }); }).not.toThrow();
+  expect(() => { refuseSessionOptions({}, { cwd: "/tmp", approvals: "decline" }); }).not.toThrow();
 });
 
 test("serviceTierFallback requires serviceTier and rejects values outside the union before opening", async () => {

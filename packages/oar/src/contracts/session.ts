@@ -1,4 +1,5 @@
-/* oxlint-disable import/max-dependencies -- Session composes the independently owned control and observation contracts. */
+/* oxlint-disable import/max-dependencies, max-lines, eslint/sort-imports -- Session composes the independently owned control and observation contracts. */
+import type { ApprovalControl } from "./approvals.js";
 import type { AdapterGoalControl, GoalControl } from "./goal.js";
 import type { CompactionOptions, CompactionOutcome } from "./compaction.js";
 import type { ContextUsage, Cursor, Event, RawEvent, RejectionCode, SessionGraph, TokenTotals } from "./records.js";
@@ -181,7 +182,7 @@ export interface SessionResources {
  * The SPI face: what an adapter actually builds. The API face extends it
  * with derivations sealSession computes over the stream.
  */
-export interface AdapterSession extends UserQuestionControl {
+export interface AdapterSession extends UserQuestionControl, ApprovalControl {
   /** Optional recorded controls for the runtime's structured goal. */
   readonly goal?: AdapterGoalControl;
   /** Native manual compaction. Waiting limits do not cancel it or free its input slot. */

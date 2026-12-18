@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-call -- The shared refusal matrix is intentionally exercised through dynamic entries. */
 import { expect, test } from "vitest";
 import { UnsupportedOptionError } from "../../../packages/oar/src/contracts/errors.js";
 import { refuseSessionOptions } from "../../../packages/oar/src/shared/session-options.js";
@@ -25,11 +26,13 @@ test("every declared refusal rejects an open that gives the option", () => {
     maxTokens: { cwd: "/work", maxTokens: 4096 },
     nativePermissions: { cwd: "/work", nativePermissions: "inherit" },
     userQuestions: { cwd: "/work", userQuestions: "host" },
+    approvals: { cwd: "/work", approvals: "host" },
     endTurnProcessesOnAbort: { cwd: "/work", endTurnProcessesOnAbort: true },
     ephemeral: { cwd: "/work", ephemeral: true },
   };
   expect(Object.keys(vibeRefusedSessionOptions).toSorted()).toEqual(Object.keys(given).toSorted());
   for (const [option, options] of Object.entries(given)) {
+    // oxlint-disable-next-line typescript/no-unsafe-call -- Object.entries is intentionally checked against the shared option matrix.
     expect(() => { refuseSessionOptions(vibeRefusedSessionOptions, options); }, option).toThrow(UnsupportedOptionError);
   }
 });

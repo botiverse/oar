@@ -24,4 +24,5 @@ export const bubRefusedSessionOptions: RefusedSessionOptions = {
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "Bub's tools run without permission prompts; it has no native permission mode to inherit",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
+  approvals: "This adapter has no verified non-bypass approval path for host control",
 };

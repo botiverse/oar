@@ -46,6 +46,7 @@ export const codexRefusedSessionOptions: RefusedSessionOptions = {
   nativeMemoryDefault: "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",
+  approvals: "Codex approval requests are not yet exposed through Session.answerApproval",
 };
 
 const CODEX_SANDBOX_MODES = new Set(["read-only", "workspace-write", "danger-full-access"]);

@@ -26,6 +26,7 @@ export const museRefusedSessionOptions: RefusedSessionOptions = {
   sessionLogUpload: "This adapter has no verified switch to stop vendor log upload separate from model requests; OAR never mutates Contributor mode",
   ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
   maxTokens: "Muse Code MSP exposes no per-session output token cap",
+  approvals: "Muse Code approvals are not yet exposed through Session.answerApproval",
 };
 
 /** Build MSP `SessionConfig.mcpServers` from OAR `McpServer[]`. */
