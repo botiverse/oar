@@ -1,0 +1,810 @@
+//! The public session and the adapter boundary.
+use crate::*;
+use async_trait::async_trait;
+use futures_util::FutureExt;
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicI64, Ordering},
+    },
+    time::Duration,
+};
+use tokio::sync::{Notify, mpsc::UnboundedReceiver, watch};
+use tokio_util::sync::CancellationToken;
+
+mod delivery;
+mod turns;
+pub use delivery::*;
+pub use turns::*;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueueCapability {
+    pub durable: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionCapabilities {
+    pub queue: QueueCapability,
+    pub attribution: AttributionTier,
+    pub images: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_memory: Option<NativeMemory>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NativeMemory {
+    On,
+    Off,
+}
+impl Default for SessionCapabilities {
+    fn default() -> Self {
+        Self {
+            queue: QueueCapability::default(),
+            attribution: AttributionTier::None,
+            images: false,
+            native_memory: None,
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SessionFeatures {
+    pub steer: bool,
+    pub native_queue: bool,
+    pub native_withdraw: bool,
+    pub stop_task: bool,
+    pub compact: bool,
+    pub compact_while_running: bool,
+    pub compaction_by_response: bool,
+    pub goals: bool,
+    pub user_questions: bool,
+    pub native_session_file: bool,
+    pub resources: bool,
+    pub last_model_request: bool,
+    pub context_breakdown: bool,
+    pub native_admission: bool,
+    pub retry_held_on_busy: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionResources {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    pub rss: u64,
+    pub processes: usize,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionQuery {
+    Resources,
+    NativeSessionFile,
+    LastModelRequest,
+    ContextBreakdown,
+}
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct QuestionResponse {
+    pub selected: Option<Vec<String>>,
+    pub text: Option<String>,
+}
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum UserQuestionAnswer {
+    Answered {
+        answers: BTreeMap<String, QuestionResponse>,
+    },
+    Declined {
+        reason: Option<String>,
+    },
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum AnswerQuestionOutcome {
+    Answered {
+        request_id: String,
+        seq: i64,
+        response: RecordRef,
+    },
+    Rejected {
+        request_id: String,
+        code: String,
+        reason: String,
+    },
+}
+
+/// A driver only handles native operations. The session owns control records,
+/// cursor replay, held queues, admission checks and the observation folds.
+/// A driver may publish frames before the dispatch future resolves.
+#[async_trait]
+pub trait SessionAdapter: std::any::Any + Send + Sync + 'static {
+    fn features(&self) -> SessionFeatures {
+        SessionFeatures::default()
+    }
+    /// Busy state outside visible native turns, e.g. an accepted steer whose
+    /// parent ended while its successor is still waiting for admission.
+    fn pending_native_work(&self) -> bool {
+        false
+    }
+    /// Durable adapters may recognize an already accepted id during a running turn.
+    async fn duplicate_prompt(&self, _input: &Input) -> Result<Option<ResponseBody>> {
+        Ok(None)
+    }
+    /// Return a frame type once if parked input must be dropped after a lost turn.
+    fn take_interrupted_queue(&self) -> Option<&'static str> {
+        None
+    }
+    fn response_span(&self, _request: &RequestBody, _decision: &ResponseBody) -> Option<String> {
+        None
+    }
+    /// Per-request observer for protocols that confirm a compaction over multiple frames.
+    fn compaction_observer(&self, _request_id: &str) -> Option<CompactionObserver> {
+        None
+    }
+    fn compaction_settlement(&self, _frame: &RawEvent) -> Option<CompactionSettlement> {
+        None
+    }
+    async fn dispatch(
+        &self,
+        request: &RawEvent,
+        body: &RequestBody,
+        images: &[LoadedImage],
+    ) -> Result<ResponseBody>;
+    /// Stop owned work. Return a release or exit response unless the driver
+    /// already called SessionKernel::process_exited.
+    async fn close(&self) -> Result<Option<ResponseBody>> {
+        Ok(Some(ResponseBody::Exited {
+            code: Some(0),
+            reason: None,
+        }))
+    }
+    async fn query(&self, _query: SessionQuery) -> Result<Option<Value>> {
+        Ok(None)
+    }
+    /// Return the public (redacted) version of the native reply, or a rejection.
+    async fn answer(&self, _id: &str, _answer: UserQuestionAnswer) -> Result<Value> {
+        Err(Error::unsupported(
+            "userQuestions",
+            "user questions are unavailable",
+        ))
+    }
+}
+struct QueuedInput {
+    seq: i64,
+    input: Input,
+    images: Vec<LoadedImage>,
+    retry_after: Option<i64>,
+}
+impl HeldInput for QueuedInput {
+    fn input_id(&self) -> Option<&str> {
+        self.input.input_id.as_deref()
+    }
+}
+type Completion = watch::Receiver<Option<std::result::Result<(), String>>>;
+struct Inner {
+    kernel: SessionKernel,
+    driver: Arc<dyn SessionAdapter>,
+    capabilities: SessionCapabilities,
+    held: Mutex<VecDeque<QueuedInput>>,
+    queue_gate: tokio::sync::Mutex<()>,
+    last_turn_end: AtomicI64,
+    dispose: Mutex<Option<Completion>>,
+    answered: Mutex<std::collections::HashSet<String>>,
+    watcher: Mutex<Option<Subscription>>,
+    shutdown: CancellationToken,
+    interrupt: delivery::Interrupts,
+}
+impl Drop for Inner {
+    fn drop(&mut self) {
+        self.shutdown.cancel()
+    }
+}
+/// Cloneable handle to one session. Dropping the last handle cancels the
+/// background drain. Call dispose for confirmed teardown and the exit record.
+#[derive(Clone)]
+pub struct Session(Arc<Inner>);
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("id", &self.id())
+            .field("capabilities", &self.capabilities())
+            .finish_non_exhaustive()
+    }
+}
+fn refusal(err: Error) -> ResponseBody {
+    let code = match err {
+        Error::UnsupportedOption { .. } => RejectionCode::Unsupported,
+        Error::SessionNotFound(_) => RejectionCode::SessionNotFound,
+        Error::Cancelled => RejectionCode::Aborted,
+        Error::Rejected { code, .. } => code,
+        _ => RejectionCode::Error,
+    };
+    ResponseBody::rejected(code, err.to_string())
+}
+fn identify(mut input: Input) -> Result<Input> {
+    if let Some(id) = &input.input_id {
+        if id.len() != 36 || uuid::Uuid::parse_str(id).is_err() {
+            return Err(Error::invalid("inputId must be a UUID"));
+        }
+    } else {
+        input.input_id = Some(new_id())
+    }
+    Ok(input)
+}
+impl Session {
+    pub fn from_adapter(
+        kernel: SessionKernel,
+        capabilities: SessionCapabilities,
+        driver: Arc<dyn SessionAdapter>,
+    ) -> Self {
+        let drain = Arc::new(Notify::new());
+        let shutdown = CancellationToken::new();
+        let inner = Arc::new(Inner {
+            kernel,
+            capabilities,
+            driver,
+            held: Mutex::new(VecDeque::new()),
+            queue_gate: Default::default(),
+            last_turn_end: AtomicI64::new(-1),
+            dispose: Mutex::new(None),
+            answered: Mutex::default(),
+            watcher: Mutex::new(None),
+            shutdown: shutdown.clone(),
+            interrupt: Default::default(),
+        });
+        let weak = Arc::downgrade(&inner);
+        let notify = drain.clone();
+        let owner = weak.clone();
+        *inner.watcher.lock() = Some(
+            inner
+                .kernel
+                .subscribe(None, move |r| {
+                    if r.events()
+                        .iter()
+                        .any(|e| matches!(e, EventBody::TurnEnded { .. }))
+                        && let Some(inner) = owner.upgrade()
+                        && r.is_root(inner.kernel.id())
+                    {
+                        inner.last_turn_end.fetch_max(r.seq, Ordering::AcqRel);
+                    }
+                    if matches!(r.record, Record::Response { .. })
+                        || matches!(&r.record,Record::Frame{body} if body.response_to.is_some())
+                        || r.events().iter().any(|e| {
+                            matches!(
+                                e,
+                                EventBody::TurnEnded { .. }
+                                    | EventBody::InputDropped { .. }
+                                    | EventBody::InputHandled { .. }
+                                    | EventBody::CompactionEnded { .. }
+                            )
+                        })
+                    {
+                        notify.notify_one()
+                    }
+                })
+                .expect("live-only subscription"),
+        );
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {_ = shutdown.cancelled()=>break,_=drain.notified()=>{}}
+                let Some(inner) = weak.upgrade() else { break };
+                Session(inner).drain_one().await;
+            }
+        });
+        Self(inner)
+    }
+    pub fn id(&self) -> &str {
+        self.0.kernel.id()
+    }
+    pub(crate) fn driver_as<T: SessionAdapter>(&self) -> Option<&T> {
+        (self.0.driver.as_ref() as &dyn std::any::Any).downcast_ref()
+    }
+    pub fn capabilities(&self) -> SessionCapabilities {
+        self.0.capabilities
+    }
+    pub fn features(&self) -> SessionFeatures {
+        self.0.driver.features()
+    }
+    pub fn can_withdraw(&self) -> bool {
+        !self.features().native_queue || self.features().native_withdraw
+    }
+    pub fn placement(&self) -> Option<SessionPlacement> {
+        self.0.kernel.placement()
+    }
+    pub fn cursor(&self) -> Cursor {
+        self.0.kernel.cursor()
+    }
+    pub fn start(&self) -> Cursor {
+        self.0.kernel.start()
+    }
+    pub fn raw_events(&self, cursor: Option<&Cursor>) -> Result<UnboundedReceiver<RecordRef>> {
+        self.0.kernel.raw_events(cursor)
+    }
+    pub fn events(&self, cursor: Option<&Cursor>) -> Result<EventStream> {
+        self.0.kernel.events(cursor)
+    }
+    pub fn subscribe<F: Fn(RecordRef) + Send + Sync + 'static>(
+        &self,
+        cursor: Option<&Cursor>,
+        observer: F,
+    ) -> Result<Subscription> {
+        self.0.kernel.subscribe(cursor, observer)
+    }
+    pub fn records(&self) -> Vec<RecordRef> {
+        self.0.kernel.records()
+    }
+    pub fn graph(&self) -> SessionGraph {
+        self.0.kernel.graph()
+    }
+    pub fn status(&self) -> QueryResult<AgentStatus> {
+        self.0.kernel.status()
+    }
+    pub fn model(&self) -> QueryResult<Option<String>> {
+        model_of(&self.records(), Some(self.id()))
+    }
+    pub fn effort(&self) -> QueryResult<Option<String>> {
+        effort_of(&self.records(), Some(self.id()))
+    }
+    pub fn service_tier(&self) -> QueryResult<Option<String>> {
+        service_tier_of(&self.records(), Some(self.id()))
+    }
+    pub fn context_usage(&self) -> QueryResult<Option<ContextUsage>> {
+        context_usage_of(&self.records(), Some(self.id()))
+    }
+    pub fn usage(&self) -> QueryResult<SessionUsage> {
+        usage_of(&self.records(), Some(self.id()))
+    }
+    pub fn conversation(&self) -> ConversationState {
+        conversation_of(&self.records())
+    }
+    pub async fn prompt(&self, input: impl Into<Input>) -> Result<ControlOutcome> {
+        let mut input = identify(input.into())?;
+        input.admission = self
+            .features()
+            .native_admission
+            .then_some(InputAdmission::Native);
+        self.control(RequestBody::Prompt(input)).await
+    }
+    pub async fn steer(&self, input: impl Into<Input>) -> Result<ControlOutcome> {
+        self.control(RequestBody::Steer(identify(input.into())?))
+            .await
+    }
+    pub async fn queue(&self, input: impl Into<Input>) -> Result<ControlOutcome> {
+        self.control(RequestBody::Queue(identify(input.into())?))
+            .await
+    }
+    pub async fn withdraw(&self, input_id: impl Into<String>) -> Result<ControlOutcome> {
+        self.control(RequestBody::Withdraw {
+            input_id: input_id.into(),
+        })
+        .await
+    }
+    pub async fn stop_task(&self, task_id: impl Into<String>) -> Result<ControlOutcome> {
+        self.control(RequestBody::StopTask {
+            task_id: task_id.into(),
+        })
+        .await
+    }
+    pub async fn abort(&self) -> Result<ControlOutcome> {
+        self.control(RequestBody::Abort).await
+    }
+    pub async fn goal_set(&self, options: GoalSetOptions) -> Result<ControlOutcome> {
+        self.control(RequestBody::GoalSet { options }).await
+    }
+    pub async fn goal_read(&self) -> Result<ControlOutcome> {
+        self.control(RequestBody::GoalRead).await
+    }
+    pub async fn goal_clear(&self) -> Result<ControlOutcome> {
+        self.control(RequestBody::GoalClear).await
+    }
+    async fn control(&self, body: RequestBody) -> Result<ControlOutcome> {
+        if let Some(i) = body.input()
+            && !matches!(body, RequestBody::Prompt(_))
+            && (!i.carries.is_empty() || i.admission.is_some())
+        {
+            return Err(Error::invalid(
+                "only prompt can carry previous inputs or request admission",
+            ));
+        }
+        let session = self.clone();
+        // Dropping a waiting caller must not strand a request without its response.
+        tokio::spawn(async move {
+            // Publish a held item and its acceptance as one operation relative to withdrawal and draining.
+            let _gate = if !session.features().native_queue
+                && matches!(body, RequestBody::Queue(_) | RequestBody::Withdraw { .. })
+            {
+                Some(session.0.queue_gate.lock().await)
+            } else {
+                None
+            };
+            session.issue(body, None).await
+        })
+        .await
+        .map_err(|_| Error::protocol("control task failed"))
+    }
+    async fn issue(&self, body: RequestBody, loaded: Option<&[LoadedImage]>) -> ControlOutcome {
+        let k = &self.0.kernel;
+        let (request, before, blocked) = k.begin(body.clone());
+        self.resolve_control(request, before, blocked, body, loaded)
+            .await
+    }
+    async fn resolve_control(
+        &self,
+        request: RecordRef,
+        before: AgentStatus,
+        blocked: Option<ResponseBody>,
+        body: RequestBody,
+        loaded: Option<&[LoadedImage]>,
+    ) -> ControlOutcome {
+        let k = &self.0.kernel;
+        let decision = if let Some(response) = blocked {
+            response
+        } else {
+            match std::panic::AssertUnwindSafe(self.decide(&request, &body, &before, loaded))
+                .catch_unwind()
+                .await
+            {
+                Ok(Ok(response)) => response,
+                Ok(Err(err)) => refusal(err),
+                Err(_) => ResponseBody::rejected(RejectionCode::Error, "adapter control panicked"),
+            }
+        };
+        if loaded.is_some()
+            && let ResponseBody::Rejected {
+                ref reason,
+                code,
+                ref native,
+                failure,
+            } = decision
+            && k.unreachable().is_none()
+            && !(code == RejectionCode::Busy && self.features().retry_held_on_busy)
+        {
+            let id = request.request_id().unwrap_or_default().to_owned();
+            let mut frame = FrameBody::new(
+                "queue/refused",
+                native
+                    .clone()
+                    .unwrap_or_else(|| json!({"code":code,"reason":reason})),
+                vec![EventBody::InputDropped {
+                    request_id: Some(id.clone()),
+                    input_id: body.input().and_then(|i| i.carries.first()).cloned(),
+                    reason: InputDrop::RuntimeRefused,
+                    failure,
+                    message: Some(reason.clone()),
+                }],
+            );
+            frame.response_to = Some(id);
+            k.frame(frame);
+        }
+        if let Some(span) = self.0.driver.response_span(&body, &decision) {
+            let reply = k.respond_at(
+                request.request_id().unwrap_or_default(),
+                decision,
+                RecordAt::span(span),
+            );
+            ControlOutcome::from_records(request, reply)
+        } else {
+            k.finish(request, decision)
+        }
+    }
+    async fn decide(
+        &self,
+        request: &RawEvent,
+        body: &RequestBody,
+        before: &AgentStatus,
+        loaded: Option<&[LoadedImage]>,
+    ) -> Result<ResponseBody> {
+        let features = self.features();
+        let busy = before.busy() || self.0.driver.pending_native_work();
+        let unsupported = || {
+            Ok(ResponseBody::rejected(
+                RejectionCode::Unsupported,
+                "this session does not support this control",
+            ))
+        };
+        match body {
+            RequestBody::Prompt(i) if busy && loaded.is_none() => {
+                return Ok(self
+                    .0
+                    .driver
+                    .duplicate_prompt(i)
+                    .await?
+                    .unwrap_or_else(|| ResponseBody::rejected(RejectionCode::Busy, "busy")));
+            }
+            RequestBody::Steer(_) if !features.steer => return unsupported(),
+            RequestBody::Steer(_) | RequestBody::Abort if !busy => {
+                return Ok(ResponseBody::rejected(
+                    RejectionCode::NoActiveTurn,
+                    "no active turn",
+                ));
+            }
+            RequestBody::Withdraw { input_id } if !features.native_queue => {
+                return Ok(withdraw_held(&mut self.0.held.lock(), input_id));
+            }
+            RequestBody::Withdraw { .. } if !self.can_withdraw() => return unsupported(),
+            RequestBody::StopTask { .. } if !features.stop_task => return unsupported(),
+            RequestBody::GoalSet { .. } | RequestBody::GoalRead | RequestBody::GoalClear
+                if !features.goals =>
+            {
+                return unsupported();
+            }
+            RequestBody::Compact { .. } if !features.compact => return unsupported(),
+            RequestBody::Compact { .. } if busy && !features.compact_while_running => {
+                return Ok(ResponseBody::rejected(RejectionCode::Busy, "busy"));
+            }
+            _ => {}
+        }
+        if let Some(images) = loaded {
+            return self.0.driver.dispatch(request, body, images).await;
+        }
+        let images = if let Some(input) = body.input() {
+            load_images(&input.images, self.capabilities().images).await?
+        } else {
+            vec![]
+        };
+        if let Some(blocked) = self.0.kernel.unreachable() {
+            return Ok(blocked);
+        }
+        // Image loading and reentrant observers can span a turn boundary. A
+        // steer or abort identifies the turn active when the request was logged.
+        if matches!(body, RequestBody::Steer(_) | RequestBody::Abort)
+            && self.0.last_turn_end.load(Ordering::Acquire) > request.seq
+        {
+            return Ok(ResponseBody::rejected(
+                RejectionCode::NoActiveTurn,
+                "the target turn already ended",
+            ));
+        }
+        if let RequestBody::Queue(input) = body
+            && !features.native_queue
+        {
+            let mut held = self.0.held.lock();
+            let pos = held.partition_point(|h| h.seq < request.seq);
+            held.insert(
+                pos,
+                QueuedInput {
+                    seq: request.seq,
+                    input: input.clone(),
+                    images,
+                    retry_after: None,
+                },
+            );
+            return Ok(ResponseBody::queued());
+        }
+        self.0.driver.dispatch(request, body, &images).await
+    }
+    async fn drain_one(&self) {
+        let k = &self.0.kernel;
+        let mut next = {
+            let _gate = self.0.queue_gate.lock().await;
+            if k.unreachable().is_some() {
+                self.0.held.lock().clear();
+                return;
+            }
+            if let Some(ty) = self.0.driver.take_interrupted_queue() {
+                let dropped = std::mem::take(&mut *self.0.held.lock());
+                for item in dropped {
+                    k.frame(FrameBody::new(
+                        ty,
+                        Value::Null,
+                        vec![EventBody::InputDropped {
+                            input_id: item.input.input_id,
+                            request_id: None,
+                            reason: InputDrop::TurnInterrupted,
+                            failure: None,
+                            message: None,
+                        }],
+                    ));
+                }
+                return;
+            }
+            if k.native_busy() || self.0.driver.pending_native_work() {
+                return;
+            }
+            let mut held = self.0.held.lock();
+            if held
+                .front()
+                .and_then(|h| h.retry_after)
+                .is_some_and(|n| self.0.last_turn_end.load(Ordering::Acquire) <= n)
+            {
+                return;
+            }
+            let Some(next) = held.pop_front() else { return };
+            next
+        };
+        let mut input = next.input.clone();
+        input.carries = input.input_id.take().into_iter().collect();
+        input.admission = self
+            .features()
+            .native_admission
+            .then_some(InputAdmission::Native);
+        let outcome = self
+            .issue(RequestBody::Prompt(input), Some(&next.images))
+            .await;
+        // A native steer can start between the prior end and this prompt.
+        // Wait for its boundary before retrying, even if other controls wake us.
+        if self.features().retry_held_on_busy
+            && outcome.code == Some(RejectionCode::Busy)
+            && k.unreachable().is_none()
+        {
+            next.retry_after = Some(outcome.request.seq);
+            self.0.held.lock().push_front(next)
+        }
+    }
+    async fn query(&self, query: SessionQuery) -> Result<Option<Value>> {
+        if self.0.kernel.unreachable().is_some() && query != SessionQuery::NativeSessionFile {
+            return Ok(None);
+        }
+        let supported = match query {
+            SessionQuery::Resources => self.features().resources,
+            SessionQuery::LastModelRequest => self.features().last_model_request,
+            SessionQuery::ContextBreakdown => self.features().context_breakdown,
+            SessionQuery::NativeSessionFile => self.features().native_session_file,
+        };
+        if !supported {
+            return Err(Error::unsupported(
+                format!("{query:?}"),
+                "query not supported by this session",
+            ));
+        }
+        let redactor = self.0.kernel.redactor();
+        let mut result = self
+            .0
+            .driver
+            .query(query)
+            .await
+            .map_err(|e| redactor.error(e))?;
+        if let Some(value) = &mut result {
+            redactor.value(value);
+        }
+        Ok(result)
+    }
+    pub async fn resources(&self) -> Result<Option<SessionResources>> {
+        self.query(SessionQuery::Resources)
+            .await?
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(Into::into)
+    }
+    pub async fn native_session_file(&self) -> Result<Option<PathBuf>> {
+        self.query(SessionQuery::NativeSessionFile)
+            .await?
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(Into::into)
+    }
+    pub async fn last_model_request(&self) -> Result<Option<Value>> {
+        self.query(SessionQuery::LastModelRequest).await
+    }
+    pub async fn context_breakdown(&self) -> Result<Option<Value>> {
+        self.query(SessionQuery::ContextBreakdown).await
+    }
+    pub async fn answer_question(
+        &self,
+        request_id: &str,
+        answer: UserQuestionAnswer,
+    ) -> AnswerQuestionOutcome {
+        let reject = |code: &str, reason: &str| AnswerQuestionOutcome::Rejected {
+            request_id: request_id.into(),
+            code: code.into(),
+            reason: reason.into(),
+        };
+        if !self.features().user_questions {
+            return reject("unsupported", "user questions require host mode");
+        }
+        if let Some(ResponseBody::Rejected { code, reason, .. }) = self.0.kernel.unreachable() {
+            return reject(code.as_str(), &reason);
+        }
+        let mut pending = None;
+        for r in self.records() {
+            if matches!(&r.record,Record::Request{direction:RequestDirection::ToApp,id,..} if id==request_id)
+            {
+                pending = Some(RecordAt::at(&r))
+            }
+            if (r.response().is_some() && r.request_id() == Some(request_id))
+                || r.events().iter().any(
+                    |e| matches!(e,EventBody::AppRequestCancelled{request_id:id} if id==request_id),
+                )
+            {
+                return reject("already_resolved", "question was already resolved");
+            }
+        }
+        let Some(at) = pending else {
+            return reject("unknown_request", "question is unknown");
+        };
+        if !self.0.answered.lock().insert(request_id.into()) {
+            return reject("already_resolved", "question already answered");
+        }
+        match self.0.driver.answer(request_id, answer).await {
+            Ok(native) => {
+                let response =
+                    self.0
+                        .kernel
+                        .respond_at(request_id, ResponseBody::Answered { native }, at);
+                AnswerQuestionOutcome::Answered {
+                    request_id: request_id.into(),
+                    seq: response.seq,
+                    response,
+                }
+            }
+            Err(e) => {
+                self.0.answered.lock().remove(request_id);
+                reject("error", &self.0.kernel.redactor().text(&e.to_string()))
+            }
+        }
+    }
+    pub async fn dispose(&self) -> Result<()> {
+        let mut rx = {
+            let mut slot = self.0.dispose.lock();
+            slot.get_or_insert_with(|| {
+                let (tx, rx) = watch::channel(None);
+                let session = self.clone();
+                tokio::spawn(async move {
+                    let result = session
+                        .close()
+                        .await
+                        .map_err(|e| session.0.kernel.redactor().text(&e.to_string()));
+                    tx.send_replace(Some(result));
+                });
+                rx
+            })
+            .clone()
+        };
+        let result = rx
+            .wait_for(Option::is_some)
+            .await
+            .map_err(|_| Error::protocol("disposal stopped without an outcome"))?
+            .clone();
+        result
+            .unwrap_or_else(|| Err("disposal stopped".into()))
+            .map_err(Error::protocol)
+    }
+    async fn close(&self) -> Result<()> {
+        let k = &self.0.kernel;
+        let already_exited = matches!(
+            k.unreachable(),
+            Some(ResponseBody::Rejected {
+                code: RejectionCode::RuntimeExited,
+                ..
+            })
+        );
+        let request = k.request(RequestBody::Dispose);
+        self.0.held.lock().clear();
+        self.0.shutdown.cancel();
+        if already_exited {
+            k.finish(request.clone(), ResponseBody::accepted());
+        }
+        let closed = self.0.driver.close().await;
+        if !already_exited
+            && !matches!(
+                k.unreachable(),
+                Some(ResponseBody::Rejected {
+                    code: RejectionCode::RuntimeExited,
+                    ..
+                })
+            )
+        {
+            match &closed {
+                Ok(Some(body)) => {
+                    k.finish(request, body.clone());
+                }
+                Ok(None) => {
+                    k.finish(request, ResponseBody::accepted());
+                }
+                Err(err) => {
+                    k.finish(
+                        request,
+                        ResponseBody::rejected(RejectionCode::Error, err.to_string()),
+                    );
+                }
+            }
+        }
+        closed.map(|_| ())
+    }
+}
