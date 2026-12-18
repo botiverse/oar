@@ -713,8 +713,16 @@ contract is therefore: persist
 `Session.events()` (or a voyage log when the native frames matter), keep
 `runtime` plus `Session.id`, resume natively.
 
-**Not decided here:** listing a runtime's stored session ids without their
-contents is a smaller, separate question and stays open.
+**Originally not decided here:** listing a runtime's stored session ids without their
+contents was a smaller, separate question.
+
+**Resolved for driver-native discovery (2026-12-18, #631):** the common
+`Session` contract still gains no history readback, but a runtime's own entry
+point may expose native session discovery with that runtime's fields and
+pagination. The first implementation is `experimentalCodexListThreads` on
+`@botiverse/oar/runtimes/codex`: it calls `thread/list` without resuming a
+thread, and its result can supply `SessionOptions.resume` directly. This is an
+explicit binding to Codex, not a provider-independent listing schema.
 
 **What would reopen it:** a host whose sessions are created outside it (by
 the vendor CLI directly) and that must render them, or a runtime landscape

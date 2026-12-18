@@ -735,6 +735,44 @@ or translate these controls into text commands for other runtimes.
 [unit/replay regression](../../tests/codex/codex-goals.test.ts),
 [native regression](../../sea-trial/vendor/codex-goals.vendor.test.ts).
 
+### Native thread discovery
+
+`experimentalCodexListThreads(installation, options?)`, exported from
+`@botiverse/oar/runtimes/codex`, calls Codex's native `thread/list` on a fresh,
+bounded app-server connection. It does not resume a thread or start a model
+turn. The `id` in each returned native thread can be passed directly to
+`codexRuntime.session(installation, { resume: id, ... })`.
+
+```ts
+import { codexRuntime, experimentalCodexListThreads } from "@botiverse/oar/runtimes/codex";
+
+const installation = await codexRuntime.installation();
+if (installation?.kind === "available") {
+  const page = await experimentalCodexListThreads(installation, {
+    cwd: process.cwd(), limit: 20, useStateDbOnly: true,
+    env: { CODEX_HOME: process.env.CODEX_HOME ?? null },
+  });
+  if (page.kind === "ok") {
+    for (const thread of page.data) console.log(thread.id, thread.name ?? thread.preview);
+  }
+}
+```
+
+Options retain the native filters, sorting, source kinds and opaque cursors;
+one call returns one page and never follows `nextCursor` implicitly. `env`
+selects the same `CODEX_HOME` as a session, and `timeoutMs` bounds startup,
+the query and cleanup (default 15 seconds). A non-executable installation or
+an app-server without the endpoint returns `kind: "unsupported"`; malformed
+responses and transport failures reject. Native fields not yet known to OAR
+are retained. Values matching explicit environment credentials are redacted.
+
+The list contains persisted threads, not every empty in-memory thread. As with
+the native API, `useStateDbOnly: true` reads indexed metadata without scanning
+JSONL rollouts for repairs. An empty page is not proof that no rollout exists;
+see [the native store caveat](#threadlist-can-return-a-well-formed-empty-page-over-a-populated-database).
+The list's `turns` arrays are not history hydration. Native transcript reading
+remains a separate driver-specific operation, not common `Session.events()`.
+
 ### Observation, children, and history
 
 Codex 0.171.0 reported the resolved child model on the parent's
@@ -746,9 +784,10 @@ the latter notification does arrive, its `thread.id` scopes its optional
 the current selection. The root open reply already supplies root selection.
 The collaboration tool's input model describes a request. [Codex creation item](https://github.com/openai/codex/blob/ccf9be8cc458bd6b8336fe84d68d8893f2691a5e/codex-rs/app-server-protocol/src/protocol/v2/item.rs#L484-L494)
 
-**Mapped:** native thread read/list operations expose stored state, and
-resume can return history; OAR exposes none of those and does not hydrate the
-stream from the resume or fork result (`thread/fork` is mapped as
+**Mapped:** native thread discovery is available separately as
+[`experimentalCodexListThreads`](#native-thread-discovery); resume can return
+history, but OAR does not hydrate the live stream from the resume or fork
+result (`thread/fork` is mapped as
 [`SessionOptions.fork`](#connection-session-creation-and-resume)). Every notification enters the stream verbatim
 (`native` is the params object) with a session-local `seq`, ingress
 `receivedAt`, and the native turn id as `spanId`; `rawEvents(observer,
