@@ -79,23 +79,8 @@ fn recorded_pi_events() {
 }
 #[tokio::test]
 async fn bottega_retries_busy_only_after_the_next_native_turn() {
-    let script = include_str!("../../../tests/bottega/bottega-queue-race.test.ts")
-        .split("await writeScriptedBottega(`")
-        .nth(1)
-        .unwrap()
-        .split("`);")
-        .next()
-        .unwrap()
-        .replace("\\\\n", "\\n");
     let d = tempfile::tempdir().unwrap();
-    let file = d.path().join("bottega.mjs");
-    std::fs::write(&file, script).unwrap();
-    let exe = executable(
-        d.path(),
-        "engine",
-        &format!("exec node '{}' \"$@\"", file.display()),
-    );
-    let ins = Installation::executable(exe, Some("0.3.1".into()));
+    let ins = local_fixture(d.path(), "bottega-queue-race.mjs", "0.3.1");
     let s = bottega_runtime()
         .session(&ins, SessionOptions::new(d.path()))
         .await
@@ -138,4 +123,41 @@ async fn bottega_retries_busy_only_after_the_next_native_turn() {
             .any(|e| matches!(e, EventBody::InputDropped { .. }))
     );
     s.dispose().await.unwrap();
+}
+
+#[tokio::test]
+async fn bottega_attributes_in_flight_control_loss_to_runtime_exit() {
+    for method in ["prompt", "steer", "cancel"] {
+        let d = tempfile::tempdir().unwrap();
+        let ins = local_fixture(d.path(), "bottega-queue-race.mjs", "0.3.1");
+        let s = bottega_runtime()
+            .session(
+                &ins,
+                SessionOptions::new(d.path()).env("OAR_FIXTURE_EXIT_ON", method),
+            )
+            .await
+            .unwrap();
+        let attempt = async {
+            if method == "prompt" {
+                return s.prompt("exit").await.unwrap();
+            }
+            let mut events = s.events(None).unwrap();
+            s.prompt("hold").await.unwrap().ensure_accepted().unwrap();
+            while let Some(event) = events.recv().await {
+                if matches!(event.body, EventBody::TurnActive { .. }) {
+                    break;
+                }
+            }
+            if method == "cancel" {
+                s.abort().await.unwrap()
+            } else {
+                s.steer("exit").await.unwrap()
+            }
+        };
+        let reply = tokio::time::timeout(std::time::Duration::from_secs(5), attempt)
+            .await
+            .unwrap();
+        assert_eq!(reply.code, Some(RejectionCode::RuntimeExited), "{method}");
+        s.dispose().await.unwrap();
+    }
 }
