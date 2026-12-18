@@ -39,7 +39,7 @@ pub(super) enum Extractor {
 impl Extractor {
     pub fn locate(env: &Environment) -> Option<Self> {
         if cfg!(windows)
-            && let Some(path) = ["powershell", "pwsh"]
+            && let Some(path) = ["pwsh", "powershell"]
                 .iter()
                 .find_map(|s| resolve_bin(Path::new(s), env))
         {
@@ -65,8 +65,16 @@ impl Extractor {
                 let mut env = env.clone();
                 env.insert("OAR_ZIP_SRC".into(), Some(from.display().to_string()));
                 env.insert("OAR_ZIP_DST".into(), Some(to.display().to_string()));
-                Launch::new(ps).env(&env).args(["-NoProfile","-NonInteractive","-Command",
-                    "Expand-Archive -LiteralPath $env:OAR_ZIP_SRC -DestinationPath $env:OAR_ZIP_DST -ErrorAction Stop"])
+                Launch::new(ps).env(&env).args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    concat!(
+                        "$ProgressPreference = 'SilentlyContinue'; ",
+                        "Expand-Archive -LiteralPath $env:OAR_ZIP_SRC ",
+                        "-DestinationPath $env:OAR_ZIP_DST -Force -ErrorAction Stop"
+                    ),
+                ])
             }
         }
     }
@@ -80,6 +88,9 @@ pub(super) fn node_in(bin: &Path) -> PathBuf {
     bin.join(if cfg!(windows) { "node.exe" } else { "node" })
 }
 fn layout(root: &Path, version: Version) -> Option<Toolchain> {
+    if !root.symlink_metadata().ok()?.is_dir() {
+        return None;
+    }
     let bin = if cfg!(windows) {
         root.to_owned()
     } else {
@@ -164,20 +175,51 @@ pub(super) async fn launcher_bin(
     npm: &Path,
     node: &Toolchain,
     policy: Policy,
-    exec: &Execution<'_>,
+    env: &Environment,
+    budget: Duration,
 ) -> PathBuf {
     if let Some(bin) = bound_bin(npm, None)
         && bin != node.bin
-        && let Some(actual) = version(
-            &node_in(&bin),
-            &exec.env,
-            exec.remaining().min(Duration::from_secs(5)),
-        )
-        .await
+        && let Some(actual) = version(&node_in(&bin), env, budget.min(Duration::from_secs(5))).await
         && actual > node.version
         && policy.accepts(&actual)
     {
         return bin;
     }
     node.bin.clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn powershell_expansion_suppresses_progress_and_keeps_paths_out_of_the_script() {
+        let from = Path::new("OAR's [archive].zip");
+        let to = Path::new("OAR's [destination]");
+        let launch =
+            Extractor::PowerShell("powershell".into()).launch(from, to, &Environment::new());
+        assert_eq!(launch.env["OAR_ZIP_SRC"].as_deref(), from.to_str());
+        assert_eq!(launch.env["OAR_ZIP_DST"].as_deref(), to.to_str());
+        let command = launch.args.last().unwrap();
+        assert!(command.starts_with("$ProgressPreference = 'SilentlyContinue'; Expand-Archive"));
+        assert!(command.contains("-LiteralPath $env:OAR_ZIP_SRC"));
+        assert!(command.contains("-DestinationPath $env:OAR_ZIP_DST -Force -ErrorAction Stop"));
+        assert!(!command.contains("OAR's"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn prefer_pwsh_and_keep_a_windows_powershell_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut env = Environment::new();
+        env.insert("Path".into(), Some(dir.path().display().to_string()));
+        for name in ["powershell.exe", "pwsh.exe"] {
+            fs::write(dir.path().join(name), "").unwrap();
+            let Some(Extractor::PowerShell(path)) = Extractor::locate(&env) else {
+                panic!("no PowerShell");
+            };
+            assert!(path.file_name().unwrap().eq_ignore_ascii_case(name));
+        }
+    }
 }

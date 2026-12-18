@@ -32,8 +32,12 @@ pub(crate) async fn pi_upgrade(
     }
 
     let policy = Policy::for_runtime("pi");
-    let mut selected = node::installed(&data.join("toolchains/node"), policy).map(|tool| tool.bin);
-    if selected.is_none() {
+    let selected = if let Some(tool) = node::installed(&data.join("toolchains/node"), policy) {
+        // sync() updates every launcher in the prefix, including CLIs with
+        // stricter version floors than Pi.
+        Some(node::launcher_bin(&npm, &tool, policy, env, limit).await)
+    } else {
+        let mut selected = None;
         let deadline = Instant::now() + limit.min(Duration::from_secs(10));
         let bound = node::bound_bin(&npm, real.as_deref());
         let system =
@@ -52,7 +56,8 @@ pub(crate) async fn pi_upgrade(
                 break;
             }
         }
-    }
+        selected
+    };
     let prefix = npm.join("packages");
     if let Some(bin) = selected {
         configure(env, &bin, &prefix)?;

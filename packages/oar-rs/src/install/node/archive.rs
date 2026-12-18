@@ -61,6 +61,10 @@ fn download_error(_: impl std::fmt::Display) -> Run {
         "could not download the Node.js release or checksums",
     )
 }
+fn redirect_allowed(url: &reqwest::Url, hops: usize) -> bool {
+    hops <= 10 && url.scheme() == "https" && url.username().is_empty() && url.password().is_none()
+}
+
 async fn download(
     exec: &Execution<'_>,
     policy: Policy,
@@ -74,7 +78,13 @@ async fn download(
         )
     })?;
     let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if redirect_allowed(attempt.url(), attempt.previous().len()) {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }))
         .build()
         .map_err(download_error)?;
     let fetch = |name: &str| {
@@ -209,12 +219,141 @@ pub(in crate::install) async fn bootstrap(
         return Err(invalid());
     }
     let destination = root.join(format!("node-v{}", release.version));
-    // Another install may have published the same verified release. Never
-    // recursively delete or replace an existing user-controlled directory.
-    if let Err(err) = fs::rename(&from, &destination)
-        && layout(&destination, release.version.clone()).is_none()
-    {
-        return Err(io_error(err));
+    publish(&from, &destination, release.version).map_err(io_error)
+}
+
+// Windows cannot rename a directory onto even an empty directory. Move
+// interrupted installs aside on the same volume. Preserve nonempty leftovers
+// rather than recursively deleting files we did not create.
+fn publish(from: &Path, destination: &Path, version: Version) -> std::io::Result<Toolchain> {
+    let existing = || layout(destination, version.clone());
+    let mut backup = None;
+    match destination.symlink_metadata() {
+        Ok(metadata) => {
+            if !metadata.is_dir() {
+                return Err(std::io::ErrorKind::AlreadyExists.into());
+            }
+            if let Some(tool) = existing() {
+                return Ok(tool);
+            }
+            let stale =
+                destination.with_file_name(format!(".incomplete-node-v{version}-{}", new_id()));
+            match fs::rename(destination, &stale) {
+                Ok(()) => backup = Some(stale),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return existing().ok_or(e),
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
     }
-    layout(&destination, release.version).ok_or_else(invalid)
+
+    // A concurrent installer may have won between inspection and rename.
+    let source = backup
+        .as_deref()
+        .filter(|saved| layout(saved, version.clone()).is_some())
+        .unwrap_or(from);
+    if let Err(e) = fs::rename(source, destination) {
+        if let Some(tool) = existing() {
+            return Ok(tool);
+        }
+        if let Some(saved) = backup {
+            let _ = fs::rename(saved, destination);
+        }
+        return Err(e);
+    }
+    if let Some(saved) = backup {
+        let _ = fs::remove_dir(saved);
+    }
+    existing().ok_or_else(|| std::io::ErrorKind::InvalidData.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allow_up_to_ten_https_cdn_redirects_without_credentials() {
+        let allowed = |url: &str, hops| redirect_allowed(&url.parse().unwrap(), hops);
+        assert!(allowed("https://cdn.example.test/node-v24.zip", 1));
+        assert!(allowed("https://cdn.example.test/node-v24.zip", 10));
+        assert!(!allowed("https://cdn.example.test/node-v24.zip", 11));
+        assert!(!allowed("http://cdn.example.test/node-v24.zip", 1));
+        assert!(!allowed("https://user:password@cdn.example.test/", 1));
+        assert!(!allowed("file:///tmp/node-v24.zip", 1));
+    }
+
+    fn stage(dir: &Path, name: &str) -> PathBuf {
+        let root = dir.join(name);
+        let bin = if cfg!(windows) {
+            root.clone()
+        } else {
+            root.join("bin")
+        };
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(node_in(&bin), name).unwrap();
+        fs::write(bin.join(if cfg!(windows) { "npm.cmd" } else { "npm" }), "").unwrap();
+        root
+    }
+
+    #[test]
+    fn publishing_recovers_empty_and_partial_directories_and_keeps_a_winner() {
+        for partial in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path();
+            let dest = dir.join("node-v24.24.0");
+            fs::create_dir(&dest).unwrap();
+            if partial {
+                fs::write(dest.join("partial"), "keep").unwrap();
+            }
+            let version = Version::new(24, 24, 0);
+            let source = stage(dir, "first");
+            let tool = publish(&source, &dest, version.clone()).unwrap();
+            assert_eq!(fs::read_to_string(node_in(&tool.bin)).unwrap(), "first");
+            let other = stage(dir, "second");
+            let winner = publish(&other, &dest, version).unwrap();
+            assert_eq!(fs::read_to_string(node_in(&winner.bin)).unwrap(), "first");
+            assert!(other.exists());
+            let leftovers: Vec<_> = fs::read_dir(dir)
+                .unwrap()
+                .flatten()
+                .map(|f| f.path())
+                .filter(|p| *p != other && *p != dest)
+                .collect();
+            assert_eq!(leftovers.len(), usize::from(partial));
+            if partial {
+                assert_eq!(
+                    fs::read_to_string(leftovers[0].join("partial")).unwrap(),
+                    "keep"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn publishing_restores_on_failure_and_refuses_unrelated_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let dest = dir.join("node-v24.24.0");
+        fs::create_dir(&dest).unwrap();
+        let version = Version::new(24, 24, 0);
+        assert!(publish(&dir.join("missing"), &dest, version.clone()).is_err());
+        assert!(dest.is_dir());
+        fs::remove_dir(&dest).unwrap();
+        fs::write(&dest, "user file").unwrap();
+        assert!(publish(&stage(dir, "new"), &dest, version).is_err());
+        assert_eq!(fs::read_to_string(dest).unwrap(), "user file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn publishing_never_follows_a_link_to_another_toolchain() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let dest = dir.join("node-v24.24.0");
+        let old = stage(dir, "previous");
+        std::os::unix::fs::symlink(&old, &dest).unwrap();
+        assert!(publish(&stage(dir, "new"), &dest, Version::new(24, 24, 0)).is_err());
+        assert_eq!(fs::read_link(dest).unwrap(), old);
+    }
 }

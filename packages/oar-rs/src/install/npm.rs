@@ -351,7 +351,8 @@ impl Plan {
             .args(args.into_iter().skip(1));
         let run = exec.command(launch, None, true, injected).await?;
         if run.reason.is_none() {
-            let bin = node::launcher_bin(&npm_dir, node, tool.policy, exec).await;
+            let bin =
+                node::launcher_bin(&npm_dir, node, tool.policy, &exec.env, exec.remaining()).await;
             bind(&npm_dir, &bin)?;
         }
         Ok(run)

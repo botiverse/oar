@@ -110,8 +110,10 @@ async fn only_verified_archives_run_and_managed_cli_is_discoverable() {
         assert!(events.lock().is_empty());
         let (origin, size, server) = distribution(root, valid).await;
         if valid {
-            // A previously interrupted attempt left an empty directory.
-            fs::create_dir_all(data.join("toolchains/node/node-v24.24.0")).unwrap();
+            // A previously interrupted attempt left a partial tree.
+            let partial = data.join("toolchains/node/node-v24.24.0/bin");
+            fs::create_dir_all(&partial).unwrap();
+            fs::write(partial.join("node"), "incomplete").unwrap();
         }
         tool.dist = origin;
         let run = execute(
@@ -200,6 +202,7 @@ async fn existing_launchers_keep_the_newer_compatible_node_during_install_and_up
     executable(&older.join("node"), "echo v22.19.0");
     executable(&path.join("node"), "echo v18.0.0");
     executable(&packages.join("bin/pi"), "node --version");
+    executable(&packages.join("bin/dsh"), "node --version");
     bind(&npm, &recent).unwrap();
     let alias = path.join("pi");
     symlink(npm.join("bin/pi"), &alias).unwrap();
@@ -234,6 +237,19 @@ async fn existing_launchers_keep_the_newer_compatible_node_during_install_and_up
     let run = execute(method, &steps, recipe, &opts, Duration::from_secs(10)).await;
     assert!(run.reason.is_none(), "{}", run.command.output);
     assert_eq!(node::bound_bin(&npm, None), Some(recent.clone()));
+    let mut no_toolchain = opts.env.clone();
+    let original = pi_upgrade(&alias, &mut no_toolchain, Duration::from_secs(5))
+        .await
+        .unwrap()
+        .unwrap();
+    original.sync().unwrap();
+    assert_eq!(node::bound_bin(&npm, None), Some(recent.clone()));
+
+    // Pi also accepts this older managed release, but dsh requires >=24.22.3.
+    let managed = data.join("toolchains/node/node-v22.19.0/bin");
+    fs::create_dir_all(&managed).unwrap();
+    executable(&managed.join("node"), "echo v22.19.0");
+    executable(&managed.join("npm"), "exit 0");
     let mut update = opts.env.clone();
     let binding = pi_upgrade(&alias, &mut update, Duration::from_secs(5))
         .await
@@ -245,7 +261,7 @@ async fn existing_launchers_keep_the_newer_compatible_node_during_install_and_up
         Some(recent.clone())
     );
     binding.sync().unwrap();
-    for name in ["pi", "codebuddy"] {
+    for name in ["pi", "codebuddy", "dsh"] {
         let out = Launch::new(npm.join("bin").join(name))
             .env(&opts.env)
             .capture(Duration::from_secs(5), None)
