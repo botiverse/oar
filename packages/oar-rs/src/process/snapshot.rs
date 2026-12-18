@@ -332,3 +332,10 @@ mod tests {
         assert!(snapshot.turn_targets(root, &Table::default()).is_err());
     }
 }
+
+#[cfg(all(test, unix))]
+impl Table {
+    pub(super) fn contains(&self, pid: u32) -> bool {
+        self.0.contains_key(&pid)
+    }
+}

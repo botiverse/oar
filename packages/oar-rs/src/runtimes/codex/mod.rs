@@ -895,7 +895,7 @@ impl SessionAdapter for Driver {
         }
     }
     async fn close(&self) -> Result<Option<ResponseBody>> {
-        let active = self.realtime.active();
+        let active = self.realtime.active() || !self.live.lock().turns.is_empty();
         self.realtime.exited("session disposed");
         if active {
             self.wire.stop()

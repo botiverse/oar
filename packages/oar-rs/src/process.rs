@@ -273,6 +273,8 @@ pub(crate) enum Message {
     Line(String),
     Exit(Exit),
 }
+#[cfg(unix)]
+mod guardian;
 pub(crate) mod snapshot;
 pub(crate) struct Process {
     pub(crate) pid: u32,
@@ -281,6 +283,9 @@ pub(crate) struct Process {
     exit: watch::Receiver<Option<Exit>>,
     #[cfg(unix)]
     family: Arc<snapshot::family::Family>,
+    #[cfg(unix)]
+    guardian: Arc<guardian::Guardian>,
+    terminate: CancellationToken,
 }
 impl Drop for Process {
     fn drop(&mut self) {
@@ -347,8 +352,14 @@ impl Process {
         let cancel = CancellationToken::new();
         #[cfg(unix)]
         let family = Arc::new(snapshot::family::Family::default());
+        #[cfg(unix)]
+        let guardian = Arc::new(guardian::Guardian::start(pid, &stdin));
+        let terminate = CancellationToken::new();
         let own = Arc::new(Self {
             pid,
+            #[cfg(unix)]
+            guardian: guardian.clone(),
+            terminate: terminate.clone(),
             stdin: tokio::sync::Mutex::new(Some(stdin)),
             cancel: cancel.clone(),
             exit,
@@ -362,9 +373,24 @@ impl Process {
             let mut lines = FramedRead::new(stdout, LinesCodec::new_with_max_length(FRAME_LIMIT));
             let mut eof = false;
             let mut failure = None;
+            let mut terminating = false;
             let status = loop {
                 tokio::select! {
-                    _=cancel.cancelled()=>{group.kill();let _=child.start_kill();break child.wait().await}
+                    _ = cancel.cancelled() => {
+                        // Snapshot before signalling: reparenting loses the evidence
+                        // needed to identify helpers outside the runtime group.
+                        #[cfg(unix)]
+                        family.capture(pid).await;
+                        group.kill();
+                        let _ = child.start_kill();
+                        break child.wait().await
+                    }
+                    _ = terminate.cancelled(), if !terminating => {
+                        terminating = true;
+                        #[cfg(unix)]
+                        family.capture(pid).await;
+                        group.terminate();
+                    }
                     line=lines.next(),if !eof=>match line{
                         Some(Ok(line))=>if !line.trim().is_empty()&&send.send(Message::Line(line)).is_err(){cancel.cancel()},
                         Some(Err(_))=>{failure=Some("invalid or oversized runtime frame".into());cancel.cancel()},
@@ -375,21 +401,26 @@ impl Process {
                 }
             };
             group.kill();
-            if !eof && !cancel.is_cancelled() {
-                let _ = timeout(Duration::from_millis(500), async {
+            let deadline = tokio::time::Instant::now() + PIPE_CLOSE;
+            if !eof
+                && !cancel.is_cancelled()
+                && tokio::time::timeout_at(deadline, async {
                     while let Some(Ok(line)) = lines.next().await {
                         if !line.trim().is_empty() && send.send(Message::Line(line)).is_err() {
                             break;
                         }
                     }
                 })
-                .await;
-            }
-            if timeout(Duration::from_millis(500), &mut drain)
                 .await
                 .is_err()
             {
-                drain.abort()
+                failure.get_or_insert_with(|| HELD_PIPES.into());
+            }
+            drop(lines);
+            if tokio::time::timeout_at(deadline, &mut drain).await.is_err() {
+                drain.abort();
+                let _ = drain.await;
+                failure.get_or_insert_with(|| HELD_PIPES.into());
             }
             let code = status.ok().and_then(|s| s.code());
             let reason = failure.or_else(|| {
@@ -406,6 +437,8 @@ impl Process {
                     Some(reason.map_or_else(|| suffix.clone(), |msg| format!("{msg}. {suffix}")))
                 }
             };
+            #[cfg(unix)]
+            guardian.release().await;
             let result = Exit { code, reason };
             let _ = send.send(Message::Exit(result.clone()));
             done.send_replace(Some(result));
@@ -443,16 +476,9 @@ impl Process {
         }
     }
     pub async fn terminate(&self) -> Result<Exit> {
-        #[cfg(unix)]
-        if !self.exited() && self.pid > 1 && self.pid <= i32::MAX as u32 {
-            use nix::{
-                sys::signal::{Signal, killpg},
-                unistd::Pid,
-            };
-            let _ = killpg(Pid::from_raw(self.pid as i32), Signal::SIGTERM);
-            if let Ok(Some(exit)) = timeout(Duration::from_secs(1), self.wait()).await {
-                return Ok(exit);
-            }
+        self.terminate.cancel();
+        if let Ok(Some(exit)) = timeout(Duration::from_secs(2), self.wait()).await {
+            return Ok(exit);
         }
         self.stop();
         self.close().await
@@ -468,16 +494,23 @@ impl Process {
         if let Some(exit) = done.borrow().clone() {
             return Ok(exit);
         }
-        if let Ok(mut stdin) = self.stdin.try_lock() {
-            stdin.take();
+        if !self.cancel.is_cancelled() {
+            self.capture_descendants().await;
+            #[cfg(unix)]
+            self.guardian.close_input().await;
+            if let Ok(mut stdin) = self.stdin.try_lock() {
+                stdin.take();
+            }
+            if timeout(Duration::from_millis(800), done.wait_for(Option::is_some))
+                .await
+                .is_err()
+            {
+                self.stop();
+            }
         }
-        if timeout(Duration::from_millis(800), done.wait_for(Option::is_some))
-            .await
-            .is_err()
-        {
-            self.stop()
-        }
-        let result = timeout(Duration::from_secs(3), done.wait_for(Option::is_some))
+        // Capture, bounded pipe drains and identity revalidation each have
+        // their own limits. Leave time for confirmed descendant shutdown.
+        let result = timeout(Duration::from_secs(5), done.wait_for(Option::is_some))
             .await
             .map_err(|_| Error::timeout("child termination"))?
             .map_err(|_| Error::protocol("child monitor stopped"))?
