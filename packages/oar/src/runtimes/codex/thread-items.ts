@@ -84,7 +84,7 @@ async function listThreadItems(installation: AvailableInstallation, options: Cod
     timeoutName: "Codex thread item listing",
     failureMessage: "Failed to list Codex thread items",
   }, options, projectCodexThreadItemList);
-  return outcome.kind === "ok" ? { kind: "ok", ...outcome.value } : outcome;
+  return outcome.kind === "ok" ? { ...outcome.value, kind: "ok" } : outcome;
 }
 
 /** Page native items across a Codex thread or one turn through `thread/items/list`, without resuming it. */

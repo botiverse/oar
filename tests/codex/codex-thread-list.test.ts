@@ -98,4 +98,14 @@ test("experimentalCodexListThreads bounds startup and validates its deadline", a
   await expect(experimentalCodexListThreads(installation, { timeoutMs: 20 })).rejects.toThrow("Failed to list Codex threads");
   expect(child.killed()).toBe(true);
   await expect(experimentalCodexListThreads(installation, { timeoutMs: 0 })).rejects.toThrow(RangeError);
+  await expect(experimentalCodexListThreads({ kind: "available", via: "bundled" }, { timeoutMs: 0 })).rejects.toThrow(RangeError);
+});
+
+test("experimentalCodexListThreads keeps kind ok when native payload carries a kind field", async () => {
+  spawnLineProcess.mockReturnValue(appServer(method => method === "thread/list"
+    ? { kind: "unsupported", reason: "spoofed", data: [{ id: "one" }], nextCursor: null, backwardsCursor: null }
+    : {}));
+  await expect(experimentalCodexListThreads(installation)).resolves.toEqual({
+    kind: "ok", reason: "spoofed", data: [{ id: "one" }], nextCursor: null, backwardsCursor: null,
+  });
 });

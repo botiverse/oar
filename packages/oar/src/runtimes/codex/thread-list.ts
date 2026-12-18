@@ -128,7 +128,7 @@ async function listThreads(installation: AvailableInstallation, options?: CodexT
     timeoutName: "Codex thread listing",
     failureMessage: "Failed to list Codex threads",
   }, options, projectCodexThreadList);
-  return outcome.kind === "ok" ? { kind: "ok", ...outcome.value } : outcome;
+  return outcome.kind === "ok" ? { ...outcome.value, kind: "ok" } : outcome;
 }
 
 /** List persisted Codex threads through native `thread/list`, without resuming them. */
