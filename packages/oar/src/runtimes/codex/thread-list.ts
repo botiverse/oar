@@ -79,7 +79,7 @@ function isCursor(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
-function projectCodexNativeTurn(value: unknown): CodexNativeTurn {
+export function projectCodexNativeTurn(value: unknown): CodexNativeTurn {
   const turn = asRecord(value);
   if (turn === null || typeof turn.id !== "string") {
     throw new TypeError("Codex returned a turn without an id");
