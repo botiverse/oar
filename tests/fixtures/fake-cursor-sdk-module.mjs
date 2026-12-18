@@ -1,4 +1,4 @@
-/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-argument, typescript/no-unsafe-return, typescript/strict-boolean-expressions, typescript/explicit-function-return-type, eslint/max-classes-per-file -- Standalone untyped module a cursor child imports. */
+/* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-argument, typescript/no-unsafe-return, typescript/strict-boolean-expressions, typescript/explicit-function-return-type, eslint/max-classes-per-file, eslint/max-statements, eslint/max-lines -- Standalone untyped module a cursor child imports. */
 import { execSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
