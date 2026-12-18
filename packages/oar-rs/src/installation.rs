@@ -124,6 +124,13 @@ pub(crate) fn env_value(env: &Environment, key: &str) -> Option<OsString> {
         None => std::env::var_os(key),
     }
 }
+/// Apply an override before passing a case-sensitive Environment to Command.
+/// Windows folds names, so a later "Path" entry could otherwise mask "PATH".
+pub(crate) fn set_env_value(env: &mut Environment, key: &str, value: String) {
+    #[cfg(windows)]
+    env.retain(|name, _| !name.eq_ignore_ascii_case(key));
+    env.insert(key.to_owned(), Some(value));
+}
 /// A missing home must never turn a user-level path into a workspace path.
 pub(crate) fn home(env: &Environment) -> Result<PathBuf> {
     let absolute = |p: &PathBuf| p.is_absolute();

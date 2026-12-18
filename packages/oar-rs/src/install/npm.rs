@@ -87,12 +87,9 @@ fn configured(env: &Environment, key: &str) -> bool {
         .any(|k| k.eq_ignore_ascii_case(key) && env_value(env, &k).is_some_and(|s| !s.is_empty()))
 }
 fn set(env: &mut Environment, key: &str, value: &str) {
-    if cfg!(windows) {
-        env.retain(|k, _| !k.eq_ignore_ascii_case(key));
-    } else {
-        env.insert(key.to_ascii_lowercase(), Some(value.to_owned()));
-    }
-    env.insert(key.to_owned(), Some(value.to_owned()));
+    #[cfg(not(windows))]
+    env.insert(key.to_ascii_lowercase(), Some(value.to_owned()));
+    crate::installation::set_env_value(env, key, value.to_owned());
 }
 
 pub(super) async fn prepare(
@@ -267,10 +264,7 @@ fn configure(env: &mut Environment, bin: &Path, prefix: &Path) -> Result<()> {
         .chain(std::env::split_paths(&path).filter(|p| p.is_absolute()));
     let merged =
         std::env::join_paths(paths).map_err(|_| Error::invalid("invalid Node.js bin directory"))?;
-    if cfg!(windows) {
-        env.retain(|k, _| !k.eq_ignore_ascii_case("PATH"));
-    }
-    env.insert("PATH".into(), Some(merged.to_string_lossy().into_owned()));
+    crate::installation::set_env_value(env, "PATH", merged.to_string_lossy().into_owned());
     set(env, "NPM_CONFIG_PREFIX", &prefix.to_string_lossy());
     Ok(())
 }

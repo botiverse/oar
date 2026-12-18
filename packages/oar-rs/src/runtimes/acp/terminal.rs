@@ -137,12 +137,10 @@ impl Terminals {
         }
         let mut env = self.env.clone();
         for var in list(&p["env"]) {
-            env.insert(
-                key(var, "name").into(),
-                Some(
-                    text(var, "value")
-                        .ok_or_else(|| Error::invalid("invalid terminal environment"))?,
-                ),
+            crate::installation::set_env_value(
+                &mut env,
+                key(var, "name"),
+                text(var, "value").ok_or_else(|| Error::invalid("invalid terminal environment"))?,
             );
         }
         let launch = if self.shell && p.get("args").is_none() {
@@ -297,6 +295,49 @@ mod tests {
                 .contains("probe diagnostic")
         );
         t.handle("terminal/release", &p).await.unwrap();
+        t.dispose().await.unwrap();
+    }
+}
+
+#[cfg(test)]
+mod environment_tests {
+    use super::*;
+
+    #[test]
+    fn print_terminal_path() {
+        if std::env::var_os("OAR_TEST_TERMINAL_ENV").is_some() {
+            println!("terminal-path={}", std::env::var("PATH").unwrap());
+        }
+    }
+
+    #[tokio::test]
+    async fn terminal_override_wins_over_inherited_mixed_case_key() {
+        let o = SessionOptions::new(std::env::current_dir().unwrap())
+            .env("Path", "inherited")
+            .env("OAR_TEST_TERMINAL_ENV", "1");
+        let t = Terminals::new(&o, false);
+        let created = t.create(&json!({
+            "sessionId":"s", "command":std::env::current_exe().unwrap(),
+            "args":["--exact","runtimes::acp::terminal::environment_tests::print_terminal_path","--nocapture"],
+            "env":[{"name":"PATH","value":"from-acp"}]
+        })).unwrap();
+        let params = json!({"sessionId":"s","terminalId":created["terminalId"]});
+        let status = tokio::time::timeout(
+            Duration::from_secs(5),
+            t.handle("terminal/waitForExit", &params),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(status["exitCode"], 0);
+        let report = t.handle("terminal/output", &params).await.unwrap();
+        assert!(
+            report["output"]
+                .as_str()
+                .unwrap()
+                .contains("terminal-path=from-acp"),
+            "{report}"
+        );
         t.dispose().await.unwrap();
     }
 }

@@ -114,13 +114,14 @@ pub(in crate::account) fn suppress(
         return Err(unavailable());
     }
     if !matches!(id, "antigravity" | "kimi" | "devin") {
-        launch.env.insert(
-            "BROWSER".into(),
-            Some(if id == "qoder" {
+        crate::installation::set_env_value(
+            &mut launch.env,
+            "BROWSER",
+            if id == "qoder" {
                 "www-browser".into()
             } else {
                 browser_noop(q)
-            }),
+            },
         );
         return Ok(None);
     }
@@ -165,9 +166,10 @@ pub(in crate::account) fn suppress(
             .chain(std::env::split_paths(&path).filter(|v| !v.as_os_str().is_empty())),
     )
     .map_err(|_| unavailable())?;
-    launch.env.insert(
-        "PATH".into(),
-        Some(paths.into_string().map_err(|_| unavailable())?),
+    crate::installation::set_env_value(
+        &mut launch.env,
+        "PATH",
+        paths.into_string().map_err(|_| unavailable())?,
     );
     if id == "devin" {
         launch.env.insert(
@@ -506,6 +508,39 @@ impl Flow<'_> {
                     io.write(format!("{code}{end}").as_bytes()).await?;state.received=true;
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn browser_shim_precedes_the_callers_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().display().to_string();
+        let key = if cfg!(windows) { "Path" } else { "PATH" };
+        let mut q = QueryOptions::new(dir.path()).env(key, &home);
+        if !cfg!(windows) {
+            q = q.env("Path", "unrelated");
+        }
+        let mut launch = Launch::new("kimi").env(&q.env);
+        let temp = suppress("kimi", &mut launch, &q).unwrap().unwrap();
+        let path = env_value(&launch.env, "PATH").unwrap();
+        let parts: Vec<_> = std::env::split_paths(&path).collect();
+        assert_eq!(
+            parts,
+            [
+                temp.path().canonicalize().unwrap(),
+                dir.path().to_path_buf()
+            ]
+        );
+        if cfg!(windows) {
+            assert!(!launch.env.contains_key("Path"));
+            assert!(parts[0].join("powershell.exe").is_file());
+        } else {
+            assert_eq!(launch.env["Path"].as_deref(), Some("unrelated"));
         }
     }
 }
