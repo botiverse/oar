@@ -300,7 +300,8 @@ export interface SessionOptions {
    * Permission requests from the agent. Omitted keeps the runtime's existing
    * unattended behavior and is supplied again on resume or fork. `host` holds
    * requests for `Session.answerApproval`; `decline` starts a non-bypass mode
-   * and selects the unique native `reject_once` option automatically.
+   * that denies permission-gated actions without saving a grant, answering any
+   * native request with its unique `reject_once` option or `cancelled`.
    */
   readonly approvals?: "host" | "decline";
 }
