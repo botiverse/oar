@@ -11,7 +11,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
-    process::{Child, ChildStdin, Command},
+    process::{ChildStdin, Command},
     sync::{mpsc, watch},
     time::timeout,
 };
@@ -19,6 +19,15 @@ use tokio_util::{
     codec::{FramedRead, LinesCodec},
     sync::CancellationToken,
 };
+
+#[cfg(not(windows))]
+use tokio::process::Child;
+#[cfg(windows)]
+mod windows_job;
+#[cfg(windows)]
+use windows_job::Child;
+#[cfg(any(windows, test))]
+mod windows_shim;
 
 const QUERY_LIMIT: usize = 8 * 1024 * 1024;
 const ERROR_TAIL: usize = 8192;
@@ -66,8 +75,8 @@ impl Launch {
         self
     }
     pub fn command(&self) -> Result<Command> {
-        let mut c = Command::new(&self.program);
-        if self.args.iter().any(|s| s.contains('\0'))
+        if self.program.as_os_str().is_empty()
+            || self.args.iter().any(|s| s.contains('\0'))
             || self.env.iter().any(|(k, v)| {
                 k.is_empty()
                     || k.contains(['=', '\0'])
@@ -76,6 +85,10 @@ impl Launch {
         {
             return Err(Error::invalid("invalid launch arguments or environment"));
         }
+        #[cfg(windows)]
+        let mut c = windows_shim::command(self)?;
+        #[cfg(not(windows))]
+        let mut c = Command::new(&self.program);
         if self.clean {
             c.env_clear();
         }
@@ -99,7 +112,20 @@ impl Launch {
         Ok(c)
     }
     pub(crate) fn spawn(&self) -> Result<(Child, OwnedGroup)> {
-        let child = self.command()?.spawn().map_err(|e| {
+        self.spawn_command(self.command()?)
+    }
+    fn spawn_command(&self, command: Command) -> Result<(Child, OwnedGroup)> {
+        #[cfg(windows)]
+        let result = windows_job::spawn(command);
+        #[cfg(not(windows))]
+        let result = {
+            let mut command = command;
+            command.spawn().map(|child| {
+                let group = OwnedGroup { pid: child.id() };
+                (child, group)
+            })
+        };
+        result.map_err(|e| {
             Error::Unavailable(format!(
                 "could not start {} ({})",
                 self.program
@@ -108,9 +134,7 @@ impl Launch {
                     .to_string_lossy(),
                 e.kind()
             ))
-        })?;
-        let group = OwnedGroup { pid: child.id() };
-        Ok((child, group))
+        })
     }
     pub async fn capture(&self, limit: Duration, input: Option<&[u8]>) -> Result<Output> {
         let (mut child, mut group) = self.spawn()?;
@@ -196,7 +220,10 @@ pub(crate) struct Output {
 }
 /// Only signal groups we created, never a PID supplied by a provider.
 pub(crate) struct OwnedGroup {
+    #[cfg(not(windows))]
     pid: Option<u32>,
+    #[cfg(windows)]
+    job: Option<process_wrap::tokio::JobObjectHandle>,
 }
 impl OwnedGroup {
     /// Graceful terminal/kill. Keep ownership for release or forced disposal.
@@ -213,6 +240,11 @@ impl OwnedGroup {
         self.kill();
     }
     pub(crate) fn kill(&mut self) {
+        #[cfg(windows)]
+        if let Some(job) = self.job.take() {
+            let _ = job.terminate(1);
+        }
+        #[cfg(not(windows))]
         if let Some(id) = self.pid.take() {
             #[cfg(unix)]
             {
@@ -223,14 +255,6 @@ impl OwnedGroup {
                 if id > 1 && id <= i32::MAX as u32 {
                     let _ = killpg(Pid::from_raw(id as i32), Signal::SIGKILL);
                 }
-            }
-            #[cfg(windows)]
-            {
-                let _ = std::process::Command::new("taskkill.exe")
-                    .args(["/T", "/F", "/PID", &id.to_string()])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
             }
         }
     }
@@ -568,8 +592,7 @@ impl Launch {
     ) -> Result<IsolatedOutput> {
         let mut command = self.command()?;
         command.stdin(input.map_or_else(Stdio::null, Stdio::from));
-        let mut child = command.spawn()?;
-        let mut group = OwnedGroup { pid: child.id() };
+        let (mut child, mut group) = self.spawn_command(command)?;
         let stdout = child.stdout.take().unwrap();
         let stderr = child.stderr.take().unwrap();
         let wait = async {
