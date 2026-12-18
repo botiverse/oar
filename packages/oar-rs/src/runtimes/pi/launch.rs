@@ -8,7 +8,7 @@ pub(super) struct PiLaunch {
     pub launch: Launch,
     pub temp: tempfile::TempDir,
 }
-pub fn agent_dir(env: &Environment) -> PathBuf {
+pub fn agent_dir(env: &Environment) -> Result<PathBuf> {
     ["OAR_PI_AGENT_DIR", "PI_CODING_AGENT_DIR"]
         .iter()
         .find_map(|k| {
@@ -16,7 +16,7 @@ pub fn agent_dir(env: &Environment) -> PathBuf {
                 .filter(|s| !s.is_empty())
                 .map(PathBuf::from)
         })
-        .unwrap_or_else(|| home(env).join(".pi/agent"))
+        .map_or_else(|| home(env).map(|h| h.join(".pi/agent")), Ok)
 }
 pub fn session_dir(cwd: &Path, agent: &Path) -> Result<PathBuf> {
     let name = std::path::absolute(cwd)?
@@ -142,7 +142,7 @@ pub(super) async fn prepare(
         ));
     }
     setup::check_packages(config, o)?;
-    let agent = std::path::absolute(agent_dir(&o.env))?;
+    let agent = std::path::absolute(agent_dir(&o.env)?)?;
     let sessions = session_dir(&o.cwd, &agent)?;
     let restored = o
         .resume

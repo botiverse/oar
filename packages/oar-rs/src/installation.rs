@@ -124,10 +124,24 @@ pub(crate) fn env_value(env: &Environment, key: &str) -> Option<OsString> {
         None => std::env::var_os(key),
     }
 }
-pub(crate) fn home(env: &Environment) -> PathBuf {
-    env_value(env, if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+/// A missing home must never turn a user-level path into a workspace path.
+pub(crate) fn home(env: &Environment) -> Result<PathBuf> {
+    let absolute = |p: &PathBuf| p.is_absolute();
+    let path = env_value(env, if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .map(PathBuf::from)
-        .unwrap_or_default()
+        .filter(absolute)
+        .or_else(|| std::env::home_dir().filter(absolute));
+    // On Unix home_dir() may itself have returned a relative $HOME.
+    #[cfg(unix)]
+    let path = path.or_else(|| {
+        use nix::unistd::{Uid, User};
+        User::from_uid(Uid::current())
+            .ok()
+            .flatten()
+            .map(|u| u.dir)
+            .filter(absolute)
+    });
+    path.ok_or_else(|| Error::Unavailable("no absolute user home directory".into()))
 }
 pub fn executable_name(id: &str) -> &str {
     match id {
@@ -148,10 +162,29 @@ mod paths;
 pub use paths::*;
 mod cache;
 pub use cache::clear_installation_cache;
+fn search_path(env: &Environment) -> Option<OsString> {
+    let paths = env_value(env, "PATH")?;
+    // An empty PATH entry also names the current directory on POSIX.
+    let mut dirs = std::env::split_paths(&paths)
+        .filter(|p| p.is_absolute())
+        .peekable();
+    dirs.peek()?;
+    std::env::join_paths(dirs).ok()
+}
+fn bare(program: &Path) -> bool {
+    program.file_name() == Some(program.as_os_str())
+}
 pub(crate) fn resolve_bin(program: &Path, env: &Environment) -> Option<PathBuf> {
-    let cwd = std::env::current_dir().ok()?;
-    let paths = env_value(env, "PATH").unwrap_or_default();
-    which::which_in(program, Some(paths), cwd).ok()
+    let paths = if program.is_absolute() {
+        OsString::new()
+    } else if bare(program) {
+        search_path(env)?
+    } else {
+        return None;
+    };
+    which::which_in(program, Some(paths), Path::new(""))
+        .ok()
+        .filter(|p| p.is_absolute())
 }
 fn locate(id: &str, env: &Environment) -> Vec<(PathBuf, Vec<PathBuf>)> {
     if let Some(pinned) = env_value(env, &executable_override(id)).filter(|s| !s.is_empty()) {
@@ -160,16 +193,21 @@ fn locate(id: &str, env: &Environment) -> Vec<(PathBuf, Vec<PathBuf>)> {
             .into_iter()
             .collect();
     }
-    let paths = env_value(env, "PATH").unwrap_or_default();
-    let cwd = std::env::current_dir().unwrap_or_default();
+    let paths = search_path(env);
     let mut result = vec![];
     let mut on_path = |name: &str| {
+        let Some(paths) = paths.as_ref().filter(|_| bare(Path::new(name))) else {
+            return;
+        };
         let mut folders = HashSet::new();
         let mut files = HashSet::new();
-        let mut candidates = which::which_in_all(name, Some(&paths), &cwd)
+        let mut candidates = which::which_in_all(name, Some(paths), Path::new(""))
             .into_iter()
             .flatten()
             .filter(|p| {
+                if !p.is_absolute() {
+                    return false;
+                }
                 let parent = p.parent().unwrap_or(p);
                 folders.insert(parent.canonicalize().unwrap_or_else(|_| parent.to_owned()))
                     && files.insert(p.canonicalize().unwrap_or_else(|_| p.clone()))
@@ -487,4 +525,59 @@ async fn uncached(
         version,
         shadowed,
     })
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn user_scoped_discovery_never_uses_the_workspace_as_home() {
+        let mut o = SessionOptions::new(tempfile::tempdir().unwrap().path())
+            .unset("DSH_HOME")
+            .env("CODEX_INSTALL_DIR", "relative/bin")
+            .env("APPDATA", "relative");
+        let key = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+        for value in [None, Some(""), Some("."), Some("relative")] {
+            o.env.insert(key.into(), value.map(str::to_owned));
+            let base = home(&o.env).unwrap();
+            assert!(base.is_absolute());
+            for id in ["claude", "codex", "dsh", "pi"] {
+                assert!(
+                    executable_candidates(id, &o.env)
+                        .iter()
+                        .all(|p| p.is_absolute())
+                );
+            }
+            assert_eq!(runtimes::dsh::dsh_home(&o).unwrap(), base.join(".dsh"));
+        }
+        assert!(runtimes::dsh::dsh_home(&o.env("DSH_HOME", ".dsh")).is_err());
+    }
+
+    #[test]
+    fn discovery_requires_absolute_directories_and_rejects_relative_overrides() {
+        let mut env = Environment::new();
+        let exe = std::env::current_exe().unwrap();
+        let name = Path::new(exe.file_name().unwrap());
+        env.insert(
+            "PATH".into(),
+            Some(
+                std::env::join_paths([".", "", "bin"])
+                    .unwrap()
+                    .into_string()
+                    .unwrap(),
+            ),
+        );
+        assert!(search_path(&env).is_none());
+        assert!(resolve_bin(name, &env).is_none());
+        assert_eq!(resolve_bin(&exe, &env).unwrap(), exe);
+        let parent = exe.parent().unwrap();
+        env.insert("PATH".into(), Some(parent.display().to_string()));
+        assert_eq!(resolve_bin(name, &env).unwrap(), exe);
+        for dir in [".", "..", "bin"] {
+            assert!(resolve_bin(&Path::new(dir).join(name), &env).is_none());
+        }
+        env.insert("OAR_CLAUDE_BIN".into(), Some("./claude".into()));
+        assert!(locate("claude", &env).is_empty());
+    }
 }

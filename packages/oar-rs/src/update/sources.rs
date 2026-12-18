@@ -181,7 +181,9 @@ async fn claude(real: &str, installed: &str, o: &QueryOptions) -> UpdateCheck {
     {
         return unavailable(PackageManager, "Claude Desktop updates this copy", None);
     }
-    let home = home(&o.env);
+    let Ok(home) = home(&o.env) else {
+        return unavailable(LookupFailed, "no user home directory", None);
+    };
     let config = env_value(&o.env, "CLAUDE_CONFIG_DIR").map(PathBuf::from);
     let mut method = claude_install_method(real, None);
     if method == ClaudeInstallMethod::Unknown {
@@ -270,9 +272,12 @@ pub(super) async fn lookup(
             if real.contains("/Cellar/") {
                 return unavailable(PackageManager, "this copy updates through Homebrew", None);
             }
-            let base = env_value(&o.env, "KIMI_CODE_HOME")
+            let Some(base) = env_value(&o.env, "KIMI_CODE_HOME")
                 .map(PathBuf::from)
-                .unwrap_or_else(|| home(&o.env).join(".kimi-code"));
+                .or_else(|| home(&o.env).ok().map(|h| h.join(".kimi-code")))
+            else {
+                return unavailable(LookupFailed, "no user home directory", None);
+            };
             let region = tokio::fs::read_to_string(base.join("region"))
                 .await
                 .unwrap_or_default();

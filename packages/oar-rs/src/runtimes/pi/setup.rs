@@ -9,7 +9,7 @@ pub(crate) fn environment(env: &Environment) -> Result<Environment> {
     overlay.insert(
         "PI_CODING_AGENT_DIR".into(),
         Some(
-            std::path::absolute(agent_dir(env))?
+            std::path::absolute(agent_dir(env)?)?
                 .to_string_lossy()
                 .into_owned(),
         ),
@@ -119,7 +119,7 @@ pub(super) fn check_packages(config: &PiRuntimeOptions, o: &SessionOptions) -> R
     if config.allow_project_package_install || offline(o) {
         return Ok(());
     }
-    let mut files = vec![agent_dir(&o.env).join("settings.json")];
+    let mut files = vec![agent_dir(&o.env)?.join("settings.json")];
     if config.project_trusted {
         files.push(o.cwd.join(".pi/settings.json"))
     }

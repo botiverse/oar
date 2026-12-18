@@ -4,7 +4,7 @@ Rust 包名为 `oar-rs`，代码中使用 `oar`。本实现对照当前仓库的
 
 ## 离线运行
 
-需要 Rust 1.88 或更新版本、Cargo 和可编译 SQLite 的 C 工具链。在仓库根目录执行以下命令。
+需要 Rust 1.88 或更新版本和 Cargo。只有启用 `dsh-sqlite` 时才会编译内置 SQLite，需要相应的 C 工具链。在仓库根目录执行以下命令。
 
 ```sh
 cd packages/oar-rs
@@ -58,7 +58,7 @@ Rust 库和命令行工具的构建、启动都不需要 Node.js。发布包不�
 - Pi 使用 `pi --mode rpc`，通过 `OAR_PI_BIN` 选择可执行文件。未接入 Pi JavaScript SDK，不支持依赖该 SDK 或扩展的提供商注册表、宿主 MCP 注册、用户配置排除和请求捕获。
 - Bottega 使用 `OAR_BOTTEGA_BIN` 或宿主明确指定的子进程命令。
 - Cursor 只接受宿主实现的 Rust `CursorSdk` 接口。Pi Durable 通过 `DurableHarness` 连接宿主的持久化服务。
-- DSH 默认关闭。宿主需将 `OAR_DSH_BRIDGE` 指向可信的协议 v1 插件绝对路径，插件及其依赖由宿主负责。
+- DSH 默认关闭。编译时加上 `--features dsh-sqlite`，宿主需将 `OAR_DSH_BRIDGE` 指向可信的协议 v1 插件绝对路径，插件及其依赖由宿主负责。
 
 **请注意 Codex 权限。** 上游兼容默认值包含 `approvalPolicy = "never"` 和 `danger-full-access`。可设置 `OAR_CODEX_SANDBOX=read-only`，或设置 `SessionOptions::native_permissions` 为 `Some("inherit".into())` 继承厂商权限策略。仅在可信的目录运行代理。
 
@@ -72,7 +72,7 @@ Rust 库和命令行工具的构建、启动都不需要 Node.js。发布包不�
 
 ```sh
 cargo test --locked --test standalone
-cargo test --locked --all-targets
+cargo test --locked --all-features --all-targets
 cargo test --locked --doc
 ```
 

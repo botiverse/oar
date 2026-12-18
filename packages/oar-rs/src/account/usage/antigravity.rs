@@ -189,9 +189,13 @@ pub(in crate::account) async fn email(q: &QueryOptions) -> Option<String> {
         if !authoritative(q).await {
             return None;
         }
-        let data = read_json(home(&q.env).join(".gemini/antigravity-cli/antigravity-oauth-token"))
-            .await
-            .ok()??;
+        let data = read_json(
+            home(&q.env)
+                .ok()?
+                .join(".gemini/antigravity-cli/antigravity-oauth-token"),
+        )
+        .await
+        .ok()??;
         project_antigravity_token_email(&data)
     }
     #[cfg(not(target_os = "linux"))]
@@ -201,9 +205,13 @@ pub(in crate::account) async fn email(q: &QueryOptions) -> Option<String> {
     }
 }
 pub(in crate::account) async fn plan(ins: &Installation, q: &QueryOptions) -> Option<String> {
-    let state = read_json(home(&q.env).join(".gemini/antigravity-cli/cache/acp-auth-state.json"))
-        .await
-        .ok()??;
+    let state = read_json(
+        home(&q.env)
+            .ok()?
+            .join(".gemini/antigravity-cli/cache/acp-auth-state.json"),
+    )
+    .await
+    .ok()??;
     let persisted = key(&state, "methodId");
     let mut launch = status::acp_auth_launch("antigravity", ins, q).ok()?;
     antigravity_env(&mut launch);

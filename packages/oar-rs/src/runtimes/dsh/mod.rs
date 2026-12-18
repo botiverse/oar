@@ -1,7 +1,9 @@
 //! DeepSeek Harness. The vendor's Cordis plugin runs inside DSH. The
 //! protocol, launch profile, lifecycle and observations are managed here.
+#[cfg(feature = "dsh-sqlite")]
+use super::wire::{Codec, WireOptions};
 use super::{
-    wire::{Codec, NativeError, Wire, WireOptions},
+    wire::{NativeError, Wire},
     *,
 };
 use crate::{EventBody as E, process::Launch};
@@ -84,6 +86,7 @@ pub async fn open(
             "DSH uses an isolated process",
         ));
     }
+    bridge_path(&o.env)?;
     let version = version(ins, &o).await?;
     if !version_at_least(Some(&version), "0.2.1-rc.5") {
         return Err(Error::RuntimeFailure {

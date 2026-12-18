@@ -281,11 +281,15 @@ async fn open(
         return Err(Refusal::Unsupported(UnsupportedReset::UnsupportedPlatform));
     }
     if needs_consent_check {
-        let settings = read_json(dir(q, "CLAUDE_CONFIG_DIR", "").join(".claude.json"))
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        let settings = read_json(
+            dir(q, "CLAUDE_CONFIG_DIR", "")
+                .map_err(|_| Refusal::Unsupported(UnsupportedReset::ConsentRequired))?
+                .join(".claude.json"),
+        )
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
         if settings["cachedGrowthBookFeatures"]["tengu_cedar_ember"]["enabled"] != true {
             return Err(Refusal::Unsupported(UnsupportedReset::ConsentRequired));
         }

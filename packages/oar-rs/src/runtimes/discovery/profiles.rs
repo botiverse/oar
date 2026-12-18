@@ -284,8 +284,9 @@ pub(crate) async fn cleanup(id: &str, w: &Wire, init: &Value, sid: &str) {
         .await;
 }
 pub(crate) fn default_state(o: &SessionOptions) -> bool {
-    installation::env_value(&o.env, "GEMINI_HOME")
-        .is_none_or(|v| v.is_empty() || v == installation::home(&o.env).join(".gemini"))
+    installation::env_value(&o.env, "GEMINI_HOME").is_none_or(|v| {
+        v.is_empty() || installation::home(&o.env).is_ok_and(|h| v == h.join(".gemini"))
+    })
 }
 pub(crate) async fn clean_conversation(
     ins: &Installation,

@@ -179,9 +179,10 @@ impl Runtime {
         }
         match self.id.as_str() {
             "pi" => runtimes::pi::probe(self, o).await,
-            "dsh" if runtimes::dsh::bridge_path(&o.env).is_err() => Ok(Installation::missing(
-                "DSH requires a host-provided OAR_DSH_BRIDGE",
-            )),
+            "dsh" => match runtimes::dsh::bridge_path(&o.env) {
+                Err(e) => Ok(Installation::missing(e.to_string())),
+                Ok(_) => probe_installation("dsh", o).await,
+            },
             "bottega" => runtimes::bottega::probe(self, o).await,
             "pi-durable" | "cursor" => Ok(Installation::missing(format!(
                 "{} requires a host-provided SDK",

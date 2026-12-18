@@ -278,7 +278,7 @@ pub async fn create_opencode_provider_auth(
         return Err(Error::invalid("Invalid OpenCode provider timeout"));
     }
     let mut options = o.clone();
-    options.query.cwd = home(&options.query.env);
+    options.query.cwd = home(&options.query.env)?;
     if options
         .query
         .run(

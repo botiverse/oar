@@ -47,6 +47,7 @@ async fn qwen_skill_query_refusals_are_safe() {
         assert!(!v.to_string().contains("PRIVATE"));
     }
 }
+#[cfg(feature = "dsh-sqlite")]
 #[tokio::test]
 async fn dsh_exposes_only_skill_metadata() {
     let d = tempfile::tempdir().unwrap();

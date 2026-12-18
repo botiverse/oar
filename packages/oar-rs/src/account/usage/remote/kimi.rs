@@ -255,7 +255,7 @@ pub(super) async fn usage(ins: &Installation, q: &QueryOptions) -> Result<Snapsh
     {
         return Ok(Snapshot::unsupported(Unsupported::UnsupportedAuthStorage));
     }
-    let token_file = dir(q, "KIMI_CODE_HOME", ".kimi-code")
+    let token_file = dir(q, "KIMI_CODE_HOME", ".kimi-code")?
         .join("credentials")
         .join(format!("{slot}.json"));
     let Some(record) = read_json(&token_file).await? else {

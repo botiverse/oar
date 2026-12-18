@@ -118,7 +118,7 @@ fn stored(sealed: &str, secret: &str) -> Result<Account> {
     })
 }
 pub(super) async fn usage(ins: &Installation, q: &QueryOptions) -> Result<Snapshot> {
-    let root = dir(q, "FACTORY_HOME_OVERRIDE", "").join(".factory");
+    let root = dir(q, "FACTORY_HOME_OVERRIDE", "")?.join(".factory");
     let api = setting(q, "FACTORY_API_BASE_URL").unwrap_or_else(|| "https://api.factory.ai".into());
     let account = if let Some(s) = setting(q, "FACTORY_API_KEY") {
         let token = Zeroizing::new(s);

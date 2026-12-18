@@ -17,7 +17,7 @@ fn directory(o: &SessionOptions) -> Result<PathBuf> {
     let base = env_value(&o.env, "XDG_DATA_HOME")
         .filter(|d| !d.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| home(&o.env).join(".local/share"));
+        .map_or_else(|| home(&o.env).map(|h| h.join(".local/share")), Ok)?;
     let absolute = std::path::absolute(o.cwd.join(base).join("opencode"))?;
     let mut normalized = PathBuf::new();
     for component in absolute.components() {

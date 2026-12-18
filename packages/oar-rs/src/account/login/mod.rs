@@ -57,7 +57,10 @@ fn device(url: String, code: String) -> ProviderLoginEvent {
 }
 fn browser_noop(q: &QueryOptions) -> String {
     if cfg!(windows) {
-        dir(q, "SystemRoot", r"C:\Windows")
+        env_value(&q.env, "SystemRoot")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
             .join("System32/hostname.exe")
             .to_string_lossy()
             .into_owned()

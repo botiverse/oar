@@ -106,7 +106,7 @@ pub fn minimax_data_directory(q: &QueryOptions) -> Option<PathBuf> {
     } else {
         format!(".minimax-{profile}")
     };
-    Some(home(&q.env).join(name))
+    Some(home(&q.env).ok()?.join(name))
 }
 fn namespace(root: &Path, region: &str) -> PathBuf {
     root.join("auth/prod").join(region).join(CLIENT)

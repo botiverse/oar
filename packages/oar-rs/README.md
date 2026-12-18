@@ -2,7 +2,7 @@
 
 [中文快速开始](README.zh-CN.md) · [API map](API.md) · [Examples](examples) · [Upstream contracts](../../docs/spec/README.md)
 
-`oar-rs` provides the `oar` Rust library and command-line executable. It targets the contracts and recordings in this checkout of `@botiverse/oar` 0.155.4 (commit `f682de81`). The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. A C compiler is needed for bundled SQLite.
+`oar-rs` provides the `oar` Rust library and command-line executable. It targets the contracts and recordings in this checkout of `@botiverse/oar` 0.155.4 (commit `f682de81`). The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. Only builds with the `dsh-sqlite` feature include bundled SQLite and require a C compiler for it.
 
 ## Try it offline
 
@@ -82,7 +82,7 @@ The [catalog](assets/catalog.json) lists 25 identifiers. Supported operations de
 - **Pi** uses the installed `pi --mode rpc` executable. Set `OAR_PI_BIN` to select a binary. The SDK, JavaScript extensions supplied by OAR, SDK provider registry, host MCP registration, user configuration exclusion and request capture are unavailable. The CLI supports model and command discovery. The separate `create_pi_cli_provider_auth` entry point handles the supported official CLI sign-in flow.
 - **Bottega** uses an installed executable (`OAR_BOTTEGA_BIN`) or an explicit `BottegaChildProcess` recipe. No package prefix is scanned for an SDK.
 - **Cursor** requires an implementation of the Rust `CursorSdk` trait passed to `CursorRuntimeOptions::host`. There is no default Cursor CLI integration.
-- **DSH** requires a host-supplied protocol-v1 Cordis plugin. Set `OAR_DSH_BRIDGE` to an absolute path to a trusted plugin for `dsh_runtime()` or the CLI. The host is responsible for the plugin and any prerequisites. The Rust package ships no plugin.
+- **DSH** requires `--features dsh-sqlite` and a host-supplied protocol-v1 Cordis plugin. Set `OAR_DSH_BRIDGE` to an absolute path to a trusted plugin for `dsh_runtime()` or the CLI. The host is responsible for the plugin and any prerequisites. The Rust package ships no plugin.
 - **Pi Durable** takes an `Arc<dyn DurableHarness>`. The host supplies the durable transaction, subscription, catalog and storage implementation. Disposing a session releases its watch.
 
 ## Command line
@@ -106,7 +106,7 @@ The repository tests use the Rust implementation, upstream recordings, isolated 
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked --all-targets
+cargo test --locked --all-features --all-targets
 cargo test --locked --doc
 cargo doc --locked --no-deps
 cargo run --locked --example offline
@@ -156,7 +156,7 @@ For a direct comparison of session status, turn outcomes, tasks, conversation up
 
 ```sh
 cargo test --locked --test reference_views -- --ignored --nocapture
-cargo test --locked --all-targets -- --include-ignored --test-threads=2
+cargo test --locked --all-features --all-targets -- --include-ignored --test-threads=2
 ```
 
 The [API map](API.md) checks documented import paths. Projection tests compare recorded frames and generated cases against the matching TypeScript implementation. These tests do not certify every vendor release, platform, live account workflow or model. See [reference regeneration](scripts/README.md) for repeatable updates.

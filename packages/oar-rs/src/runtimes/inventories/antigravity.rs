@@ -250,7 +250,7 @@ pub(in crate::runtimes::inventories) async fn antigravity(
     let current = fs::canonicalize(&o.cwd).await?;
     let projects = projects(&current).await;
     let root = projects.first().map(PathBuf::as_path);
-    let home = home(&o.env);
+    let home = home(&o.env)?;
     let config = home.join(".gemini/config");
     let legacy = home.join(".gemini/antigravity-cli");
     let mut scan = Scan {

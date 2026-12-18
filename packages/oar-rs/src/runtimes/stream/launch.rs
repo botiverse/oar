@@ -100,7 +100,7 @@ fn claude_options(o: &SessionOptions, p: &mut Prepared) -> Result<()> {
             .insert("ENABLE_CLAUDEAI_MCP_SERVERS".into(), Some("false".into()));
     }
     if excludes(ConfigurationCategory::Instructions) {
-        let home = home(&o.env);
+        let home = home(&o.env)?;
         let cfg = env_value(&o.env, "CLAUDE_CONFIG_DIR")
             .filter(|p| !p.is_empty())
             .map(PathBuf::from)
@@ -243,7 +243,7 @@ fn qwen_memory(p: &mut Prepared, o: &SessionOptions, ins: &Installation) -> Resu
             Some(save_config(&defaults, &mut p.files)?),
         );
     }
-    let home = home(env);
+    let home = home(env)?;
     let user = env_value(env, "QWEN_HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)

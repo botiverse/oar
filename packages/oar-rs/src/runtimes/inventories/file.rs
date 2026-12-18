@@ -51,7 +51,9 @@ pub(super) async fn header(path: &Path) -> Option<(String, Value)> {
     None
 }
 pub(super) async fn opencode_roots(o: &SessionOptions, major: u64) -> Vec<(PathBuf, SkillScope)> {
-    let home = home(&o.env);
+    let Ok(home) = home(&o.env) else {
+        return vec![];
+    };
     let env = |k: &str| {
         env_value(&o.env, k)
             .filter(|s| !s.is_empty())
@@ -268,7 +270,7 @@ fn id_of(path: &Path) -> Option<String> {
 }
 pub(super) async fn cursor(o: &SessionOptions) -> Result<Snapshot> {
     let mut partial = false;
-    let home = home(&o.env);
+    let home = home(&o.env)?;
     let mut files = direct(o.cwd.join(".cursor/rules"), &mut partial).await;
     for root in [&o.cwd, &home] {
         if root.as_os_str().is_empty() {

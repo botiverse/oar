@@ -324,7 +324,8 @@ pub async fn open(
     o: SessionOptions,
     placement: PlacementRequest,
 ) -> Result<Session> {
-    open_in(ins, o, placement, &state_dir(&Environment::default())).await
+    let dir = state_dir(&o.env)?;
+    open_in(ins, o, placement, &dir).await
 }
 pub async fn open_in(
     ins: &Installation,

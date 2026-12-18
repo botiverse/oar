@@ -111,8 +111,8 @@ pub(crate) async fn npm_prefix(
     }
     Ok(raw.into())
 }
-fn dirs(id: &str, env: &Environment) -> Vec<PathBuf> {
-    let home = home(env);
+fn dirs(id: &str, env: &Environment) -> Result<Vec<PathBuf>> {
+    let home = home(env)?;
     let local = home.join(".local/bin");
     let setting = |k: &str, default: PathBuf| {
         env_value(env, k)
@@ -121,7 +121,7 @@ fn dirs(id: &str, env: &Environment) -> Vec<PathBuf> {
             .unwrap_or(default)
     };
     let data = setting("XDG_DATA_HOME", home.join(".local/share"));
-    match id {
+    Ok(match id {
         "antigravity" => vec![local, home.join(".cache/antigravity")],
         "claude" => vec![
             local,
@@ -170,7 +170,7 @@ fn dirs(id: &str, env: &Environment) -> Vec<PathBuf> {
             data.join("uv/python"),
         ],
         _ => vec![local],
-    }
+    })
 }
 fn refusal(
     reason: InstallUnsupportedReason,
@@ -191,7 +191,7 @@ async fn selection(runtime: &Runtime, o: &InstallOptions) -> Result<Option<Insta
     }
     let variable = executable_override(id);
     let pinned = env_value(&o.env, &variable).is_some_and(|s| !s.is_empty());
-    let official = home(&o.env).join(".local/bin").join(executable_name(id));
+    let official = home(&o.env)?.join(".local/bin").join(executable_name(id));
     if !cfg!(windows)
         && id == "devin"
         && !pinned
@@ -324,7 +324,7 @@ pub(super) async fn make(runtime: &Runtime, o: &InstallOptions) -> Result<Instal
             if let Some(plan) = selection(runtime, o).await? {
                 return Ok(plan);
             }
-            dirs(id, env)
+            dirs(id, env)?
         }
     };
     for dir in paths {

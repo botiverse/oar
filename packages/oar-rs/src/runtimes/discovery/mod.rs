@@ -108,7 +108,7 @@ impl Runtime {
                             "the shared Morph Console cannot use a reader-specific environment",
                         ));
                     }
-                    ListModelsResult::values(morph::models(ins, &morph::state_dir(&o.env)).await?)
+                    ListModelsResult::values(morph::models(ins, &morph::state_dir(&o.env)?).await?)
                 }
                 _ => profiles::catalog(id, ins, &session).await,
             }

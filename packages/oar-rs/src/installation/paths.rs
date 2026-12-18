@@ -2,6 +2,9 @@
 //! the current PATH. These candidates are never executed while enumerating.
 use super::*;
 fn directories(root: &Path) -> Vec<PathBuf> {
+    if !root.is_absolute() {
+        return vec![];
+    }
     std::fs::read_dir(root)
         .into_iter()
         .flatten()
@@ -47,6 +50,9 @@ pub fn claude_desktop_cache_executables(home: &Path) -> Vec<PathBuf> {
     candidates.into_iter().take(3).map(|x| x.2).collect()
 }
 pub fn claude_installed_executable_candidates(home: &Path) -> Vec<PathBuf> {
+    if !home.is_absolute() {
+        return vec![];
+    }
     let mut candidates = vec![home.join(if cfg!(windows) {
         ".local/bin/claude.exe"
     } else {
@@ -73,6 +79,7 @@ fn folder(env: &Environment, key: &str) -> Option<PathBuf> {
     env_value(env, key)
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
 }
 fn bundles(home: &Path, paths: &[&str]) -> Vec<PathBuf> {
     if !cfg!(target_os = "macos") {
@@ -84,6 +91,9 @@ fn bundles(home: &Path, paths: &[&str]) -> Vec<PathBuf> {
         .collect()
 }
 pub fn codex_installed_executable_candidates(home: &Path, env: &Environment) -> Vec<PathBuf> {
+    if !home.is_absolute() {
+        return vec![];
+    }
     if cfg!(windows) {
         let roaming = folder(env, "APPDATA").unwrap_or_else(|| home.join("AppData/Roaming"));
         let mut paths = vec![roaming.join("npm/codex.cmd")];
@@ -139,11 +149,11 @@ pub fn vibe_tool_bin_directories(home: &Path, env: &Environment) -> Vec<PathBuf>
     }
     directories.push(home.join(".local/bin"));
     let mut seen = HashSet::new();
-    directories.retain(|p| seen.insert(p.clone()));
+    directories.retain(|p| p.is_absolute() && seen.insert(p.clone()));
     directories
 }
 pub fn executable_candidates(id: &str, env: &Environment) -> Vec<PathBuf> {
-    let home = home(env);
+    let Ok(home) = home(env) else { return vec![] };
     let configured = |key: &str| folder(env, key);
     let windows = cfg!(windows);
     let local = configured("LOCALAPPDATA").unwrap_or_else(|| home.join("AppData/Local"));
@@ -162,18 +172,18 @@ pub fn executable_candidates(id: &str, env: &Environment) -> Vec<PathBuf> {
         paths.push(dir.join(binary));
     };
     match id {
-        "claude" => return claude_installed_executable_candidates(&home),
-        "codex" => return codex_installed_executable_candidates(&home, env),
+        "claude" => paths.extend(claude_installed_executable_candidates(&home)),
+        "codex" => paths.extend(codex_installed_executable_candidates(&home, env)),
         "antigravity" if windows => add(local.join("agy/bin")),
         "devin" if windows => add(local.join("devin/cli/bin")),
         "dsh" if windows => {
             paths.push(local.join("Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd"))
         }
         "dsh" => {
-            return bundles(
+            paths.extend(bundles(
                 &home,
                 &["DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"],
-            );
+            ));
         }
         "grok" => {
             if let Some(p) = configured("GROK_BIN_DIR") {
@@ -203,9 +213,10 @@ pub fn executable_candidates(id: &str, env: &Environment) -> Vec<PathBuf> {
         "opencode" => add(home.join(".opencode/bin")),
         "pi" => {
             add(local_bin);
-            let agent = runtimes::pi::agent_dir(env);
-            for base in ["bin", "install", "install/bin"] {
-                add(agent.join(base))
+            if let Ok(agent) = runtimes::pi::agent_dir(env) {
+                for base in ["bin", "install", "install/bin"] {
+                    add(agent.join(base))
+                }
             }
         }
         "qwen" if !windows => {

@@ -7,8 +7,8 @@ use reqwest::{Client, Method};
 use std::sync::{LazyLock, Weak};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
-pub fn state_dir(env: &Environment) -> PathBuf {
-    let home = home(env);
+pub fn state_dir(env: &Environment) -> Result<PathBuf> {
+    let home = home(env)?;
     let default = home.join(".morph");
     let expand = |s: &str| {
         if s == "~" {
@@ -25,7 +25,7 @@ pub fn state_dir(env: &Environment) -> PathBuf {
             .filter(|s| !s.is_empty())
     };
     if let Some(s) = var("MISTER_MORPH_FILE_STATE_DIR") {
-        return expand(&s);
+        return Ok(expand(&s));
     }
     let config =
         var("MISTER_MORPH_CONFIG").map_or_else(|| default.join("config.yaml"), |s| expand(&s));
@@ -37,10 +37,10 @@ pub fn state_dir(env: &Environment) -> PathBuf {
         if let Some(m) = pattern.captures(&body)
             && !m[1].trim().is_empty()
         {
-            return expand(m[1].trim());
+            return Ok(expand(m[1].trim()));
         }
     }
-    default
+    Ok(default)
 }
 #[derive(Clone)]
 pub(super) struct Console {

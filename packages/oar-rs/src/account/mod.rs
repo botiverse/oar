@@ -140,11 +140,11 @@ fn inactive(source: &str) -> AuthStatus {
 fn configured(q: &QueryOptions, k: &str) -> bool {
     env_value(&q.env, k).is_some_and(|v| !v.is_empty())
 }
-fn dir(q: &QueryOptions, k: &str, default: &str) -> PathBuf {
+fn dir(q: &QueryOptions, k: &str, default: &str) -> Result<PathBuf> {
     env_value(&q.env, k)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| home(&q.env).join(default))
+        .map_or_else(|| home(&q.env).map(|h| h.join(default)), Ok)
 }
 async fn file(path: impl AsRef<Path>) -> Result<Option<String>> {
     use tokio::io::AsyncReadExt;

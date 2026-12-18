@@ -1,22 +1,29 @@
 use super::*;
 use crate::installation::{env_value, home};
+#[cfg(feature = "dsh-sqlite")]
 use rusqlite::{Connection, ErrorCode};
-use std::path::{Path, PathBuf};
+#[cfg(feature = "dsh-sqlite")]
+use std::path::Path;
+use std::path::PathBuf;
 
-pub fn dsh_home(o: &SessionOptions) -> PathBuf {
-    let user = home(&o.env);
+pub fn dsh_home(o: &SessionOptions) -> Result<PathBuf> {
     let configured = env_value(&o.env, "DSH_HOME")
         .and_then(|v| v.into_string().ok())
         .filter(|s| !s.trim().is_empty());
-    o.cwd.join(match configured.as_deref() {
-        None => user.join(".dsh"),
-        Some("~") => user,
-        Some(v) if v.starts_with("~/") || v.starts_with("~\\") => user.join(&v[2..]),
-        Some(v) => v.into(),
-    })
+    let dir = match configured.as_deref() {
+        None => home(&o.env)?.join(".dsh"),
+        Some("~") => home(&o.env)?,
+        Some(v) if v.starts_with("~/") || v.starts_with("~\\") => home(&o.env)?.join(&v[2..]),
+        Some(v) => PathBuf::from(v),
+    };
+    if !dir.is_absolute() {
+        return Err(Error::invalid("DSH_HOME must be absolute or home-relative"));
+    }
+    Ok(dir)
 }
 // DSH composes a shared profile at startup. Coordinate with all OAR clients,
 // including clients implemented outside Rust, via their SQLite write lock.
+#[cfg(feature = "dsh-sqlite")]
 async fn lock(dir: &Path) -> Result<Connection> {
     let mut mkdir = std::fs::DirBuilder::new();
     mkdir.recursive(true);
@@ -39,8 +46,20 @@ async fn lock(dir: &Path) -> Result<Connection> {
         }
     }
 }
+#[cfg(not(feature = "dsh-sqlite"))]
+fn feature_required() -> Error {
+    Error::unsupported(
+        "dsh",
+        "enable the dsh-sqlite Cargo feature for the DSH profile lock",
+    )
+}
 /// An application may supply its own trusted DSH protocol-v1 plugin.
 /// Never resolve a plugin relative to an agent-controlled working directory.
+#[cfg(not(feature = "dsh-sqlite"))]
+pub(crate) fn bridge_path(_: &Environment) -> Result<PathBuf> {
+    Err(feature_required())
+}
+#[cfg(feature = "dsh-sqlite")]
 pub(crate) fn bridge_path(env: &Environment) -> Result<PathBuf> {
     env_value(env, "OAR_DSH_BRIDGE")
         .map(PathBuf::from)
@@ -49,6 +68,7 @@ pub(crate) fn bridge_path(env: &Environment) -> Result<PathBuf> {
             Error::unsupported("dsh", "set OAR_DSH_BRIDGE to an absolute host plugin file")
         })
 }
+#[cfg(feature = "dsh-sqlite")]
 fn patch(
     path: &Path,
     home: &Path,
@@ -121,13 +141,18 @@ pub(crate) async fn version(ins: &Installation, o: &SessionOptions) -> Result<St
         .map(|v| v.to_string())
         .ok_or_else(|| Error::protocol("DSH did not report its version"))
 }
+#[cfg(not(feature = "dsh-sqlite"))]
+pub(crate) async fn connect(_: &Installation, _: &SessionOptions, _: bool) -> Result<Connected> {
+    Err(feature_required())
+}
+#[cfg(feature = "dsh-sqlite")]
 pub(crate) async fn connect(
     ins: &Installation,
     o: &SessionOptions,
     speech: bool,
 ) -> Result<Connected> {
-    let cwd = dsh_home(o);
     let plugin = bridge_path(&o.env)?;
+    let cwd = dsh_home(o)?;
     let (dir, path) = patch(&plugin, &cwd, speech, o.session_log_upload.is_some())?;
     let lock = tokio::time::timeout(Duration::from_secs(60), lock(&cwd.join("profiles/acp")))
         .await

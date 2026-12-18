@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(all(unix, feature = "dsh-sqlite"))]
 mod common;
 use common::*;
 use oar::*;

@@ -169,7 +169,10 @@ pub async fn read_muse_contributor_mode(o: &QueryOptions) -> Option<bool> {
     } else {
         dir(o, "XDG_CONFIG_HOME", ".config")
     };
-    read_json(root.join("muse/settings.json")).await.ok()??["contributor_mode_enabled"].as_bool()
+    read_json(root.ok()?.join("muse/settings.json"))
+        .await
+        .ok()??["contributor_mode_enabled"]
+        .as_bool()
 }
 pub async fn project_muse_account_state(v: &Value, o: &QueryOptions) -> AuthStatus {
     let origin = source("muse");
@@ -470,11 +473,10 @@ impl Runtime {
 
 pub(super) async fn claude_status(stdout: &str, q: &QueryOptions) -> AuthStatus {
     let mut status = project_claude_auth_status(stdout);
-    let Some(config) = read_json(dir(q, "CLAUDE_CONFIG_DIR", "").join(".claude.json"))
-        .await
-        .ok()
-        .flatten()
-    else {
+    let Ok(base) = dir(q, "CLAUDE_CONFIG_DIR", "") else {
+        return status;
+    };
+    let Some(config) = read_json(base.join(".claude.json")).await.ok().flatten() else {
         return status;
     };
     let a = &config["oauthAccount"];
@@ -524,7 +526,9 @@ pub(super) async fn codex_account_id(account: &mut LoginAccount, q: &QueryOption
     if account.method.as_deref() != Some("chatgpt") {
         return;
     }
-    let base = dir(q, "CODEX_HOME", ".codex");
+    let Ok(base) = dir(q, "CODEX_HOME", ".codex") else {
+        return;
+    };
     let mut configs = vec![base.join("config.toml")];
     let system = if cfg!(windows) {
         env_value(&q.env, "ProgramData").map(|p| PathBuf::from(p).join("OpenAI/Codex"))

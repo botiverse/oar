@@ -55,7 +55,7 @@ pub fn vibe_uses_credential_command(config: &str) -> bool {
         .any(|v| !v.trim().starts_with(']'))
 }
 async fn vibe(q: &QueryOptions, source: &str) -> Result<AuthStatus> {
-    let home = dir(q, "VIBE_HOME", ".vibe");
+    let home = dir(q, "VIBE_HOME", ".vibe")?;
     let label = if configured(q, "VIBE_HOME") {
         "$VIBE_HOME"
     } else {
@@ -137,7 +137,7 @@ async fn is_file(path: &Path) -> Result<bool> {
     }
 }
 async fn qwen(q: &QueryOptions, source: &str) -> Result<AuthStatus> {
-    let home = home(&q.env);
+    let home = home(&q.env)?;
     let config = |s: &str| {
         if s.is_empty() {
             home.join(".qwen")
@@ -298,7 +298,7 @@ async fn qwen(q: &QueryOptions, source: &str) -> Result<AuthStatus> {
         found.insert("GOOGLE_CLOUD_PROJECT: Vertex ADC may use external credentials".into());
     }
     let config = if cfg!(windows) {
-        dir(q, "APPDATA", ".config")
+        dir(q, "APPDATA", ".config")?
     } else {
         home.join(".config")
     };

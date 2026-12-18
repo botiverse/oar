@@ -106,6 +106,7 @@ async fn acp_model_profiles() {
         }
     }
 }
+#[cfg(feature = "dsh-sqlite")]
 #[tokio::test]
 async fn dsh_catalog_and_classification() {
     let d = tempfile::tempdir().unwrap();
