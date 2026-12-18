@@ -770,8 +770,19 @@ The list contains persisted threads, not every empty in-memory thread. As with
 the native API, `useStateDbOnly: true` reads indexed metadata without scanning
 JSONL rollouts for repairs. An empty page is not proof that no rollout exists;
 see [the native store caveat](#threadlist-can-return-a-well-formed-empty-page-over-a-populated-database).
-The list's `turns` arrays are not history hydration. Native transcript reading
-remains a separate driver-specific operation, not common `Session.events()`.
+The list's `turns` arrays are not history hydration.
+
+`experimentalCodexReadThread(installation, { threadId, ... })` reads one native
+thread through `thread/read`, also without resuming it. By default it returns
+metadata with an empty `turns` array. `includeTurns: true` returns the native
+turn and item history in the same `CodexNativeThread` shape; OAR does not
+project those stored items into live events. Codex deprecates full-history
+hydration for paginated threads, so hosts should use this option only when
+they need the complete native history rather than a metadata read.
+
+Both readers retain native fields added by Codex. Native transcript data stays
+outside common `Session.events()` and does not create a second cross-runtime
+history contract.
 
 ### Observation, children, and history
 

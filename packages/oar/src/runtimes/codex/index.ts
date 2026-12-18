@@ -75,7 +75,9 @@ export const codexRuntime = defineRedactedRuntime({
 
 export {
   experimentalCodexListThreads,
+  type CodexNativeItem,
   type CodexNativeThread,
+  type CodexNativeTurn,
   type CodexThreadListOptions,
   type CodexThreadListOutcome,
   type CodexThreadListPage,
@@ -83,6 +85,11 @@ export {
   type CodexThreadSortKey,
   type CodexThreadSourceKind,
 } from "./thread-list.js";
+export {
+  experimentalCodexReadThread,
+  type CodexThreadReadOptions,
+  type CodexThreadReadOutcome,
+} from "./thread-read.js";
 export {
   experimentalCodexRealtime,
   type CodexRealtimeEvent,

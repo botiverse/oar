@@ -718,11 +718,14 @@ contents was a smaller, separate question.
 
 **Resolved for driver-native discovery (2026-12-18, #631):** the common
 `Session` contract still gains no history readback, but a runtime's own entry
-point may expose native session discovery with that runtime's fields and
-pagination. The first implementation is `experimentalCodexListThreads` on
-`@botiverse/oar/runtimes/codex`: it calls `thread/list` without resuming a
-thread, and its result can supply `SessionOptions.resume` directly. This is an
-explicit binding to Codex, not a provider-independent listing schema.
+point may expose native session discovery and reading with that runtime's
+fields and pagination. The first implementations are
+`experimentalCodexListThreads` and `experimentalCodexReadThread` on
+`@botiverse/oar/runtimes/codex`: they call `thread/list` and `thread/read`
+without resuming a thread, and a listed `id` can supply
+`SessionOptions.resume` directly. Native turns and items remain Codex-shaped
+data, never fabricated live `Event`s. This is an explicit binding to Codex,
+not a provider-independent listing or history schema.
 
 **What would reopen it:** a host whose sessions are created outside it (by
 the vendor CLI directly) and that must render them, or a runtime landscape
