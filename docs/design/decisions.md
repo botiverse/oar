@@ -770,6 +770,9 @@ not a provider-independent listing or history schema. For connection-scoped
 methods, `experimentalCodexNative(session).request(...)` uses the live Codex
 connection and records the native request and response. Native mutations are
 the host's responsibility because OAR's projection may not know their effects.
+`experimentalOpencodeListSessions` provides the same native discovery boundary
+for OpenCode through ACP `session/list`, retaining ACP session metadata and
+pagination rather than defining a cross-runtime listing schema.
 
 **What would reopen it:** a host whose sessions are created outside it (by
 the vendor CLI directly) and that must render them, or a runtime landscape

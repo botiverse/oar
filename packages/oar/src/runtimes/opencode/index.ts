@@ -68,4 +68,13 @@ export const opencodeRuntime = defineRedactedRuntime({
 } });
 
 export { createOpencodeProviderAuth, OpencodeProviderAuthError } from "./provider-auth.js";
+export type {
+  OpencodeNativeSession,
+  OpencodeSessionListOptions,
+  OpencodeSessionListOutcome,
+} from "./session-list.js";
+export const experimentalOpencodeListSessions = onFirstCall(async () => {
+  const { experimentalOpencodeListSessions: listSessions } = await import("./session-list.js");
+  return listSessions;
+});
 export type { OpencodeProviderAuth, OpencodeProviderAuthErrorKind, OpencodeProviderAuthOptions } from "./provider-auth.js";

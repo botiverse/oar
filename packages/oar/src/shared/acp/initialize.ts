@@ -6,20 +6,24 @@ import type { AcpOpenObserver, AcpSessionProfile } from "./profile.js";
 import { openDeadline, type OpenSteps } from "./open-steps.js";
 import type { AcpProcess } from "./process.js";
 
+export type AcpInitializeProfile = Pick<AcpSessionProfile, "initializeMeta" | "clientCapabilitiesMeta" | "initializeTimeoutMs" | "requestTimeoutMs" | "selectAuthMethod">;
+export interface AcpInitializeBudget { readonly timeoutMs: number }
+
 export async function initializeAcpConnection(
   process: AcpProcess,
-  profile: AcpSessionProfile,
+  profile: AcpInitializeProfile,
   options: SessionOptions,
   observe: AcpOpenObserver,
-  startedAt?: number, steps?: OpenSteps,
+  startedAt?: number, steps?: OpenSteps, budget?: AcpInitializeBudget,
 ): Promise<JsonRecord> {
+  const timeout = (fallback: number): number => budget?.timeoutMs ?? fallback;
   const meta = profile.initializeMeta?.(options);
   const capabilitiesMeta = profile.clientCapabilitiesMeta?.(options);
   const method = methods.agent.initialize;
   const initialized = await openDeadline(
     process,
     method,
-    profile.initializeTimeoutMs ?? 60_000,
+    timeout(profile.initializeTimeoutMs ?? 60_000),
     (requestOptions) => process.connection.agent.request(method, {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: {
@@ -41,13 +45,13 @@ export async function initializeAcpConnection(
     const authenticated = await openDeadline(
       process,
       authenticate,
-      profile.requestTimeoutMs ?? 15_000,
+      timeout(profile.requestTimeoutMs ?? 15_000),
       (requestOptions) => process.connection.agent.request(
         authenticate,
         { methodId: authMethod },
         requestOptions,
       ),
-      { steps },
+      { steps, ...(budget === undefined ? {} : { startedAt }) },
     );
     observe({ method: authenticate, response: asRecord(authenticated) ?? {} });
   }
