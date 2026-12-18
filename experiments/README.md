@@ -1,5 +1,7 @@
 # experiments
 
+- [Claude live model and effort configuration](claude-live-configure-settings.md) uses a token-free control-channel probe with assertions to compare native acknowledgements with `get_settings.applied` read-backs.
+
 - [Pi live configure persistence](pi-live-configure-settings.ts) verifies on Pi 1.9.0 that embedded SDK setters (default omitted options and `persist: false`) and subprocess RPC `set_model` and `set_thinking_level` leave `settings.json` byte-identical, `setModel` re-reads configured thinking defaults unless re-applied, and explicit `persist: true` writes both model and effort defaults.
 
 - [Codex configure and queue order](codex-configure-queue-order.md) verifies on Codex CLI 0.177.4 with aimock that a mid-turn `thread/settings/update` applies retroactively to an already accepted `thread/queue/add` follow-up.
