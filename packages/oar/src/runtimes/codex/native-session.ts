@@ -1,0 +1,37 @@
+import type { ControlResult, Session } from "../../contracts/session.js";
+import type { JsonRecord } from "../../shared/json.js";
+import type { SessionKernel } from "../../shared/session-kernel.js";
+import type { AppServerClient } from "./app-server-client.js";
+import { codexControlRefusal } from "./refusal.js";
+import { rpcControl } from "./rpc-control.js";
+
+/** A connection-bound native Codex JSON-RPC channel. */
+export interface CodexNativeSession {
+  /** Send one native method on the live session and retain its request and response. */
+  request(method: string, params?: JsonRecord): Promise<ControlResult>;
+}
+
+const codexNativeRegistry = new WeakMap<Session, CodexNativeSession>();
+
+/** Access the native channel of an open Codex session, or null for another runtime. */
+export function experimentalCodexNative(session: Session): CodexNativeSession | null {
+  return codexNativeRegistry.get(session) ?? null;
+}
+
+/** Bind an open Codex session to its existing app-server connection and record stream. */
+export function registerCodexNativeSession(session: Session, kernel: SessionKernel, client: AppServerClient): void {
+  codexNativeRegistry.set(session, {
+    request: async (method: string, params: JsonRecord = {}): Promise<ControlResult> => {
+      if (method.trim().length === 0) { throw new Error("method must not be empty"); }
+      const result = await rpcControl(kernel, client, {
+        body: { kind: "native", type: method, native: params },
+        gate: () => null,
+        method,
+        params: () => params,
+        onReply: (native) => ({ kind: "accepted", native }),
+        onError: (message, native) => codexControlRefusal(message, native),
+      });
+      return result;
+    },
+  });
+}

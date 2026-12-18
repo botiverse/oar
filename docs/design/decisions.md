@@ -725,7 +725,10 @@ fields and pagination. The first implementations are
 without resuming a thread, and a listed `id` can supply
 `SessionOptions.resume` directly. Native turns and items remain Codex-shaped
 data, never fabricated live `Event`s. This is an explicit binding to Codex,
-not a provider-independent listing or history schema.
+not a provider-independent listing or history schema. For connection-scoped
+methods, `experimentalCodexNative(session).request(...)` uses the live Codex
+connection and records the native request and response. Native mutations are
+the host's responsibility because OAR's projection may not know their effects.
 
 **What would reopen it:** a host whose sessions are created outside it (by
 the vendor CLI directly) and that must render them, or a runtime landscape

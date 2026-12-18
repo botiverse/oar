@@ -799,6 +799,36 @@ These native readers retain fields added by Codex. Native transcript data stays
 outside common `Session.events()` and does not create a second cross-runtime
 history contract.
 
+### Session-bound native JSON-RPC
+
+`experimentalCodexNative(session)` returns a `CodexNativeSession` for an open
+Codex session and `null` for another runtime. Its `request(method, params?)`
+sends one JSON-RPC method over that session's existing app-server connection;
+it does not start another process or resume the thread. The returned
+`ControlResult` contains the native result under an accepted response's
+`native` field, or Codex's native error under a rejected response.
+
+```ts
+const native = experimentalCodexNative(session);
+if (native !== null) {
+  const result = await native.request("thread/read", { threadId: session.id });
+  if (result.response.body.kind === "accepted") {
+    console.log(result.response.body.native);
+  }
+}
+```
+
+The request and response enter `Session.records()` in wire order before any
+later notification, with session credential redaction. A disposed or exited
+session rejects new requests without sending them. Connection-scoped methods
+such as `thread/loaded/list` retain their native meaning: an empty page is a
+valid answer, not proof that the current thread does not exist.
+
+This is deliberately a method-level native escape hatch for hosts that already bind to
+Codex. A native mutation can change state OAR's projection does not know; the
+host is responsible for reconciling that state and must not treat a native
+accepted response as an OAR turn outcome.
+
 ### Observation, children, and history
 
 Codex 0.171.0 reported the resolved child model on the parent's
