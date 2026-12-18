@@ -39,9 +39,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       # The integration suite drives local fixture executables written in JS.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "24"
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: rustup toolchain install 1.88.0 --profile minimal
       - run: cargo +1.88.0 check --locked --all-targets --all-features
 
@@ -66,10 +66,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           manifest-path: packages/oar-rs/Cargo.toml
-          arguments: --locked --all-features
+          arguments: --locked --all-features --config packages/oar-rs/deny.toml
           command: check
-          command-arguments: --config packages/oar-rs/deny.toml licenses
+          command-arguments: licenses
