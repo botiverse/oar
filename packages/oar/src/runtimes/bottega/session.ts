@@ -142,7 +142,7 @@ async function open(installation: AvailableInstallation, options: SessionOptions
 
   const send = async (method: string, payload: JsonRecord): Promise<ResponseBody> => {
     try { return { kind: "accepted", native: await control.request(method, payload) }; }
-    catch (error) { return refusalOf(error); }
+    catch (error) { return kernel.unreachable() ?? refusalOf(error); }
   };
   const busy = (): boolean => taken || projection.turnOpen;
   const isPending = (requestId: string): boolean => pending?.request.id === requestId;
