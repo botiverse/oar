@@ -673,3 +673,36 @@ async fn concurrent_dispose_shares_one_attempt_and_retries_failures() {
         assert_eq!(requests, 2);
     }
 }
+
+#[tokio::test]
+async fn disposal_after_process_exit_reports_cleanup_failure_before_retry() {
+    for first in [FirstClose::Error, FirstClose::Panic, FirstClose::Rejected] {
+        let k = SessionKernel::default();
+        let driver = std::sync::Arc::new(RetryClose {
+            calls: Default::default(),
+            first,
+        });
+        let s = Session::from_adapter(k.clone(), Default::default(), driver);
+        k.process_exited(Some(9), None);
+        s.dispose().await.unwrap_err();
+        let records = s.records();
+        assert!(matches!(
+            records.last().unwrap().response(),
+            Some(ResponseBody::Rejected { .. })
+        ));
+        s.dispose().await.unwrap();
+        let records = s.records();
+        let replies: Vec<_> = records.iter().filter_map(|r| r.response()).collect();
+        assert!(
+            matches!(
+                replies.as_slice(),
+                [
+                    ResponseBody::Exited { code: Some(9), .. },
+                    ResponseBody::Rejected { .. },
+                    ResponseBody::Accepted { .. },
+                ]
+            ),
+            "{replies:?}"
+        );
+    }
+}

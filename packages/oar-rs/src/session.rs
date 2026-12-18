@@ -776,15 +776,6 @@ impl Session {
         let request = k.request(RequestBody::Dispose);
         self.0.held.lock().clear();
         self.0.shutdown.cancel();
-        if matches!(
-            k.unreachable(),
-            Some(ResponseBody::Rejected {
-                code: RejectionCode::RuntimeExited,
-                ..
-            })
-        ) {
-            k.finish_dispose(&request, ResponseBody::accepted());
-        }
         let closed = std::panic::AssertUnwindSafe(async { self.0.driver.close().await })
             .catch_unwind()
             .await

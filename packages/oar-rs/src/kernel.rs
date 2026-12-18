@@ -686,6 +686,12 @@ impl SessionKernel {
         if state.pending_dispose.as_deref() != Some(id) {
             return;
         }
+        // Cleanup can be retried after an unsolicited exit. A successful
+        // retry acknowledges disposal without announcing the same exit twice.
+        let body = match body {
+            ResponseBody::Exited { .. } if state.exited => ResponseBody::accepted(),
+            other => other,
+        };
         let mut ready = vec![];
         self.push(
             &mut state,
