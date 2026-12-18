@@ -4,6 +4,8 @@ This experiment checks whether CodeBuddy's ACP client can expose a permission
 request to its host. It uses CodeBuddy 2.191.3 with a fresh temporary HOME and
 a loopback OpenAI-compatible provider. No account, external model service or
 repository file is used. The provider returns a synthetic `Write` tool call.
+The probe also forces `CODEBUDDY_CONFIG_DIR` below that temporary HOME and
+removes any inherited `CODEBUDDY_AUTH_TOKEN`.
 
 Run it with the executable from the official npm package:
 
@@ -30,7 +32,7 @@ in a fresh process.
 | `dontAsk` | 0 | denied | No reverse request reached the host. |
 | `bypassPermissions` | 0 | completed | The tool ran without a host decision. |
 | `grant` | 1 | two completed turns | The first `allow_always` answer was reused for the second call in the same session. |
-| `resume` | 1 | two completed turns | The same permission grant was reused after `session/close`, a new process and `session/load`; the session ID stayed the same. |
+| `resume` | 2 | two completed turns | The session ID stayed the same, but the fresh process emitted a second permission request. The `allow_always` grant was process-scoped in this run. |
 
 The raw request in the `default` case has the following safe shape:
 
