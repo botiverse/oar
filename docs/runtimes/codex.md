@@ -780,7 +780,14 @@ project those stored items into live events. Codex deprecates full-history
 hydration for paginated threads, so hosts should use this option only when
 they need the complete native history rather than a metadata read.
 
-Both readers retain native fields added by Codex. Native transcript data stays
+For bounded history, `experimentalCodexListThreadTurns(installation,
+{ threadId, ... })` calls `thread/turns/list`. It accepts the native `cursor`,
+`limit`, `sortDirection` and `itemsView` (`"notLoaded"`, `"summary"` or
+`"full"`) options and returns one page without following `nextCursor`.
+Pass the cursor to the next call to traverse a large session incrementally;
+use `itemsView: "full"` when the page must include every native item.
+
+These native readers retain fields added by Codex. Native transcript data stays
 outside common `Session.events()` and does not create a second cross-runtime
 history contract.
 
