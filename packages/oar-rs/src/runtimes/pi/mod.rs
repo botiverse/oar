@@ -91,35 +91,39 @@ pub(super) async fn connect(
         }))
     }));
     let wire = Wire::open(launch.launch, options)?;
-    let reply = wire.step("get_state", json!({})).await?;
-    if reply["command"] != "get_state" || !reply["data"].is_object() {
-        return Err(Error::protocol("invalid Pi get_state response"));
-    }
-    let state = reply["data"].clone();
-    if let Some(id) = &o.resume
-        && state["sessionId"] != *id
-    {
-        return Err(Error::SessionNotFound(id.clone()));
-    }
-    if let Some(model) = &o.model
-        && Some(model) != model_id(&state["model"]).as_ref()
-    {
-        return Err(Error::ModelConfirmation(model.clone()));
-    }
-    if let Some(effort) = &o.effort
-        && state["thinkingLevel"] != *effort
-    {
-        return Err(Error::unsupported(
-            "effort",
-            "Pi did not confirm thinking level",
-        ));
-    }
-    Ok(Opened {
-        wire,
-        temp: launch.temp,
-        state,
-        projector,
-    })
+    wire.clone()
+        .startup(async move {
+            let reply = wire.step("get_state", json!({})).await?;
+            if reply["command"] != "get_state" || !reply["data"].is_object() {
+                return Err(Error::protocol("invalid Pi get_state response"));
+            }
+            let state = reply["data"].clone();
+            if let Some(id) = &o.resume
+                && state["sessionId"] != *id
+            {
+                return Err(Error::SessionNotFound(id.clone()));
+            }
+            if let Some(model) = &o.model
+                && Some(model) != model_id(&state["model"]).as_ref()
+            {
+                return Err(Error::ModelConfirmation(model.clone()));
+            }
+            if let Some(effort) = &o.effort
+                && state["thinkingLevel"] != *effort
+            {
+                return Err(Error::unsupported(
+                    "effort",
+                    "Pi did not confirm thinking level",
+                ));
+            }
+            Ok(Opened {
+                wire,
+                temp: launch.temp,
+                state,
+                projector,
+            })
+        })
+        .await
 }
 pub async fn open(
     ins: &Installation,
@@ -148,27 +152,31 @@ pub(crate) async fn configured_open(
         state,
         projector,
     } = connect(&config, ins, &o, false).await?;
-    let id = first_string(&state, &["sessionId"])
-        .ok_or_else(|| Error::protocol("Pi did not supply sessionId"))?;
-    let kernel = wire.kernel(&id, &o);
-    kernel.opened(placement, SessionPlacement::Isolated)?;
-    let live = projector.live.clone();
-    wire.bind(kernel.clone(), projector);
-    let file = text(&state, "sessionFile").map(PathBuf::from);
-    let driver = Driver {
-        wire,
-        live,
-        file,
-        temp: Mutex::new(Some(temp)),
-    };
-    Ok(Session::from_adapter(
-        kernel,
-        SessionCapabilities {
-            images: true,
-            ..Default::default()
-        },
-        Arc::new(driver),
-    ))
+    wire.clone()
+        .startup(async move {
+            let id = first_string(&state, &["sessionId"])
+                .ok_or_else(|| Error::protocol("Pi did not supply sessionId"))?;
+            let kernel = wire.kernel(&id, &o);
+            kernel.opened(placement, SessionPlacement::Isolated)?;
+            let live = projector.live.clone();
+            wire.bind(kernel.clone(), projector);
+            let file = text(&state, "sessionFile").map(PathBuf::from);
+            let driver = Driver {
+                wire,
+                live,
+                file,
+                temp: Mutex::new(Some(temp)),
+            };
+            Ok(Session::from_adapter(
+                kernel,
+                SessionCapabilities {
+                    images: true,
+                    ..Default::default()
+                },
+                Arc::new(driver),
+            ))
+        })
+        .await
 }
 fn send_abort(wire: &Arc<Wire>, live: &Live) {
     let id = new_id();

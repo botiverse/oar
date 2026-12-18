@@ -206,68 +206,74 @@ pub(crate) async fn configured_open(
         }
     }));
     let wire = Wire::open(setup::command(runtime, ins, &o)?.args(["serve"]), options)?;
-    let ready = tokio::time::timeout(Duration::from_secs(15), rx.wait_for(Option::is_some))
-        .await
-        .map_err(|_| Error::timeout("bottega serve ready"))?
-        .map_err(|_| Error::protocol("bottega exited during initialization"))?
-        .unwrap_or(false);
-    if !ready {
-        return Err(Error::protocol("expected Bottega serve protocol 1"));
-    }
-    let method = if o.resume.is_some() { "resume" } else { "open" };
-    let opened = match wire
-        .request(method, params, false, None, Duration::from_secs(60))
-        .await
-    {
-        Err(e) if e.native["code"] == "session_not_found" => {
-            return Err(Error::SessionNotFound(o.resume.clone().unwrap_or_default()));
-        }
-        Err(e) if e.native["code"] == "unsupported_thinking" => {
-            return Err(Error::unsupported("effort", e.message));
-        }
-        Err(e) => return Err(e.into()),
-        Ok(v) => v,
-    };
-    let model = route(&opened);
-    if let Some(want) = &o.model
-        && model.as_ref() != Some(want)
-    {
-        return Err(Error::ModelConfirmation(want.clone()));
-    }
-    if let Some(effort) = &o.effort
-        && opened["thinking"] != *effort
-    {
-        return Err(Error::unsupported(
-            "effort",
-            "Bottega did not confirm thinking level",
-        ));
-    }
-    let id = first_string(&opened, &["sessionId"])
-        .filter(|id| o.resume.as_ref().is_none_or(|s| s == id))
-        .ok_or_else(|| Error::protocol("invalid Bottega session id"))?;
-    let kernel = wire.kernel(&id, &o);
-    kernel.opened(placement, SessionPlacement::Isolated)?;
-    let projection = BottegaProjection {
-        model: model.clone(),
-        ..Default::default()
-    };
-    let live = projection.live.clone();
-    wire.bind(kernel.clone(), projection);
-    let mut ev = vec![];
-    if let Some(model) = model {
-        ev.push(E::Model { model })
-    }
-    if let Some(effort) = text(&opened, "thinking") {
-        ev.push(E::Effort {
-            effort: Some(effort),
+    wire.clone()
+        .startup(async move {
+            let ready = tokio::select! {
+                ready = tokio::time::timeout(Duration::from_secs(15), rx.wait_for(Option::is_some)) => {
+                    ready.map_err(|_| Error::timeout("bottega serve ready"))?
+                        .map_err(|_| Error::protocol("bottega exited during initialization"))?.unwrap_or(false)
+                }
+                _ = wire.exited() => return Err(Error::protocol("bottega exited during initialization")),
+            };
+            if !ready {
+                return Err(Error::protocol("expected Bottega serve protocol 1"));
+            }
+            let method = if o.resume.is_some() { "resume" } else { "open" };
+            let opened = match wire
+                .request(method, params, false, None, Duration::from_secs(60))
+                .await
+            {
+                Err(e) if e.native["code"] == "session_not_found" => {
+                    return Err(Error::SessionNotFound(o.resume.clone().unwrap_or_default()));
+                }
+                Err(e) if e.native["code"] == "unsupported_thinking" => {
+                    return Err(Error::unsupported("effort", e.message));
+                }
+                Err(e) => return Err(e.into()),
+                Ok(v) => v,
+            };
+            let model = route(&opened);
+            if let Some(want) = &o.model
+                && model.as_ref() != Some(want)
+            {
+                return Err(Error::ModelConfirmation(want.clone()));
+            }
+            if let Some(effort) = &o.effort
+                && opened["thinking"] != *effort
+            {
+                return Err(Error::unsupported(
+                    "effort",
+                    "Bottega did not confirm thinking level",
+                ));
+            }
+            let id = first_string(&opened, &["sessionId"])
+                .filter(|id| o.resume.as_ref().is_none_or(|s| s == id))
+                .ok_or_else(|| Error::protocol("invalid Bottega session id"))?;
+            let kernel = wire.kernel(&id, &o);
+            kernel.opened(placement, SessionPlacement::Isolated)?;
+            let projection = BottegaProjection {
+                model: model.clone(),
+                ..Default::default()
+            };
+            let live = projection.live.clone();
+            wire.bind(kernel.clone(), projection);
+            let mut ev = vec![];
+            if let Some(model) = model {
+                ev.push(E::Model { model })
+            }
+            if let Some(effort) = text(&opened, "thinking") {
+                ev.push(E::Effort {
+                    effort: Some(effort),
+                })
+            }
+            kernel.frame(FrameBody::new("bottega/opened", opened, ev));
+            Ok(Session::from_adapter(
+                kernel,
+                SessionCapabilities::default(),
+                Arc::new(Driver { wire, live }),
+            ))
         })
-    }
-    kernel.frame(FrameBody::new("bottega/opened", opened, ev));
-    Ok(Session::from_adapter(
-        kernel,
-        SessionCapabilities::default(),
-        Arc::new(Driver { wire, live }),
-    ))
+        .await
 }
 struct Driver {
     wire: Arc<Wire>,

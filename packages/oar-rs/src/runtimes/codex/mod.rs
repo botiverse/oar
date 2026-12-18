@@ -70,20 +70,24 @@ async fn connect(
         options.question = Some(Arc::new(questions::question))
     }
     let wire = Wire::open(launch, options)?;
-    let params = json!({
-        "clientInfo": {"name": "oar", "version": env!("CARGO_PKG_VERSION")},
-        "capabilities": {"experimentalApi": true}
-    });
-    let init = wire.call("initialize", params).await?;
-    wire.notify("initialized", json!({})).await?;
-    let version = key(&init, "userAgent")
-        .split_whitespace()
-        .next()
-        .and_then(|s| s.split_once('/'))
-        .filter(|(prefix, v)| !prefix.is_empty() && semver::Version::parse(v).is_ok())
-        .map(|(_, v)| v.to_owned())
-        .or_else(|| installation.version().map(str::to_owned));
-    Ok((wire, version))
+    wire.clone()
+        .startup(async move {
+            let params = json!({
+                "clientInfo": {"name": "oar", "version": env!("CARGO_PKG_VERSION")},
+                "capabilities": {"experimentalApi": true}
+            });
+            let init = wire.call("initialize", params).await?;
+            wire.notify("initialized", json!({})).await?;
+            let version = key(&init, "userAgent")
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.split_once('/'))
+                .filter(|(prefix, v)| !prefix.is_empty() && semver::Version::parse(v).is_ok())
+                .map(|(_, v)| v.to_owned())
+                .or_else(|| installation.version().map(str::to_owned));
+            Ok((wire, version))
+        })
+        .await
 }
 fn mcp_config(o: &SessionOptions, effective: &Value) -> Result<Value> {
     let mut servers = json!({});
@@ -396,12 +400,9 @@ pub async fn open(
         )?;
     }
     let (wire, version) = connect(installation, &o).await?;
-    let result = finish_open(wire.clone(), version.as_deref(), o, placement).await;
-    if result.is_err() {
-        wire.stop();
-        let _ = wire.close().await;
-    }
-    result
+    wire.clone()
+        .startup(finish_open(wire, version.as_deref(), o, placement))
+        .await
 }
 async fn finish_open(
     wire: Arc<Wire>,

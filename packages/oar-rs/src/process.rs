@@ -445,6 +445,18 @@ impl Process {
         });
         Ok((own, rx))
     }
+    /// Keep ownership through a handshake. The cancellation guard also covers
+    /// callers dropping the opening future at an arbitrary await point.
+    pub async fn startup<T>(&self, open: impl Future<Output = Result<T>>) -> Result<T> {
+        let guard = self.cancel.clone().drop_guard();
+        let result = open.await;
+        if result.is_err() {
+            self.stop();
+            let _ = self.close().await;
+        }
+        guard.disarm();
+        result
+    }
     pub async fn send(&self, value: &Value) -> Result<()> {
         let mut line = serde_json::to_vec(value)?;
         line.push(b'\n');

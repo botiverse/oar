@@ -299,145 +299,149 @@ pub(super) async fn connect(
         }));
     }
     let wire = Wire::open(prepared.launch.clone(), opts)?;
-    let mut init = Value::Null;
-    match runtime {
-        "qwen" => {
-            wire.bind(kernel.clone(), projection);
-            let mut params = json!({"mcpServers":mcp_config(&o.mcp_servers,true)});
-            set(&mut params, "effort", o.effort.as_ref());
-            let reply = wire.call("initialize", params).await?;
-            let data = payload(&reply);
-            if data["session_id"] != id {
-                return Err(Error::protocol("Qwen initialized a different session"));
-            }
-            context.store(
-                data["capabilities"]["can_get_context_usage"] == true,
-                Ordering::Release,
-            );
-            let status = &data["effort_status"];
-            let effort = text(status, "effort").filter(|_| {
-                status["applied"] == true && status.get("override") == Some(&Value::Null)
-            });
-            if o.effort.is_some() && o.effort != effort {
-                return Err(Error::unsupported("effort", "Qwen did not confirm effort"));
-            }
-            init = data.clone();
-            kernel.frame(FrameBody::new(
-                "control_response",
-                reply,
-                effort
-                    .map(|e| EventBody::Effort { effort: Some(e) })
-                    .into_iter()
-                    .collect(),
-            ));
-        }
-        "qoder" => {
-            wire.bind(kernel.clone(), projection);
-            if let Some(args) = &prepared.daemon {
-                qoder_daemon(&wire, &id, args, o, &kernel).await?
-            }
-            init = payload(&wire.call("initialize", json!({})).await?).clone();
-            if let Some(model) = &o.model {
-                qoder_model(
-                    &wire,
-                    &kernel,
-                    model,
-                    version_at_least(ins.version(), "1.1.82"),
-                )
-                .await?
-            }
-            let reply = wire.call("get_settings", json!({})).await?;
-            settings(&kernel, reply, o)?;
-        }
-        _ => {
-            if o.resume.is_some() {
-                match wire.call("initialize", json!({})).await {
-                    Ok(reply) => init = payload(&reply).clone(),
-                    Err(e) => {
-                        wire.bind(kernel.clone(), projection);
-                        let missing = kernel.records().iter().any(|record| {
-                            let Record::Frame {body} = &record.record else { return false; };
-                            body.ty == "result/error_during_execution"
-                                && list(&body.native["errors"]).iter().filter_map(Value::as_str).any(|error| {
-                                    error.starts_with("No conversation found with session ID")
-                                        || error.contains("is not a UUID and does not match any session title")
-                                })
-                        });
-                        if missing {
-                            return Err(Error::SessionNotFound(
-                                o.resume.clone().unwrap_or_default(),
+    wire.clone()
+        .startup(async move {
+            let mut init = Value::Null;
+            match runtime {
+                "qwen" => {
+                    wire.bind(kernel.clone(), projection);
+                    let mut params = json!({"mcpServers":mcp_config(&o.mcp_servers,true)});
+                    set(&mut params, "effort", o.effort.as_ref());
+                    let reply = wire.call("initialize", params).await?;
+                    let data = payload(&reply);
+                    if data["session_id"] != id {
+                        return Err(Error::protocol("Qwen initialized a different session"));
+                    }
+                    context.store(
+                        data["capabilities"]["can_get_context_usage"] == true,
+                        Ordering::Release,
+                    );
+                    let status = &data["effort_status"];
+                    let effort = text(status, "effort").filter(|_| {
+                        status["applied"] == true && status.get("override") == Some(&Value::Null)
+                    });
+                    if o.effort.is_some() && o.effort != effort {
+                        return Err(Error::unsupported("effort", "Qwen did not confirm effort"));
+                    }
+                    init = data.clone();
+                    kernel.frame(FrameBody::new(
+                        "control_response",
+                        reply,
+                        effort
+                            .map(|e| EventBody::Effort { effort: Some(e) })
+                            .into_iter()
+                            .collect(),
+                    ));
+                }
+                "qoder" => {
+                    wire.bind(kernel.clone(), projection);
+                    if let Some(args) = &prepared.daemon {
+                        qoder_daemon(&wire, &id, args, o, &kernel).await?
+                    }
+                    init = payload(&wire.call("initialize", json!({})).await?).clone();
+                    if let Some(model) = &o.model {
+                        qoder_model(
+                            &wire,
+                            &kernel,
+                            model,
+                            version_at_least(ins.version(), "1.1.82"),
+                        )
+                        .await?
+                    }
+                    let reply = wire.call("get_settings", json!({})).await?;
+                    settings(&kernel, reply, o)?;
+                }
+                _ => {
+                    if o.resume.is_some() {
+                        match wire.call("initialize", json!({})).await {
+                            Ok(reply) => init = payload(&reply).clone(),
+                            Err(e) => {
+                                wire.bind(kernel.clone(), projection);
+                                let missing = kernel.records().iter().any(|record| {
+                                    let Record::Frame {body} = &record.record else { return false; };
+                                    body.ty == "result/error_during_execution"
+                                        && list(&body.native["errors"]).iter().filter_map(Value::as_str).any(|error| {
+                                            error.starts_with("No conversation found with session ID")
+                                                || error.contains("is not a UUID and does not match any session title")
+                                        })
+                                });
+                                if missing {
+                                    return Err(Error::SessionNotFound(
+                                        o.resume.clone().unwrap_or_default(),
+                                    ));
+                                }
+                                return Err(e.into());
+                            }
+                        }
+                    }
+                    let mut answer = None;
+                    if o.effort.is_some() || o.model_requests.is_some() {
+                        let got = wire.call("get_settings", json!({})).await?;
+                        if let Some(dir) = &prepared.requests {
+                            let expected = format!("file:{}", dir.path().display());
+                            let data = payload(&got);
+                            if data["effective"]["env"]["OTEL_LOG_RAW_API_BODIES"] != expected {
+                                return Err(Error::unsupported(
+                                    "modelRequests",
+                                    "Claude did not confirm model request capture",
+                                ));
+                            }
+                        }
+                        answer = Some(got)
+                    }
+                    if o.resume.is_none()
+                        && (force_initialize
+                            || o.service_tier.is_some()
+                            || o.model_requests.is_some()
+                            || !o.mcp_servers.is_empty())
+                    {
+                        init = payload(&wire.call("initialize", json!({})).await?).clone()
+                    }
+                    if let Some(tier) = &o.service_tier {
+                        let fast = key(&init, "fast_mode_state");
+                        if !(tier == "fast"
+                            && (fast == "on"
+                                || o.service_tier_fallback.is_some() && matches!(fast, "off" | "cooldown"))
+                            || tier == "default" && fast == "off")
+                        {
+                            return Err(Error::unsupported(
+                                "serviceTier",
+                                "Claude did not confirm the selected service tier",
                             ));
                         }
-                        return Err(e.into());
+                    }
+                    if o.resume.is_some() {
+                        let status = wire.call("get_status", json!({})).await?;
+                        if !list(&payload(&status)["sections"])
+                            .iter()
+                            .flat_map(|s| list(&s["rows"]))
+                            .any(|row| row["label"] == "Session ID" && row["value"] == id)
+                        {
+                            return Err(Error::protocol(
+                                "Claude did not confirm the resumed session ID",
+                            ));
+                        }
+                        if let Ok(usage) = wire.call("get_usage", json!({"skip_behaviors":true})).await {
+                            projection.set_baseline(&payload(&usage)["session"]["model_usage"])
+                        }
+                    }
+                    wire.bind(kernel.clone(), projection);
+                    if let Some(got) = answer {
+                        settings(&kernel, got, o)?
                     }
                 }
             }
-            let mut answer = None;
-            if o.effort.is_some() || o.model_requests.is_some() {
-                let got = wire.call("get_settings", json!({})).await?;
-                if let Some(dir) = &prepared.requests {
-                    let expected = format!("file:{}", dir.path().display());
-                    let data = payload(&got);
-                    if data["effective"]["env"]["OTEL_LOG_RAW_API_BODIES"] != expected {
-                        return Err(Error::unsupported(
-                            "modelRequests",
-                            "Claude did not confirm model request capture",
-                        ));
-                    }
-                }
-                answer = Some(got)
-            }
-            if o.resume.is_none()
-                && (force_initialize
-                    || o.service_tier.is_some()
-                    || o.model_requests.is_some()
-                    || !o.mcp_servers.is_empty())
-            {
-                init = payload(&wire.call("initialize", json!({})).await?).clone()
-            }
-            if let Some(tier) = &o.service_tier {
-                let fast = key(&init, "fast_mode_state");
-                if !(tier == "fast"
-                    && (fast == "on"
-                        || o.service_tier_fallback.is_some() && matches!(fast, "off" | "cooldown"))
-                    || tier == "default" && fast == "off")
-                {
-                    return Err(Error::unsupported(
-                        "serviceTier",
-                        "Claude did not confirm the selected service tier",
-                    ));
-                }
-            }
-            if o.resume.is_some() {
-                let status = wire.call("get_status", json!({})).await?;
-                if !list(&payload(&status)["sections"])
-                    .iter()
-                    .flat_map(|s| list(&s["rows"]))
-                    .any(|row| row["label"] == "Session ID" && row["value"] == id)
-                {
-                    return Err(Error::protocol(
-                        "Claude did not confirm the resumed session ID",
-                    ));
-                }
-                if let Ok(usage) = wire.call("get_usage", json!({"skip_behaviors":true})).await {
-                    projection.set_baseline(&payload(&usage)["session"]["model_usage"])
-                }
-            }
-            wire.bind(kernel.clone(), projection);
-            if let Some(got) = answer {
-                settings(&kernel, got, o)?
-            }
-        }
-    }
-    let provider = text(&init["account"], "apiProvider");
-    Ok(Opened {
-        wire,
-        id,
-        kernel,
-        active,
-        prepared: Mutex::new(prepared),
-        provider,
-    })
+            let provider = text(&init["account"], "apiProvider");
+            Ok(Opened {
+                wire,
+                id,
+                kernel,
+                active,
+                prepared: Mutex::new(prepared),
+                provider,
+            })
+        })
+        .await
 }
 pub async fn open(
     runtime: &str,

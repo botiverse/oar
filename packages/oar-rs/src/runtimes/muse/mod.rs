@@ -152,89 +152,93 @@ pub async fn open(
         launch = launch.args(["--disable-request-user-input"])
     }
     let wire = Wire::open(launch.args(o.launch_args.clone()), opts)?;
-    initialize(&wire,"oar",json!({"experimentalApi":true,"requestedCapabilities":["sessionMcp","sessionRename"],"userInputDialogs":o.user_questions.is_some()})).await?;
-    let started = wire.step(method, params).await.map_err(|e| {
-        if let Some(id) = &o.resume
-            && (matches!(e.native["code"].as_i64(), Some(-32020 | -32011))
-                || matches!(
-                    key(&e.native["data"], "kind"),
-                    "sessionNotFound" | "notFound"
-                ))
-        {
-            Error::SessionNotFound(id.clone())
-        } else {
-            e.into()
-        }
-    })?;
-    let s = &started["session"];
-    let id = first_string(s, &["sessionId"])
-        .ok_or_else(|| Error::protocol("MSP returned no sessionId"))?;
-    let k = wire.kernel(&id, &o);
-    k.opened(placement, SessionPlacement::Isolated)?;
-    wire.bind(
-        k.clone(),
-        MuseProjection::with_live(id.clone(), live.clone()),
-    );
-    if o.resume.is_some()
-        && o.native_permissions.is_none()
-        && s["approvalMode"]["mode"] != "allowAll"
-    {
-        wire.call(
-            "session/setApprovalMode",
-            json!({"commandId":command(),"sessionId":id,"mode":"allowAll"}),
-        )
-        .await?;
-    }
-    if let Some(model) = &o.model
-        && s["modelId"] != *model
-        && (o.fork.is_none()
-            || !wire
-                .call(
-                    "session/setModel",
-                    json!({"commandId":command(),"sessionId":id,"model":{"modelId":model}}),
+    wire.clone()
+        .startup(async move {
+            initialize(&wire,"oar",json!({"experimentalApi":true,"requestedCapabilities":["sessionMcp","sessionRename"],"userInputDialogs":o.user_questions.is_some()})).await?;
+            let started = wire.step(method, params).await.map_err(|e| {
+                if let Some(id) = &o.resume
+                    && (matches!(e.native["code"].as_i64(), Some(-32020 | -32011))
+                        || matches!(
+                            key(&e.native["data"], "kind"),
+                            "sessionNotFound" | "notFound"
+                        ))
+                {
+                    Error::SessionNotFound(id.clone())
+                } else {
+                    e.into()
+                }
+            })?;
+            let s = &started["session"];
+            let id = first_string(s, &["sessionId"])
+                .ok_or_else(|| Error::protocol("MSP returned no sessionId"))?;
+            let k = wire.kernel(&id, &o);
+            k.opened(placement, SessionPlacement::Isolated)?;
+            wire.bind(
+                k.clone(),
+                MuseProjection::with_live(id.clone(), live.clone()),
+            );
+            if o.resume.is_some()
+                && o.native_permissions.is_none()
+                && s["approvalMode"]["mode"] != "allowAll"
+            {
+                wire.call(
+                    "session/setApprovalMode",
+                    json!({"commandId":command(),"sessionId":id,"mode":"allowAll"}),
+                )
+                .await?;
+            }
+            if let Some(model) = &o.model
+                && s["modelId"] != *model
+                && (o.fork.is_none()
+                    || !wire
+                        .call(
+                            "session/setModel",
+                            json!({"commandId":command(),"sessionId":id,"model":{"modelId":model}}),
+                        )
+                        .await
+                        .is_ok_and(|v| v["status"] == "accepted"))
+            {
+                return Err(Error::ModelConfirmation(model.clone()));
+            }
+            if let Some(effort) = &o.effort {
+                wire.call(
+                    "session/setReasoningEffort",
+                    json!({"commandId":command(),"sessionId":id,"reasoningEffort":effort}),
                 )
                 .await
-                .is_ok_and(|v| v["status"] == "accepted"))
-    {
-        return Err(Error::ModelConfirmation(model.clone()));
-    }
-    if let Some(effort) = &o.effort {
-        wire.call(
-            "session/setReasoningEffort",
-            json!({"commandId":command(),"sessionId":id,"reasoningEffort":effort}),
-        )
+                .map_err(|e| Error::unsupported("effort", e.message))?;
+            }
+            if let Some(name) = &o.name
+                && o.resume.as_ref() != Some(&id)
+            {
+                let _ = wire
+                    .call(
+                        "session/rename",
+                        json!({"sessionId":id,"name":name,"commandId":command()}),
+                    )
+                    .await;
+            }
+            let file = first_string(s, &["path"]).map(PathBuf::from);
+            let driver = Driver {
+                wire,
+                live,
+                k: k.clone(),
+                questions: o.user_questions.is_some(),
+                file,
+                effort: o.effort,
+            };
+            Ok(Session::from_adapter(
+                k,
+                SessionCapabilities {
+                    queue: QueueCapability { durable: true },
+                    attribution: AttributionTier::Nested,
+                    images: true,
+                    native_memory: None,
+                },
+                Arc::new(driver),
+            ))
+        })
         .await
-        .map_err(|e| Error::unsupported("effort", e.message))?;
-    }
-    if let Some(name) = &o.name
-        && o.resume.as_ref() != Some(&id)
-    {
-        let _ = wire
-            .call(
-                "session/rename",
-                json!({"sessionId":id,"name":name,"commandId":command()}),
-            )
-            .await;
-    }
-    let file = first_string(s, &["path"]).map(PathBuf::from);
-    let driver = Driver {
-        wire,
-        live,
-        k: k.clone(),
-        questions: o.user_questions.is_some(),
-        file,
-        effort: o.effort,
-    };
-    Ok(Session::from_adapter(
-        k,
-        SessionCapabilities {
-            queue: QueueCapability { durable: true },
-            attribution: AttributionTier::Nested,
-            images: true,
-            native_memory: None,
-        },
-        Arc::new(driver),
-    ))
 }
 struct Driver {
     wire: Arc<Wire>,

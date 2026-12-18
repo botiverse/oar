@@ -185,52 +185,56 @@ pub async fn open(
     let live = projection.live.clone();
     let (tx, mut rx) = watch::channel(Value::Null);
     let wire = Wire::open(launch(ins, &o)?, options(live.clone(), tx))?;
-    let opened = wire
-        .request(method, params, true, None, Duration::from_secs(120))
+    wire.clone()
+        .startup(async move {
+            let opened = wire
+                .request(method, params, true, None, Duration::from_secs(120))
+                .await
+                .map_err(|e| open_error(e, &o))?;
+            if o.resume.is_some()
+                && let Some(saved) = opened["cwd"].as_str()
+            {
+                verify_cwd(&o.cwd, saved)?
+            }
+            let id = o
+                .resume
+                .clone()
+                .or_else(|| first_string(&opened, &["sessionId"]))
+                .ok_or_else(|| Error::protocol("Droid did not supply sessionId"))?;
+            live.lock().session_id = id.clone();
+            let k = wire.kernel(&id, &o);
+            k.opened(placement, SessionPlacement::Isolated)?;
+            wire.bind(k.clone(), projection);
+            if let Err(error) = confirmation(&o, &opened["settings"]) {
+                if o.resume.is_none() {
+                    return Err(error);
+                }
+                let mut update = json!({});
+                set(&mut update, "modelId", o.model.as_ref());
+                set(&mut update, "reasoningEffort", o.effort.as_ref());
+                rx.borrow_and_update();
+                wire.step("droid.update_session_settings", update)
+                    .await
+                    .map_err(|e| open_error(e, &o))?;
+                tokio::time::timeout(Duration::from_secs(10), rx.changed())
+                    .await
+                    .map_err(|_| Error::timeout("Droid settings report"))?
+                    .map_err(|_| Error::protocol("Droid disconnected"))?;
+                confirmation(&o, &rx.borrow())?
+            }
+            context_read(&wire).await;
+            let capabilities = SessionCapabilities {
+                images: true,
+                attribution: AttributionTier::Opaque,
+                ..Default::default()
+            };
+            Ok(Session::from_adapter(
+                k.clone(),
+                capabilities,
+                Arc::new(Driver { wire, live, k }),
+            ))
+        })
         .await
-        .map_err(|e| open_error(e, &o))?;
-    if o.resume.is_some()
-        && let Some(saved) = opened["cwd"].as_str()
-    {
-        verify_cwd(&o.cwd, saved)?
-    }
-    let id = o
-        .resume
-        .clone()
-        .or_else(|| first_string(&opened, &["sessionId"]))
-        .ok_or_else(|| Error::protocol("Droid did not supply sessionId"))?;
-    live.lock().session_id = id.clone();
-    let k = wire.kernel(&id, &o);
-    k.opened(placement, SessionPlacement::Isolated)?;
-    wire.bind(k.clone(), projection);
-    if let Err(error) = confirmation(&o, &opened["settings"]) {
-        if o.resume.is_none() {
-            return Err(error);
-        }
-        let mut update = json!({});
-        set(&mut update, "modelId", o.model.as_ref());
-        set(&mut update, "reasoningEffort", o.effort.as_ref());
-        rx.borrow_and_update();
-        wire.step("droid.update_session_settings", update)
-            .await
-            .map_err(|e| open_error(e, &o))?;
-        tokio::time::timeout(Duration::from_secs(10), rx.changed())
-            .await
-            .map_err(|_| Error::timeout("Droid settings report"))?
-            .map_err(|_| Error::protocol("Droid disconnected"))?;
-        confirmation(&o, &rx.borrow())?
-    }
-    context_read(&wire).await;
-    let capabilities = SessionCapabilities {
-        images: true,
-        attribution: AttributionTier::Opaque,
-        ..Default::default()
-    };
-    Ok(Session::from_adapter(
-        k.clone(),
-        capabilities,
-        Arc::new(Driver { wire, live, k }),
-    ))
 }
 struct Driver {
     wire: Arc<Wire>,

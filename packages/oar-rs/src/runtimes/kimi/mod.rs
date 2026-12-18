@@ -211,36 +211,41 @@ pub async fn open(
         Ok(Some(result)) => result,
     };
     let k = web.kernel(&id, &o);
-    k.opened(placement, SessionPlacement::Isolated)?;
-    let (tx, rx) = mpsc::unbounded_channel();
-    let mut projection = KapProjection::default();
-    let stop = CancellationToken::new();
-    let mut actor = socket::Actor::new(web.endpoint.clone(), k.clone(), stop.clone(), rx);
-    for frame in frames {
-        actor.apply(&mut ws, &mut projection, frame).await?
-    }
-    let live = projection.live.clone();
-    let endpoint = web.endpoint.clone();
-    let process = web.process.clone();
-    let task = tokio::spawn(actor.run(web, ws, projection));
-    let driver = Driver {
-        endpoint,
-        process,
-        k,
-        live,
-        tx,
-        stop,
-        task: Mutex::new(Some(task)),
-    };
-    Ok(Session::from_adapter(
-        driver.k.clone(),
-        SessionCapabilities {
-            images: true,
-            attribution: AttributionTier::Attributed,
-            ..Default::default()
-        },
-        Arc::new(driver),
-    ))
+    web.process
+        .clone()
+        .startup(async move {
+            k.opened(placement, SessionPlacement::Isolated)?;
+            let (tx, rx) = mpsc::unbounded_channel();
+            let mut projection = KapProjection::default();
+            let stop = CancellationToken::new();
+            let mut actor = socket::Actor::new(web.endpoint.clone(), k.clone(), stop.clone(), rx);
+            for frame in frames {
+                actor.apply(&mut ws, &mut projection, frame).await?
+            }
+            let live = projection.live.clone();
+            let endpoint = web.endpoint.clone();
+            let process = web.process.clone();
+            let task = tokio::spawn(actor.run(web, ws, projection));
+            let driver = Driver {
+                endpoint,
+                process,
+                k,
+                live,
+                tx,
+                stop,
+                task: Mutex::new(Some(task)),
+            };
+            Ok(Session::from_adapter(
+                driver.k.clone(),
+                SessionCapabilities {
+                    images: true,
+                    attribution: AttributionTier::Attributed,
+                    ..Default::default()
+                },
+                Arc::new(driver),
+            ))
+        })
+        .await
 }
 fn no_turn() -> ResponseBody {
     ResponseBody::rejected(RejectionCode::NoActiveTurn, "no active turn")

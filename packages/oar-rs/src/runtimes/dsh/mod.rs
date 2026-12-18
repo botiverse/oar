@@ -133,93 +133,100 @@ pub async fn open(
         o.append_system_prompt.as_ref(),
     );
     let conn = connect(ins, &o, false).await?;
-    let w = &conn.wire;
-    let k = w.kernel(&id, &o);
-    k.opened(placement, SessionPlacement::Isolated)?;
-    let projection = DshProjection::new(&id);
-    let live = projection.live.clone();
-    w.bind(k.clone(), projection);
-    let startup = |e| startup_error(e, &id, o.resume.is_some());
-    if !mcp.is_empty() {
-        w.call("mountMcp", json!({"servers":mcp}))
-            .await
-            .map_err(startup)?;
-    }
-    if o.goals == Some(true) {
-        w.call("goalConfirm", json!({})).await.map_err(startup)?;
-    }
-    let method = if o.resume.is_some() {
-        let peek = w
-            .call("peek", json!({"sessionId":id}))
-            .await
-            .map_err(startup)?;
-        let saved = peek["header"]["cwd"].as_str().ok_or_else(|| {
-            Error::unsupported("resume", "DSH did not report the saved directory")
-        })?;
-        verify_cwd(&o.cwd, saved)?;
-        if peek["route"].is_object() {
-            fields["route"] = peek["route"].clone()
-        }
-        "resume"
-    } else {
-        fields["cwd"] = json!(o.cwd);
-        "open"
-    };
-    let opened = w
-        .request(method, fields, false, None, Duration::from_secs(60))
+    conn.wire
+        .clone()
+        .startup(async move {
+            let w = &conn.wire;
+            let k = w.kernel(&id, &o);
+            k.opened(placement, SessionPlacement::Isolated)?;
+            let projection = DshProjection::new(&id);
+            let live = projection.live.clone();
+            w.bind(k.clone(), projection);
+            let startup = |e| startup_error(e, &id, o.resume.is_some());
+            if !mcp.is_empty() {
+                w.call("mountMcp", json!({"servers":mcp}))
+                    .await
+                    .map_err(startup)?;
+            }
+            if o.goals == Some(true) {
+                w.call("goalConfirm", json!({})).await.map_err(startup)?;
+            }
+            let method = if o.resume.is_some() {
+                let peek = w
+                    .call("peek", json!({"sessionId":id}))
+                    .await
+                    .map_err(startup)?;
+                let saved = peek["header"]["cwd"].as_str().ok_or_else(|| {
+                    Error::unsupported("resume", "DSH did not report the saved directory")
+                })?;
+                verify_cwd(&o.cwd, saved)?;
+                if peek["route"].is_object() {
+                    fields["route"] = peek["route"].clone()
+                }
+                "resume"
+            } else {
+                fields["cwd"] = json!(o.cwd);
+                "open"
+            };
+            let opened = w
+                .request(method, fields, false, None, Duration::from_secs(60))
+                .await
+                .map_err(startup)?;
+            if opened["sessionId"] != id {
+                return Err(Error::protocol("DSH opened a different session"));
+            }
+            if opened["model"].is_object() {
+                if let Some(model) = &o.model
+                    && (opened["model"]["provider"] != agent["provider"]
+                        || opened["model"]["model"] != agent["model"])
+                {
+                    return Err(Error::ModelConfirmation(model.clone()));
+                }
+                if o.effort.is_some()
+                    && opened["model"]["reasoningEffort"] != agent["reasoningEffort"]
+                {
+                    return Err(Error::unsupported("effort", "DSH did not apply the effort"));
+                }
+            }
+            if let Some(name) = &o.name {
+                w.call(
+                    "name",
+                    json!({"sessionId":id,"name":name,"resuming":o.resume.is_some()}),
+                )
+                .await
+                .map_err(startup)?;
+            }
+            w.frame(Packet::new("opened", opened.clone()));
+            let capabilities = SessionCapabilities {
+                images: !list(&opened["imageTypes"]).is_empty(),
+                attribution: AttributionTier::Nested,
+                ..Default::default()
+            };
+            let features = SessionFeatures {
+                native_queue: true,
+                native_withdraw: opened["inboxMethods"]["remove"] == true,
+                steer: opened["methods"]["steer"] == true,
+                stop_task: ["get", "kill", "wait"]
+                    .iter()
+                    .all(|m| opened["jobMethods"][m] == true),
+                resources: true,
+                native_session_file: version_at_least(Some(&version), "0.2.2-alpha.2")
+                    && opened["sessionFileStat"] == true,
+                compact: opened["compact"] == true,
+                compaction_by_response: true,
+                goals: o.goals == Some(true),
+                ..Default::default()
+            };
+            live.lock().file = first_string(&opened, &["sessionFile"]);
+            let driver = Driver {
+                conn,
+                live,
+                k: k.clone(),
+                features,
+            };
+            Ok(Session::from_adapter(k, capabilities, Arc::new(driver)))
+        })
         .await
-        .map_err(startup)?;
-    if opened["sessionId"] != id {
-        return Err(Error::protocol("DSH opened a different session"));
-    }
-    if opened["model"].is_object() {
-        if let Some(model) = &o.model
-            && (opened["model"]["provider"] != agent["provider"]
-                || opened["model"]["model"] != agent["model"])
-        {
-            return Err(Error::ModelConfirmation(model.clone()));
-        }
-        if o.effort.is_some() && opened["model"]["reasoningEffort"] != agent["reasoningEffort"] {
-            return Err(Error::unsupported("effort", "DSH did not apply the effort"));
-        }
-    }
-    if let Some(name) = &o.name {
-        w.call(
-            "name",
-            json!({"sessionId":id,"name":name,"resuming":o.resume.is_some()}),
-        )
-        .await
-        .map_err(startup)?;
-    }
-    w.frame(Packet::new("opened", opened.clone()));
-    let capabilities = SessionCapabilities {
-        images: !list(&opened["imageTypes"]).is_empty(),
-        attribution: AttributionTier::Nested,
-        ..Default::default()
-    };
-    let features = SessionFeatures {
-        native_queue: true,
-        native_withdraw: opened["inboxMethods"]["remove"] == true,
-        steer: opened["methods"]["steer"] == true,
-        stop_task: ["get", "kill", "wait"]
-            .iter()
-            .all(|m| opened["jobMethods"][m] == true),
-        resources: true,
-        native_session_file: version_at_least(Some(&version), "0.2.2-alpha.2")
-            && opened["sessionFileStat"] == true,
-        compact: opened["compact"] == true,
-        compaction_by_response: true,
-        goals: o.goals == Some(true),
-        ..Default::default()
-    };
-    live.lock().file = first_string(&opened, &["sessionFile"]);
-    let driver = Driver {
-        conn,
-        live,
-        k: k.clone(),
-        features,
-    };
-    Ok(Session::from_adapter(k, capabilities, Arc::new(driver)))
 }
 struct Driver {
     conn: Connected,

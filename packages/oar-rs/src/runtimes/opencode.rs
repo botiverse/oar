@@ -181,33 +181,38 @@ impl Server {
         }
         launch.redactor.add(&password);
         let (child, mut rx) = Process::open(&launch)?;
-        let origin = loop {
-            match rx.recv().await {
-                Some(Message::Line(line)) => {
-                    if let Some(origin) = loopback(&line, stdio) {
-                        break origin;
+        child
+            .clone()
+            .startup(async move {
+                let origin = loop {
+                    match rx.recv().await {
+                        Some(Message::Line(line)) => {
+                            if let Some(origin) = loopback(&line, stdio) {
+                                break origin;
+                            }
+                        }
+                        _ => {
+                            return Err(Error::Unavailable(
+                                "OpenCode exited before announcing its loopback address".into(),
+                            ));
+                        }
                     }
-                }
-                _ => {
-                    return Err(Error::Unavailable(
-                        "OpenCode exited before announcing its loopback address".into(),
-                    ));
-                }
-            }
-        };
-        tokio::spawn(async move { while rx.recv().await.is_some() {} });
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|_| Error::Unavailable("HTTP client unavailable".into()))?;
-        Ok(Self {
-            child,
-            origin,
-            client,
-            password,
-            directory: segment(&std::path::absolute(&o.cwd)?.to_string_lossy()),
-        })
+                };
+                tokio::spawn(async move { while rx.recv().await.is_some() {} });
+                let client = reqwest::Client::builder()
+                    .no_proxy()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                    .map_err(|_| Error::Unavailable("HTTP client unavailable".into()))?;
+                Ok(Self {
+                    child,
+                    origin,
+                    client,
+                    password,
+                    directory: segment(&std::path::absolute(&o.cwd)?.to_string_lossy()),
+                })
+            })
+            .await
     }
     pub async fn call(
         &self,

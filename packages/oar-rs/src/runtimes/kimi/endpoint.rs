@@ -269,94 +269,101 @@ impl Web {
             launch = launch.args(["--host", "127.0.0.1", "--port", "0", "--no-open"])
         }
         let (process, mut lines) = Process::open(&launch)?;
-        let boot = async {
-            let pattern =
-                regex::Regex::new(r"http://127\.0\.0\.1:([0-9]+)/?#token=([^\s\x1B]+)").unwrap();
-            while let Some(message) = lines.recv().await {
-                match message {
-                    Message::Exit(exit) => {
-                        let why = exit.reason.unwrap_or_default().to_ascii_lowercase();
-                        if kap
-                            && why.contains("--json")
-                            && [
-                                "unknown option",
-                                "unrecognized option",
-                                "unexpected argument",
-                                "unknown flag",
-                            ]
-                            .iter()
-                            .any(|s| why.contains(s))
-                        {
-                            return Ok(None);
+        process
+            .clone()
+            .startup(async move {
+                let boot = async {
+                    let pattern =
+                        regex::Regex::new(r"http://127\.0\.0\.1:([0-9]+)/?#token=([^\s\x1B]+)")
+                            .unwrap();
+                    while let Some(message) = lines.recv().await {
+                        match message {
+                            Message::Exit(exit) => {
+                                let why = exit.reason.unwrap_or_default().to_ascii_lowercase();
+                                if kap
+                                    && why.contains("--json")
+                                    && [
+                                        "unknown option",
+                                        "unrecognized option",
+                                        "unexpected argument",
+                                        "unknown flag",
+                                    ]
+                                    .iter()
+                                    .any(|s| why.contains(s))
+                                {
+                                    return Ok(None);
+                                }
+                                return Err(Error::protocol("Kimi exited before readiness"));
+                            }
+                            Message::Line(s) => {
+                                if !kap
+                                    && let Some(caps) = pattern.captures(&s)
+                                    && let Ok(port) = caps[1].parse::<u16>()
+                                    && port != 0
+                                {
+                                    return Ok(Some((
+                                        format!("http://127.0.0.1:{port}"),
+                                        caps[2].to_owned(),
+                                    )));
+                                }
+                                let Ok(v) = serde_json::from_str::<Value>(&s) else {
+                                    continue;
+                                };
+                                let Some(origin) = text(&v, "origin") else {
+                                    continue;
+                                };
+                                let Some(port) = origin
+                                    .strip_prefix("http://127.0.0.1:")
+                                    .and_then(|p| p.parse::<u16>().ok())
+                                    .filter(|p| *p > 0)
+                                else {
+                                    return Err(Error::protocol("KAP must use loopback"));
+                                };
+                                if v["ws_url"] != format!("ws://127.0.0.1:{port}/api/v1/ws")
+                                    || key(&v, "kimi_agent_protocol_version").is_empty()
+                                {
+                                    return Err(Error::protocol("invalid KAP boot descriptor"));
+                                }
+                                let token = first_string(&v, &["token"])
+                                    .ok_or_else(|| Error::protocol("missing KAP bearer"))?;
+                                return Ok(Some((origin, token)));
+                            }
                         }
-                        return Err(Error::protocol("Kimi exited before readiness"));
                     }
-                    Message::Line(s) => {
-                        if !kap
-                            && let Some(caps) = pattern.captures(&s)
-                            && let Ok(port) = caps[1].parse::<u16>()
-                            && port != 0
-                        {
-                            return Ok(Some((
-                                format!("http://127.0.0.1:{port}"),
-                                caps[2].to_owned(),
-                            )));
-                        }
-                        let Ok(v) = serde_json::from_str::<Value>(&s) else {
-                            continue;
-                        };
-                        let Some(origin) = text(&v, "origin") else {
-                            continue;
-                        };
-                        let Some(port) = origin
-                            .strip_prefix("http://127.0.0.1:")
-                            .and_then(|p| p.parse::<u16>().ok())
-                            .filter(|p| *p > 0)
-                        else {
-                            return Err(Error::protocol("KAP must use loopback"));
-                        };
-                        if v["ws_url"] != format!("ws://127.0.0.1:{port}/api/v1/ws")
-                            || key(&v, "kimi_agent_protocol_version").is_empty()
-                        {
-                            return Err(Error::protocol("invalid KAP boot descriptor"));
-                        }
-                        let token = first_string(&v, &["token"])
-                            .ok_or_else(|| Error::protocol("missing KAP bearer"))?;
-                        return Ok(Some((origin, token)));
-                    }
-                }
-            }
-            Err(Error::protocol("Kimi startup interrupted"))
-        };
-        let Some((origin, token)) = timeout(Duration::from_secs(30), boot)
+                    Err(Error::protocol("Kimi startup interrupted"))
+                };
+                let Some((origin, token)) = timeout(Duration::from_secs(30), boot)
+                    .await
+                    .map_err(|_| Error::timeout("Kimi readiness"))??
+                else {
+                    return Ok(None);
+                };
+                launch.redactor.add(&token);
+                let client = Client::builder()
+                    .no_proxy()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .build()
+                    .map_err(|_| Error::protocol("could not prepare HTTP client"))?;
+                let endpoint = Endpoint {
+                    client,
+                    origin,
+                    token,
+                    redactor: launch.redactor,
+                };
+                Ok(Some(Self {
+                    process,
+                    endpoint,
+                    lines,
+                }))
+            })
             .await
-            .map_err(|_| Error::timeout("Kimi readiness"))??
-        else {
-            return Ok(None);
-        };
-        launch.redactor.add(&token);
-        let client = Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|_| Error::protocol("could not prepare HTTP client"))?;
-        let endpoint = Endpoint {
-            client,
-            origin,
-            token,
-            redactor: launch.redactor,
-        };
-        Ok(Some(Self {
-            process,
-            endpoint,
-            lines,
-        }))
     }
     pub fn kernel(&self, id: &str, o: &SessionOptions) -> SessionKernel {
         SessionKernel::build(id.into(), self.endpoint.redactor.clone(), o.retained_bytes)
     }
     pub async fn shutdown(&mut self) -> Result<process::Exit> {
         if !self.process.exited() {
+            self.process.capture_descendants().await;
             let shutdown = async {
                 self.endpoint
                     .api(Method::POST, "/shutdown", None, 2)

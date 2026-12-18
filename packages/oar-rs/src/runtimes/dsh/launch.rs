@@ -181,24 +181,28 @@ pub(crate) async fn connect(
         }
     }));
     let wire = Wire::open(launch, options)?;
-    let ready = tokio::select! {
-        signal=tokio::time::timeout(Duration::from_secs(60),rx.changed())=>{
-            signal.map_err(|_|Error::timeout("DSH bridge readiness"))?.map_err(|_|Error::protocol("DSH disconnected"))?;
-            rx.borrow().clone()
-        }
-        _=wire.exited()=>return Err(Error::protocol("DSH exited before bridge readiness"))
-    };
-    if ready["type"] == "startup-error" {
-        return Err(Error::unsupported(
-            text(&ready, "capability").unwrap_or_else(|| "profile".into()),
-            "DSH rejected the startup profile",
-        ));
-    }
-    if ready["protocol"] != 1 {
-        return Err(Error::protocol("expected DSH bridge protocol 1"));
-    }
-    Ok(Connected {
-        wire,
-        temp: Mutex::new(Some(dir)),
-    })
+    wire.clone()
+        .startup(async move {
+            let ready = tokio::select! {
+                signal=tokio::time::timeout(Duration::from_secs(60),rx.changed())=>{
+                    signal.map_err(|_|Error::timeout("DSH bridge readiness"))?.map_err(|_|Error::protocol("DSH disconnected"))?;
+                    rx.borrow().clone()
+                }
+                _=wire.exited()=>return Err(Error::protocol("DSH exited before bridge readiness"))
+            };
+            if ready["type"] == "startup-error" {
+                return Err(Error::unsupported(
+                    text(&ready, "capability").unwrap_or_else(|| "profile".into()),
+                    "DSH rejected the startup profile",
+                ));
+            }
+            if ready["protocol"] != 1 {
+                return Err(Error::protocol("expected DSH bridge protocol 1"));
+            }
+            Ok(Connected {
+                wire,
+                temp: Mutex::new(Some(dir)),
+            })
+        })
+        .await
 }

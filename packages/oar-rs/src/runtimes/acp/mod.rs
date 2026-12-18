@@ -228,6 +228,27 @@ fn auth_method(runtime: &str, init: &Value) -> Option<String> {
         _ => None,
     }
 }
+async fn startup<T>(
+    wire: Arc<Wire>,
+    terminals: Arc<Terminals>,
+    open: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    struct OnCancel(Option<Arc<Terminals>>);
+    impl Drop for OnCancel {
+        fn drop(&mut self) {
+            if let Some(host) = &self.0 {
+                host.stop();
+            }
+        }
+    }
+    let mut guard = OnCancel(Some(terminals.clone()));
+    let result = wire.startup(open).await;
+    if result.is_err() {
+        let _ = terminals.dispose().await;
+    }
+    guard.0 = None;
+    result
+}
 pub(super) struct Connection {
     pub wire: Arc<Wire>,
     pub init: Value,
@@ -269,29 +290,32 @@ pub(super) async fn connect(
         None
     };
     let wire = Wire::open(prepared.launch, options)?;
-    let init = wire
-        .step("initialize", initialize(runtime, o, ins))
-        .await
-        .map_err(|e| open_error(runtime, "initialize", e))?;
-    drop(gate);
-    if !init.is_object() {
-        return Err(Error::protocol(
-            "ACP initialization returned no capabilities",
-        ));
-    }
-    if let Some(id) = auth_method(runtime, &init) {
-        wire.step("authenticate", json!({"methodId":id}))
+    startup(wire.clone(), terminals.clone(), async move {
+        let init = wire
+            .step("initialize", initialize(runtime, o, ins))
             .await
-            .map_err(|e| open_error(runtime, "authenticate", e))?;
-    }
-    Ok(Connection {
-        wire,
-        init,
-        terminals,
-        files: prepared.files,
-        agents: prepared.agents,
-        readiness,
+            .map_err(|e| open_error(runtime, "initialize", e))?;
+        drop(gate);
+        if !init.is_object() {
+            return Err(Error::protocol(
+                "ACP initialization returned no capabilities",
+            ));
+        }
+        if let Some(id) = auth_method(runtime, &init) {
+            wire.step("authenticate", json!({"methodId":id}))
+                .await
+                .map_err(|e| open_error(runtime, "authenticate", e))?;
+        }
+        Ok(Connection {
+            wire,
+            init,
+            terminals,
+            files: prepared.files,
+            agents: prepared.agents,
+            readiness,
+        })
     })
+    .await
 }
 pub(super) async fn create(
     runtime: &str,
@@ -499,64 +523,67 @@ async fn open_session(
     }
     o.cwd = std::path::absolute(&o.cwd)?;
     let mut conn = connect(runtime, installation, &o).await?;
-    let (id, opened) = create(runtime, &conn, &o).await?;
-    let kernel = conn.wire.kernel(&id, &o);
-    kernel.opened(placement, SessionPlacement::Isolated)?;
-    let mut projection = AcpProjection::new(runtime, &id);
-    if runtime == "opencode"
-        && let Some(version) = installation.version()
-    {
-        projection = projection.with_opencode_version(version);
-    }
-    let v2 = projection.is_opencode_v2();
-    let files = projection.files.clone();
-    *files.lock() = std::mem::take(&mut conn.files);
-    let active = projection.active.clone();
-    let cleanup = turn_terminals::Tracker::new(
-        &kernel,
-        conn.terminals.clone(),
-        o.end_turn_processes_on_abort == Some(true),
-    )?;
-    conn.wire.bind(kernel.clone(), projection);
-    configure(runtime, &conn, &id, &opened, &o, &kernel).await?;
-    let caps = &conn.init["agentCapabilities"];
-    let images = runtime == "grok" || caps["promptCapabilities"]["image"] == true;
-    let steer = match runtime {
-        "grok" | "antigravity" => true,
-        "devin" => caps["_meta"]["cognition.ai/midTurnPrompts"] == true,
-        "opencode" => !v2 || conn.init["_meta"]["steering"]["supported"] == true,
-        "fx" => caps["_meta"]["fx"]["steering"] == true,
-        _ => false,
-    };
-    let attribution = if runtime == "grok" || v2 {
-        AttributionTier::Nested
-    } else {
-        AttributionTier::Opaque
-    };
-    let driver = Driver {
-        id,
-        runtime: runtime.into(),
-        wire: conn.wire,
-        active,
-        terminals: conn.terminals,
-        steer,
-        v2,
-        close: has(&caps["sessionCapabilities"]["close"])
-            && !matches!(runtime, "bub" | "dim" | "minimax-code"),
-        schema: o.output_schema,
-        cleanup,
-        cancellation: Default::default(),
-        files,
-    };
-    Ok(Session::from_adapter(
-        kernel,
-        SessionCapabilities {
-            attribution,
-            images,
-            ..Default::default()
-        },
-        Arc::new(driver),
-    ))
+    startup(conn.wire.clone(), conn.terminals.clone(), async move {
+        let (id, opened) = create(runtime, &conn, &o).await?;
+        let kernel = conn.wire.kernel(&id, &o);
+        kernel.opened(placement, SessionPlacement::Isolated)?;
+        let mut projection = AcpProjection::new(runtime, &id);
+        if runtime == "opencode"
+            && let Some(version) = installation.version()
+        {
+            projection = projection.with_opencode_version(version);
+        }
+        let v2 = projection.is_opencode_v2();
+        let files = projection.files.clone();
+        *files.lock() = std::mem::take(&mut conn.files);
+        let active = projection.active.clone();
+        let cleanup = turn_terminals::Tracker::new(
+            &kernel,
+            conn.terminals.clone(),
+            o.end_turn_processes_on_abort == Some(true),
+        )?;
+        conn.wire.bind(kernel.clone(), projection);
+        configure(runtime, &conn, &id, &opened, &o, &kernel).await?;
+        let caps = &conn.init["agentCapabilities"];
+        let images = runtime == "grok" || caps["promptCapabilities"]["image"] == true;
+        let steer = match runtime {
+            "grok" | "antigravity" => true,
+            "devin" => caps["_meta"]["cognition.ai/midTurnPrompts"] == true,
+            "opencode" => !v2 || conn.init["_meta"]["steering"]["supported"] == true,
+            "fx" => caps["_meta"]["fx"]["steering"] == true,
+            _ => false,
+        };
+        let attribution = if runtime == "grok" || v2 {
+            AttributionTier::Nested
+        } else {
+            AttributionTier::Opaque
+        };
+        let driver = Driver {
+            id,
+            runtime: runtime.into(),
+            wire: conn.wire,
+            active,
+            terminals: conn.terminals,
+            steer,
+            v2,
+            close: has(&caps["sessionCapabilities"]["close"])
+                && !matches!(runtime, "bub" | "dim" | "minimax-code"),
+            schema: o.output_schema,
+            cleanup,
+            cancellation: Default::default(),
+            files,
+        };
+        Ok(Session::from_adapter(
+            kernel,
+            SessionCapabilities {
+                attribution,
+                images,
+                ..Default::default()
+            },
+            Arc::new(driver),
+        ))
+    })
+    .await
 }
 struct Driver {
     id: String,
@@ -890,17 +917,21 @@ pub(super) async fn reader(
         None
     };
     let wire = Wire::open(prepared.launch, options)?;
-    let mut params = initialize(runtime, o, ins);
-    params["clientCapabilities"]["terminal"] = false.into();
-    let map = |e: wire::NativeError| open_error(runtime, "initialize", e);
-    let init = wire.call("initialize", params).await.map_err(map)?;
-    drop(gate);
-    if let Some(id) = auth_method(runtime, &init) {
-        wire.call("authenticate", json!({"methodId":id}))
-            .await
-            .map_err(map)?;
-    }
-    Ok((wire, init))
+    wire.clone()
+        .startup(async move {
+            let mut params = initialize(runtime, o, ins);
+            params["clientCapabilities"]["terminal"] = false.into();
+            let map = |e: wire::NativeError| open_error(runtime, "initialize", e);
+            let init = wire.call("initialize", params).await.map_err(map)?;
+            drop(gate);
+            if let Some(id) = auth_method(runtime, &init) {
+                wire.call("authenticate", json!({"methodId":id}))
+                    .await
+                    .map_err(map)?;
+            }
+            Ok((wire, init))
+        })
+        .await
 }
 pub(super) fn reader_levels(v: &Value, model: &str) -> Vec<String> {
     config::vibe_levels(v, model)

@@ -309,6 +309,14 @@ impl Wire {
         });
         Ok(wire)
     }
+    /// Preserve the original startup error after waiting for shutdown.
+    pub async fn startup<T>(&self, open: impl Future<Output = Result<T>>) -> Result<T> {
+        let result = self.process.startup(open).await;
+        if result.is_err() {
+            let _ = self.close().await;
+        }
+        result
+    }
     pub fn kernel(&self, id: &str, o: &SessionOptions) -> SessionKernel {
         SessionKernel::build(id.to_owned(), self.redactor.clone(), o.retained_bytes)
     }

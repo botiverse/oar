@@ -37,6 +37,9 @@ for await(const line of createInterface({input:process.stdin})){
   const fail=(code,message,data)=>send({id,error:{code,message,data}});
   switch(method) {
     case 'initialize':
+      if (scenario === 'gate' || scenario === 'init-missing' || scenario === 'auth') {
+        writeFileSync(name + '-pid', String(process.pid));
+      }
       if(scenario==='gate'){
         mark('entered');
         await wait(name+'-initialize');

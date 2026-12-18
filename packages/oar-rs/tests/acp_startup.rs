@@ -32,6 +32,37 @@ fn release(dir: &Path, name: &str) {
 }
 
 #[tokio::test]
+async fn failed_or_cancelled_handshake_reaps_the_runtime() {
+    use nix::{sys::signal::kill, unistd::Pid};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let i = installation(root, "1.0.100");
+    let alive = |name: &str| {
+        let file = std::fs::read_to_string(root.join(format!("{name}-pid"))).unwrap();
+        kill(Pid::from_raw(file.parse().unwrap()), None).is_ok()
+    };
+    for scenario in ["init-missing", "auth"] {
+        let opts = options(root, scenario, scenario);
+        assert!(grok_runtime().session(&i, opts).await.is_err());
+        assert!(!alive(scenario), "{scenario} left its process running");
+    }
+
+    let opts = options(root, "gate", "cancel");
+    let open = tokio::spawn(async move { grok_runtime().session(&i, opts).await });
+    marked(root, "cancel-entered").await;
+    assert!(alive("cancel"));
+    open.abort();
+    assert!(matches!(open.await, Err(e) if e.is_cancelled()));
+    timeout(Duration::from_secs(4), async {
+        while alive("cancel") {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn opencode_serializes_only_initialize_for_the_same_canonical_directory() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
