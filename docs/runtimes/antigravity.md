@@ -234,9 +234,9 @@ const first = await antigravityRuntime.session(installation, options);
 const resumed = await antigravityRuntime.session(installation, { ...options, resume: first.id });
 ```
 
-The native resume ignores a different supplied `cwd` and keeps the saved
-working directory. Before any resume/load request, OAR requires a native
-`session/list` entry with a non-empty saved cwd equal to the requested cwd.
+OAR checks the saved directory before sending a resume or load request.
+It requires a native `session/list` entry with a non-empty saved cwd equal
+to the requested cwd.
 A different or unconfirmed directory gives `ResumeCwdError`, extending
 `UnsupportedOptionError` on `cwd` with a typed [reason](resume-cwd.md).
 Missing listing capability, an incomplete listing and an unlisted id all
@@ -244,6 +244,14 @@ refuse construction rather than silently opening elsewhere
 ([resume-cwd contract](resume-cwd.md)). A listing transport/authentication
 failure retains its existing error classification and prevents resume;
 authentication failure does not mean the saved directory is unusable.
+
+The native command directory can differ from the listed directory. On
+Linux x64 with agy 1.6.1, a session saved in A and reopened in B via
+`session/resume` or `session/load` ran `pwd` in B. The model also saw B.
+On 1.6.0 the shell and the model both used A. A new process still listed A
+after the turn on both versions. The
+[version comparison](../../experiments/runtime-version-checks/2026-12-19.md#what-changes-on-resume)
+uses a local Gemini provider. OAR still refuses the move.
 
 The agy process reading the session determines how to interpret `session/list`.
 OAR uses the current ACP connection's `initialize.agentInfo.version`, including
