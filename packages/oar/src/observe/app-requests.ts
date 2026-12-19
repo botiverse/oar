@@ -34,6 +34,7 @@ export type AppRequestKind = "approval" | "question" | "service" | "unknown";
  *   through the v1 APIs, which OAR does not use.
  * - claude: the `control_request` subtypes claude 2.1.288 sends its host,
  *   recorded under the subtype (claude/projection.ts).
+ * - muse: MSP `approval/request` messages from `muse serve`.
  * - morph (community): the approval a task waits on (community/morph/tracker.ts).
  */
 const KINDS: ReadonlyMap<string, AppRequestKind> = new Map<string, AppRequestKind>([
@@ -57,6 +58,7 @@ const KINDS: ReadonlyMap<string, AppRequestKind> = new Map<string, AppRequestKin
   ["elicitation", "question"],
 
   ["approval", "approval"],
+  ["approval/request", "approval"],
 ]);
 
 /**
@@ -97,6 +99,7 @@ const TEXTS: ReadonlyMap<string, Texts> = new Map<string, Texts>([
   ["item/commandExecution/requestApproval", (body) => body.command],
   ["elicitation/create", (body) => body.message],
   ["session/request_permission", (body) => asRecord(body.toolCall)?.title],
+  ["approval/request", (body) => asRecord(body.subject)?.command ?? body.toolName],
 ]);
 
 /**

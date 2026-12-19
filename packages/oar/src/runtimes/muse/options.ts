@@ -26,7 +26,6 @@ export const museRefusedSessionOptions: RefusedSessionOptions = {
   sessionLogUpload: "This adapter has no verified switch to stop vendor log upload separate from model requests; OAR never mutates Contributor mode",
   ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
   maxTokens: "Muse Code MSP exposes no per-session output token cap",
-  approvals: "Muse Code approvals are not yet exposed through Session.answerApproval",
 };
 
 /** Build MSP `SessionConfig.mcpServers` from OAR `McpServer[]`. */
@@ -103,7 +102,14 @@ export function museSessionOpen(options: SessionOptions): {
   refuseSessionOptions(museRefusedSessionOptions, options);
   checkSessionName(options);
   const config = buildSessionConfig(options);
-  const approvalParams = options.nativePermissions === "inherit" ? {} : { approvalMode: "allowAll" };
+  // `approvals` is the explicit host policy. It must take precedence over a
+  // saved/native permission mode so that the request can reach OAR. Omission
+  // preserves the existing unattended allow-all default and `inherit` keeps
+  // the vendor's saved policy.
+  const approvalMode = options.approvals === undefined
+    ? (options.nativePermissions === "inherit" ? undefined : "allowAll")
+    : "ask";
+  const approvalParams = approvalMode === undefined ? {} : { approvalMode };
   const roots = workspaceRoots(options);
   const root = path.resolve(options.cwd);
 
@@ -178,7 +184,10 @@ export function museOpenReadback(
   // MSP SessionStartParams/Session carry no reasoningEffort field; apply standing effort post-open.
   const needsEffortSet = options.effort !== undefined;
   const approvalRecord = asRecord(session?.approvalMode);
-  const needsApprovalSet = isForkOrResume && options.nativePermissions !== "inherit" && approvalRecord?.mode !== "allowAll";
+  const requestedApprovalMode = options.approvals === undefined
+    ? (options.nativePermissions === "inherit" ? undefined : "allowAll")
+    : "ask";
+  const needsApprovalSet = isForkOrResume && requestedApprovalMode !== undefined && approvalRecord?.mode !== requestedApprovalMode;
 
   if (!needsModelSet && options.model !== undefined && actualModel !== options.model) {
     return {

@@ -52,6 +52,9 @@ OAR speaks MSP directly with zero added runtime dependencies:
 - `mcpServers`: passed in `session/start` and `session/resume` under `config.mcpServers` using `stdio` and `streamableHttp` transports (requires `sessionMcp` in `requestedCapabilities`). Verified on `muse 1.4.25` with both local HTTP (custom headers redacted from records) and stdio MCP servers.
 - `userQuestions`: when `userQuestions: "host"`, OAR negotiates `userInputDialogs: true` and routes MSP `userInput/request` and `userInput/requested` through `userQuestionOf` / `answerQuestion` (`userInput/answer`, `userInput/cancel`, `userInput/settled`). Otherwise OAR passes `--disable-request-user-input` and `userInputDialogs: false`.
 - `nativePermissions` controls the [launch flags and approval responses](#native-permissions) for this open.
+- `approvals: "host"` opens MSP in `approvalMode: "ask"` and exposes
+  `Session.answerApproval` for pending `approval/request` messages. `"decline"`
+  uses the same non-bypass ask mode and selects only one-time denial choices.
 - `manualCompaction`: `session.compact()` wires MSP `session/compact` and observes `item/completed` (`kind: "compaction"`), but `manualCompaction` stays undeclared on `museRuntime` until measured on a live Meta model (`--provider echo` rejects with `compaction_unavailable`).
 - Refused session options: `systemPrompt` (use `appendSystemPrompt` mapped to `config.developerPrompt`), `modelRequests`, `effortFallback`, `serviceTier`, `outputSchema`, `disallowedTools`, `userConfiguration`, `goals`, `endTurnProcessesOnAbort`, `nativeMemoryDefault`, `sessionLogUpload`, and `maxTokens`.
 - Forking caveats: `session/fork` supports whole-session forks and `fork.through` (`cutPoint: { lastTurnId }`). OAR can set the model, effort, approval mode and name on the copy. OAR refuses nonblank `appendSystemPrompt`, nonempty `mcpServers` and extra `additionalDirectories` on a fork. It sends neither a configuration override nor workspace roots in `session/fork`.
@@ -69,6 +72,14 @@ can run actions without asking OAR. For requests that reach OAR, the adapter
 prefers `denied`, then `abort`. It never chooses a policy amendment. The
 [MSP decisions](https://github.com/meta-models/muse-code-sdk/blob/98e9647d51652e3cc0a8cffc28b360617f14fe2c/rust/clients/sdk-rs/src/msp/view/approval/decision.rs)
 distinguish a one-time refusal from saving a deny rule.
+
+With `SessionOptions.approvals: "host"`, OAR requests `approvalMode: "ask"`,
+records the native `approval/request`, and leaves it pending until
+`Session.answerApproval(requestId, decision)`. `allow_once`, `reject` and
+`cancel` require unique `approved`, `denied` and `abort` choices respectively.
+An exact `option` decision is accepted only for a current choice ID. OAR never
+selects `approvedForSession`, `approvedPolicyAmendment` or
+`deniedPolicyAmendment` for the shorthand decisions.
 
 The empty JSON-RPC receipt only acknowledges presentation. OAR answers
 separately with `approval/decide` using the offered ID and current

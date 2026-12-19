@@ -195,7 +195,7 @@ through an offered choice.
 | Runtime | `nativePermissions: "inherit"` |
 |---|---|
 | Codex | Omits `-c sandbox_mode=...`, `approvalPolicy`, and `sandbox` on `thread/start`, `thread/resume`, and `thread/fork` (winning over `OAR_CODEX_SANDBOX` in `SessionOptions.env` or `process.env` for that session). `thread/start` reads `sandbox_mode`, `approval_policy`, and `approvals_reviewer` from `CODEX_HOME/config.toml` (or `~/.codex/config.toml`); `thread/resume` and `thread/fork` follow Codex's native precedence (persisted rollout permissions before `config.toml`), so omission on a subsequent open is what restores OAR's bypass over a persisted restricted rollout (`read-only` or Windows `workspace-write`) by sending `sandbox` alongside `approvalPolicy: "never"`. Host `launchArgs` (such as `-c sandbox_mode=...`) suppress OAR's RPC `sandbox` override and take CLI precedence on `thread/start` (`thread/resume` restores persisted rollout profiles ahead of CLI `-c`). Requests routed to Codex's own reviewer (`guardian_subagent` / `auto_review`) settle natively; requests reaching OAR (such as `approvals_reviewer = "user"`) are recorded as `toApp` and immediately declined ([details](../runtimes/codex.md#tools-permissions-and-client-callbacks), [vendor test](../../sea-trial/vendor/codex-native-permissions.vendor.test.ts)). |
-| Muse Code | Omits `--disable-sandbox`, `--trust-workspace` and approval mode overrides on start, resume and fork. Muse can restore a saved `allowAll`. OAR selects only an explicit `denied` or `abort` decision. [MSP handling and fallback](../runtimes/muse.md#native-permissions). |
+| Muse Code | Omits `--disable-sandbox`, `--trust-workspace` and approval mode overrides on start, resume and fork. Muse can restore a saved `allowAll`. OAR selects only an explicit `denied` or `abort` decision when a request reaches OAR. [MSP handling and fallback](../runtimes/muse.md#native-permissions). |
 | Other core runtimes and Pi Durable | Refused at open through `refusedSessionOptions.nativePermissions`. |
 | Community fx and oi | [fx](../runtimes/fx.md) omits `--permission-mode full-access` and [oi](../runtimes/oi.md) omits `--yolo`. For an [ACP permission request](https://agentclientprotocol.com/protocol/v1/tool-calls#requesting-permission) that reaches OAR, the session selects a unique, nonblank `reject_once` option ID or returns `cancelled`. It never saves a denial. |
 | Community Bub, Cybion, Dim, MiniMax Code, Morph and Mistral Vibe | Refused at open through `refusedSessionOptions.nativePermissions`. |
@@ -207,15 +207,17 @@ option is supplied again on resume and fork and is never recorded as a grant.
 Omission preserves the adapter's existing unattended policy. With `"host"`, a
 `toApp` approval remains pending until `Session.answerApproval(requestId,
 decision)` chooses a current native option. `allow_once` and `reject` require
-one nonblank, unambiguous `allow_once` or `reject_once` option. `cancel`
-returns the ACP `cancelled` outcome. `option` accepts only one exact option ID
-from that request. Unsupported or ambiguous choices do not send a native
-response. Runtime withdrawal, turn closure, exit and disposal make later
-answers report `already_resolved`, `runtime_exited` or `disposed`.
+one nonblank, unambiguous one-time allow or reject option. `cancel` uses the
+runtime's one-time cancellation outcome when it has one, such as ACP's
+`cancelled` outcome or Muse's `abort` choice. `option` accepts only one exact
+option ID from that request. Unsupported or ambiguous choices do not send a
+native response. Runtime withdrawal, turn closure, exit and disposal make
+later answers report `already_resolved`, `runtime_exited` or `disposed`.
 
 | Runtime | `approvals` |
 |---|---|
 | CodeBuddy (2.191.3 evidence) | `"host"` passes `--permission-mode default` and holds ACP `session/request_permission` (`allow_once` executes the tool and completes the turn; `reject` prevents execution and CodeBuddy ends `session/prompt` with `stopReason: "cancelled"`, yielding `aborted`). `"decline"` passes `--permission-mode dontAsk`, feeding a tool denial back to the model so the turn completes without executing the tool (and selects a unique `reject_once` option or `cancelled` if any permission request still reaches OAR). Both explicit `--permission-mode` flags take precedence over `permissionMode: bypassPermissions` in user or project `settings.json`. |
+| Muse Code (1.4.28 evidence) | `"host"` opens MSP with `approvalMode: "ask"` and holds `approval/request` until `Session.answerApproval` sends the selected `approval/decide` choice. `allow_once` selects the unique `approved` choice, `reject` selects the unique `denied` choice, `cancel` selects the unique one-time `abort` choice, and `option` requires an exact current choice ID. `"decline"` also uses `approvalMode: "ask"` and selects only a unique `denied` or `abort` choice. Turn closure, native resolution, exit and disposal withdraw pending requests. |
 | All other runtimes | Refused at open until a non-bypass request path and its lifecycle are verified in a vendor regression. |
 
 ## User questions

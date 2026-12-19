@@ -40,7 +40,11 @@ export async function applyMuseOpenSettings(
   readback: MuseOpenReadback,
 ): Promise<void> {
   if (readback.needsApprovalSet) {
-    await client.request("session/setApprovalMode", { commandId: uuidv7(), sessionId, mode: "allowAll" });
+    await client.request("session/setApprovalMode", {
+      commandId: uuidv7(),
+      sessionId,
+      mode: options.approvals === undefined ? "allowAll" : "ask",
+    });
   }
   if (readback.needsModelSet && options.model !== undefined) {
     try {

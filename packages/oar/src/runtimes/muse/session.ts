@@ -1,4 +1,5 @@
-/* oxlint-disable import/max-dependencies -- The session adapter composes MSP transport, projection, controls, and lifetime. */
+/* oxlint-disable import/max-dependencies, max-lines -- The session adapter composes MSP transport, projection, controls, and lifetime. */
+import type { ApprovalDecision, AnswerApprovalOutcome } from "../../contracts/approvals.js";
 import type {
   ControlResult,
   InputImage,
@@ -117,7 +118,26 @@ export const museSession: StartSession = withSessionCredentials(async (installat
     });
     const busy = (): boolean => nativeBusy() || compaction.busy();
     const abortFallback = createAbortFallback(() => { client.kill(); });
-    const approvals = createMuseApprovals(client, sessionId, options.nativePermissions === "inherit", () => abortFallback.arm());
+    const approvals = createMuseApprovals(client, sessionId, options.nativePermissions === "inherit" || options.approvals === "decline", () => abortFallback.arm(), {
+      host: options.approvals === "host",
+      cancelled: (requestId, native) => {
+        kernel.frame({ type: "approval/cancelled", native, events: [{ kind: "app_request_cancelled", requestId }] });
+      },
+    });
+
+    const answerApproval = async (requestId: string, decision: ApprovalDecision): Promise<AnswerApprovalOutcome> => {
+      const unreachable = kernel.unreachable();
+      if (unreachable !== null) {
+        approvals.clear();
+        return { kind: "rejected", requestId, code: unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", reason: unreachable.reason };
+      }
+      const result = await approvals.answerHost(requestId, decision);
+      if (result.kind === "rejected") {
+        return { kind: "rejected", requestId, code: result.code ?? "error", reason: result.reason ?? "Muse refused the approval decision" };
+      }
+      const response = kernel.respond(requestId, { kind: "answered", native: result.native });
+      return { kind: "answered", requestId, seq: response.seq, response };
+    };
 
     recordOpen = (): void => {
       kernel.frame({ type: openMethod, native: started, events: readback.events });
@@ -170,7 +190,7 @@ export const museSession: StartSession = withSessionCredentials(async (installat
     client.handle({
       onNotification,
       onServerRequest: (id, method, params) => {
-        handleMuseServerRequest(kernel, client, approvals.answer, userInputHandler, id, method, params);
+        handleMuseServerRequest(kernel, client, approvals, userInputHandler, id, method, params);
       },
     });
     client.onExit((code, reason) => {
@@ -274,12 +294,14 @@ export const museSession: StartSession = withSessionCredentials(async (installat
       abort: via(() => museAbortPlan(sessionId, () => busy() && state.museTurnId !== null, (accept) => abortFallback.arm(accept))),
       stopTask: via((taskId: string) => museStopTaskPlan(sessionId, taskId)),
       ...(questions === undefined ? {} : { answerQuestion: questions.answer }),
+      ...(options.approvals === "host" ? { answerApproval } : {}),
       rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),
       records: () => kernel.records(),
       graph: () => kernel.graph(),
       resources: client.resources,
       dispose: async () => {
         await kernel.dispose(async () => {
+          approvals.clear();
           if (!busy()) {
             await leaveMuseSessionBounded(client, sessionId);
             await client.close();
