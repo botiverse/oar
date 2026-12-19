@@ -1,5 +1,4 @@
-/* oxlint-disable typescript/promise-function-async -- Stream callbacks forward the original writer promises. */
-import { methods, type AnyMessage, type JsonRpcId, type Stream } from "@agentclientprotocol/sdk";
+import { methods, type AnyMessage, type JsonRpcId } from "@agentclientprotocol/sdk";
 
 export interface AcpOpening {
   outgoing(message: AnyMessage): void;
@@ -27,23 +26,5 @@ export function createAcpOpening(): AcpOpening {
       }
     },
     afterOpen(params: object): boolean { return live.has(params); },
-  };
-}
-
-/** Observe decoded messages without changing them or delaying dispatch. */
-export function observeAcpOpening(stream: Stream, opening: AcpOpening): Stream {
-  const writer = stream.writable.getWriter();
-  return {
-    readable: stream.readable.pipeThrough(new TransformStream<AnyMessage, AnyMessage>({
-      transform(message, controller) {
-        opening.incoming(message);
-        controller.enqueue(message);
-      },
-    })),
-    writable: new WritableStream<AnyMessage>({
-      write(message) { opening.outgoing(message); return writer.write(message); },
-      close() { return writer.close(); },
-      abort(reason: unknown) { return writer.abort(reason); },
-    }),
   };
 }
