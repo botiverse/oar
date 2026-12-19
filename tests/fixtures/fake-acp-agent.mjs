@@ -1,7 +1,7 @@
 /* oxlint-disable eslint/max-statements, eslint/max-params, eslint/max-lines, eslint/max-lines-per-function, eslint/prefer-destructuring, eslint/no-underscore-dangle, import/no-nodejs-modules, unicorn/numeric-separators-style, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-argument, typescript/no-unsafe-return, typescript/no-confusing-void-expression -- Standalone untyped child-process fixture for exercising raw ACP framing. */
 import codebuddyOpening from "./fake-acp-codebuddy.mjs";
 import replacingPrompt from "./fake-acp-agy.mjs";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { grokMcpCredentials, grokNative, grokSteerAnswers, grokUsageAnswer, spawnChildGrok } from "./fake-acp-grok.mjs";
 import { answerConfigRequest, modelReport, setModelResponse } from "./fake-acp-model.mjs";
@@ -189,24 +189,6 @@ function handleSessionPrompt(message) {
     });
     reverseRequests.delete(requestId);
     setTimeout(() => completePrompt(message.id, text), 30);
-    return;
-  }
-  if (text === "permission-eof-hook") {
-    const requestId = askClient("permission-eof-hook", message.id, "session/request_permission", {
-      sessionId: "fake-session",
-      toolCall: { toolCallId: "permission-eof-tool", title: "EOF hook permission", kind: "execute", status: "pending" },
-      options: [{ optionId: "once", kind: "allow_once", name: "Allow once" }],
-    });
-    reverseRequests.delete(requestId);
-    process.stdout.end();
-    const releaseFile = process.env.FAKE_ACP_EOF_RELEASE;
-    const deadline = Date.now() + 5000;
-    const waitExit = setInterval(() => {
-      if ((typeof releaseFile === "string" && existsSync(releaseFile) === true) || Date.now() >= deadline) {
-        clearInterval(waitExit);
-        process.exit(0);
-      }
-    }, 10);
     return;
   }
   if (text === "fail") {
