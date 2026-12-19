@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { opencodeRuntime, experimentalOpencodeListSessions } from "../../packages/oar/src/runtimes/opencode/index.js";
+import { sameDirectory } from "../../packages/oar/src/shared/same-directory.js";
 import { promptAndWait } from "../../packages/oar/src/observe/turns.js";
 import { startOpencodeGitFixture } from "../harness/aimock-acp.js";
 import type { Session } from "../../packages/oar/src/contracts/session.js";
@@ -22,8 +23,10 @@ test.skipIf(process.env.OAR_TEST !== "opencode-aimock")("OpenCode native session
     expect(listed.kind).toBe("ok");
     if (listed.kind !== "ok") { return; }
     const native = listed.sessions.find(entry => entry.sessionId === id);
-    expect(native).toMatchObject({ sessionId: id, cwd: fixture.cwd });
-    expect(native?.title).toBeTruthy();
+    if (native === undefined) { throw new Error(`OpenCode did not list session ${id}`); }
+    // OpenCode v1 can return the physical path for a symlink or a Windows short name.
+    expect(sameDirectory(native.cwd, fixture.cwd)).toBe(true);
+    expect(native.title).toBeTruthy();
 
     if (typeof listed.nextCursor === "string") {
       const ended = await experimentalOpencodeListSessions(installation, { cwd: fixture.cwd, cursor: listed.nextCursor, env: fixture.env });
