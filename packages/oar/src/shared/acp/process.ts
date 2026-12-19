@@ -13,7 +13,7 @@ import type { ProcessDiagnostics } from "../executable/diagnostics.js";
 import { AcpError, acpProcessExitedError, acpRequestTimeoutError } from "./errors.js";
 import { nativeErrorCause } from "../native-error.js";
 import type { SessionResources } from "../../contracts/session.js";
-import { observeAcpOpening, type AcpOpening } from "./opening.js";
+import { observeAcpSession, type AcpOpening } from "./session-stream.js";
 import { acpEofInput, drainingAcpInput } from "./input.js";
 
 export { client as createAcpClient, methods } from "@agentclientprotocol/sdk";
@@ -59,6 +59,8 @@ export interface AcpProcessOptions {
 export interface AcpProcess {
   readonly pid?: number;
   readonly connection: ClientConnection;
+  /** Session transports only. Release after recording the answer, even on failure. */
+  readonly holdPromptResponse?: (params: object) => () => void;
   readonly spawned: Promise<void>;
   readonly exited: Promise<number | null>;
   readonly closed: boolean;
@@ -165,14 +167,18 @@ export function startAcpProcess(
       },
     })),
   };
-  const observed = options.opening === undefined ? stream : observeAcpOpening(stream, options.opening);
-  const { readable, eof } = acpEofInput(observed.readable);
-  const connection = app.connect({ writable: observed.writable, readable });
+  const session = options.opening === undefined && options.sessionExit === undefined ? undefined : observeAcpSession(stream, options.opening);
+  const transport = session ?? stream;
+  const { readable, eof } = acpEofInput(transport.readable);
+  const connection = app.connect({ writable: transport.writable, readable });
   // A protocol or stream failure can close the SDK without a host dispose.
   // Draining stdout must not leave that disconnected agent running forever.
   // Normal EOF preserves the native shutdown lifetime, including hooks that
   // continue after stdout closes. It never starts an OAR cleanup on its own.
-  const disconnected = (): void => { if (connection.signal.reason !== eof) { child.kill(); } };
+  const disconnected = (): void => {
+    session?.close();
+    if (connection.signal.reason !== eof) { child.kill(); }
+  };
   connection.signal.addEventListener("abort", disconnected, { once: true });
   if (connection.signal.aborted) { disconnected(); }
   let ended = false;
@@ -199,6 +205,7 @@ export function startAcpProcess(
   return {
     ...(child.pid === undefined ? {} : { pid: child.pid }),
     connection,
+    ...(session === undefined ? {} : { holdPromptResponse: session.hold }),
     ...(options.redact === undefined ? {} : { redact: options.redact }),
     spawned: child.spawned,
     exited: child.exited,

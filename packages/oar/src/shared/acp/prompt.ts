@@ -1,4 +1,6 @@
 /* oxlint-disable typescript/promise-function-async -- The send callback returns the SDK promise without inserting another await. */
+import { RequestError } from "@agentclientprotocol/sdk";
+import { setImmediate as settleUpdates } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import type { LoadedImage } from "../input-images.js";
 import { asRecord, type JsonRecord } from "../json.js";
@@ -21,10 +23,11 @@ export async function promptAcp(
   sessionId: string,
   prompt: readonly JsonRecord[],
   extraParams: JsonRecord = {},
-  dispatch: { readonly beforeSend?: () => void; readonly sent?: () => void; readonly received?: () => void } = {},
+  dispatch: { readonly beforeSend?: (params: object) => void; readonly sent?: () => void; readonly received?: () => void } = {},
 ): Promise<JsonRecord> {
   const method = methods.agent.session.prompt;
   let response: unknown = undefined;
+  let answered = false;
   try {
     response = await withAcpDeadline(
       process,
@@ -32,17 +35,22 @@ export async function promptAcp(
       null,
       (requestOptions) => {
         // This is after the transport's spawn wait, immediately before SDK dispatch.
-        dispatch.beforeSend?.();
-        const pending = process.connection.agent.request(method, { sessionId, prompt, ...extraParams }, requestOptions);
+        const params = { sessionId, prompt, ...extraParams };
+        dispatch.beforeSend?.(params);
+        const pending = process.connection.agent.request(method, params, requestOptions);
         dispatch.sent?.();
         return pending;
       },
     );
-  } finally { dispatch.received?.(); }
-  // The SDK's built-in session router yields once before OAR's update handler.
-  await new Promise<void>((resolve) => {
-    setImmediate(resolve);
-  });
+    answered = true;
+  } catch (error) {
+    answered = error instanceof RequestError;
+    throw error;
+  } finally {
+    dispatch.received?.();
+    // The SDK routes preceding updates asynchronously for both results and errors.
+    if (answered) { await settleUpdates(); }
+  }
   const result = asRecord(response);
   if (result === null) { throw new TypeError(`ACP ${method} returned a non-object response`); }
   return result;
