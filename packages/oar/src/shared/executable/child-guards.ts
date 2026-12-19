@@ -69,7 +69,8 @@ function killLinuxMarkedProcesses(marker: string): void {
   }
 }
 
-function isParentGone(initialParentPid: number): boolean {
+function isParentGone(initialParentPid: number, hadIpc: boolean): boolean {
+  if (hadIpc && !process.connected) { return true; }
   if (process.ppid !== initialParentPid) { return true; }
   if (process.platform !== "win32") { return false; }
   try {
@@ -150,9 +151,10 @@ export function installIpcChildGuards(options: ChildGuardOptions): { readonly sh
     process.exit(1);
   });
   process.on("disconnect", () => { orphaned = true; void shutdown(1); });
+  const hadIpc = typeof process.send === "function";
   const initialParentPid = process.ppid;
   setInterval(() => {
-    if (isParentGone(initialParentPid)) {
+    if (isParentGone(initialParentPid, hadIpc)) {
       orphaned = true;
       void shutdown(1);
     }
