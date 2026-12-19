@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-unsafe-assignment, typescript/no-unsafe-call, typescript/no-unsafe-member-access, typescript/no-unsafe-argument, typescript/no-unsafe-return, typescript/strict-boolean-expressions, typescript/promise-function-async, eslint/max-statements, eslint/max-lines-per-function, promise/avoid-new, promise/prefer-await-to-then, promise/prefer-await-to-callbacks -- Standalone untyped ACP adversarial wire fixture, with independent reply scheduling and raw native payloads. */
 import { captureProcess, fixtureIdentityPath } from "./process-tree.ts";
 import readline from 'node:readline';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 const instanceId = randomUUID();
@@ -73,6 +73,27 @@ async function handle(message) {
     // open and stays alive, independent of platform-specific stdout handles.
     if (text === 'connection-break') {
       send({ method: 'fixture/break-output' });
+      return;
+    }
+    if (text === 'permission-eof-hook') {
+      send({
+        id: `permission-eof-${++nextRequest}`,
+        method: 'session/request_permission',
+        params: {
+          sessionId: params.sessionId,
+          toolCall: { toolCallId: 'permission-eof-tool', title: 'EOF hook permission', kind: 'execute', status: 'pending' },
+          options: [{ optionId: 'once', kind: 'allow_once', name: 'Allow once' }],
+        },
+      });
+      send({ method: 'fixture/break-output' });
+      const releaseFile = process.env.FAKE_ACP_EOF_RELEASE;
+      const deadline = Date.now() + 15_000;
+      const waitExit = setInterval(() => {
+        if ((typeof releaseFile === 'string' && existsSync(releaseFile)) || Date.now() >= deadline) {
+          clearInterval(waitExit);
+          process.exit(0);
+        }
+      }, 10);
       return;
     }
     if (text === 'exit') { process.stderr.write('shared-process-only exit detail\n', () => process.exit(7)); return; }

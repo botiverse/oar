@@ -21,11 +21,16 @@ function responseFor(request: RequestPermissionRequest, decision: ApprovalDecisi
 export interface AcpApprovals {
   readonly request: (requestId: string, request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
   readonly answer: (requestId: string, decision: ApprovalDecision) => Promise<AnswerApprovalOutcome>;
-  readonly withdraw: (requestId: string) => void;
+  readonly withdraw: (requestId: string, native?: RequestPermissionRequest) => void;
   readonly clear: () => void;
 }
-export function createAcpApprovals(kernel: SessionKernel, settled?: (requestId: string) => void, cancelled?: (requestId: string, native?: unknown) => void): AcpApprovals {
-  const pending = new Map<string, Pending>(); const resolved = new Set<string>();
+export function createAcpApprovals(
+  kernel: SessionKernel,
+  settled?: (requestId: string) => void,
+  cancelled?: (requestId: string, native?: unknown) => void,
+  initialResolved?: Iterable<string>,
+): AcpApprovals {
+  const pending = new Map<string, Pending>(); const resolved = new Set<string>(initialResolved);
   const cancel = (requestId: string, held: Pending): void => {
     pending.delete(requestId); resolved.add(requestId);
     cancelled?.(requestId, held.request);
@@ -49,7 +54,14 @@ export function createAcpApprovals(kernel: SessionKernel, settled?: (requestId: 
       const recorded = kernel.respond(requestId, { kind: "answered", native: response }, held.request.sessionId === kernel.sessionId ? undefined : { sessionId: held.request.sessionId });
       return { kind: "answered", requestId, seq: recorded.seq, response: recorded };
     },
-    withdraw: (requestId) => { const held = pending.get(requestId); if (held !== undefined) { cancel(requestId, held); } },
+    withdraw: (requestId, native) => {
+      const held = pending.get(requestId);
+      if (held !== undefined) { cancel(requestId, held); return; }
+      if (resolved.has(requestId) || native === undefined) { return; }
+      resolved.add(requestId);
+      cancelled?.(requestId, native);
+      settled?.(requestId);
+    },
     clear,
   };
 }
