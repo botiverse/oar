@@ -250,7 +250,13 @@ export function finishAcpSession(
   return credentials.seal({
     id: kernel.sessionId,
     capabilities,
-    ...(approvals === undefined ? {} : { answerApproval: approvals.answer }),
+    ...(approvals === undefined ? {} : {
+      answerApproval: async (requestId, decision) => {
+        if (runtime.closed && kernel.unreachable() === null) { await runtime.exited; }
+        const outcome = await approvals.answer(requestId, decision);
+        return outcome;
+      },
+    }),
     prompt: (input, inputOptions?: InputOptions): Promise<ControlResult> => control({ kind: "prompt", input, ...inputOptions }, (request): ResponseBody =>
       (turns.active() === null && !turns.queued() && compaction?.busy() !== true ? turns.begin(request, input, inputOptions?.images) : { kind: "rejected", code: "busy", reason: "busy" })),
     ...steer,

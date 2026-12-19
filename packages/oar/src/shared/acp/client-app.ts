@@ -31,7 +31,7 @@ export interface AcpClientHooks {
   readonly nativePermissions?: SessionOptions["nativePermissions"];
   readonly approvals?: SessionOptions["approvals"];
   readonly approvalRequest?: (id: string, request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
-  readonly approvalCancelled?: (id: string) => void;
+  readonly approvalCancelled?: (id: string, request?: RequestPermissionRequest) => void;
   readonly update: (notification: SessionNotification, receivedAt?: number) => void;
   /** A runtime→app request arrived. */
   readonly requested: (id: string, method: string, params: unknown, receivedAt?: number) => void;
@@ -134,7 +134,7 @@ export function createRoutedAcpClientApp(routing: {
       const { hooks, receivedAt, active } = await routing.target(methods.client.session.requestPermission, context.params, context.requestId);
       hooks.requested(id, methods.client.session.requestPermission, context.params, receivedAt);
       let wasCancelled = false;
-      const cancelled = (): void => { if (!wasCancelled && hooks.approvalCancelled !== undefined) { wasCancelled = true; hooks.approvalCancelled(id); } };
+      const cancelled = (): void => { if (!wasCancelled && hooks.approvalCancelled !== undefined) { wasCancelled = true; hooks.approvalCancelled(id, context.params); } };
       const approvalRequest = hooks.approvalRequest;
       context.signal.addEventListener("abort", cancelled, { once: true });
       try {

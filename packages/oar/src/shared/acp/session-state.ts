@@ -48,23 +48,52 @@ export function createAcpSessionState(profile: AcpSessionProfile, options: Sessi
   const recorder = createAcpRecorder(usageGate, profile.attributeUpdate, tokenUsage, associations, profile.projectUpdate, profile.projectExtension, nativeTurns, profile);
   let approvals: AcpApprovals | undefined = undefined;
   const queued = new Map<string, QueuedApproval>();
+  const withdrawn = new Set<string>();
   const approvalState = {
     bind: (kernel: SessionKernel): AcpApprovals => {
       // oxlint-disable-next-line typescript/prefer-nullish-coalescing -- Separate assignment keeps the returned reference explicit.
-      if (approvals === undefined) { approvals = createAcpApprovals(kernel, recorder.settled, recorder.cancelled); }
+      if (approvals === undefined) { approvals = createAcpApprovals(kernel, recorder.settled, recorder.cancelled, withdrawn); withdrawn.clear(); }
       const current = approvals;
       for (const [id, held] of queued) { queued.delete(id); void settleQueued(current, id, held); }
       return current;
     },
     // oxlint-disable-next-line typescript/promise-function-async -- Queue insertion must happen synchronously before ACP can deliver cancellation.
-    request: (id: string, request: RequestPermissionRequest): Promise<ApprovalResponse> => approvals?.request(id, request) ?? new Promise<ApprovalResponse>(resolve => { queued.set(id, { request, resolve }); }),
-    withdraw: (id: string): void => { if (approvals !== undefined) { approvals.withdraw(id); return; } const held = queued.get(id); if (held !== undefined) { queued.delete(id); recorder.cancelled(id, held.request); held.resolve({ outcome: { outcome: "cancelled" } }); } },
-    clear: (): void => { approvals?.clear(); for (const [id, held] of queued) { queued.delete(id); recorder.cancelled(id, held.request); held.resolve({ outcome: { outcome: "cancelled" } }); } },
+    request: (id: string, request: RequestPermissionRequest): Promise<ApprovalResponse> => {
+      if (approvals !== undefined) { return approvals.request(id, request); }
+      withdrawn.delete(id);
+      return new Promise<ApprovalResponse>(resolve => { queued.set(id, { request, resolve }); });
+    },
+    withdraw: (id: string, native?: RequestPermissionRequest): void => {
+      if (approvals !== undefined) { approvals.withdraw(id, native); return; }
+      const held = queued.get(id);
+      if (held !== undefined) {
+        queued.delete(id);
+        withdrawn.add(id);
+        recorder.cancelled(id, held.request);
+        recorder.settled(id);
+        held.resolve({ outcome: { outcome: "cancelled" } });
+        return;
+      }
+      if (withdrawn.has(id) || native === undefined) { return; }
+      withdrawn.add(id);
+      recorder.cancelled(id, native);
+      recorder.settled(id);
+    },
+    clear: (): void => {
+      approvals?.clear();
+      for (const [id, held] of queued) {
+        queued.delete(id);
+        withdrawn.add(id);
+        recorder.cancelled(id, held.request);
+        recorder.settled(id);
+        held.resolve({ outcome: { outcome: "cancelled" } });
+      }
+    },
   };
   const hooks: AcpClientHooks = {
     ...(options.nativePermissions === undefined ? {} : { nativePermissions: options.nativePermissions }),
     ...(options.approvals === undefined ? {} : { approvals: options.approvals }),
-    ...(options.approvals !== "host" ? {} : { /* oxlint-disable-next-line eslint/require-await -- This callback preserves the SDK's async request contract. */ approvalRequest: async (id: string, request: RequestPermissionRequest) => approvalState.request(id, request), approvalCancelled: (id: string) => { approvalState.withdraw(id); } }),
+    ...(options.approvals !== "host" ? {} : { /* oxlint-disable-next-line eslint/require-await -- This callback preserves the SDK's async request contract. */ approvalRequest: async (id: string, request: RequestPermissionRequest) => approvalState.request(id, request), approvalCancelled: (id: string, request?: RequestPermissionRequest) => { approvalState.withdraw(id, request); } }),
     update: (notification, receivedAt) => {
       recorder.update(notification, receivedAt);
       configUpdates.observe(notification);

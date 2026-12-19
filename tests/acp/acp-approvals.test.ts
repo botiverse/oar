@@ -169,3 +169,25 @@ test("turn completion withdraws an unanswered pending approval", async () => {
     await expect(session.answerApproval?.(request?.kind === "request" ? request.id : "", { kind: "allow_once" })).resolves.toMatchObject({ kind: "rejected", code: "already_resolved" });
   } finally { await session.dispose(); }
 });
+
+test("dispose withdraws a pending approval once without duplicating app_request_cancelled", async () => {
+  const open = acpSession({ args: [agent, "session"], capabilities: { queue: { durable: false }, attribution: "nested" } });
+  const session = await open({ kind: "available", via: "executable", command: process.execPath }, { cwd: process.cwd(), approvals: "host" });
+  try {
+    await session.prompt("permission");
+    await expect.poll(() => session.records().find(record => record.kind === "request" && record.direction === "toApp"), { timeout: 10_000 }).toBeDefined();
+    const requestRecord = session.records().find(record => record.kind === "request" && record.direction === "toApp");
+    expect(requestRecord?.kind).toBe("request");
+    const requestId = requestRecord?.kind === "request" ? requestRecord.id : "";
+
+    await session.dispose();
+
+    const cancelFrames = session.records().filter(record =>
+      record.kind === "frame"
+      && record.body.type === "$/cancel_request"
+      && record.body.events.some(event => event.kind === "app_request_cancelled" && event.requestId === requestId),
+    );
+    expect(cancelFrames).toHaveLength(1);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+  } finally { await session.dispose(); }
+});
