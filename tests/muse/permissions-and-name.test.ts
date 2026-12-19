@@ -2,11 +2,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, vi } from "vitest";
-import { museRuntime, promptAndWait, type Session, type SessionOptions } from "../../packages/oar/src/index.js";
+import { museRuntime, promptAndWait, type ApprovalDecision, type Session, type SessionOptions } from "../../packages/oar/src/index.js";
 import { createMuseApprovals } from "../../packages/oar/src/runtimes/muse/approvals.js";
+import { approvalOf } from "../../packages/oar/src/observe/approvals.js";
 import { createAbortFallback } from "../../packages/oar/src/shared/abort-fallback.js";
 import { asRecord, parseJson, type JsonRecord } from "../../packages/oar/src/shared/json.js";
-import { fakeAgentBinary } from "../fixtures/process-tree.js";
+import { eventually, fakeAgentBinary } from "../fixtures/process-tree.js";
 
 const source = "019a0000-0000-7000-8000-000000000001";
 const copy = "019a0000-0000-7000-8000-0000000000f0";
@@ -145,6 +146,104 @@ test("a resolved approval disarms the fallback and a late RPC error cannot inter
   await Promise.resolve();
   expect(fallback.armed()).toBe(false);
   expect(client.request).toHaveBeenCalledTimes(1);
+});
+
+test("Muse host approvals keep the native request pending until the host answers", async () => {
+  const { wire } = await open({
+    approvals: "host",
+    nativePermissions: "inherit",
+    env: { FAKE_MUSE_APPROVAL: JSON.stringify({ availableChoices: [deny, allow] }) },
+  }, async session => {
+    expect(await session.prompt("needs approval")).toMatchObject({ response: { body: { kind: "accepted" } } });
+    expect(await eventually(() => session.records().some(record => record.kind === "request" && record.direction === "toApp"), 3000)).toBe(true);
+    const request = session.records().find(record => record.kind === "request" && record.direction === "toApp");
+    expect(request).toMatchObject({ body: { type: "approval/request", native: { availableChoices: [deny, allow] } } });
+    const answerApproval = session.answerApproval === undefined
+      ? undefined
+      : async (requestId: string, decision: ApprovalDecision) => session.answerApproval?.(requestId, decision);
+    expect(answerApproval).toBeDefined();
+    expect(await answerApproval?.(request?.kind === "request" ? request.id : "", { kind: "allow_once" })).toMatchObject({ kind: "answered" });
+    expect(await eventually(() => session.records().some(record => record.kind === "frame" && record.body.events.some(event => event.kind === "turn_ended")), 3000)).toBe(true);
+    expect(await answerApproval?.(request?.kind === "request" ? request.id : "", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+  });
+  expect(wire.some(message => message?.method === "session/start" && asRecord(message.params)?.approvalMode === "ask")).toBe(true);
+  expect(wire.some(message => message?.method === "approval/decide" && asRecord(message.params)?.choiceId === "a")).toBe(true);
+});
+
+test("Muse host approval is withdrawn when the turn closes", async () => {
+  const { session } = await open({
+    approvals: "host",
+    env: { FAKE_MUSE_APPROVAL: JSON.stringify({ availableChoices: [deny, allow] }) },
+  }, async active => {
+    await active.prompt("needs approval");
+    expect(await eventually(() => active.records().some(record => record.kind === "request" && record.direction === "toApp"), 3000)).toBe(true);
+    const request = active.records().find(record => record.kind === "request" && record.direction === "toApp");
+    await active.abort();
+    expect(await eventually(() => active.records().some(record => record.kind === "frame" && record.body.events.some(event => event.kind === "app_request_cancelled")), 3000)).toBe(true);
+    const answerApproval = active.answerApproval === undefined
+      ? undefined
+      : async (requestId: string, decision: ApprovalDecision) => active.answerApproval?.(requestId, decision);
+    expect(await answerApproval?.(request?.kind === "request" ? request.id : "", { kind: "allow_once" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+  });
+  expect(session.records().some(record => record.kind === "frame" && record.body.events.some(event => event.kind === "app_request_cancelled"))).toBe(true);
+});
+
+test("Muse host shorthand decisions select only unique one-time choices", async () => {
+  const client = { request: vi.fn().mockResolvedValue({ status: "accepted" }) };
+  const handler = createMuseApprovals(client, source, false, () => () => {}, { host: true });
+  const choices = [
+    { decision: "approved", choiceId: "allow" },
+    { decision: "denied", choiceId: "deny" },
+    { decision: "abort", choiceId: "cancel" },
+  ];
+  handler.hold("r-allow", { ...pendingApproval, availableChoices: choices });
+  expect(await handler.answerHost("r-allow", { kind: "allow_once" })).toMatchObject({ kind: "answered", native: { params: { choiceId: "allow" } } });
+  handler.hold("r-cancel", { ...pendingApproval, availableChoices: choices });
+  expect(await handler.answerHost("r-cancel", { kind: "cancel" })).toMatchObject({ kind: "answered", native: { params: { choiceId: "cancel" } } });
+  handler.hold("r-ambiguous", { ...pendingApproval, availableChoices: [...choices, { decision: "approved", choiceId: "another" }] });
+  expect(await handler.answerHost("r-ambiguous", { kind: "allow_once" })).toMatchObject({ kind: "rejected", code: "unsupported" });
+  expect(client.request).toHaveBeenCalledTimes(2);
+});
+
+test("Muse decline approvals use ask mode and select a one-time denial", async () => {
+  const { wire } = await open({
+    approvals: "decline",
+    env: { FAKE_MUSE_APPROVAL: JSON.stringify({ availableChoices: [allow, deny] }) },
+  }, async session => {
+    expect(await promptAndWait(session, "needs approval", { timeoutMs: 3000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
+  });
+  expect(wire.some(message => message?.method === "session/start" && asRecord(message.params)?.approvalMode === "ask")).toBe(true);
+  expect(wire.some(message => message?.method === "approval/decide" && asRecord(message.params)?.choiceId === "d")).toBe(true);
+});
+
+test.for([
+  ["resume", { resume: source }],
+  ["fork", { resume: source, fork: {} }],
+] as const)("Muse host approvals reapply ask mode on %s", async ([, options]) => {
+  const { wire } = await open({
+    ...options,
+    approvals: "host",
+    env: { FAKE_MUSE_SESSION: JSON.stringify({ approvalMode: { mode: "allowAll" } }) },
+  });
+  expect(wire.some(message => message?.method === "session/setApprovalMode" && asRecord(message.params)?.mode === "ask")).toBe(true);
+});
+
+test("approvalOf projects Muse MSP approval choices without changing native decision vocabulary", () => {
+  expect(approvalOf("approval/request", {
+    approvalId: "app-1",
+    itemId: "item-1",
+    toolCallId: "call-1",
+    toolName: "shell",
+    rawArgs: "echo hi",
+    subject: { kind: "shell", command: "echo hi" },
+    availableChoices: [allow, deny],
+  })).toEqual({
+    action: { title: "echo hi", kind: "shell", toolCallId: "call-1", toolName: "shell", input: "echo hi" },
+    options: [
+      { optionId: "a", kind: "approved" },
+      { optionId: "d", kind: "denied" },
+    ],
+  });
 });
 
 test("the next requirement replaces the pending stage, and terminal acceptance lets a long turn continue", async () => {

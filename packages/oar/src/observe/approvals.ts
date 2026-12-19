@@ -5,12 +5,39 @@ const text = (value: unknown): string | undefined => (typeof value === "string" 
 
 /**
  * Read a native approval request without changing its option vocabulary.
- * ACP's `session/request_permission` is the first supported shape. Unknown
- * request types return null so hosts can preserve the native request body.
+ * ACP's `session/request_permission` and Muse MSP's `approval/request` are
+ * supported shapes. Unknown request types return null so hosts can preserve
+ * the native request body.
  */
 export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
-  if (type !== "session/request_permission") { return null; }
   const record = asRecord(body);
+  if (type === "approval/request") {
+    if (record === null) { return null; }
+    const options: ApprovalOption[] = [];
+    for (const option of asRecordList(record.availableChoices)) {
+      const optionId = text(option.choiceId);
+      const kind = text(option.decision);
+      if (optionId === undefined || kind === undefined) { continue; }
+      const label = text(option.label);
+      options.push({ optionId, kind, ...(label === undefined ? {} : { label }) });
+    }
+    const subject = asRecord(record.subject);
+    const title = text(subject?.command) ?? text(record.toolName) ?? text(record.itemId);
+    const actionKind = text(subject?.kind);
+    const toolName = text(record.toolName) ?? text(subject?.toolName);
+    const toolCallId = text(record.toolCallId) ?? text(record.itemId);
+    return {
+      action: {
+        ...(title === undefined ? {} : { title }),
+        ...(actionKind === undefined ? {} : { kind: actionKind }),
+        ...(toolCallId === undefined ? {} : { toolCallId }),
+        ...(toolName === undefined ? {} : { toolName }),
+        ...(record.rawArgs === undefined ? {} : { input: record.rawArgs }),
+      },
+      options,
+    };
+  }
+  if (type !== "session/request_permission") { return null; }
   const toolCall = asRecord(record?.toolCall);
   if (record === null || toolCall === null) { return null; }
   const options: ApprovalOption[] = [];

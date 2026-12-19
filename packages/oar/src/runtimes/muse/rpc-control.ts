@@ -10,6 +10,7 @@ import type { LoadedImage } from "../../shared/input-images.js";
 import type { JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { MspClient } from "./msp-client.js";
+import type { MuseApprovals } from "./approvals.js";
 import type { MuseUserInputHandler } from "./user-questions.js";
 import { uuidv7 } from "./uuidv7.js";
 
@@ -97,7 +98,7 @@ export function fireMspRequest(client: Pick<MspClient, "request">, method: strin
 export function handleMuseServerRequest(
   kernel: SessionKernel,
   client: MspClient,
-  answerApproval: (params: JsonRecord) => JsonRecord,
+  approvals: MuseApprovals,
   userInputHandler: MuseUserInputHandler,
   id: string,
   method: string,
@@ -112,7 +113,9 @@ export function handleMuseServerRequest(
   if (method === "approval/request") {
     // This receipt only acknowledges presentation. The decision is a separate command.
     client.respond(id, { result: {} });
-    kernel.respond(request.id, { kind: "answered", native: answerApproval(params) });
+    if (!approvals.hold(request.id, params)) {
+      kernel.respond(request.id, { kind: "answered", native: approvals.answer(params) });
+    }
     return;
   }
   client.respond(id, { error: { code: -32_601, message: `OAR does not handle server request ${method}` } });
