@@ -8,7 +8,7 @@ import { viewOf } from "../../packages/oar/src/observe/session-view.js";
 import { createRoutedAcpClientApp, type RequestPermissionRequest } from "../../packages/oar/src/shared/acp/client-app.js";
 import { acpSession, createAcpSessionState } from "../../packages/oar/src/shared/acp/session.js";
 import { createSessionKernel } from "../../packages/oar/src/shared/session-kernel.js";
-import { fixture as agent } from "../fixtures/acp-session-support.js";
+import relayAcpOutput from "../fixtures/acp-output-relay.js";
 
 function cancelsFor(records: ReturnType<ReturnType<typeof createSessionKernel>["records"]>, requestId: string) {
   return records.filter(record =>
@@ -109,9 +109,11 @@ test("pre-bind withdrawn approvals keep already_resolved state and deduplicate w
 });
 
 test("answerApproval waits for runtime.exited in the runtime.closed EOF window", async () => {
+  await relayAcpOutput();
   const dir = mkdtempSync(path.join(os.tmpdir(), "oar-approval-eof-"));
   const releaseFile = path.join(dir, "release");
-  const open = acpSession({ args: [agent, "session"], capabilities: { queue: { durable: false }, attribution: "nested" } });
+  const sharedAgent = path.resolve(import.meta.dirname, "../fixtures/fake-acp-shared.mjs");
+  const open = acpSession({ args: [sharedAgent], capabilities: { queue: { durable: false }, attribution: "nested" } });
   const session = await open(
     { kind: "available", via: "executable", command: process.execPath },
     { cwd: process.cwd(), approvals: "host", env: { FAKE_ACP_EOF_RELEASE: releaseFile } },
