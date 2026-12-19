@@ -1,0 +1,83 @@
+[package]
+name = "oar-rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Rust SDK and CLI for the Open Agent Runtime record stream and coding-agent runtimes"
+license = "Apache-2.0"
+readme = "README.md"
+repository = "https://github.com/botiverse/oar"
+keywords = ["agents", "runtime", "mcp", "acp", "cli"]
+categories = ["api-bindings", "command-line-utilities", "asynchronous"]
+# Integration tests consume the monorepo's recorded traces and subprocess peers.
+include = [
+    "/src/**",
+    "/build.rs",
+    "/examples/**",
+    "/assets/**",
+    "/LICENSE",
+    "/NOTICE",
+    "/README.md",
+    "/README.zh-CN.md",
+    "/API.md",
+    "/Cargo.lock",
+]
+
+[lib]
+name = "oar"
+
+[[bin]]
+name = "oar"
+path = "src/bin/oar.rs"
+
+[features]
+default = []
+dsh-sqlite = ["dep:rusqlite"]
+
+[dependencies]
+async-trait = "0.1"
+aes-gcm = "0.10"
+sha2 = "0.10"
+zeroize = "1"
+vt100 = "0.16"
+iana-time-zone = "0.1"
+axum = "0.8"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive", "env"] }
+futures-util = "0.3"
+getrandom = "0.3"
+subtle = "2.6"
+indexmap = {version="2",features=["serde"]}
+parking_lot = "0.12"
+regex = "1"
+semver = "1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+serde_with = { version = "3", features = ["macros"] }
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-util = {version="0.7", features=["codec","rt"]}
+url = "2"
+percent-encoding = "2"
+reqwest = {version="0.12",default-features=false,features=["rustls-tls","stream","json"]}
+tokio-tungstenite = {version="0.28", features=["rustls-tls-webpki-roots"]}
+uuid =  { version = "1", features = ["v4","v7","serde"] }
+which = "8"
+rusqlite = { version = "0.37", features = ["bundled"], optional = true }
+serde_yaml_ng = "0.10.0"
+
+[target.'cfg(unix)'.dependencies]
+nix = {version="0.30",features=["signal","process","fs","user","term"]}
+
+[target.'cfg(windows)'.dependencies]
+rpassword = "7.4"
+process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "job-object", "kill-on-drop"] }
+
+[build-dependencies]
+percent-encoding = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.dev]
+debug = 1

@@ -218,6 +218,9 @@ host adds one with its own deployment and credentials, so they are not in
 
 ## Library
 
+The [Rust SDK and CLI](packages/oar-rs/README.md) include an [offline example](packages/oar-rs/examples/offline.rs)
+and a [TypeScript to Rust API map](packages/oar-rs/API.md).
+
 One API drives every runtime: swap `"claude"` for `"codex"`, `"grok"` or
 `"pi"` (with a model it has) and the code stays the same. An option a runtime cannot honor is refused
 before anything opens, never silently dropped.
