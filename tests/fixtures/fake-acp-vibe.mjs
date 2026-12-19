@@ -156,7 +156,8 @@ function handleSessionPrompt(req) {
   }
   const text = String(req.params?.prompt?.find((block) => block?.type === "text")?.text ?? "");
   if (heldPrompt !== null) {
-    send({ jsonrpc: "2.0", id: req.id, error: { code: -32_603, message: "A turn is already running", data: null } });
+    // 3.2.3's TurnAlreadyRunningError, verbatim: -31010, not 3.2.1's -32603 "A turn is already running".
+    send({ jsonrpc: "2.0", id: req.id, error: { code: -31_010, message: "A prompt is already running in this session. Wait for it to finish or cancel it, then send your message again.", data: null } });
     return;
   }
   if (text === "hold") {
@@ -197,6 +198,13 @@ const methodHandlers = {
   },
   "session/set_config_option": handleSetConfigOption,
   "session/prompt": handleSessionPrompt,
+  // 3.2.3's `_auth/status`: the extension name carries ACP's prefix, and the bare
+  // `auth/status` stays -32601 (no handler), which is what the adapter must not ask.
+  "_auth/status": (req) => {
+    const report = process.env.FAKE_VIBE_AUTH_STATUS
+      ?? JSON.stringify({ authenticated: true, authState: "cli_oidc", signOutAvailable: true, customDomain: null, customDomainLocked: false, configError: null });
+    send({ jsonrpc: "2.0", id: req.id, result: JSON.parse(report) });
+  },
   "session/delete": (req) => {
     sessions.delete(String(req.params?.sessionId ?? ""));
     logCall("delete");

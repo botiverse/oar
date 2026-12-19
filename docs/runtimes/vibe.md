@@ -15,8 +15,10 @@ The `oar` CLI includes it. The scripted unit tests are in
 `tests/community/vibe/`; set `OAR_COMMUNITY_TESTS=1` to include them in a
 local unit run.
 
-Evidence baseline: `vibe-acp 3.2.1`, the version PyPI and the official
-installer (`uv tool install mistral-vibe`) resolve today. Versions are
+Evidence baseline: `vibe-acp 3.2.1` (probes of 2026-12-09) and `3.2.3` (the
+vendor suite and the source readings of 2026-12-16; the two versions differ in
+the already-running refusal and in how an exhausted allowance is told apart
+from a throttle, noted where they do). Versions are
 evidence baselines, not a support range: every capability decision below is
 read from the handshake, never from the version number. Live observations
 come from [`experiments/vibe-acp-probe.ts`](../../experiments/vibe-acp-probe.ts)
@@ -24,10 +26,11 @@ come from [`experiments/vibe-acp-probe.ts`](../../experiments/vibe-acp-probe.ts)
 
 ## Native concepts and calling interfaces
 
-Mistral Vibe ships two entry points: `vibe` (interactive CLI and `-p`
-headless mode) and **`vibe-acp`**, an Agent Client Protocol server over stdio.
-OAR drives `vibe-acp`; it takes no arguments (`--setup` is the sign-in wizard
-and exits).
+Mistral Vibe ships three entry points: `vibe` (interactive CLI and `-p`
+headless mode), **`vibe-acp`**, an Agent Client Protocol server over stdio, and
+`vibe-app-server`, the JSON-RPC server the CLI and the desktop app drive
+([its own protocol](#steering) carries steering and a prompt queue). OAR drives
+`vibe-acp`; it takes no arguments (`--setup` is the sign-in wizard and exits).
 
 - State lives in `~/.vibe`, overridden by `VIBE_HOME`. **`VIBE_HOME` is the
   state directory itself**: `config.toml` sits directly inside it, and a
@@ -55,7 +58,7 @@ and exits).
 | --- | --- |
 | `VIBE_HOME`, `config.toml`, provider keys | `SessionOptions.env` (`VIBE_HOME`, `MISTRAL_API_KEY`, a provider's `api_key_env_var`, ...) or the environment OAR runs in. OAR writes nothing there. |
 | `vibe-acp` process | The session's process. Its tool commands are children of it; OAR reads none of them, and ending it detaches the session. |
-| Session | `Session.id` is the ACP session id; `resume` is ACP `session/load` (3.2.1 advertises `loadSession`, not `session/resume`), confirmed against `session/list` first. |
+| Session | `Session.id` is the ACP session id; `resume` is ACP `session/load` (3.2.1 advertises neither `resume` nor a replay-free load; 3.2.3 advertises `resume` too), confirmed against `session/list` first. |
 | Prompt | One ACP `session/prompt`, one turn. |
 | Model | `SessionOptions.model` through the `model` config option (3.2.1 has no `session/set_model`); the answer must report it back (`ModelConfirmationError` otherwise). |
 | Effort | `SessionOptions.effort` through the `thinking` config option (category `thought_level`), checked against the levels the target model advertises. |
@@ -76,9 +79,11 @@ images follow the advertised prompt capability (accepted). The session has no
 `initialize` (2.5 to 3.3 s cold), `session/new` (~0.5 s) and the model and effort
 switches. `requestTimeoutMs` is 30 s; the load bound stays at the shared 60 s.
 
-A resume is `session/load`, because 3.2.1 advertises `sessionCapabilities
-{list, delete, fork, close}` without `resume` even though it answers
-`session/resume`. `session/list` reports each session's `cwd`, so
+A resume is `session/load`: 3.2.1 advertises `sessionCapabilities {list,
+delete, fork, close}` without `resume` even though it answers `session/resume`,
+and 3.2.3 advertises `resume` as well — OAR keeps loading, so the saved
+conversation arrives on the stream and the cwd check below has a list to stand
+on. `session/list` reports each session's `cwd`, so
 `resumeKeepsSessionCwd` is declared: a resume naming another directory is
 refused instead of guessing which directory the tools then use (3.2.1 accepts
 the load without saying), and an id the completed list does not hold is
@@ -93,9 +98,10 @@ id still succeeds (probed 3.2.1), so the adapter does not declare
 
 ### Prompt, queue and abort
 
-One prompt is one turn. A second `session/prompt` while one runs is answered
-`-32603 A turn is already running`: Vibe has no prompt queue and no steer
-channel, so the session declares `steer: false` and OAR holds its own queue.
+One prompt is one turn. A second `session/prompt` while one runs is refused as
+already running: `-32603 A turn is already running` on 3.2.1, `-31010 A prompt
+is already running in this session` on 3.2.3. Neither ACP prompt queues nor
+steers, so the session declares `steer: false` and OAR holds its own queue.
 
 `session/cancel` ends the running turn with `stopReason: "cancelled"`;
 measured at 18 to 19 ms while the agent waits on the model, and at ~1 s with a
@@ -104,6 +110,55 @@ second later, probed 3.2.1). OAR reports the turn as aborted by the host.
 What Vibe does with a command that outlives its tool call was not measured,
 and OAR reads no per-turn process tree, so `endTurnProcessesOnAbort` is
 refused.
+
+### Steering
+
+The session has no `session.steer`, because `vibe-acp` forwards no steer: its
+prompt waits for the turn to be idle and then refuses the overlap above. An
+input the host sends mid-turn is therefore queued by OAR (`queue: { durable:
+false }`) or, where the host asks for it in now, delivered by OAR's own
+interrupt path (`deliver` with `{ when: "interrupt" }`: withdraw the held
+inputs, abort the turn, send one merged prompt). That is interrupt semantics,
+not steering, and the interrupt path has not been exercised against Vibe.
+
+Vibe itself does steer — the capability is one layer below the ACP facade.
+`vibe-app-server` advertises `turn/steer` and `session/turn/queue/steer`, and
+`session/turn/enqueue` for its own prompt queue, among 213 methods (3.2.3,
+`vibe/app_server/protocol.py`). Its client sends
+`app_server/session/turn/steer` with `TurnSteerParams{session_id,
+expected_turn_id, message_entry_id, idempotency_key, context_messages}`
+(`mistralai/vibe/harness/app_server/session/client.py`), and a steer reaches
+the running turn as a message whose source is `turn_steer`
+(`vibe/app_server/_message_source.py`). None of that is visible over ACP:
+declaring `steer` on an ACP session means either new surface in `vibe-acp`
+upstream, or OAR driving `vibe-app-server` as a runtime of its own — neither is
+a mapping this adapter can add.
+
+Upstream has the request twice, both still open: mistralai/mistral-vibe#1542
+(2026-11-16, the OpenBot maintainer) and #1894 (2026-12-15, with a 97-line
+`vibe/acp/agent.py` implementation and 12 tests that its author did not submit
+as a PR because that repository takes maintainer PRs). Both propose the
+pre-standard `_session/steering` extension — `params {sessionId, prompt,
+_meta?}`, answer `injected` / `startedNewTurn` / `promptRequired`, advertised as
+`_meta.steering.supported` — which is the shape OAR already speaks for OpenCode
+v2 ([`opencode/steering.ts`](../../packages/oar/src/runtimes/opencode/steering.ts)):
+wiring it into this profile is those three hooks gated on the advertisement, not
+new plumbing. 3.2.3's `_handle_ext_method` already dispatches `_`-prefixed
+extensions (`_auth/status`, `_session/set_title`, …) and simply has no steering
+case.
+
+Probed on 3.2.3 with a scripted provider
+([`experiments/vibe-acp-steer-probe.ts`](../../experiments/vibe-acp-steer-probe.ts),
+2026-12-16): a prompt sent 400 ms into a 1.5 s turn answers `-31010` with that
+message, the provider received exactly one request carrying only the first
+prompt (so nothing of the second reached the running turn), and `session/steer`
+and `turn/steer` on the same connection answer `-32601 Method not found`.
+`initialize` advertises `sessionCapabilities {list, delete, fork, resume,
+close}` — no steering surface, and it is the agent's own prompt guard that
+refuses, not an ACP rule: devin and antigravity steer through exactly this
+"another prompt mid-turn" route (`steerParams` in
+[`devin/session.ts`](../../packages/oar/src/runtimes/devin/session.ts) and
+[`antigravity/session.ts`](../../packages/oar/src/runtimes/antigravity/session.ts)).
 
 ### Models and effort
 
@@ -147,16 +202,39 @@ them.
 
 ### Authentication and environment
 
-3.2.1 has **no auth status query**: ACP `auth/status` answers `-32601`, and
-`initialize` offers `browser-auth` only when no key is configured. `authStatus`
-is therefore a local read (`localOnly`), and it never says `logged_in`: a
-present key says nothing about whether the provider accepts it. It answers
-`unknown` always, with a `configured` label for each key variable it finds set
-(`environment: MISTRAL_API_KEY`, `$VIBE_HOME/.env MISTRAL_API_KEY`, a
-provider's own `api_key_env_var` likewise, or a provider's
-`credential_command`), and a `detail` naming what is not set. A sign-in in the
-OS keyring is invisible to OAR, so nothing found is `unknown` as well, never
-`logged_out`.
+`authStatus` asks Vibe itself: `_auth/status`, the extension name that carries
+ACP's `_` prefix (bare `auth/status` is `-32601`). 3.2.3 answers
+`{authenticated, authState, signOutAvailable, customDomain,
+customDomainLocked, configError}` on one short-lived `vibe-acp` process, with
+no session, and `initialize` costs 2.5 to 3.3 s cold — hence a 30 s default
+timeout and no `localOnly` declaration (the read starts a process). A build
+that does not answer (3.2.1 has no such query) falls back to the local read
+below, and a timeout does the same.
+
+`authState` decides the status, and `authenticated` (Vibe's "the active
+provider can be used") only qualifies it:
+
+| `authState` | OAR |
+| --- | --- |
+| `cli_oidc`, `os_keyring` | `logged_in`, `account.credential: "account"`, `method` that state; `logged_out` when `authenticated` is false |
+| `signed_out` | `logged_out` |
+| `process_env`, `vibe_home_env_file` | `unknown` with a `configured` label naming where the key was found — presence, never a verified login, and no value is returned |
+| `unsupported_provider` | `unknown`: a credential is present but Vibe will not sign that provider out, so it claims no login |
+| `auth_not_required` | `unknown`: the active provider declares no credential, so there is no login state |
+| another or absent | `unknown` with Vibe's own words |
+
+`configError`, when reported, is appended to the `detail` — a fact in the
+adapter's words, never a class of its own. `signOutAvailable` is read but not
+used: sign-out is unwired. A stored sign-in survives as `cli_oidc` only for a
+client declaring `auth-status-cli-oidc` in its initialize `_meta`, which OAR
+does not, so a Vibe OIDC session is reported as `os_keyring`.
+
+The local read, used when that query does not answer: `unknown` always, with a
+`configured` label for each key variable it finds set (`environment:
+MISTRAL_API_KEY`, `$VIBE_HOME/.env MISTRAL_API_KEY`, a provider's own
+`api_key_env_var` likewise, or a provider's `credential_command`), and a
+`detail` naming what is not set. A sign-in in the OS keyring is invisible
+there, so nothing found is `unknown` as well, never `logged_out`.
 
 `login` and `logout` are not implemented: `authenticate` would open the system
 browser, and 3.2.1 advertises `agentCapabilities.auth.logout` without exposing
@@ -195,17 +273,22 @@ were not verified, so OAR names neither.
 
 ### Failures
 
-A failed prompt is a JSON-RPC error, classified as follows (probed 3.2.1):
+A failed prompt is a JSON-RPC error, classified as follows (probed 3.2.1,
+`-31001`'s two readings read from 3.2.3's source):
 
 | Vibe's answer | OAR's failure |
 | --- | --- |
 | `-32000` `Missing API key for <provider> provider.` or `Invalid API key (from env var …)` | `auth` |
 | `-31001` `Rate limit exceeded for <provider> (model: <model>).` | `rate_limited` |
+| `-31001` `You're out of Vibe allowance.` with `data.reason: "usage_limit"`, plus `data.resetAt` when it names the date | `quota`, with that `resetsAt` |
 | `-32603` `Server error '<status> …' for url … : <provider message>` | by the shared status rules: `provider` for a 500, `overloaded` for a 503 or 529 |
 
-Vibe reports an `insufficient_quota` 429 with the same `-31001` as a
-throttle, so OAR reports quota exhaustion as `rate_limited` (advice: retry
-now) rather than inventing a class Vibe never sends. After one 401 the same
+Vibe spends `-31001` on both a provider throttle and its own spent allowance,
+and says which: 3.2.3 answers the allowance with `reason: "usage_limit"` (and
+`resetAt`), which OAR reads as `quota` — its reset is the runtime's own
+statement, never inferred from an account read. A provider 429 that Vibe
+answers with the throttle wording is still `rate_limited` (advice: retry now),
+as probed on 3.2.1. After one 401 the same
 session reports every later failure as `The <provider> credential was
 rejected. Update the API key and retry.` (`-32000`, still `auth`).
 
@@ -214,7 +297,9 @@ rejected. Update the API key and retry.` (`-32000`, still `auth`).
 - **Manual compaction** is unsupported, not untested: `/compact` as a prompt
   answers `{stopReason: "end_turn"}` in ~0.3 s with no `session/update` frame
   and no `usage`, so nothing proves completion.
-- **Steering and queues**: none natively (`-32603 A turn is already running`).
+- **Steering**: no ACP channel ([Steering](#steering)); the native one lives in
+  `vibe-app-server`, which this adapter does not drive, and OAR holds its own
+  queue.
 - **Fork**: `session/fork` copied the conversation under a new id when the
   source was loaded in the same agent process (the copy's first request carried
   the source turn), but a closed or never-opened id answers `-32602 Session not
@@ -239,6 +324,10 @@ rejected. Update the API key and retry.` (`-32000`, still `auth`).
   `MISTRAL_API_KEY`) is the supported route.
 - **Account usage, skills, commands, tools**: no reader; OAR answers
   `unsupported`.
+- **Sign-out**: `auth/signOut` exists as the same kind of extension on 3.2.3
+  and reports `signOutAvailable`, but OAR wires no logout, so
+  `logout` is unsupported. `vibe --setup` (or an API key) stays the sign-in
+  route.
 - **Subagent attribution**: opaque; child tool calls are not forwarded.
 - **Windows**: the installer path, the executable name and the whole adapter
   are unverified there.
@@ -254,6 +343,23 @@ rejected. Update the API key and retry.` (`-32000`, still `auth`).
   process tree and the `vibe` CLI's update commands, each with the frame that
   shows it. The probe only ever runs against the scripted provider, in its own
   `HOME` and `VIBE_HOME`.
+- Source readings of `vibe-acp 3.2.3` (2026-12-16, Linux x64, the installed
+  `uv tool`): `vibe/acp/exceptions.py` for the code table (`TURN_ALREADY_RUNNING
+  = -31010`, `UsageLimitError` sharing `-31001` with `RateLimitError` and
+  carrying `reason`/`resetAt`), `vibe/acp/agent.py` for the prompt's idle wait
+  that ends in that refusal, and `vibe/app_server/{protocol,server}.py` plus
+  `mistralai/vibe/harness/app_server/session/client.py` for the steering and
+  prompt-queue surface ACP does not forward ([Steering](#steering)).
+- [`experiments/vibe-acp-steer-probe.ts`](../../experiments/vibe-acp-steer-probe.ts):
+  a mid-turn second prompt is refused `-31010` and never reaches the running
+  turn's provider request, while `session/steer` and `turn/steer` answer
+  `-32601` (3.2.3, Linux x64, 2026-12-16).
+- `OAR_TEST=vibe-aimock pnpm vitest run sea-trial/vendor/vibe.vendor.test.ts`
+  passes on 3.2.3 (7 tests, 2026-12-16): prompts, model and effort, cancel,
+  MCP attachment, provider failure classes, a resume, and the login state read
+  from `_auth/status` (an aimock provider Vibe will not sign out of answers
+  `unsupported_provider`, which OAR reports as `unknown` with the provider
+  label, never as a login).
 - `OAR_TEST=vibe-aimock pnpm sea-trial`: the shared behavior suite passes
   (17 passed; `accountUsage` and the two steer cases skip because the runtime
   does not offer them, not because of its name).
@@ -272,6 +378,7 @@ rejected. Update the API key and retry.` (`-32000`, still `auth`).
   `VIBE_HOME` and an aimock provider: `oar installation vibe` reports 3.2.1;
   `oar models vibe` lists the configured model with `[off*,low,medium,high,max]`;
   `oar account status vibe` answers `status unknown` (`--json` adds the
-  `configured` labels); `oar run vibe` completes a turn (`[turn completed]`,
+  `configured` labels) — 3.2.1 has no status query, and on 3.2.3 the same
+  command reads Vibe's own `_auth/status`; `oar run vibe` completes a turn (`[turn completed]`,
   `[runtime exited: 0]`), `--resume <id>` continues the saved session, and
   `--effort bogus` is refused with the model's levels.

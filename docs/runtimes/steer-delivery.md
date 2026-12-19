@@ -22,7 +22,9 @@ the echo correlates with the input. The implemented API (`inputId`,
 | Kimi Code 0.42.0 (ACP fallback) | From source: no ACP steer method, so the session has no `steer`; `steerOrQueue` and `deliver` queue in the adapter-held queue | No native steer mapping on the selected ACP transport | Do not show queued input as successfully steered |
 | Cursor `@cursor/sdk` 1.4.0 | `run.steer(text)`; `accepted` for `complete_delivered` or `{ outcome: "queued" }`, with `native.ack` naming that outcome; `revert_to_followup` is rejected `runtime_refused` | A `user-message-appended` update for local delivery (native 1.4.0, 2026-11-16); queued means the SDK owns a follow-up, whose cloud run OAR does not observe | Text only, no id. Delivered and queued transfer ownership; only delivered establishes same-turn delivery ([Cursor evidence](../../experiments/cursor-sdk-1.4/README.md)) |
 
-Qwen and CodeBuddy sessions have no `steer` either, and neither do Devin and
+Qwen and CodeBuddy sessions have no `steer` either, and neither do Vibe
+(`vibe-acp` forwards nothing from the app server's own `turn/steer`:
+[vibe](vibe.md#steering)), and neither do Devin and
 OpenCode v2 sessions whose `initialize` does not advertise theirs
 (`cognition.ai/midTurnPrompts` for Devin, `_session/steering` before 2.2.7 for
 OpenCode v2) ([session controls](../spec/runtime-matrix.md#session-controls)).
