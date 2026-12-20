@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // Local deterministic app-server peer. No model calls, config, or credentials.
 import {createInterface} from 'node:readline';
 import {appendFileSync,writeFileSync} from 'node:fs';

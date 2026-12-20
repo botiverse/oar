@@ -34,9 +34,7 @@ async fn version_gate_prefers_the_live_server_then_the_installation() {
         ("unreported", Some("0.132.9"), false),
         ("unreported", None, false),
     ] {
-        let mut peer = Peer::new();
-        peer.installation =
-            Installation::executable(peer.dir.path().join("codex"), installed.map(str::to_owned));
+        let peer = Peer::with_version(installed);
         let s = peer.open(peer.options(mode)).await.unwrap();
         assert_eq!(s.features().configure, supported);
         let result = select(&s, SessionConfiguration::new().model("next")).await;

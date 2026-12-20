@@ -13,16 +13,16 @@ struct Peer {
 }
 impl Peer {
     fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(
-            dir.path().join("peer.mjs"),
-            include_str!("fixtures/codex-session.mjs"),
-        )
-        .unwrap();
-        let exe = common::executable(dir.path(), "codex", "exec node peer.mjs \"$@\"");
+        Self::with_version(Some("0.174.0"))
+    }
+    fn with_version(version: Option<&str>) -> Self {
+        // Run the checked-in peer directly. Executing a freshly written
+        // wrapper can race an inherited writable descriptor on Linux.
+        let exe = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/codex-session.mjs");
         Self {
-            dir,
-            installation: Installation::executable(exe, Some("0.174.0".into())),
+            dir: tempfile::tempdir().unwrap(),
+            installation: Installation::executable(exe, version.map(str::to_owned)),
         }
     }
     fn options(&self, mode: &str) -> SessionOptions {
