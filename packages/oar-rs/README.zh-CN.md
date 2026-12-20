@@ -1,22 +1,74 @@
-# OAR Rust SDK 与命令行
+# OAR for Rust
 
-Cargo 包、Rust 库和命令行都叫 `oar`。本实现以 `@botiverse/oar 0.155.4` 的 `f682de81` 为基线，已同步至 `469d3877` 的安装、登录、会话控制、原生历史查询和审批相关改动。Rust 包的版本号跟随上游 OAR 正式版。接口名称和模块归属见 [API 对照表](API.md)。
+<div align="center">
+  <img src="../../assets/logo.png" alt="OAR 标志" width="120">
+</div>
 
-## 离线运行
+**Open Agent Runtime** 让 Rust 应用用同一套接口调用不同的编程助手。你可以启动会话，实时显示回复和工具调用，在执行中追加要求，之后再接着上次的对话继续。切换助手时，只需更换运行时 ID。
 
-需要 Rust 1.88 或更新版本和 Cargo。启用 `dsh-sqlite` 才会编译内置 SQLite。默认构建中的 TLS 依赖仍可能需要 C 工具链。在仓库根目录执行以下命令。
+[English](README.md) · [接入 Rust](#接入-rust) · [命令行](#命令行) · [SDK 指南](docs/guide.zh-CN.md) · [上游 OAR](https://github.com/botiverse/oar)
 
-```sh
-cd packages/oar-rs
-cargo run --locked --example offline
-cargo run --locked --bin oar -- --help
-```
+## 支持的运行时
 
-[离线示例](examples/offline.rs) 使用脚本运行时执行一轮对话，把原始记录写入内存，再回放并校验输出。它不需要模型账号、密钥或 Node.js。首次构建时 Cargo 可能需要联网下载依赖。
+`default_runtimes()` 内置 14 个运行时。点击图标可查看各自的安装方式、协议和能力。Rust SDK 和命令行本身无需 Node.js，部分厂商的可执行程序另有依赖。
 
-## 接入现有 Rust 工程
+<table>
+  <tr>
+    <td align="center" width="112"><a href="../../docs/runtimes/antigravity.md"><img src="../oar/assets/brands/antigravity.svg" width="32" height="32" alt=""><br>Antigravity</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/bottega.md"><img src="../oar/assets/brands/bottega.svg" width="32" height="32" alt=""><br>Bottega</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/claude.md"><img src="../oar/assets/brands/claude.svg" width="32" height="32" alt=""><br>Claude Code</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/codebuddy.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/codebuddy-on-dark.svg"><img src="../oar/assets/brands/codebuddy-on-light.svg" width="32" height="32" alt=""></picture><br>CodeBuddy Code</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/codex.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/codex-on-dark.svg"><img src="../oar/assets/brands/codex-on-light.svg" width="32" height="32" alt=""></picture><br>Codex</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/devin.md"><img src="../oar/assets/brands/devin.svg" width="32" height="32" alt=""><br>Devin</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/factory.md"><img src="../oar/assets/brands/factory.svg" width="32" height="32" alt=""><br>Factory Droid</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="112"><a href="../../docs/runtimes/grok.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/grok-on-dark.svg"><img src="../oar/assets/brands/grok-on-light.svg" width="32" height="32" alt=""></picture><br>Grok Build</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/kimi.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/kimi-on-dark.svg"><img src="../oar/assets/brands/kimi-on-light.svg" width="32" height="32" alt=""></picture><br>Kimi Code</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/muse.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/muse-on-dark.svg"><img src="../oar/assets/brands/muse-on-light.svg" width="32" height="32" alt=""></picture><br>Muse Code</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/opencode.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/opencode-on-dark.svg"><img src="../oar/assets/brands/opencode-on-light.svg" width="32" height="32" alt=""></picture><br>OpenCode</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/pi.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/pi-on-dark.svg"><img src="../oar/assets/brands/pi-on-light.svg" width="32" height="32" alt=""></picture><br>Pi</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/qoder.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/qoder-on-dark.svg"><img src="../oar/assets/brands/qoder-on-light.svg" width="32" height="32" alt=""></picture><br>Qoder</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/qwen.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/qwen-on-dark.svg"><img src="../oar/assets/brands/qwen-on-light.svg" width="32" height="32" alt=""></picture><br>Qwen Code</a></td>
+  </tr>
+</table>
 
-在另一个工程的 `Cargo.toml` 添加路径依赖。下面假设两个工程的目录相邻。
+登录 Muse 前，请先了解 [Contributor 模式](../../docs/runtimes/muse.md#login-logout-contributor-mode-and-account-usage)。Pi 通过已安装的命令行程序使用 RPC，Bottega 通过可执行程序启动。各厂商 SDK 的支持范围见 [Rust 适配说明](docs/guide.zh-CN.md#运行时与权限)。
+
+### 社区运行时
+
+通过各自的工厂函数注册，并提供你的服务地址和凭据。
+
+<table>
+  <tr>
+    <td align="center" width="165"><a href="../../docs/runtimes/bub.md"><img src="../oar/assets/brands/bub.svg" width="32" height="32" alt=""><br>Bub</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/cybion.md"><img src="../oar/assets/brands/cybion.svg" width="32" height="32" alt=""><br>Cybion</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/dim.md"><img src="../oar/assets/brands/dim.svg" width="32" height="32" alt=""><br>Dim</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/fx.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/fx-on-dark.svg"><img src="../oar/assets/brands/fx-on-light.svg" width="32" height="32" alt=""></picture><br>fx</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="165"><a href="../../docs/runtimes/minimax-code.md"><img src="../oar/assets/brands/minimax-code.svg" width="32" height="32" alt=""><br>MiniMax Code</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/morph.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/morph-on-dark.svg"><img src="../oar/assets/brands/morph-on-light.svg" width="32" height="32" alt=""></picture><br>Mister Morph</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/oi.md"><img src="../oar/assets/brands/oi.svg" width="32" height="32" alt=""><br>oi</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/vibe.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/vibe-on-dark.svg"><img src="../oar/assets/brands/vibe-on-light.svg" width="32" height="32" alt=""></picture><br>Mistral Vibe</a></td>
+  </tr>
+</table>
+
+### 需要宿主配置的运行时
+
+Cursor 需要宿主实现 Rust `CursorSdk`，DeepSeek Harness 需要启用 `dsh-sqlite` 并提供 Cordis 插件，Pi Durable 需要实现 `DurableHarness`。
+
+<table>
+  <tr>
+    <td align="center" width="165"><a href="../../docs/runtimes/cursor.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/cursor-on-dark.svg"><img src="../oar/assets/brands/cursor-on-light.svg" width="32" height="32" alt=""></picture><br>Cursor</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/dsh.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/dsh-on-dark.svg"><img src="../oar/assets/brands/dsh-on-light.svg" width="32" height="32" alt=""></picture><br>DeepSeek Harness</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/pi-durable.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/pi-durable-on-dark.svg"><img src="../oar/assets/brands/pi-durable-on-light.svg" width="32" height="32" alt=""></picture><br>Pi Durable</a></td>
+  </tr>
+</table>
+
+## 接入 Rust
+
+使用 Rust 1.88 或更新版本。若应用与 OAR 仓库放在同一个父目录中，可以直接使用路径依赖。
 
 ```toml
 [dependencies]
@@ -24,111 +76,94 @@ oar = { path = "../oar/packages/oar-rs" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-实际调用前，先安装对应的厂商运行时，在可信目录下按需配置权限。下面的示例使用只读 Codex 沙箱。真实模型请求可能产生费用。
+下面的示例实时显示主会话的文字，把工具调用单独写到标准错误流。运行前请先安装并登录 Codex，在可信目录执行。真实模型调用可能产生费用。Codex 默认允许完全访问，因此示例显式启用了只读沙箱。
 
 ```rust
-use oar::{Result, SessionOptions, codex_runtime};
+use oar::{EventBody, Result, SessionOptions, default_runtimes};
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let runtime = default_runtimes().require("codex")?;
     let options = SessionOptions::new(std::env::current_dir()?)
         .env("OAR_CODEX_SANDBOX", "read-only");
-    let session = codex_runtime().open(options).await?;
-    let run = session.prompt_and_wait("概括这个仓库的测试结构").await;
+    let session = runtime.open(options).await?;
+
+    let root = session.id().to_owned();
+    let _events = session.subscribe(None, move |record| {
+        if record.is_root(&root) {
+            for event in record.events() {
+                match event {
+                    EventBody::TextDelta { text, .. } => print!("{text}"),
+                    EventBody::ToolCallStarted { tool, .. } => eprintln!("[{tool}]"),
+                    _ => {}
+                }
+            }
+        }
+    })?;
+
+    let run = session.prompt_and_wait("解释这个项目如何运行测试。").await;
     session.dispose().await?;
     let run = run?;
     run.control().ensure_accepted()?;
-    println!("{}", run.text());
-    println!("{:?}", run.outcome());
+    eprintln!("{:?}", run.outcome());
     Ok(())
 }
 ```
 
-- `Session::prompt` 只等待运行时确认收到了请求。`prompt_and_wait` 会等到回合结束，`run` 可以附加超时和取消信号。请同时检查控制请求结果与回合结果。
-- `session.events(Some(&session.start()))` 从头回放并跟随事件。`session.cursor()` 保存当前位置。`session.raw_events` 和 `session.records` 保留底层请求、响应与原生事件。
-- `Runtime::session_capabilities` 根据具体安装版本给出能力声明。并非每个运行时都能插话、分叉、压缩、处理图片、查询配额或接受人工回答。
-- 结束后执行 `session.dispose().await`。`oar-voyage/3` 记录会过滤已知敏感字段，但还可能包含源代码、图片、输入和工具输出，请妥善保管。
+- **跟踪对话**　`events` 提供带序号和代理路径的事件，`raw_events` 保留原生记录。保存 `session.id()` 后，可以在支持恢复的运行时继续对话。
+- **控制回合**　`deliver` 可以插话或排队，`withdraw` 撤回排队输入，`abort` 中断当前任务。界面可通过 `session.features()` 确认哪些操作可用。
+- **接入工具**　通过 `serve_mcp_tools` 提供应用内的工具，或用 `agents::create_subagents` 将工作交给其他助手。详见 [SDK 指南](docs/guide.zh-CN.md#会话)。
+- **回放记录**　[离线示例](examples/offline.rs) 用脚本模拟一轮对话，保存记录，再从中还原回复。无需安装任何助手，也无需登录或提供模型密钥。
 
-## 工具审批
+```sh
+cd packages/oar-rs
+cargo run --locked --example offline
+```
 
-每次新建、恢复或分叉会话时，均可设置 `SessionOptions::approvals`。`Some(ApprovalPolicy::Host)` 由宿主处理权限请求，`Some(ApprovalPolicy::Decline)` 自动拒绝需要审批的操作。省略时沿用原有策略。除下表所列四个内置运行时外，其他内置运行时会在启动前拒绝显式审批配置。
+### 工具审批
 
-| 运行时 | 默认策略 | 宿主审批和自动拒绝 |
-| --- | --- | --- |
-| [CodeBuddy](tests/acp_approvals.rs) | `bypassPermissions` | 分别启用 ACP 的 `default` 和 `dontAsk`，拒绝 `-y`、`--allowedTools` 等冲突参数 |
-| [Grok](tests/acp_approvals.rs) | `--always-approve` 和 `yoloMode` | 分别启用 `default` 和 `dontAsk`，省略 `yoloMode`，拒绝 `--always-approve` 和 `--yolo` |
-| [Codex](tests/codex_approvals.rs) | `approvalPolicy = "never"` 和 `danger-full-access` | app-server v2 启用 `on-request` 和用户审核。默认使用 `workspace-write`，可通过 `OAR_CODEX_SANDBOX=read-only` 收紧权限。`launch_args` 中显式指定的沙箱参数仍然优先 |
-| [Muse](tests/muse_approvals.rs) | `allowAll` | MSP 分别启用 `promptUnmatched` 和 `denyUnmatched`，均使用 `:ask-me` 人工审核配置，启动时不带 `--disable-sandbox` 和 `--trust-workspace` |
+CodeBuddy、Codex、Grok 和 Muse 支持宿主审批 `ApprovalPolicy::Host` 和自动拒绝 `ApprovalPolicy::Decline`。其他内置运行时会拒绝显式审批配置。助手仍可执行无需审批的操作，接入前请先查看[默认权限和沙箱设置](docs/guide.zh-CN.md#工具审批)。
 
-Codex 和 Muse 的显式审批策略优先于 `native_permissions = Some("inherit".into())`。省略审批策略时，`inherit` 会保留厂商的权限设置。工具无需审批的操作仍可执行。需要隔离文件系统或网络时，请使用独立沙箱。
+## 不打开会话也能做什么
 
-宿主模式下，使用 `session.raw_events(Some(&session.start()))` 持续读取记录。只等待回合结束可能导致工具一直等待审批。把发往 `ToApp` 的原生请求类型和内容交给 `approval_of`，展示动作及原生选项，再用**请求 ID** 调用 `session.answer_approval`。工具调用 ID 可能与请求 ID 不同。可通过 `session.features().approvals` 确认是否启用了宿主审批。
+设置页可以直接查询本机安装了哪些助手，以及它们的版本。
 
-- `ApprovalDecision::AllowOnce` 只选择无歧义的单次授权。对于 Codex 的权限申请，仅在当前回合授予请求中的网络和文件系统权限。
-- `Reject { reason }` 拒绝请求。仅当 Muse 的选项允许反馈时，才会转交非空的拒绝原因。`Cancel` 使用运行时提供的取消选项。
-- `Option { option_id }` 可以选择指定的原生选项，其中可能包含长期授权。无法匹配时请求继续等待。Muse 接受单独发送的 `approval/decide` 命令后才会记录宿主答复。
-- 运行时可能在用户决策期间撤销请求。收到 `AppRequestCancelled` 或答复记录后应移除该项。运行时退出后应清空剩余待审批项。
+```rust
+use oar::{Result, default_runtimes};
 
-## OpenCode 原生会话列表
+#[tokio::main]
+async fn main() -> Result<()> {
+    for runtime in default_runtimes().iter() {
+        let install = runtime.installation().await?;
+        if install.is_available() {
+            println!("{} {}", runtime.id, install.version().unwrap_or("?"));
+        }
+    }
+    Ok(())
+}
+```
 
-使用可执行文件安装信息和 `OpencodeSessionListOptions` 调用 `oar::runtimes::opencode::experimental_opencode_list_sessions`。查询通过短时 ACP 进程读取一页会话，无需打开对话。`cwd` 同时用作启动目录和原生筛选条件，省略时不传筛选条件。
+你还可以查询[模型与运行时能力](../../docs/spec/runtime-matrix.md)、账号用量和已配置的工具。查看 [OpenCode 会话列表](docs/guide.zh-CN.md#opencode-原生会话列表)或 [Codex 历史记录](docs/guide.zh-CN.md#codex-历史和原生请求)也无需恢复对话。
 
-将 `page.next_cursor.flatten()` 原样作为下一页的 `cursor`，直到值为 `None`。分页及会话的扩展字段保留在 `native` 中。`OpencodeSessionListOutcome::Unsupported` 可区分不支持的安装方式和缺少列表端点的情况。默认超时 60 秒，包含排队、初始化和查询。详见[列表测试](tests/opencode_sessions.rs)。
+## 命令行
 
-## Codex 历史和原生请求
+```sh
+cargo install --locked --path packages/oar-rs
+oar installation
+oar install codex --plan
+oar models codex --json
+OAR_CODEX_SANDBOX=read-only oar run codex "解释这个项目的构建流程" --record run.jsonl
+```
 
-`oar::runtimes::codex` 模块提供 `experimental_codex_list_threads`、`experimental_codex_read_thread`、`experimental_codex_list_thread_turns` 和 `experimental_codex_list_thread_items`。查询使用独立的短时 app-server，不会恢复会话。列表接口每次只返回一页，翻页时把游标原样传回。可空选项用 `None` 表示省略字段，`Some(None)` 表示显式传入 null。未识别的返回字段保留在 `native` 中。
-
-对于已打开的 Codex 会话，`experimental_codex_native(&session)` 返回复用当前连接的通道。调用 `channel.request("thread/loaded/list", None).await?` 后，请求和回复都会进入会话记录。原生方法可以使用会话权限并修改状态，请仅转发可信的方法和参数。
-
-## 错误处理
-
-- `Error::ModelConfirmation` 提供请求与实际报告的模型标识，以及可用的目录候选标识。未读取目录和目录为空可以区分。
-- `Error::ResumeCwd` 提供会话标识、请求目录、已保存目录和具体原因。`Error::RuntimeFailure` 可附带错误码、凭据问题、HTTP 状态及脱敏后的厂商诊断。
-- 运行时退出时，等待中的控制请求会收到 `RejectionCode::RuntimeExited`。若 `dispose()` 返回错误，可以再次调用。并发调用会共享同一次关闭结果。
-- 登录界面可实现 `ProviderLoginInteraction::prompt_with_signal`。输入结束或提示框被关闭时，SDK 会取消本次提示的令牌。`on_event` 同步取消并报错时，登录结果优先返回 `Cancelled`。
-
-## 运行时与权限
-
-默认注册表包含 14 个运行时，另有 8 个社区运行时。Cursor、DSH 和 Pi Durable 需要宿主提供实现或配置。完整列表见[运行时说明](README.md#runtime-integrations)。
-
-Rust 库和命令行工具的构建、启动都不需要 Node.js。发布包不包含 JavaScript 或厂商 SDK。厂商命令行程序需要单独安装，它们自身可能依赖解释器或 npm。
-
-- Pi 使用 `pi --mode rpc`，通过 `OAR_PI_BIN` 选择可执行文件。未接入 Pi JavaScript SDK，不支持依赖该 SDK 或扩展的提供商注册表、宿主 MCP 注册、用户配置排除和请求捕获。
-- Bottega 使用 `OAR_BOTTEGA_BIN` 或宿主明确指定的子进程命令。
-- Cursor 只接受宿主实现的 Rust `CursorSdk` 接口。Pi Durable 通过 `DurableHarness` 连接宿主的持久化服务。
-- DSH 默认关闭。编译时加上 `--features dsh-sqlite`，宿主需将 `OAR_DSH_BRIDGE` 指向可信的协议 v1 插件绝对路径，插件及其依赖由宿主负责。
-
-**请注意 Codex 权限。** 上游兼容默认值包含 `approvalPolicy = "never"` 和 `danger-full-access`。可设置 `OAR_CODEX_SANDBOX=read-only`，或设置 `SessionOptions::native_permissions` 为 `Some("inherit".into())` 继承厂商权限策略。仅在可信的目录运行代理。
-
-## 安装外部命令行工具
-
-通过 `oar install pi --plan` 或 `Runtime::install_plan` 检查安装步骤。探测和规划可能使用临时缓存执行 `npm prefix -g` 等本地查询，不会下载或安装软件。用 `OAR_<RUNTIME>_BIN` 指定程序时，请使用绝对路径或单独的程序名。探测会忽略相对 PATH 项，不会把当前工作目录当作用户主目录。
-
-安装流程跟进了 [OAR #1632](https://github.com/botiverse/oar/pull/1632)。只有显式调用 `oar install` 或 `Runtime::install` 安装 npm 分发的外部 CLI，才可能触发 Node.js 自举。系统工具链兼容且 npm 全局目录可写时，使用厂商提供的 npm 安装命令。否则可复用兼容工具链、切换到用户目录，或在支持的平台下载 Node.js 24 LTS。解压前会比对官方 SHA-256 清单，校验不符会返回 `checksum_mismatch` 并停止。厂商的 JavaScript SDK 仍不受支持。
-
-如需指定托管安装位置，请将 `OAR_DATA_DIR` 设置为用户私有目录的**绝对路径**。Rust 安装器拒绝相对路径。Unix 默认使用 `$XDG_DATA_HOME/oar` 或 `~/.local/share/oar`，Windows 使用 `%LOCALAPPDATA%\oar` 或 `~/AppData/Local/oar`。托管的 Pi 自更新沿用原有 npm 目录，并保留共享启动器绑定的较新兼容 Node.js 版本。下载最多跟随十次 HTTPS 重定向。若旧的半成品目录妨碍安装，非空内容会保存在 `toolchains/node/.incomplete-node-*`。
-
-通过 `InstallOptions::on_progress` 观察从零开始的阶段索引、阶段总数、当前步骤、状态和实际测得的字节数、包数或百分比。回调同步运行，请尽快返回。命令行将进度写入标准错误流，`--plan` 和 `--json` 模式不输出进度。
-
-## 等待排队消息
-
-`await_turn_end(after_seq, input_id)` 默认等待指定位置之后的第一个根回合结束。收到带输入标识的排队和开始事件时，SDK 才能排除中间的其他回合。Codex 的持久化队列不提供这一对事件。在上一轮仍运行时调用 `queue()`，应先观察上一轮根会话的 `TurnEnded` 记录，再用这条记录的 `seq` 等待下一轮。可参考[会话控制测试](tests/common/native.rs)。
+`--plan` 只预览安装步骤。最后一条命令会调用模型，写出的会话日志可能包含私密内容。用 `oar --help` 查看 `account`、`inventory`、`dictation` 和 `mcp` 等命令。
 
 ## 验证
 
-在完整 Git 仓库的 `packages/oar-rs` 目录运行下列命令。`standalone` 测试可以单独运行，无需 Node.js。全量测试会使用仓库中的 Node.js 模拟进程。
+运行 `cargo test --locked --manifest-path packages/oar-rs/Cargo.toml --test standalone` 即可验证无 JavaScript 环境下的行为。全量测试使用 Node.js 24 启动模拟进程。详见[测试命令](docs/guide.zh-CN.md#验证)、[真实 CLI 验证](docs/guide.md#native-cli-and-sdk-integration-tests)与 [TypeScript 对照](scripts/README.md)。
 
-```sh
-cargo test --locked --test standalone
-cargo test --locked --all-features --all-targets
-cargo test --locked --doc
-```
+## 文档
 
-[可选集成测试](README.md#native-cli-and-sdk-integration-tests) 在临时主目录运行 Codex、Claude Code、OpenCode 1.x 和 2.x、Grok、Antigravity、Kimi Code、CodeBuddy、Muse Code、Qwen Code、Pi CLI 和 Bottega。测试使用本地模型服务或客户端自带的 `echo` 模式，无需真实账号或模型密钥。
+- [Rust SDK 指南](docs/guide.zh-CN.md) · [示例](examples) · [TypeScript 与 Rust API 对照表](API.md)
+- [记录流](../../docs/spec/record-stream.md) · [运行时能力表](../../docs/spec/runtime-matrix.md) · [上游设计](../../docs/design/README.md)
 
-测试覆盖跨进程续聊、CLI 输出与录像逐条比对、排队、游标重放、中止和释放。CodeBuddy、Codex 和 Grok 通过临时项目中的文件验证审批结果。Muse 使用真实客户端核对权限配置、恢复和分叉，使用 [MSP 测试进程](tests/muse_approvals.rs) 验证审批决定和撤销。OpenCode 两个版本均检查原生会话列表与恢复。部分客户端还检查图片、系统提示词和 Rust 提供的本地 MCP 工具。
-
-[生成 TypeScript 对照环境](scripts/README.md) 后，还可执行 `cargo test --locked --test reference_views -- --ignored --nocapture`。该测试让 Rust 和同一提交的 TypeScript 读取相同记录，比较会话状态、输入更新顺序、回合结果、审批请求、任务、用量和对话视图。
-
-这些验证覆盖了代码中列出的场景。实际厂商版本、操作系统、账号登录流程和云端模型仍可能存在差异。
+Rust 包与命令行跟随 [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4)，另含上游截至 [`469d3877`](https://github.com/botiverse/oar/commit/469d38774792eca940168f00aa1399183e21e9a3) 的部分更新。[Apache-2.0](LICENSE) · [版权说明](NOTICE)

@@ -1,24 +1,74 @@
-# Open Agent Runtime for Rust
+# OAR for Rust
 
-[中文快速开始](README.zh-CN.md) · [API map](API.md) · [Examples](examples) · [Upstream contracts](../../docs/spec/README.md)
+<div align="center">
+  <img src="../../assets/logo.png" alt="OAR logo" width="120">
+</div>
 
-The `oar` crate provides the Rust SDK and the `oar` command-line executable. It targets the `@botiverse/oar` 0.155.4 contracts and recordings at `f682de81`, with selected installation, login, control, native history and approval updates through `469d3877`. The crate version follows the upstream OAR release. It builds with Rust 1.88 or newer using Cargo and Tokio. The `dsh-sqlite` feature opts into bundled SQLite. The TLS stack can still require a C compiler in the default build.
+**Open Agent Runtime** gives Rust applications one interface for coding agents. Start a session, stream text and tool calls, steer a running turn, and resume the conversation later. Switch agents by changing the runtime ID.
 
-## Try it offline
+[中文](README.zh-CN.md) · [Library](#library) · [CLI](#cli) · [SDK guide](docs/guide.md) · [Upstream OAR](https://github.com/botiverse/oar)
 
-From the repository root, run
+## Supported runtimes
 
-```sh
-cd packages/oar-rs
-cargo run --locked --example offline
-cargo run --locked --bin oar -- --help
-```
+These 14 agents are in `default_runtimes()`. Select an icon for the agent's protocol, setup and capabilities. The Rust SDK and CLI run without Node.js. Individual vendor executables may need it.
 
-The [offline example](examples/offline.rs) starts a scripted agent, captures a reply, writes a voyage in memory and checks its replay. It needs no agent installation, provider account or Node.js. Cargo may download dependencies on the first build.
+<table>
+  <tr>
+    <td align="center" width="112"><a href="../../docs/runtimes/antigravity.md"><img src="../oar/assets/brands/antigravity.svg" width="32" height="32" alt=""><br>Antigravity</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/bottega.md"><img src="../oar/assets/brands/bottega.svg" width="32" height="32" alt=""><br>Bottega</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/claude.md"><img src="../oar/assets/brands/claude.svg" width="32" height="32" alt=""><br>Claude Code</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/codebuddy.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/codebuddy-on-dark.svg"><img src="../oar/assets/brands/codebuddy-on-light.svg" width="32" height="32" alt=""></picture><br>CodeBuddy Code</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/codex.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/codex-on-dark.svg"><img src="../oar/assets/brands/codex-on-light.svg" width="32" height="32" alt=""></picture><br>Codex</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/devin.md"><img src="../oar/assets/brands/devin.svg" width="32" height="32" alt=""><br>Devin</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/factory.md"><img src="../oar/assets/brands/factory.svg" width="32" height="32" alt=""><br>Factory Droid</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="112"><a href="../../docs/runtimes/grok.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/grok-on-dark.svg"><img src="../oar/assets/brands/grok-on-light.svg" width="32" height="32" alt=""></picture><br>Grok Build</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/kimi.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/kimi-on-dark.svg"><img src="../oar/assets/brands/kimi-on-light.svg" width="32" height="32" alt=""></picture><br>Kimi Code</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/muse.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/muse-on-dark.svg"><img src="../oar/assets/brands/muse-on-light.svg" width="32" height="32" alt=""></picture><br>Muse Code</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/opencode.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/opencode-on-dark.svg"><img src="../oar/assets/brands/opencode-on-light.svg" width="32" height="32" alt=""></picture><br>OpenCode</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/pi.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/pi-on-dark.svg"><img src="../oar/assets/brands/pi-on-light.svg" width="32" height="32" alt=""></picture><br>Pi</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/qoder.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/qoder-on-dark.svg"><img src="../oar/assets/brands/qoder-on-light.svg" width="32" height="32" alt=""></picture><br>Qoder</a></td>
+    <td align="center" width="112"><a href="../../docs/runtimes/qwen.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/qwen-on-dark.svg"><img src="../oar/assets/brands/qwen-on-light.svg" width="32" height="32" alt=""></picture><br>Qwen Code</a></td>
+  </tr>
+</table>
 
-## Use in another Rust project
+Before connecting a Muse account, read the [Contributor mode disclosure](../../docs/runtimes/muse.md#login-logout-contributor-mode-and-account-usage). Pi uses its installed RPC client and Bottega uses an executable. See the [Rust adapter notes](docs/guide.md#runtime-integrations) for vendor SDK limitations.
 
-Use a local path to this checkout. The following assumes the application is next to the repository.
+### Community runtimes
+
+Add these factories explicitly with your deployment and credentials.
+
+<table>
+  <tr>
+    <td align="center" width="165"><a href="../../docs/runtimes/bub.md"><img src="../oar/assets/brands/bub.svg" width="32" height="32" alt=""><br>Bub</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/cybion.md"><img src="../oar/assets/brands/cybion.svg" width="32" height="32" alt=""><br>Cybion</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/dim.md"><img src="../oar/assets/brands/dim.svg" width="32" height="32" alt=""><br>Dim</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/fx.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/fx-on-dark.svg"><img src="../oar/assets/brands/fx-on-light.svg" width="32" height="32" alt=""></picture><br>fx</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="165"><a href="../../docs/runtimes/minimax-code.md"><img src="../oar/assets/brands/minimax-code.svg" width="32" height="32" alt=""><br>MiniMax Code</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/morph.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/morph-on-dark.svg"><img src="../oar/assets/brands/morph-on-light.svg" width="32" height="32" alt=""></picture><br>Mister Morph</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/oi.md"><img src="../oar/assets/brands/oi.svg" width="32" height="32" alt=""><br>oi</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/vibe.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/vibe-on-dark.svg"><img src="../oar/assets/brands/vibe-on-light.svg" width="32" height="32" alt=""></picture><br>Mistral Vibe</a></td>
+  </tr>
+</table>
+
+### Runtime integrations
+
+These three integrations need a host implementation. Cursor requires a Rust `CursorSdk`, DeepSeek Harness requires `dsh-sqlite` and a Cordis plugin, and Pi Durable requires a `DurableHarness`.
+
+<table>
+  <tr>
+    <td align="center" width="165"><a href="../../docs/runtimes/cursor.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/cursor-on-dark.svg"><img src="../oar/assets/brands/cursor-on-light.svg" width="32" height="32" alt=""></picture><br>Cursor</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/dsh.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/dsh-on-dark.svg"><img src="../oar/assets/brands/dsh-on-light.svg" width="32" height="32" alt=""></picture><br>DeepSeek Harness</a></td>
+    <td align="center" width="165"><a href="../../docs/runtimes/pi-durable.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../oar/assets/brands/pi-durable-on-dark.svg"><img src="../oar/assets/brands/pi-durable-on-light.svg" width="32" height="32" alt=""></picture><br>Pi Durable</a></td>
+  </tr>
+</table>
+
+## Library
+
+Use Rust 1.88 or newer. For an application next to the OAR checkout, use a local dependency.
 
 ```toml
 [dependencies]
@@ -26,188 +76,94 @@ oar = { path = "../oar/packages/oar-rs" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-Open an installed agent in a **trusted directory**. Agent tools may execute commands and modify files. The upstream Codex defaults include `approvalPolicy = "never"` and `danger-full-access`. The example explicitly selects a read-only sandbox. Use `native_permissions = Some("inherit".into())` to keep the vendor's native approval and sandbox settings. OAR declines unsupported interactive permission requests. Choose settings appropriate to your host.
+This example streams the root agent's reply and reports tools separately. It needs an installed, signed-in Codex CLI. Model calls may incur charges. Run it in a trusted directory. The example selects a read-only sandbox because the default Codex policy allows unrestricted access.
 
-```rust,no_run
-use oar::{default_runtimes, PromptRunOptions, Result, SessionOptions};
-use std::time::Duration;
+```rust
+use oar::{EventBody, Result, SessionOptions, default_runtimes};
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let codex = default_runtimes().require("codex")?;
+    let runtime = default_runtimes().require("codex")?;
     let options = SessionOptions::new(std::env::current_dir()?)
         .env("OAR_CODEX_SANDBOX", "read-only");
-    let session = codex.open(options).await?;
-    let turn = session.run(
-        "Summarize the tests in this repository.",
-        PromptRunOptions {
-            timeout: Some(Duration::from_secs(120)),
-            signal: None,
-        },
-    ).await;
+    let session = runtime.open(options).await?;
+
+    let root = session.id().to_owned();
+    let _events = session.subscribe(None, move |record| {
+        if record.is_root(&root) {
+            for event in record.events() {
+                match event {
+                    EventBody::TextDelta { text, .. } => print!("{text}"),
+                    EventBody::ToolCallStarted { tool, .. } => eprintln!("[{tool}]"),
+                    _ => {}
+                }
+            }
+        }
+    })?;
+
+    let run = session.prompt_and_wait("How does this project run its tests?").await;
     session.dispose().await?;
-    let turn = turn?;
-    turn.control().ensure_accepted()?;
-    println!("{}", turn.text());
-    println!("{:?}", turn.outcome());
+    let run = run?;
+    run.control().ensure_accepted()?;
+    eprintln!("{:?}", run.outcome());
     Ok(())
 }
 ```
 
-A successful control means the runtime accepted the input. Inspect `PromptRun` and its turn outcome for completion, interruption, handling by an extension, or failure. `session.dispose().await` closes a session and drains its transport. When integrating in an existing Tokio application, call the async methods from your current runtime.
-
-## Working with sessions
-
-- `Runtime::installation` probes local installation and version. `Runtime::session` uses a selected installation. `Runtime::open` probes and opens in one call. Set `OAR_<RUNTIME>_BIN` to an absolute executable path or a bare name, using underscores for dashes. An override is authoritative. Discovery ignores relative PATH entries and never substitutes the working directory for a missing home directory.
-- Use `installed_session_capabilities` with the actual installation before showing version-dependent options. `Session::features` reports available controls. Explicit shared placement is refused for built-in runtimes that have no admitted shared implementation.
-- Use `prompt`, `steer`, `queue`, `withdraw`, `deliver`, `abort`, `compact` and `stop_task` for interactive work. Goal, user question, voice, context, model-request and native-session-file support depend on the runtime. A timed-out compaction can still be in progress. Consult later records before submitting more work.
-- `await_turn_end(after_seq, input_id)` waits for the next root turn end unless the stream establishes a more specific admission or queue boundary. A durable Codex queue does not emit an input-specific `input_queued` and `turn_active` pair. If you enqueue during a running turn, the first end after `queue()` can belong to that running turn. Observe its root `TurnEnded` record and use the record's sequence number to wait for the following turn. See the [control tests](tests/common/native.rs).
-- `session.cursor()` captures a checkpoint. `session.events(Some(&cursor))` replays later projected events and then follows new ones. Use `session.start()` for all retained history, `None` for live events only, and `raw_events` or `records` for request, response and native frame evidence. A cursor belongs to one session.
-- `observe` exposes pure and live projections for usage, conversation, tasks, progress, stall detection and session views. `open_voyage` and `read_voyage` use `oar-voyage/3`. Logs can contain source code, user text, images and native output even when known credentials are redacted. Store them as private data.
-- `agents::create_subagents` manages child sessions, concurrency, depth, followups, reports and shutdown. `serve_mcp_tools` exposes scoped host tools over loopback HTTP. `agents::serve_subagent_mcp` serves the delegation tools over stdio.
-- `RuntimeBackend`, `SessionAdapter` and `define_runtime` support application-defined runtimes. `scripted_runtime` supplies a deterministic test harness.
-
-### Tool approvals
-
-Set `SessionOptions::approvals` on every open, resume or fork. `Some(ApprovalPolicy::Host)` asks your application to handle permission requests. `Some(ApprovalPolicy::Decline)` refuses gated operations automatically. Omitting the policy preserves the adapter's existing behavior. Other built-ins reject an explicit policy before starting the agent.
-
-| Runtime | Default | Explicit host or decline policy |
-| --- | --- | --- |
-| [CodeBuddy](tests/acp_approvals.rs) | `bypassPermissions` | ACP `default` or `dontAsk`. Conflicting launch flags such as `-y` or `--allowedTools` are refused. |
-| [Grok](tests/acp_approvals.rs) | `--always-approve` and `yoloMode` | ACP `default` or `dontAsk`. OAR omits `yoloMode` and rejects `--always-approve` and `--yolo`. |
-| [Codex](tests/codex_approvals.rs) | `approvalPolicy = "never"` and `danger-full-access` | App-server v2 uses `on-request` with the user reviewer. The sandbox defaults to `workspace-write` and `OAR_CODEX_SANDBOX=read-only` tightens it. Explicit sandbox overrides in `launch_args` still take precedence. |
-| [Muse](tests/muse_approvals.rs) | `allowAll` | MSP uses `promptUnmatched` or `denyUnmatched` with the `:ask-me` profile. The CLI starts without `--disable-sandbox` and `--trust-workspace`. |
-
-On Codex and Muse, explicit approval policies take precedence over `native_permissions = Some("inherit".into())`. With approvals omitted, `inherit` preserves native permission settings. Operations that the agent can run without approval may still execute. Use a separate sandbox for filesystem or network isolation.
-
-In host mode, follow `session.raw_events(Some(&session.start()))` while the turn runs. Waiting only for the turn to finish can leave a tool blocked. Read the native `ToApp` request with `approval_of`, show the action and choices, then call `session.answer_approval` with the **request ID**. The tool call ID may differ. `session.features().approvals` reports whether this control is active.
-
-- `ApprovalDecision::AllowOnce` selects a single one-time grant. For a Codex permission profile it grants only the requested network and filesystem fields for that turn.
-- `Reject { reason }` refuses the request. Muse forwards nonblank feedback only when the selected choice accepts it. `Cancel` uses the native cancellation option when available.
-- `Option { option_id }` selects an exact native ID and may grant lasting permissions. An unavailable or ambiguous choice leaves the request pending. Muse records a host answer once the separate `approval/decide` command is accepted.
-- Remove a prompt when you receive `AppRequestCancelled` or an answer, and clear remaining prompts on exit. A runtime can withdraw a request while the user is deciding.
-
-### Native OpenCode sessions
-
-Use `oar::runtimes::opencode::experimental_opencode_list_sessions` with an executable installation and `OpencodeSessionListOptions`. The query initializes a short-lived ACP process and requests one page without opening a conversation. `cwd` selects both the startup directory and native filter. Omitting it leaves the filter unset.
-
-Pass `page.next_cursor.flatten()` back as `cursor` until it is `None`. The page and its sessions preserve vendor extensions in `native`. `OpencodeSessionListOutcome::Unsupported` distinguishes a missing listing endpoint or unsupported installation from a failed query. The default 60-second deadline covers the startup queue, handshake and list request. See the [session-list tests](tests/opencode_sessions.rs).
-
-### Native Codex history and controls
-
-The `oar::runtimes::codex` module provides `experimental_codex_list_threads`, `experimental_codex_read_thread`, `experimental_codex_list_thread_turns` and `experimental_codex_list_thread_items`. These queries open a short-lived app-server without resuming a thread. Each list call returns one page. Pass its opaque cursor to the next call. For nullable options, `None` omits a field and `Some(None)` sends explicit null. Unknown response fields are preserved in `native`.
-
-For a live session, `experimental_codex_native(&session)` returns a channel on the existing connection. For example, `channel.request("thread/loaded/list", None).await?` records the request and reply in the session. Native methods may mutate state and use the session's permissions. Only forward methods and arguments you trust.
-
-### Handling session errors
-
-- `Error::ModelConfirmation` keeps the requested and reported model IDs and any catalog selector IDs. An absent catalog and an empty catalog have different meanings.
-- `Error::ResumeCwd` includes the session ID, the requested and saved directories, and a `ResumeCwdReason`. `Error::RuntimeFailure` can include a code, credential problem, HTTP status and redacted native evidence.
-- An interrupted transport rejects pending controls with `RejectionCode::RuntimeExited`. If `dispose()` returns an error, callers can retry it. Concurrent callers share one attempt.
-- Login hosts with a separate UI can override `ProviderLoginInteraction::prompt_with_signal`. Its token is cancelled when the prompt finishes or is dismissed. Synchronous cancellation inside `on_event` takes priority over an interaction error.
-
-## Runtime integrations
-
-Building the crate and running the Rust library or CLI requires no Node.js installation. OAR starts vendor executables or calls host-provided Rust implementations. The crate contains no JavaScript SDK or embedded JavaScript. An external vendor CLI or its installer can have its own prerequisites, including npm. Check the vendor distribution before use.
-
-The [catalog](assets/catalog.json) lists 25 identifiers. Supported operations depend on the adapter and installed version. See the [upstream runtime matrix](../../docs/spec/runtime-matrix.md) and the Rust-specific limits below.
-
-| Selection | Runtime identifiers |
-| --- | --- |
-| `default_runtimes()` | `antigravity`, `bottega`, `claude`, `codex`, `codebuddy`, `devin`, `factory`, `grok`, `kimi`, `muse`, `opencode`, `pi`, `qwen`, `qoder` |
-| Community factories | `bub`, `cybion`, `dim`, `fx`, `minimax-code`, `morph`, `oi`, `vibe` |
-| Host configuration required | `cursor`, `dsh`, `pi-durable` |
-
-- **Pi** uses the installed `pi --mode rpc` executable. Set `OAR_PI_BIN` to select a binary. The SDK, JavaScript extensions supplied by OAR, SDK provider registry, host MCP registration, user configuration exclusion and request capture are unavailable. The CLI supports model and command discovery. The separate `create_pi_cli_provider_auth` entry point handles the supported official CLI sign-in flow.
-- **Bottega** uses an installed executable (`OAR_BOTTEGA_BIN`) or an explicit `BottegaChildProcess` recipe. No package prefix is scanned for an SDK.
-- **Cursor** requires an implementation of the Rust `CursorSdk` trait passed to `CursorRuntimeOptions::host`. There is no default Cursor CLI integration.
-- **DSH** requires `--features dsh-sqlite` and a host-supplied protocol-v1 Cordis plugin. Set `OAR_DSH_BRIDGE` to an absolute path to a trusted plugin for `dsh_runtime()` or the CLI. The host is responsible for the plugin and any prerequisites. The Rust package ships no plugin.
-- **Pi Durable** takes an `Arc<dyn DurableHarness>`. The host supplies the durable transaction, subscription, catalog and storage implementation. Disposing a session releases its watch.
-
-## Command line
-
-The binary name is `oar`. If you also have the TypeScript CLI, a Cargo invocation selects this implementation unambiguously.
+- **Follow a conversation.** `events` gives you typed events with a sequence number and agent path. `raw_events` includes native records. Save `session.id()` to resume where supported.
+- **Control a turn.** Use `deliver` to steer or queue, `withdraw` to remove pending input and `abort` to interrupt. Check `session.features()` before showing a control.
+- **Connect tools.** Serve your own tools with `serve_mcp_tools` and delegate work with `agents::create_subagents`. See the [SDK guide](docs/guide.md#working-with-sessions).
+- **Replay a run.** [The offline example](examples/offline.rs) records a scripted conversation and reconstructs the reply. It needs no agent, model key or login.
 
 ```sh
-cargo run --locked --bin oar -- installation --help
-cargo run --locked --bin oar -- install codex --plan
-cargo run --locked --bin oar -- models codex --json
-OAR_CODEX_SANDBOX=read-only cargo run --locked --bin oar -- \
-  run codex "Explain the build" --json --record ./example.jsonl
-```
-
-The commands are `installation`, `install`, `upgrade`, `account`, `models`, `inventory`, `run`, `dictation` and `mcp`. The final two examples above require an installed runtime. A model turn can incur provider fees. Install, upgrade, login, logout and reset operations can modify local or account state. Inspect command help before using them.
-
-### Install an external CLI
-
-Use `oar install pi --plan` or `Runtime::install_plan` to inspect the stages. Planning and discovery can run local probes such as `npm prefix -g` with a temporary cache. They do not install tools or download packages.
-
-The installer follows [OAR #1632](https://github.com/botiverse/oar/pull/1632). Only an explicit `oar install` or `Runtime::install` can bootstrap Node.js for an external npm CLI. With a compatible system Node.js and a writable npm prefix, the plan uses the vendor's global npm command. Otherwise it can reuse a compatible toolchain, use a private prefix, or download Node.js 24 LTS on supported hosts. OAR verifies the archive against the official SHA-256 manifest before extraction. A mismatch produces `checksum_mismatch` and stops the install. This does not enable JavaScript SDK integrations.
-
-For a managed install, set `OAR_DATA_DIR` to an **absolute** private directory. The Rust installer rejects relative overrides. Defaults are `$XDG_DATA_HOME/oar` or `~/.local/share/oar` on Unix, and `%LOCALAPPDATA%\oar` or `~/AppData/Local/oar` on Windows. The toolchains and CLI launchers live below this root. A managed Pi self-update keeps the same npm prefix and preserves a newer compatible Node.js binding shared by other launchers. Downloads follow up to ten HTTPS redirects. If a partial toolchain blocks publication, OAR preserves nonempty remnants under `toolchains/node/.incomplete-node-*`.
-
-`InstallOptions::on_progress` receives a zero-based stage index, stage count, step, phase and any measured byte, package or percentage counts. Return promptly from the callback. The CLI writes progress to stderr and suppresses it for `--plan` and `--json`.
-
-## Verification
-
-The repository tests use the Rust implementation, upstream recordings, isolated fake executables, temporary homes and local HTTP/WebSocket servers. Node is needed for the subprocess fixtures. Run from this directory in a full repository checkout.
-
-```sh
-cargo fmt --all --check
-cargo clippy --locked --all-targets --all-features -- -D warnings
-cargo test --locked --all-features --all-targets
-cargo test --locked --all-features --doc
-cargo doc --locked --all-features --no-deps
+cd packages/oar-rs
 cargo run --locked --example offline
 ```
 
-The standalone tests run against an isolated PATH without a JavaScript runtime or package manager. They also check that SDK-only options fail before any process starts.
+### Tool approvals
 
-```sh
-cargo test --locked --test standalone
+CodeBuddy, Codex, Grok and Muse support `ApprovalPolicy::Host` and `ApprovalPolicy::Decline`. Other built-ins reject an explicit policy. Agents may perform actions without requesting approval. Review the [defaults and sandbox settings](docs/guide.md#tool-approvals) before enabling an agent.
+
+## Without a session
+
+A settings screen can discover installed agents without starting a conversation.
+
+```rust
+use oar::{Result, default_runtimes};
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    for runtime in default_runtimes().iter() {
+        let install = runtime.installation().await?;
+        if install.is_available() {
+            println!("{} {}", runtime.id, install.version().unwrap_or("?"));
+        }
+    }
+    Ok(())
+}
 ```
 
-### Native CLI and SDK integration tests
+Query [models and capabilities](../../docs/spec/runtime-matrix.md), check account usage and inspect configured tools. The SDK also supports [OpenCode session listing](docs/guide.md#native-opencode-sessions) and [Codex history](docs/guide.md#native-codex-history-and-controls) without resuming a session.
 
-On Unix, opt-in tests run vendor programs with disposable homes and local providers. The CLI tests resume a conversation in a separate process, check the provider input and compare each JSONL record to the saved voyage. SDK tests exercise busy rejection, queueing, withdrawal when supported, cursor replay, interruption and disposal. The Codex history and control tests use a read-only sandbox. The approval tests use Codex's workspace-write sandbox and verify file creation only after a grant on Codex, CodeBuddy and Grok. Muse uses its built-in `echo` provider to verify both policies, the human reviewer profile, resume and fork. The [MSP fixture](tests/muse_approvals.rs) exercises approval decisions and cancellation. These tests need no provider credentials.
-
-Use absolute paths to trusted installations. The test environment has a minimal `PATH`. For vendor executables distributed as scripts, set `OAR_TEST_NODE_BIN` to the interpreter directory needed by that executable. The versions below identify the local verification setup.
-
-| Test target | Installation environment variable | Version |
-| --- | --- | --- |
-| `native_codex` | `OAR_TEST_CODEX_BIN` | Codex 0.178.0-alpha.5 |
-| `native_messages` | `OAR_TEST_CLAUDE_BIN` | Claude Code 2.1.352 |
-| `native_messages` | `OAR_TEST_OPENCODE_V1_BIN` | OpenCode 1.19.4 |
-| `native_messages` | `OAR_TEST_OPENCODE_V2_BIN` | OpenCode 2.2.7 |
-| `native_clients` | `OAR_TEST_ANTIGRAVITY_BIN` | Antigravity CLI 1.6.1 |
-| `native_clients` | `OAR_TEST_GROK_BIN` | Grok 1.0.112 |
-| `native_clients` | `OAR_TEST_KIMI_BIN` | Kimi Code 2.10.1 |
-| `native_clients` | `OAR_TEST_MUSE_BIN` | Muse Code 1.5.1-R11278.1 |
-| `native_clients` | `OAR_TEST_CODEBUDDY_BIN` | CodeBuddy 2.191.3 |
-| `native_clients` | `OAR_TEST_QWEN_BIN` | Qwen Code 0.30.6 |
-| `native_clients` | `OAR_TEST_BOTTEGA_BIN` | Bottega 0.3.0 |
-| `native_clients` | `OAR_TEST_PI_BIN` | Pi CLI 1.9.0 |
-
-Filter by name to run just the clients you have installed.
+## CLI
 
 ```sh
-export OAR_TEST_CODEX_BIN="$(command -v codex)"
-cargo test --locked --test native_codex -- --ignored
-export OAR_TEST_OPENCODE_V2_BIN="$(command -v opencode)"
-cargo test --locked --test native_messages opencode_v2 -- --ignored
+cargo install --locked --path packages/oar-rs
+oar installation
+oar install codex --plan
+oar models codex --json
+OAR_CODEX_SANDBOX=read-only oar run codex "Explain the build" --record run.jsonl
 ```
 
-Codex, Claude Code, OpenCode v1 and v2, Grok, Kimi and Qwen call a tool hosted by Rust's `serve_mcp_tools`. Tests verify the structured tool events, delivery of the tool result to the local provider, and redaction of the temporary MCP bearer token. OpenCode v2 uses Code Mode for the same call.
+`--plan` previews the install. The last command sends a prompt and writes a session log that may contain private content. Use `oar --help` for all commands, including `account`, `inventory`, `dictation` and `mcp`.
 
-The OpenCode tests also check native session listing, resume, model discovery, replacement and appended system instructions. Codex, Claude Code, Grok, Antigravity and OpenCode receive the upstream PNG fixture. The tests check the image content in the local provider request and the file path in the public input record.
+## Verification
 
-### TypeScript comparison
+Run `cargo test --locked --manifest-path packages/oar-rs/Cargo.toml --test standalone` without a JavaScript runtime. The full suite uses Node.js 24 for test peers. See [test commands](docs/guide.md#verification), [real CLI checks](docs/guide.md#native-cli-and-sdk-integration-tests) and [TypeScript comparisons](scripts/README.md).
 
-For a direct comparison of session status, turn outcomes, approval prompts, tasks, conversation updates, usage, MCP startup and views, [build the TypeScript reference](scripts/README.md) in the isolated directory. The test reads the same record streams into both implementations and serializes Rust checkpoints between input updates. After setting the environment for all optional tests and preparing the reference, run
+## Docs
 
-```sh
-cargo test --locked --test reference_views -- --ignored --nocapture
-cargo test --locked --all-features --all-targets -- --include-ignored --test-threads=2
-```
+- [Rust SDK guide](docs/guide.md) · [Examples](examples) · [TypeScript to Rust API map](API.md)
+- [Record stream](../../docs/spec/record-stream.md) · [Runtime matrix](../../docs/spec/runtime-matrix.md) · [Upstream design](../../docs/design/README.md)
 
-The [API map](API.md) checks documented import paths. Projection tests compare recorded frames and generated cases against the matching TypeScript implementation. These tests do not certify every vendor release, platform, live account workflow or model. See [reference regeneration](scripts/README.md) for repeatable updates.
+The crate and CLI follow [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4), with selected updates through [`469d3877`](https://github.com/botiverse/oar/commit/469d38774792eca940168f00aa1399183e21e9a3). [Apache-2.0](LICENSE) · [Notices](NOTICE)

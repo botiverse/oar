@@ -19,6 +19,7 @@ include = [
     "/NOTICE",
     "/README.md",
     "/README.zh-CN.md",
+    "/docs/guide*.md",
     "/API.md",
     "/Cargo.lock",
 ]
