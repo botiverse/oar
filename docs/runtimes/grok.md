@@ -76,8 +76,11 @@ channel suffixes are refused. Each process independently reports
 `initialize._meta.agentVersion: "1.0.70"` before session open. Experimental
 platforms are Linux x64, macOS arm64 and Windows x64.
 
-The shared process starts in effective `HOME` (`USERPROFILE` on Windows,
-otherwise Node's home fallback) with `agent --always-approve --no-leader stdio`.
+With omitted `approvals`, the shared process starts in effective `HOME`
+(`USERPROFILE` on Windows, otherwise Node's home fallback) with
+`agent --always-approve --no-leader stdio`. Explicit `approvals` uses the
+non-bypass permission mode described under [Tools, MCP, and
+permissions](#tools-mcp-and-permissions).
 Its pool key includes executable, complete captured environment, arguments,
 process cwd and initialize metadata. System prompt and appended rules are
 initialize metadata, so different values use different processes. Session cwd,
@@ -124,9 +127,9 @@ flight, bounded to 256 frames and 1 MiB per connection. Opening-session
 buffering follows the [ACP ownership spec](../spec/acp-shared-connection.md).
 Permission and terminal requests have a separate absolute 1-second wait for
 ownership, unaffected by any in-flight `session/new`. Expiry sends ACP invalid
-params and a redacted diagnostic; no host handler runs. The existing fixed
-allow policy and `--always-approve` parameter are unchanged for owned
-requests. A terminal operation must match both its native session and terminal
+params and a redacted diagnostic; no host handler runs. With omitted
+`approvals`, the existing fixed allow policy and `--always-approve` parameter
+are unchanged for owned requests. A terminal operation must match both its native session and terminal
 id. [Timing evidence](../../experiments/sharing/grok-child-order-2026-10-31.md)
 shows spawn preceding every first child frame in 12 Linux trials, including
 5-second child model delays. The window allows reordering, not task completion.
@@ -184,14 +187,14 @@ session has `steer`, and its native turns (Grok's own turns are turns).
 
 | Native concept or owner | Current OAR mapping |
 | --- | --- |
-| Grok executable/process | One `grok agent --always-approve --no-leader stdio` subprocess per OAR Session; its exit is an `exited` response record (answering `dispose` when OAR caused it, `requestId ""` when Grok died on its own). |
+| Grok executable/process | One `grok agent --always-approve --no-leader stdio` subprocess per OAR Session; explicit `approvals` replaces `--always-approve` with top-level `--permission-mode default` (`"host"`) or `--permission-mode dontAsk` (`"decline"`). Its exit is an `exited` response record (answering `dispose` when OAR caused it, `requestId ""` when Grok died on its own). |
 | Persistent native session | `Session.id` is the native ID; `SessionOptions.resume` attaches by that ID. OAR retains the frames Grok sends during attachment in the new stream described by the [record-stream spec](../spec/record-stream.md#placement-and-release). |
 | Handshake answers | `initialize`, `authenticate`, `session/new`/`resume`/`load`, `session/set_model`, `session/set_config_option` answers are frame records; the model and `reasoning_effort` level they report are `model` and `effort` events, so `Session.model()` and `effort()` are folds. |
 | Prompt delivery and native execution | Controls are `toRuntime` requests answered accepted or rejected; each `session/prompt` RPC answer is a frame, the one closing the turn carrying `usage` before `turn_ended`. Each prompt carries OAR's `_meta.promptId`; Grok's `_x.ai/queue/changed` gives `input_queued`/`turn_active` with its input id. A steer is `_x.ai/interject`, not another prompt. A turn Grok runs under any other prompt id is its own: `turn_active` and `turn_ended` from its queue and `turn_completed` reports. No `spanId`. |
 | `session/update` notifications | One frame per notification delivered by the ACP SDK, under its session id. Recognized updates can carry events. The SDK validates standard updates before delivery. |
 | `_x.ai/*` vendor notifications | Subscribed by name (`GROK_EXTENSION_NOTIFICATIONS`), each recorded under the session id its envelope names, with MCP credential values redacted; the first frame naming a parent/child pair in this stream carries `session_linked { parent, child, via: "tool_call" }`. Later frames do not repeat the edge event. Other vendor facts stay native-only. The live and replay graph are both `graphOf(records)`. |
 | Native child sessions | A frame for another session id is a derived child-session record (its own `sessionId` on the envelope, `agentPath []`, a graph node). Attribution tier `nested`. |
-| Client-side terminal and permission duties | Every reverse request is a `toApp` request record (verbatim, under the runtime's JSON-RPC id) and OAR's automatic answer the matching `answered` response; terminals are hosted, permissions follow the fixed allow policy. `events()` reads the pair as `app_request` (method as `type`) and `app_answered`. |
+| Client-side terminal and permission duties | Every reverse request is a `toApp` request record (verbatim, under the runtime's JSON-RPC id) and OAR's automatic answer the matching `answered` response; terminals are hosted. With omitted `approvals`, permissions follow the fixed allow policy; `approvals: "host"` holds `session/request_permission` until `Session.answerApproval`, while `"decline"` answers a unique reject choice. `events()` reads the pair as `app_request` (method as `type`) and `app_answered`. |
 
 The implementation is divided between the [Grok profile](../../packages/oar/src/runtimes/grok/session.ts),
 [ACP opening path](../../packages/oar/src/shared/acp/profile.ts),
@@ -225,7 +228,8 @@ filesystem methods, and gives initialize 60 seconds, `session/load` 60
 seconds, and other bounded opening requests 30 seconds
 ([shared deadlines](../spec/runtime-matrix.md#acp-opening-deadlines)). The
 session request supplies the session's `mcpServers` (`[]` without them; see
-[session MCP servers](#session-mcp-servers)) and `_meta: { yoloMode: true }`.
+[session MCP servers](#session-mcp-servers)) and, with omitted `approvals`,
+`_meta: { yoloMode: true }` (explicit `approvals` sends no yolo flag).
 The `authenticate` answer's `_meta` carries the account email and
 `subscription_tier`; the `session/new` answer names the model
 (`models.currentModelId`). Spawn, auth, and creation errors reject
@@ -877,6 +881,30 @@ mismatched statuses, and any other `rawOutput` without `content` fall back to
 [client app](../../packages/oar/src/shared/acp/client-app.ts) selects
 `allow_always`, then `allow_once`, otherwise `cancelled`, alongside the
 launch/session yolo settings.
+
+<a id="approvals"></a>
+`SessionOptions.approvals: "host"` launches with top-level
+`--permission-mode default` and no `--always-approve` or `_meta.yoloMode`,
+then holds `session/request_permission` for `Session.answerApproval`.
+`"decline"` launches with `--permission-mode dontAsk`, answers each request
+immediately with its unique `reject_once` choice or `cancelled`, and exposes
+no `answerApproval`. Omitted `approvals` keeps the existing
+`--always-approve` launch. `launchArgs` containing `--always-approve` or
+`--yolo` are refused with `UnsupportedOptionError` when `approvals` is set,
+and `nativePermissions` remains refused.
+
+Grok emits a permission request only for actions its permission rules ask
+about (on 1.0.112 a `run_terminal_command` writing `.git/hooks/probe-hook`
+emits it, while safe commands are auto-approved): explicit approvals govern
+the requests Grok emits, not every tool call. Native options are `always-allow`
+(`allow_always`), `allow-once` (`allow_once`), `reject-once` (`reject_once`)
+and `reject-always` (`reject_always`); `allow_once` selects `allow-once`,
+`reject` selects `reject-once` (Grok aborts the turn), `cancel` returns ACP's
+`cancelled` outcome and `option` accepts one exact option ID. The request's
+`rawInput` (command/description) and options are preserved verbatim through
+`approvalOf`. Verified on Grok 1.0.112 with a scripted provider
+([vendor](../../sea-trial/vendor/grok-approvals.vendor.test.ts),
+[unit](../../tests/grok/grok-approvals.test.ts)).
 
 Grok's `search_replace` names its file with `file_path`, and `use_tool`
 wraps MCP arguments in `tool_input`
