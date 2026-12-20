@@ -70,7 +70,9 @@ export function createUserQuestions(kernel: SessionKernel): UserQuestions {
       if (open) { resolved.add(requestId); }
       return open;
     },
-    // oxlint-disable-next-line typescript/require-await -- One settled answer; the contract is asynchronous like every control.
-    answer: async (requestId, answer) => decide(requestId, answer),
+    answer: async (requestId, answer) => {
+      await Promise.resolve();
+      return decide(requestId, answer);
+    },
   };
 }

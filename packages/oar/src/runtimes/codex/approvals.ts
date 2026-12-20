@@ -121,8 +121,10 @@ export function createCodexApprovals(kernel: SessionKernel): CodexApprovals {
         sessionId: threadId !== kernel.sessionId ? threadId : undefined,
       });
     },
-    // oxlint-disable-next-line typescript/require-await -- One settled answer; the contract is asynchronous like every control.
-    answer: async (requestId, decision) => decide(requestId, decision),
+    answer: async (requestId, decision) => {
+      await Promise.resolve();
+      return decide(requestId, decision);
+    },
     withdraw: (requestId) => {
       const open = pending.delete(requestId);
       if (open) { resolved.add(requestId); }
