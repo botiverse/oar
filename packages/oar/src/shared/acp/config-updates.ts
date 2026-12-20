@@ -4,7 +4,7 @@ import { acpReportedEffort } from "./model.js";
 import { AcpError } from "./errors.js";
 
 /** Resolves with the `config_option_update` that reported the requested value. */
-type WaitForConfirmation = (signal: AbortSignal) => Promise<JsonRecord>;
+export type WaitForConfirmation = (signal: AbortSignal) => Promise<JsonRecord>;
 
 export interface AcpConfigUpdates {
   observe(notification: unknown): void;

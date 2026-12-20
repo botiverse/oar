@@ -26,15 +26,25 @@ function modelOption(currentValue) {
 const EFFORT_ID = "fixture_effort";
 const EFFORT_LEVELS = ["low", "medium", "high"];
 
+function effortIdForMode(mode) {
+  if (mode === "antigravity") { return "thought_level"; }
+  if (mode === "kimi-live") { return "thinking"; }
+  return EFFORT_ID;
+}
+
 function effortOption(currentValue, mode, model = selectedAgyModel) {
   return {
     type: "select",
-    id: mode === "antigravity" ? "thought_level" : EFFORT_ID,
+    id: effortIdForMode(mode),
     name: "Effort",
     category: "thought_level",
     currentValue,
     options: (EFFORT_MENUS[model] ?? EFFORT_LEVELS).map((value) => ({ value, name: value })),
   };
+}
+
+function currentModelForMode(mode) {
+  return mode === "antigravity" || mode === "kimi-live" ? selectedAgyModel : EFFECTIVE_MODEL;
 }
 
 /**
@@ -67,7 +77,7 @@ function pushedModel(currentValue) {
  * answer itself is empty (kimi-code). Anything else: accepted with an empty
  * answer while the fixture keeps running EFFECTIVE_MODEL.
  */
-export function setModelResponse(modelId) {
+export function setModelResponse(modelId, mode) {
   if (modelId === "grok-meta") {
     return { response: { _meta: { model: "grok-applied" } } };
   }
@@ -76,6 +86,10 @@ export function setModelResponse(modelId) {
   }
   if (modelId === "switch-to-z") {
     return { pushedUpdate: pushedModel("fixture-model-z"), response: {} };
+  }
+  if (mode === "kimi-live") {
+    selectedAgyModel = modelId;
+    return { pushedUpdate: { sessionUpdate: "config_option_update", configOptions: [modelOption(modelId), effortOption("medium", mode, modelId)] }, response: {} };
   }
   return { response: {} };
 }
@@ -112,16 +126,17 @@ export function setConfigOption(params, mode) {
   if (params?.configId === "model") {
     return setModelOption(params.value, mode);
   }
-  if (params?.configId !== (mode === "antigravity" ? "thought_level" : EFFORT_ID)) {
+  const effortId = effortIdForMode(mode);
+  if (params?.configId !== effortId) {
     return { error: { code: -32_602, message: "Invalid params", data: `unknown config option ${String(params?.configId)}` } };
   }
   if (params.value === "sticky") {
     return { response: { configOptions: [modelOption(EFFECTIVE_MODEL), effortOption("medium")] } };
   }
   if (!EFFORT_LEVELS.includes(params.value)) {
-    return { error: { code: -32_602, message: "Invalid params", data: `unknown ${EFFORT_ID} value` } };
+    return { error: { code: -32_602, message: "Invalid params", data: `unknown ${effortId} value` } };
   }
-  const configOptions = [modelOption(mode === "antigravity" ? selectedAgyModel : EFFECTIVE_MODEL), effortOption(params.value, mode)];
+  const configOptions = [modelOption(currentModelForMode(mode)), effortOption(params.value, mode, selectedAgyModel)];
   const update = { sessionUpdate: "config_option_update", configOptions };
   // FAKE_ACP_STALE_EFFORT_ANSWER: answer with the previous level and push the applied one (dim 0.1.0-alpha.29 after a model switch).
   const response = process.env.FAKE_ACP_STALE_EFFORT_ANSWER === "1" ? { configOptions: [configOptions[0], effortOption("low", mode)] } : { configOptions };
@@ -136,7 +151,7 @@ export function setConfigOption(params, mode) {
 // oxlint-disable-next-line eslint/max-statements -- Keep the native rejection and exit controls adjacent to the response.
 export function answerConfigRequest(message, wire, mode) {
   const outcome = message.method === "session/set_model"
-    ? setModelResponse(message.params?.modelId)
+    ? setModelResponse(message.params?.modelId, mode)
     : setConfigOption(message.params, mode);
   if (outcome.error !== undefined) {
     wire.error(message.id, outcome.error.code, outcome.error.message, outcome.error.data);

@@ -592,6 +592,16 @@ and keeps a level the new menu still has. kimi pushes a
 both carry the `effort` event, and a `currentValue` other than the request
 refuses the open. An unknown value is refused `-32602 "Invalid params:
 Unknown thinking value: bogus"`, so the open rejects with that message.
+
+**Live configuration (mapped).** On the ACP fallback, `Session.configure`
+is present only when the opening response reports both the `model` and
+`thought_level` selectors. A model change uses `session/set_model`, and an
+effort change uses `session/set_config_option {configId: "thinking"}`. OAR
+waits for the matching `config_option_update` or a response read-back before
+accepting the control, records each native answer, and refuses the control
+while a turn or held input is pending. `effort: null` is refused because this
+ACP surface has no verified cleared-effort value. KAP uses a separate native
+control path and does not expose this member in this release.
 The level persists with the session: a resume answers the level last set
 (live 2026-09-29: `low`), and a resume that asks for none keeps it
 (`high` after a `high` run). The native record is the agent's wire log
