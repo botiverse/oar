@@ -13,18 +13,24 @@ vi.mock("../../packages/oar/src/shared/executable/index.js", () => ({ spawnLineP
 afterEach(() => { spawnLineProcess.mockReset(); });
 
 const installation = { kind: "available", via: "executable", command: "claude", version: "2.1.346" } as const;
-const request = (id: string, tool = "Bash") => ({ type: "control_request", request_id: id, request: {
-  subtype: "can_use_tool", tool_name: tool, input: { command: "echo approval" }, tool_use_id: `tool-${id}`,
-} });
+const requestWith = (id: string, options: { readonly tool?: string; readonly input?: unknown; readonly description?: string }) => {
+  const tool = options.tool ?? "Bash";
+  const input = options.input ?? { command: "echo approval" };
+  return { type: "control_request", request_id: id, request: {
+    subtype: "can_use_tool", tool_name: tool, input, tool_use_id: `tool-${id}`,
+    ...(options.description === undefined ? {} : { description: options.description }),
+  } };
+};
+const request = (id: string, tool = "Bash") => requestWith(id, { tool });
 const reply = (id: string, body: unknown) => ({ type: "control_response", response: { subtype: "success", request_id: id, response: body } });
 const writtenReplies = (child: FakeLineProcess): unknown[] => child.written.map(line => asRecord(parseJson(line))).filter(message => message?.type === "control_response");
 const appEvents = (session: Session): string[] => session.records().flatMap(record => eventsOf(record)).map(event => event.kind).filter(kind => kind.startsWith("app_"));
 
-async function open(approvals: "host" | "decline"): Promise<{ readonly session: Session; readonly child: FakeLineProcess; readonly args: readonly string[] }> {
+async function open(approvals: "host" | "decline", userQuestions?: "host"): Promise<{ readonly session: Session; readonly child: FakeLineProcess; readonly args: readonly string[] }> {
   const child = fakeLineProcess();
   let args: readonly string[] = [];
   spawnLineProcess.mockImplementation((_command: string, given: readonly string[]) => { args = given; return child; });
-  const session = await claudeSession(installation, { cwd: "/work", approvals });
+  const session = await claudeSession(installation, { cwd: "/work", approvals, ...(userQuestions === undefined ? {} : { userQuestions }) });
   return { session, child, args };
 }
 
@@ -41,7 +47,7 @@ test("host approvals select Claude's non-bypass stdio mode and expose the native
     const body = native?.kind === "request" && native.body.kind === "native" ? native.body : null;
     expect(body === null ? null : approvalOf(body.type, body.native)).toEqual({
       action: { title: "Bash", toolName: "Bash", kind: "tool", toolCallId: "tool-allow", input: { command: "echo approval" } },
-      options: [{ optionId: "allow", kind: "allow_once" }, { optionId: "deny", kind: "reject_once" }],
+      options: [{ optionId: "allow", kind: "allow" }, { optionId: "deny", kind: "deny" }],
     });
     expect(viewOf(session.records()).pendingRequests).toMatchObject([{ requestId: "allow", type: "can_use_tool" }]);
     expect(writtenReplies(child)).toEqual([]);
@@ -62,6 +68,29 @@ test("host approvals answer allow_once and reject without persisting a broader d
     expect(appEvents(session)).toEqual(["app_request", "app_answered", "app_request", "app_answered"]);
     expect(viewOf(session.records()).pendingRequests).toEqual([]);
     await expect(session.answerApproval?.("allow", { kind: "allow_once" })).resolves.toMatchObject({ kind: "rejected", code: "already_resolved" });
+  } finally { await session.dispose(); }
+});
+
+test("Claude approval projection keeps the native option kinds and excludes AskUserQuestion", async () => {
+  const { session, child } = await open("host");
+  try {
+    child.emit(`${JSON.stringify(requestWith("described", { input: { command: "echo approval" }, description: "Run the shell command" }))}\n`);
+    const native = session.records().find(record => record.kind === "request" && record.id === "described");
+    const body = native?.kind === "request" && native.body.kind === "native" ? native.body : null;
+    expect(body === null ? null : approvalOf(body.type, body.native)).toMatchObject({ action: { title: "Run the shell command", toolName: "Bash" }, options: [{ optionId: "allow", kind: "allow" }, { optionId: "deny", kind: "deny" }] });
+
+    const question = requestWith("question", { tool: "AskUserQuestion", input: { questions: [{ question: "Which color?" }] } });
+    expect(approvalOf(question.request.subtype, question)).toBeNull();
+    expect(approvalOf("can_use_tool", { request: "malformed" })).toBeNull();
+  } finally { await session.dispose(); }
+});
+
+test("Claude allow normalizes a non-object input for updatedInput", async () => {
+  const { session, child } = await open("host");
+  try {
+    child.emit(`${JSON.stringify(requestWith("scalar", { input: "not an object" }))}\n`);
+    await expect(session.answerApproval?.("scalar", { kind: "allow_once" })).resolves.toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toEqual([reply("scalar", { behavior: "allow", updatedInput: {} })]);
   } finally { await session.dispose(); }
 });
 
@@ -96,6 +125,20 @@ test("decline approvals use dontAsk, auto-deny any request and expose no answer 
     expect("answerApproval" in session).toBe(false);
     child.emit(`${JSON.stringify(request("decline"))}\n`);
     expect(writtenReplies(child)).toEqual([reply("decline", { behavior: "deny", message: "OAR answers questions only; this session has no one to approve a tool." })]);
+  } finally { await session.dispose(); }
+});
+
+test("decline approvals keep AskUserQuestion host routing when combined with userQuestions", async () => {
+  const { session, child, args } = await open("decline", "host");
+  try {
+    expect(args.slice(args.indexOf("--permission-mode"), args.indexOf("--permission-mode") + 2)).toEqual(["--permission-mode", "default"]);
+    expect("answerQuestion" in session).toBe(true);
+    expect("answerApproval" in session).toBe(false);
+    const question = requestWith("question", { tool: "AskUserQuestion", input: { questions: [{ question: "Which color?", header: "Color", options: [{ label: "Red", description: "r" }], multiSelect: false }] } });
+    child.emit(`${JSON.stringify(question)}\n`);
+    child.emit(`${JSON.stringify(request("tool"))}\n`);
+    expect(writtenReplies(child)).toEqual([reply("tool", { behavior: "deny", message: "OAR answers questions only; this session has no one to approve a tool." })]);
+    expect(viewOf(session.records()).pendingRequests).toMatchObject([{ requestId: "question", type: "can_use_tool" }]);
   } finally { await session.dispose(); }
 });
 

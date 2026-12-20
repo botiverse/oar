@@ -1,5 +1,5 @@
 import type { AnswerApprovalOutcome, AnswerApprovalRejectionCode, ApprovalDecision } from "../../contracts/approvals.js";
-import type { JsonRecord } from "../../shared/json.js";
+import { asRecord, type JsonRecord } from "../../shared/json.js";
 import type { RecordAt, SessionKernel } from "../../shared/session-kernel.js";
 import type { StreamJsonApprovalHandler } from "../../shared/stream-json/approvals.js";
 
@@ -20,7 +20,7 @@ function replyFor(requestId: string, request: JsonRecord, decision: ApprovalDeci
   const deny = decision.kind === "reject" || (decision.kind === "option" && decision.optionId === "deny");
   if (!allow && !deny) { return null; }
   if (allow) {
-    return response(requestId, { behavior: "allow", ...(request.input === undefined ? {} : { updatedInput: request.input }) });
+    return response(requestId, { behavior: "allow", updatedInput: asRecord(request.input) ?? {} });
   }
   const message = decision.kind === "reject" && typeof decision.reason === "string" && decision.reason.trim() !== ""
     ? decision.reason

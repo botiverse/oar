@@ -30,6 +30,16 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
 ): Promise<Session> {
   const kernel = credentials.kernel(sessionId);
   const approvals = profile.createApprovals?.(kernel, text => { child.write(text); });
+  // A native cancellation may race an automatic or host answer. Keep the
+  // request ids that were actually exposed to the app so a late withdrawal
+  // cannot turn an answered view part back into a cancelled one.
+  const appRequestIds = new Set<string>();
+  const answeredAppRequestIds = new Set<string>();
+  const stopAnswerObservation = kernel.rawEvents((record) => {
+    if (record.kind === "response" && record.body.kind === "answered" && appRequestIds.has(record.requestId)) {
+      answeredAppRequestIds.add(record.requestId);
+    }
+  });
   const tasks = profile.stopTask === undefined ? undefined : streamJsonTaskControl(kernel, child, profile.stopTask);
   const questions = profile.questionReply === undefined ? undefined : createUserQuestions(kernel);
   const userMessage = profile.userMessage ?? streamJsonUserMessage;
@@ -95,9 +105,11 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
           const correlated = command.agentPath.length === 0 && nativeResponse !== undefined && nativeResponse === compaction?.requestId();
           const closes = command.agentPath.length === 0 && (correlated || command.body.events.some((event) => event.kind === "turn_ended"));
           const withdrawnOnClose = closes ? approvals?.clear() ?? [] : [];
-          const body = withdrawnOnClose.length === 0
+          const bodyEvents = [...command.body.events, ...withdrawnOnClose.map(requestId => ({ kind: "app_request_cancelled" as const, requestId }))]
+            .filter((event) => event.kind !== "app_request_cancelled" || !answeredAppRequestIds.has(event.requestId));
+          const body = bodyEvents.length === command.body.events.length && withdrawnOnClose.length === 0
             ? command.body
-            : { ...command.body, events: [...command.body.events, ...withdrawnOnClose.map(requestId => ({ kind: "app_request_cancelled" as const, requestId }))] };
+            : { ...command.body, events: bodyEvents };
           if (closes) {
             abortFallback.clear(); completeCancellation(); turnRevision += 1;
             if (state.projection.pendingInputId === null) { state.active = null; }
@@ -135,6 +147,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
           break;
         }
         case "toApp":
+          appRequestIds.add(command.id);
           streamJsonAppRequest(kernel, child, command.id, command.type, message, profile, questions, approvals, { agentPath: command.agentPath });
           break;
         default:
@@ -165,6 +178,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     exited: (code, reason) => { finishExit(code, reason); },
   });
   const finishExit = (code: number | null, cleanupReason?: string): void => {
+    stopAnswerObservation();
     abortFallback.clear(); completeCancellation(); turnRevision += 1;
     approvals?.clear();
     // An exit before fallback still precedes the rejected pending controls.

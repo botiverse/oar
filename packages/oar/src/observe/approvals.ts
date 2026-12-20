@@ -1,23 +1,27 @@
 import type { ApprovalPrompt, ApprovalOption } from "../contracts/approvals.js";
 import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
+import { claudeQuestion } from "../shared/user-question-prompt.js";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
 /** Claude's `can_use_tool` callback has a behavior allow/deny wire shape rather than a choice array. */
-function claudeApproval(record: JsonRecord): ApprovalPrompt {
+function claudeApproval(record: JsonRecord): ApprovalPrompt | null {
   const request = asRecord(record.request);
-  const toolName = text(request?.tool_name);
-  const toolCallId = text(request?.tool_use_id);
+  if (request === null || claudeQuestion("can_use_tool", record) !== null) { return null; }
+  const toolName = text(request.tool_name);
+  const toolCallId = text(request.tool_use_id);
+  const title = text(request.description) ?? toolName;
   return {
     action: {
-      ...(toolName === undefined ? {} : { title: toolName, toolName }),
+      ...(title === undefined ? {} : { title }),
+      ...(toolName === undefined ? {} : { toolName }),
       kind: "tool",
       ...(toolCallId === undefined ? {} : { toolCallId }),
-      ...(request?.input === undefined ? {} : { input: request.input }),
+      ...(request.input === undefined ? {} : { input: request.input }),
     },
     options: [
-      { optionId: "allow", kind: "allow_once" },
-      { optionId: "deny", kind: "reject_once" },
+      { optionId: "allow", kind: "allow" },
+      { optionId: "deny", kind: "deny" },
     ],
   };
 }
@@ -142,8 +146,9 @@ export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
   if (type !== "session/request_permission") {
     return record === null ? null : codexApproval(type, record);
   }
-  const toolCall = asRecord(record?.toolCall);
-  if (record === null || toolCall === null) { return null; }
+  if (record === null) { return null; }
+  const toolCall = asRecord(record.toolCall);
+  if (toolCall === null) { return null; }
   const options: ApprovalOption[] = [];
   for (const option of asRecordList(record.options)) {
     const optionId = text(option.optionId);

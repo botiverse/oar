@@ -1024,8 +1024,12 @@ updatedInput }` response, while `reject` writes `{ behavior: "deny", message }`.
 The native callback has no separate cancellation outcome, so `cancel` is
 reported as unsupported. `option` accepts only the current native behavior
 IDs `allow` and `deny`. `SessionOptions.approvals: "decline"` uses
-`--permission-mode dontAsk`, declines any request that still reaches OAR and
-does not expose an answer method. Both policies are supplied again on resume.
+`--permission-mode dontAsk` when standalone, declines any request that still
+reaches OAR and does not expose an answer method. When combined with
+`userQuestions: "host"`, it uses `--permission-mode default` so
+`AskUserQuestion` can still reach `Session.answerQuestion`; non-question
+`can_use_tool` requests are declined. Both policies are supplied again on
+resume.
 Native cancellation, turn completion, exit and disposal withdraw pending
 approvals. Evidence is pinned by the [Claude approvals vendor regression](../../sea-trial/vendor/claude-approvals.vendor.test.ts)
 against Claude 2.1.346 and the [unit coverage](../../tests/claude/claude-approvals.test.ts).
@@ -1052,8 +1056,9 @@ Entering needs no approval and leaving does, so a session that entered plan
 mode could not edit again; OAR disallows both, as they are without the target.
 Any other `can_use_tool` (a hook's `ask`, or a tool requiring approval under
 `default`, `acceptEdits` or `plan`) is denied at once. The option stays refused
-with `--permission-mode dontAsk` (where Claude locally denies `AskUserQuestion`
-without asking OAR) or `--permission-prompts` in `launchArgs`.
+with `--permission-mode dontAsk` or `--permission-prompts` in `launchArgs`,
+except that `approvals: "decline"` combined with `userQuestions: "host"`
+selects `--permission-mode default` so questions remain routable.
 
 **On resume, supply `--permission-mode` again.** OAR does not store
 `launchArgs`. Omitting the mode restores OAR's default bypass, so a previously

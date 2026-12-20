@@ -100,7 +100,10 @@ export function claudePermissionArgs(launchArgs: readonly string[] | undefined, 
     if (args.some((arg) => ["--permission-mode", "--permission-prompts", "--dangerously-skip-permissions"].includes(arg.split("=", 1)[0] ?? ""))) {
       throw new UnsupportedOptionError("approvals", "Claude approvals own the permission mode and cannot be combined with permission launchArgs");
     }
-    return ["--permission-mode", approvals === "host" ? "default" : "dontAsk"];
+    // `dontAsk` makes Claude fail `AskUserQuestion` locally. Keep the
+    // question channel alive when a host opted into both policies, while
+    // still denying every non-question tool request through OAR.
+    return ["--permission-mode", approvals === "host" || userQuestions === "host" ? "default" : "dontAsk"];
   }
   if (hasMode && args.some((arg) => arg.split("=", 1)[0] === "--dangerously-skip-permissions")) {
     throw new UnsupportedOptionError("launchArgs", "claude --dangerously-skip-permissions overrides the requested --permission-mode; choose one permission policy");
