@@ -12,6 +12,47 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## No classifier provenance flags on FailedTurn (2026-12-20)
+
+**Considered:** adding an optional `fromText?: true` marker to `FailedTurn`
+when `shared/acp/failure.ts` infers a non-`unknown` `FailureClass` through the
+`classifyFailure` prose fallback after the runtime's `AcpFailureReader` returns
+`null` ([#1669](https://github.com/botiverse/oar/pull/1669)), so a host can
+distinguish a vendor-coded error (such as OpenCode `provider.rate-limit`) from
+one matched on error wording alone before switching models.
+
+**Refused:** `FailedTurn` (`contracts/failure.ts`) is OAR's runtime-agnostic
+consumption contract: adapters map each runtime's signals so hosts react once
+to `failure` and `failureAdvice(failure)` without branching on adapter
+internals ([failure evidence](../spec/runtime-matrix.md#failure-evidence)).
+Exposing an ACP-fallback provenance flag creates an asymmetric, misleading
+cross-runtime signal: non-ACP adapters that also classify from prose (`pi`,
+`pi-durable`, `cursor`, `factory`, and `isContextOverflowMessage` /
+`anthropicLimitText` on `claude` and `pi`), as well as ACP profile hooks that
+classify from prose outside `acpFailureOutcome`'s fallback branch (`grok`
+spontaneous turns in `grok/native-turns.ts`, `antigravity/quota.ts`, and
+`devin/session.ts`), all omit the marker, whereas verified ACP `-32603` prompt
+errors whose `data` carries no mapped category (OpenCode `1.x` `429` rate
+limits, `401`, `400` billing, `500` and `529` overloads; OpenCode `2.x` `500`
+and `529` overloads under `errorName: "APIError"` plus `400` billing and
+context-overflow errors under `provider.invalid-request`) forward genuine
+provider failures through error text and receive `fromText: true`. A host
+treating
+`fromText` as lower confidence would refuse to fail over on real OpenCode `1.x`
+`429`s or `2.x` `529` overloads while failing over on prose-matched errors from
+non-ACP runtimes or ACP profile hooks. Meanwhile, the accompanying `Frame`
+(`type: "session/prompt/error"`, `record.body.native`, after credential
+redaction) already preserves the JSON-RPC error (`code`, `message`, `data`)
+without loss. When a prose pattern misclassifies a non-rate-limit or
+non-provider error, the defect belongs in `classifyFailure` or the runtime's
+`failureOutcome` reader (keeping ambiguous wording at `"unknown"`), not in a
+qualifier flag alongside an untrusted class.
+
+**What would reopen it:** cross-runtime evidence of a distinct host retry or
+failover action that cannot be expressed by an accurate `FailureClass` (fixing
+false-positive prose patterns to `"unknown"`) and applies uniformly across
+every runtime adapter rather than exposing a single transport's fallback branch.
+
 ## Multi-stage runtime installation and progress observations (2026-12-18)
 
 **Considered:** keeping `installPlan()` and `install()` as a single vendor
