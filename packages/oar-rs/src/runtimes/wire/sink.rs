@@ -13,6 +13,13 @@ pub(super) enum Ingress {
     Exit(process::Exit),
 }
 
+// A missing request can be an unseen or repeated native withdrawal. Only a
+// successful reply suppresses a subsequent cancellation for the same ID.
+enum StreamRequest {
+    Pending(Vec<String>),
+    Answered,
+}
+
 #[derive(Default)]
 struct State {
     exited: bool,
@@ -23,7 +30,7 @@ struct State {
     approvals: Option<Box<Approvals>>,
     // Stream-json has no thread ID on control callbacks. Keep the projected
     // path until the matching answer or withdrawal, including pre-bind frames.
-    stream_paths: Option<HashMap<String, Vec<String>>>,
+    stream_requests: Option<HashMap<String, StreamRequest>>,
 }
 
 pub(super) struct Sink(Mutex<State>);
@@ -43,7 +50,7 @@ impl Sink {
     pub(super) fn new(options: &WireOptions) -> Self {
         Self(Mutex::new(State {
             approvals: options.host_approvals.then(Box::<Approvals>::default),
-            stream_paths: (options.codec == Codec::Stream).then(HashMap::new),
+            stream_requests: (options.codec == Codec::Stream).then(HashMap::new),
             ..Default::default()
         }))
     }
@@ -110,12 +117,12 @@ impl Sink {
                 projector.after(kernel, &p);
             }
             Ingress::Request(id, ty, native, mut at) => {
-                if let Some(path) = self
+                if let Some(StreamRequest::Pending(path)) = self
                     .0
                     .lock()
-                    .stream_paths
+                    .stream_requests
                     .as_ref()
-                    .and_then(|paths| paths.get(&id))
+                    .and_then(|requests| requests.get(&id))
                 {
                     at.agent_path.clone_from(path);
                 }
@@ -205,7 +212,12 @@ impl Sink {
     }
 
     pub(super) fn answered(&self, id: &str) -> Option<Vec<String>> {
-        self.0.lock().stream_paths.as_mut()?.remove(id)
+        let mut state = self.0.lock();
+        let request = state.stream_requests.as_mut()?.get_mut(id)?;
+        match std::mem::replace(request, StreamRequest::Answered) {
+            StreamRequest::Pending(path) => Some(path),
+            StreamRequest::Answered => None,
+        }
     }
 
     pub(super) fn claim(
@@ -259,15 +271,23 @@ impl State {
             .approvals
             .as_mut()
             .map_or_else(Vec::new, |a| a.observe(root, p, events));
-        if let Some(paths) = &mut self.stream_paths {
+        if let Some(requests) = &mut self.stream_requests {
             if p.native["type"] == "control_request"
                 && let Some(id) = p.native["request_id"].as_str()
             {
-                paths.insert(id.to_owned(), p.at.agent_path.clone());
+                requests.insert(
+                    id.to_owned(),
+                    StreamRequest::Pending(p.at.agent_path.clone()),
+                );
             }
-            // A late cancellation cannot turn an answered call back into a withdrawn one.
             events.retain(|event| match event {
-                EventBody::AppRequestCancelled { request_id } => paths.remove(request_id).is_some(),
+                EventBody::AppRequestCancelled { request_id } => {
+                    if matches!(requests.get(request_id), Some(StreamRequest::Answered)) {
+                        return false;
+                    }
+                    requests.remove(request_id);
+                    true
+                }
                 _ => true,
             });
         }

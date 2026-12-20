@@ -616,6 +616,23 @@ async fn explicit_start_rejects_conflicts_and_resume_repairs_only_reported_profi
 }
 
 #[tokio::test]
+async fn unattended_resume_reports_a_failed_allow_all_restore_as_a_protocol_error() {
+    for plan in [
+        json!({"rejected":"session/setApprovalMode"}),
+        json!({"missingStatus":"session/setApprovalMode"}),
+    ] {
+        let peer = Peer::new();
+        let opts = peer.options(None, plan).resume("saved");
+        let error = peer.open(opts).await.err().unwrap();
+        assert!(matches!(error, Error::Protocol(_)), "{error:?}");
+        assert_eq!(
+            peer.params("session/setApprovalMode")[0]["mode"],
+            "allowAll"
+        );
+    }
+}
+
+#[tokio::test]
 async fn missing_setter_status_cannot_confirm_a_policy() {
     for method in ["session/setApprovalMode", "session/setPermissionProfile"] {
         let peer = Peer::new();

@@ -52,6 +52,11 @@ pub(super) async fn reapply(
             )
             .await?;
         if reply["status"] != "accepted" {
+            if o.approvals.is_none() {
+                return Err(Error::protocol(
+                    "Muse session/setApprovalMode did not accept the default allowAll mode",
+                ));
+            }
             return Err(Error::unsupported(
                 "approvals",
                 "Muse refused the requested approval mode",

@@ -288,11 +288,22 @@ async fn subscriber_can_answer_immediately_but_concurrent_decisions_only_reply_o
 #[tokio::test]
 async fn withdrawal_and_root_turn_completion_retire_only_unanswered_requests() {
     let peer = Peer::new();
-    let plan = json!({"batch":[ask("withdraw"),cancel("withdraw"),cancel("withdraw"),ask("turn")],"replies":0});
+    let plan = json!({"batch":[cancel("unseen"),ask("withdraw"),cancel("withdraw"),cancel("withdraw"),ask("turn")],"replies":0});
     let s = peer.run(ApprovalPolicy::Host, false, plan).await;
     wait(&s, ended).await;
+    // Preserve each native cancellation just as offline projection does.
+    // Only the remaining approval gets a synthetic withdrawal at turn end.
+    let records = s.records();
+    let withdrawn_ids: Vec<_> = records
+        .iter()
+        .flat_map(|r| r.events())
+        .filter_map(|e| match e {
+            EventBody::AppRequestCancelled { request_id } => Some(request_id.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(withdrawn_ids, ["unseen", "withdraw", "withdraw", "turn"]);
     for id in ["withdraw", "turn"] {
-        assert_eq!(s.records().iter().filter(|r| withdrawn(r, id)).count(), 1);
         rejected(&s, id, option("allow"), Code::AlreadyResolved).await;
     }
     assert!(pending(&s).is_empty());
@@ -316,7 +327,7 @@ async fn decline_is_automatic_and_questions_are_a_separate_channel() {
             assert!(approval_of("can_use_tool", &q).is_none());
             batch.push(q);
         }
-        let plan = json!({"batch":batch,"replies":batch.len()});
+        let plan = json!({"batch":batch,"replies":batch.len(),"after":[cancel("tool"),cancel("question")]});
         let s = peer.run(policy, questions, plan).await;
         if policy == ApprovalPolicy::Host {
             assert!(matches!(
@@ -353,6 +364,11 @@ async fn decline_is_automatic_and_questions_are_a_separate_channel() {
         }
         wait(&s, ended).await;
         assert!(pending(&s).is_empty());
+        assert!(!s.records().iter().any(|r| withdrawn(r, "tool")));
+        assert_eq!(
+            s.records().iter().any(|r| withdrawn(r, "question")),
+            !questions
+        );
         let replies = peer.replies();
         let tool = replies
             .iter()
