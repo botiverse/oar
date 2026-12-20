@@ -99,6 +99,9 @@ impl Pending {
 
 #[derive(Default)]
 pub(super) struct Approvals {
+    // Reserve IDs on receipt so an ACP withdrawal can be acknowledged even
+    // before bind. Only published requests belong to the projected turn.
+    queued: IndexMap<String, Pending>,
     pending: IndexMap<String, Pending>,
     resolved: HashSet<String>,
 }
@@ -112,12 +115,12 @@ impl Approvals {
         native_id: Value,
         wire: &Arc<Wire>,
     ) -> bool {
-        if self.pending.contains_key(id) {
+        if self.pending.contains_key(id) || self.queued.contains_key(id) {
             // Two concurrent requests with the same ID cannot be answered safely.
             return false;
         }
         self.resolved.remove(id);
-        self.pending.insert(
+        self.queued.insert(
             id.into(),
             Pending {
                 route,
@@ -129,13 +132,27 @@ impl Approvals {
         true
     }
 
+    pub(super) fn publish(&mut self, id: &str) {
+        if let Some((id, request)) = self.queued.shift_remove_entry(id) {
+            self.pending.insert(id, request);
+        }
+    }
+
     pub(super) fn withdraw_acp(&mut self, id: &str) -> Option<(FrameBody, RecordAt)> {
-        let (id, request) = self.pending.shift_remove_entry(id)?;
+        let (id, request) = self
+            .pending
+            .shift_remove_entry(id)
+            .or_else(|| self.queued.shift_remove_entry(id))?;
         self.resolved.insert(id.clone());
         Some(request.cancel_acp(id))
     }
 
     pub(super) fn clear(&mut self) -> Vec<(FrameBody, RecordAt)> {
+        self.pending.extend(self.queued.drain(..));
+        self.clear_published()
+    }
+
+    fn clear_published(&mut self) -> Vec<(FrameBody, RecordAt)> {
         let mut cancelled = Vec::new();
         for (id, request) in self.pending.drain(..) {
             // Codex closes outstanding calls itself on exit. Never synthesize
@@ -185,7 +202,7 @@ impl Approvals {
                     .iter()
                     .any(|e| matches!(e, EventBody::TurnEnded { .. }))
             {
-                return self.clear();
+                return self.clear_published();
             }
             return Vec::new();
         }

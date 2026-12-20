@@ -117,14 +117,18 @@ impl Sink {
                 projector.after(kernel, &p);
             }
             Ingress::Request(id, ty, native, mut at) => {
-                if let Some(StreamRequest::Pending(path)) = self
-                    .0
-                    .lock()
-                    .stream_requests
-                    .as_ref()
-                    .and_then(|requests| requests.get(&id))
                 {
-                    at.agent_path.clone_from(path);
+                    let mut state = self.0.lock();
+                    if let Some(approvals) = &mut state.approvals {
+                        approvals.publish(&id);
+                    }
+                    if let Some(StreamRequest::Pending(path)) = state
+                        .stream_requests
+                        .as_ref()
+                        .and_then(|requests| requests.get(&id))
+                    {
+                        at.agent_path.clone_from(path);
+                    }
                 }
                 projector.on_request(&at);
                 kernel.request_at(
@@ -421,6 +425,57 @@ mod tests {
                     .iter()
                     .any(|r| matches!(r.response(), Some(ResponseBody::Answered { .. })))
             );
+        }
+    }
+
+    // Approvals are registered on receipt, even if an earlier frame is
+    // waiting for the projector or the previous answer is still being written.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_queued_turn_end_only_retires_requests_that_precede_it() {
+        struct Boundary;
+        impl Projector for Boundary {
+            fn project(&mut self, p: &mut Packet) -> Vec<EventBody> {
+                if p.method == "end" {
+                    vec![EventBody::end(TurnOutcome::Aborted)]
+                } else {
+                    vec![]
+                }
+            }
+        }
+        for codec in [Codec::Stream, Codec::Rpc] {
+            let mut opts = WireOptions::new(codec);
+            opts.host_approvals = true;
+            let wire = Wire::open(Launch::new("/bin/cat"), opts).unwrap();
+            let ask = |id: &str| match codec {
+                Codec::Stream => json!({"type":"control_request","request_id":id,
+                    "request":{"subtype":"can_use_tool","tool_name":"Read","input":{}}}),
+                _ => json!({"id":id,"method":"session/request_permission","params":{
+                    "sessionId":"s","options":[{"kind":"allow_once","optionId":"yes"}]}}),
+            };
+            wire.receive(ask("old")).await;
+            wire.frame(Packet::new("end", Value::Null));
+            wire.receive(ask("new")).await;
+            let k = SessionKernel::new("s");
+            wire.bind(k.clone(), Boundary);
+            let withdrawn: Vec<_> = k
+                .records()
+                .iter()
+                .flat_map(|r| r.events())
+                .filter_map(|event| match event {
+                    EventBody::AppRequestCancelled { request_id } => Some(request_id.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(withdrawn, ["old"], "{codec:?}");
+            let reply = wire
+                .answer_approval("new", ApprovalDecision::AllowOnce)
+                .await;
+            assert!(
+                matches!(reply, AnswerApprovalOutcome::Answered { .. }),
+                "{reply:?}"
+            );
+            wire.close().await.unwrap();
         }
     }
 
