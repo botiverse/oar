@@ -1,7 +1,30 @@
 import type { ApprovalPrompt, ApprovalOption } from "../contracts/approvals.js";
-import { asRecord, asRecordList } from "../shared/json.js";
+import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
+import { claudeQuestion } from "../shared/user-question-prompt.js";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
+
+/** Claude's `can_use_tool` callback has a behavior allow/deny wire shape rather than a choice array. */
+function claudeApproval(record: JsonRecord): ApprovalPrompt | null {
+  const request = asRecord(record.request);
+  if (request === null || claudeQuestion("can_use_tool", record) !== null) { return null; }
+  const toolName = text(request.tool_name);
+  const toolCallId = text(request.tool_use_id);
+  const title = text(request.description) ?? toolName;
+  return {
+    action: {
+      ...(title === undefined ? {} : { title }),
+      ...(toolName === undefined ? {} : { toolName }),
+      kind: "tool",
+      ...(toolCallId === undefined ? {} : { toolCallId }),
+      ...(request.input === undefined ? {} : { input: request.input }),
+    },
+    options: [
+      { optionId: "allow", kind: "allow" },
+      { optionId: "deny", kind: "deny" },
+    ],
+  };
+}
 
 /** Project the closed MSP ApprovalSubject union into a useful host title. */
 export function approvalSubjectText(subject: unknown): string | undefined {
@@ -93,6 +116,7 @@ function codexApproval(type: string, record: Record<string, unknown>): ApprovalP
  */
 export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
   const record = asRecord(body);
+  if (type === "can_use_tool") { return record === null ? null : claudeApproval(record); }
   if (type === "approval/request") {
     if (record === null) { return null; }
     const options: ApprovalOption[] = [];
@@ -122,8 +146,9 @@ export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
   if (type !== "session/request_permission") {
     return record === null ? null : codexApproval(type, record);
   }
-  const toolCall = asRecord(record?.toolCall);
-  if (record === null || toolCall === null) { return null; }
+  if (record === null) { return null; }
+  const toolCall = asRecord(record.toolCall);
+  if (toolCall === null) { return null; }
   const options: ApprovalOption[] = [];
   for (const option of asRecordList(record.options)) {
     const optionId = text(option.optionId);

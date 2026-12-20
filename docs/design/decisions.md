@@ -596,6 +596,12 @@ reports `already_resolved`, `runtime_exited` or `disposed` according to the
 stream's reachability. Unverified runtimes declare `approvals` in
 `refusedSessionOptions` before launch.
 
+The verified runtime set now also includes Claude Code's stream-json
+`can_use_tool` callback. Claude's wire has only one-time `allow` and `deny`
+behaviors, so `cancel` remains unsupported there and the adapter never
+synthesizes a persistent choice. The real `claude 2.1.346` regression covers
+the `default` + stdio host path and the `dontAsk` decline path.
+
 The cheapest regression is the fake ACP request test covering pending,
 allow-once, reject, cancel, turn-end withdrawal, ambiguous options and
 duplicate answers. The CodeBuddy vendor regression separately verifies that
