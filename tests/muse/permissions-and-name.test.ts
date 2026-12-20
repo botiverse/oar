@@ -249,7 +249,7 @@ test.for([
     env: { FAKE_MUSE_SESSION: JSON.stringify({ approvalMode: { mode: "allowAll" } }) },
   });
   expect(wire.some(message => message?.method === "session/setApprovalMode" && asRecord(message.params)?.mode === "promptUnmatched")).toBe(true);
-  if (options.fork !== undefined) {
+  if ("fork" in options) {
     expect(wire.some(message => message?.method === "session/setPermissionProfile" && asRecord(message.params)?.profileId === ":ask-me")).toBe(true);
   }
 });
