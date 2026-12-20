@@ -1,5 +1,5 @@
-//! Reverse RPC approvals. Registration, replies and withdrawals share the wire
-//! sink lock, so a decision can be recorded exactly once in native frame order.
+//! Reverse RPC approvals. Update pending decisions atomically in the wire
+//! sink, then publish the resulting records without its lock.
 use super::{acp, codex, wire::Codec, *};
 use indexmap::IndexMap;
 use std::collections::HashSet;
@@ -121,26 +121,27 @@ impl Approvals {
         Some(request.cancel_acp(id))
     }
 
-    pub(super) fn clear(&mut self, kernel: &SessionKernel) {
+    pub(super) fn clear(&mut self) -> Vec<(FrameBody, RecordAt)> {
+        let mut cancelled = Vec::new();
         for (id, request) in self.pending.drain(..) {
             // Codex closes outstanding calls itself on exit. Never synthesize
             // an approval reply or a cancellation after transport teardown.
             if matches!(request.route, Route::Acp) {
                 self.resolved.insert(id.clone());
-                let (frame, at) = request.cancel_acp(id);
-                kernel.frame_at(frame, at);
+                cancelled.push(request.cancel_acp(id));
             }
         }
+        cancelled
     }
 
     pub(super) fn observe(
         &mut self,
-        kernel: &SessionKernel,
+        root: &str,
         p: &Packet,
         events: &mut Vec<EventBody>,
-    ) {
+    ) -> Vec<(FrameBody, RecordAt)> {
         let Some((_, request)) = self.pending.first() else {
-            return;
+            return Vec::new();
         };
         if matches!(request.route, Route::StreamJson) {
             for event in events.iter() {
@@ -160,22 +161,19 @@ impl Approvals {
                     events.push(EventBody::AppRequestCancelled { request_id: id });
                 }
             }
-            return;
+            return Vec::new();
         }
         // Every wire uses one protocol. ACP closes approvals on the root
         // turn boundary. Codex limits a closure to the matching thread/turn.
         if matches!(request.route, Route::Acp) {
-            if p.at
-                .session_id
-                .as_deref()
-                .is_none_or(|id| id == kernel.id())
+            if p.at.session_id.as_deref().is_none_or(|id| id == root)
                 && events
                     .iter()
                     .any(|e| matches!(e, EventBody::TurnEnded { .. }))
             {
-                self.clear(kernel);
+                return self.clear();
             }
-            return;
+            return Vec::new();
         }
         let data = &p.native;
         match p.method.as_str() {
@@ -192,11 +190,11 @@ impl Approvals {
                 let Some(turn) =
                     nonblank(&data["turn"]["id"]).or_else(|| nonblank(&data["turnId"]))
                 else {
-                    return;
+                    return Vec::new();
                 };
-                let owner = nonblank(&data["threadId"]).unwrap_or(kernel.id());
+                let owner = nonblank(&data["threadId"]).unwrap_or(root);
                 self.pending.retain(|id, pending| {
-                    if nonblank(&pending.native["threadId"]).unwrap_or(kernel.id()) != owner
+                    if nonblank(&pending.native["threadId"]).unwrap_or(root) != owner
                         || nonblank(&pending.native["turnId"]) != Some(turn)
                     {
                         return true;
@@ -210,17 +208,16 @@ impl Approvals {
             }
             _ => {}
         }
+        Vec::new()
     }
 
     pub(super) fn answer(
         &mut self,
-        kernel: &SessionKernel,
         id: &str,
         decision: ApprovalDecision,
-        agent_path: &[String],
-    ) -> AnswerApprovalOutcome {
+    ) -> std::result::Result<(Value, RecordAt), AnswerApprovalOutcome> {
         use AnswerApprovalRejectionCode as Code;
-        let reject = |code, reason| AnswerApprovalOutcome::rejected(id, code, reason);
+        let reject = |code, reason| Err(AnswerApprovalOutcome::rejected(id, code, reason));
         let Some(request) = self.pending.get(id) else {
             return if self.resolved.contains(id) {
                 reject(
@@ -252,7 +249,6 @@ impl Approvals {
         self.resolved.insert(id.into());
         let mut at = request.route.at(&request.native);
         at.span_id = None;
-        at.agent_path = agent_path.to_vec();
         if request.reply.send(result.clone()).is_err() {
             return reject(Code::RuntimeExited, "runtime disconnected");
         }
@@ -265,11 +261,6 @@ impl Approvals {
             }
             Route::Codex(_) => json!({"result":result}),
         };
-        let response = kernel.respond_at(id, ResponseBody::Answered { native }, at);
-        AnswerApprovalOutcome::Answered {
-            request_id: id.into(),
-            seq: response.seq,
-            response,
-        }
+        Ok((native, at))
     }
 }

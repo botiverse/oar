@@ -482,11 +482,7 @@ async fn disconnect_and_dispose_do_not_send_an_approval() {
     }
 }
 
-/// A host reading from the live stream can answer before the next frame.
-/// Both requests must already be registered when the reader sees them.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn live_observer_can_answer_approvals_and_questions_immediately() {
-    let peer = Peer::new();
+async fn interactive(peer: &Peer) -> Session {
     let plan = json!({"replies":2,"batch":[
         ask(7, COMMAND, json!({})),
         ask("ask", "item/tool/requestUserInput", json!({"questions":[{"id":"q","question":"Which?"}]}))
@@ -495,7 +491,15 @@ async fn live_observer_can_answer_approvals_and_questions_immediately() {
         .options(Some(ApprovalPolicy::Host))
         .env("SCENARIO", plan.to_string());
     opts.user_questions = Some("host".into());
-    let s = peer.open(opts).await.unwrap();
+    peer.open(opts).await.unwrap()
+}
+
+/// A host reading from the live stream can answer before the next frame.
+/// Both requests must already be registered when the reader sees them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn live_observer_can_answer_approvals_and_questions_immediately() {
+    let peer = Peer::new();
+    let s = interactive(&peer).await;
     let mut events = s.raw_events(None).unwrap();
     let observer = async {
         let mut answers = 0;
@@ -531,4 +535,64 @@ async fn live_observer_can_answer_approvals_and_questions_immediately() {
     assert_eq!(peer.replies().len(), 2);
     assert!(pending(&s).is_empty());
     s.dispose().await.unwrap();
+}
+
+// The callback runs on the publisher's stack. A channel consumer or a spawned
+// task would miss a non-reentrant lock held by the publisher.
+#[test]
+fn synchronous_subscriber_can_answer_approvals_and_questions_in_place() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let peer = Peer::new();
+    let s = runtime.block_on(interactive(&peer));
+    let host = s.clone();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let _sub = s
+        .subscribe(None, move |r| {
+            if !matches!(r.request(), Some(RequestBody::Native { .. })) {
+                return;
+            }
+            let id = r.request_id().unwrap();
+            let accepted = tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(async {
+                    match id {
+                        "7" => matches!(
+                            host.answer_approval(id, ApprovalDecision::Cancel).await,
+                            Answer::Answered { .. }
+                        ),
+                        "ask" => matches!(
+                            host.answer_question(id, UserQuestionAnswer::Declined { reason: None })
+                                .await,
+                            AnswerQuestionOutcome::Answered { .. }
+                        ),
+                        _ => false,
+                    }
+                })
+            });
+            let _ = tx.send((id.to_owned(), accepted));
+        })
+        .unwrap();
+    let answers = runtime.block_on(async {
+        timeout(LIMIT, async {
+            s.prompt("check").await.unwrap().ensure_accepted().unwrap();
+            [rx.recv().await, rx.recv().await]
+        })
+        .await
+    });
+    if answers.is_err() {
+        // A deadlocked blocking callback cannot be joined during runtime drop.
+        runtime.shutdown_background();
+        panic!("synchronous subscriber blocked while answering a live request");
+    }
+    assert_eq!(
+        answers.unwrap(),
+        [Some(("7".into(), true)), Some(("ask".into(), true))]
+    );
+    runtime.block_on(wait(&s, ended));
+    assert_eq!(peer.replies().len(), 2);
+    assert!(pending(&s).is_empty());
+    runtime.block_on(s.dispose()).unwrap();
 }
