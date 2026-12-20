@@ -1,6 +1,7 @@
 /* oxlint-disable import/max-dependencies -- Cross-runtime regression exercises all approval and user-question adapters in one suite. */
 import { expect, test, vi } from "vitest";
 import { viewOf } from "../packages/oar/src/observe/session-view.js";
+import { createClaudeApprovals } from "../packages/oar/src/runtimes/claude/approvals.js";
 import type { AppServerClient } from "../packages/oar/src/runtimes/codex/app-server-client.js";
 import { createCodexApprovals } from "../packages/oar/src/runtimes/codex/approvals.js";
 import { codexServerRequests } from "../packages/oar/src/runtimes/codex/runtime-requests.js";
@@ -146,6 +147,47 @@ test("ACP answerApproval succeeds when called synchronously from a rawEvents obs
   expect(probe.seen).toEqual(["request:acp-req-1", "response:acp-req-1"]);
   expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
   expect(await approvals.answer("acp-req-1", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+});
+
+test("Claude stream-json answerApproval succeeds when called synchronously from a rawEvents observer", async () => {
+  const kernel = createSessionKernel("claude-a");
+  const written: string[] = [];
+  const approvals = createClaudeApprovals(kernel, (line) => { written.push(line); });
+  const probe = attachSyncAnswer(kernel, async (id) => approvals.answer(id, { kind: "allow_once" }));
+
+  streamJsonAppRequest(
+    kernel,
+    { write: (line: string): void => { written.push(line); } },
+    "req-a",
+    "can_use_tool",
+    {
+      request_id: "req-a",
+      request: {
+        subtype: "can_use_tool",
+        tool_name: "Bash",
+        tool_use_id: "tool-a",
+        input: { command: "echo ok" },
+      },
+    },
+    {},
+    undefined,
+    approvals,
+  );
+
+  expect(await probe.outcome()).toMatchObject({ kind: "answered", requestId: "req-a" });
+  expect(written).toEqual([
+    `${JSON.stringify({
+      type: "control_response",
+      response: {
+        subtype: "success",
+        request_id: "req-a",
+        response: { behavior: "allow", updatedInput: { command: "echo ok" } },
+      },
+    })}\n`,
+  ]);
+  expect(probe.seen).toEqual(["request:req-a", "response:req-a"]);
+  expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
+  expect(await approvals.answer("req-a", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
 });
 
 test("Codex answerQuestion succeeds when called synchronously from a rawEvents observer", async () => {
