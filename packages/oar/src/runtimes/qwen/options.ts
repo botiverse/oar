@@ -41,8 +41,9 @@ const QWEN_MANAGED_LAUNCH_ARGS = new Set([
   "--experimental-acp", "--json-fd", "--json-file", "--input-file",
   "--sandbox-session-id", "--list-extensions", "-l", "--",
 ]);
+const QWEN_APPROVAL_MANAGED_LAUNCH_ARGS = new Set([...QWEN_MANAGED_LAUNCH_ARGS, "--allowed-tools"]);
 
 /** A second protocol, identity, or approval selector would invalidate the session OAR opens. */
-export function checkQwenLaunchArgs(args: readonly string[] | undefined): void {
-  checkManagedLaunchArgs(args, QWEN_MANAGED_LAUNCH_ARGS, (flag) => `Qwen launchArgs cannot override ${flag}; OAR owns the stream-json protocol, session identity, approval mode, model, system prompts and output schema`, { camelCase: true });
+export function checkQwenLaunchArgs(args: readonly string[] | undefined, approvals?: "host" | "decline"): void {
+  checkManagedLaunchArgs(args, approvals === undefined ? QWEN_MANAGED_LAUNCH_ARGS : QWEN_APPROVAL_MANAGED_LAUNCH_ARGS, (flag) => `Qwen launchArgs cannot override ${flag}; OAR owns the stream-json protocol, session identity, approval mode, model, system prompts and output schema`, { camelCase: true });
 }

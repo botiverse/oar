@@ -13,9 +13,9 @@ import { closeLineProcess } from "../../shared/executable/close.js";
 import { qwenContextReadback } from "./context-usage.js";
 import { launchQwen } from "./launch.js";
 import { qwenControl, qwenPermissionDenial, qwenPermissionResponse } from "./control.js";
-import { createQwenApprovals } from "./approvals.js";
 import { qwenApprovalRefusal, qwenNativeMemoryRefusal, qwenRefusedSessionOptions } from "./options.js";
 import { initialQwenProjection, qwenProjectionProfile } from "./projection.js";
+import { createStreamJsonApprovals } from "../../shared/stream-json/approvals.js";
 
 /** Qwen's initialize is the in-memory SDK configuration channel, not its persistent mcp add command. */
 export function qwenMcpConfig(servers: readonly McpServer[]): JsonRecord {
@@ -67,7 +67,7 @@ export const qwenSession: StartSession = withSessionCredentials(async (installat
         message: { role: "user", content: [{ type: "text", text }] } })}\n`,
       consume: (message) => control.consume(message) || context.consume(message),
       beforeRootResult: (kernel, state): Promise<void> | void => canReadContext && !state.abortRequested ? context.query(kernel) : undefined,
-      ...(options.approvals === "host" ? { createApprovals: createQwenApprovals } : {}),
+      ...(options.approvals === "host" ? { createApprovals: createStreamJsonApprovals("Qwen") } : {}),
       open: async (projection) => {
         // FIRST stdin frame must be initialize; a user frame first disables the control dispatcher.
         const answer = await control.request({ subtype: "initialize", mcpServers, ...(options.effort === undefined ? {} : { effort: options.effort }) }).catch((error: unknown) => {

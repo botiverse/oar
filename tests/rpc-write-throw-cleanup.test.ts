@@ -213,7 +213,6 @@ const COVERED_PENDING_WRITE_TRANSPORTS: readonly string[] = [
 ];
 
 const NON_RPC_PENDING_STATE_MAPS: readonly string[] = [
-  "runtimes/claude/approvals.ts",
   "runtimes/claude/model-requests.ts",
   "runtimes/codex/approvals.ts",
   "runtimes/codex/user-questions.ts",
@@ -221,6 +220,7 @@ const NON_RPC_PENDING_STATE_MAPS: readonly string[] = [
   "runtimes/muse/user-questions.ts",
   "shared/acp/approvals.ts",
   "shared/acp/turn-terminals.ts",
+  "shared/stream-json/approvals.ts",
   "shared/user-questions.ts",
 ];
 

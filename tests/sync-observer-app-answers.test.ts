@@ -1,7 +1,6 @@
 /* oxlint-disable import/max-dependencies -- Cross-runtime regression exercises all approval and user-question adapters in one suite. */
 import { expect, test, vi } from "vitest";
 import { viewOf } from "../packages/oar/src/observe/session-view.js";
-import { createClaudeApprovals } from "../packages/oar/src/runtimes/claude/approvals.js";
 import type { AppServerClient } from "../packages/oar/src/runtimes/codex/app-server-client.js";
 import { createCodexApprovals } from "../packages/oar/src/runtimes/codex/approvals.js";
 import { codexServerRequests } from "../packages/oar/src/runtimes/codex/runtime-requests.js";
@@ -13,6 +12,7 @@ import { createAcpApprovals } from "../packages/oar/src/shared/acp/approvals.js"
 import type { JsonRecord } from "../packages/oar/src/shared/json.js";
 import { createSessionKernel, type SessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 import { streamJsonAppRequest } from "../packages/oar/src/shared/stream-json/permission.js";
+import { createStreamJsonApprovals } from "../packages/oar/src/shared/stream-json/approvals.js";
 import { createUserQuestions } from "../packages/oar/src/shared/user-questions.js";
 
 interface SyncObserverProbe<T> {
@@ -152,7 +152,7 @@ test("ACP answerApproval succeeds when called synchronously from a rawEvents obs
 test("Claude stream-json answerApproval succeeds when called synchronously from a rawEvents observer", async () => {
   const kernel = createSessionKernel("claude-a");
   const written: string[] = [];
-  const approvals = createClaudeApprovals(kernel, (line) => { written.push(line); });
+  const approvals = createStreamJsonApprovals("Claude")(kernel, (line) => { written.push(line); });
   const probe = attachSyncAnswer(kernel, async (id) => approvals.answer(id, { kind: "allow_once" }));
 
   streamJsonAppRequest(

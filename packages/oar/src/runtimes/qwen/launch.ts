@@ -9,7 +9,7 @@ import { checkQwenLaunchArgs, qwenApprovalRefusal, qwenNativeMemoryRefusal, qwen
 /** Qwen 0.26.0's own SDK channel; credentials and MCP configuration never enter argv. */
 export async function launchQwen(command: string, sessionId: string, options: SessionOptions, version?: string): Promise<LineProcess & { readonly nativeMemory?: "on" | "off" }> {
   refuseSessionOptions({ ...qwenRefusedSessionOptions, ...qwenNativeMemoryRefusal(version), ...qwenApprovalRefusal(version) }, options);
-  checkQwenLaunchArgs(options.launchArgs);
+  checkQwenLaunchArgs(options.launchArgs, options.approvals);
   const directories = resolvedAdditionalDirectories(options);
   const memory = await prepareQwenNativeMemory(options, sessionEnvironment(options.env), version);
   let child: LineProcess | undefined = undefined;
