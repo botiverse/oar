@@ -702,11 +702,13 @@ impl Session {
         self.query(SessionQuery::ContextBreakdown).await
     }
     /// Answer a pending native permission request. A rejected ambiguous decision
-    /// leaves the request open so the host can choose an exact ID or cancel.
+    /// leaves the request open for another decision. Cancellation also requires a
+    /// native cancellation choice on protocols with an explicit option list.
     ///
     /// With [`ApprovalPolicy::Host`], handle [`Session::raw_events`] while
-    /// the turn runs. Use the request ID, not the tool call ID. For example,
-    /// a host that cannot display a permission prompt can cancel it safely.
+    /// the turn runs. Pass the request ID from the ToApp record. A host that
+    /// cannot display a permission prompt can attempt to cancel it and check
+    /// the returned outcome for an unsupported decision.
     ///
     /// ```
     /// use oar::{approval_of, AnswerApprovalOutcome, ApprovalDecision, RawEvent,

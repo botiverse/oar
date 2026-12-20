@@ -19,18 +19,18 @@ node scripts/reference-usage.mjs
 cargo test --locked --test public_api --test catalog --test views --test codex_replay --test acp_replay --test stream_replay --test pi_replay --test usage
 ```
 
-The API map and capability catalog include the experimental Codex exports and ACP approvals through `aea7f20f`. To regenerate these files and compare approval projections from an older branch, point the reference build and catalog generator at that revision of `packages/oar`. This leaves the working tree's TypeScript source untouched.
+The API map and capability catalog include native Codex and OpenCode queries and explicit approvals through `469d3877`. To regenerate these files and compare approval projections from an older branch, point the reference build and catalog generator at that revision of `packages/oar`. This leaves the working tree's TypeScript source untouched.
 
 ```sh
 mkdir -p .work/reference/source
-git -C ../.. archive aea7f20f:packages/oar src assets package.json | tar -xf - -C .work/reference/source
+git -C ../.. archive 469d3877:packages/oar src assets package.json | tar -xf - -C .work/reference/source
 export OAR_REFERENCE_SOURCE=.work/reference/source
 node scripts/reference-build.mjs
 node scripts/catalog.mjs
 node scripts/reference-api.mjs
 ```
 
-Run the direct observer comparison with `cargo test --locked --test reference_views -- --ignored --nocapture`. It only needs the reference build, the existing fixtures and Node.js 24. Set `OAR_TEST_NODE_BIN` to the directory containing `node` if needed. The test starts `scripts/compare-views.mjs`, reads a JSON line per scenario and reports any mismatched field paths. It includes recorded vendor traffic, merged and withdrawn input, reordered receipts, concurrent child sessions and termination. When the reference exports `approvalOf`, the test also compares projections of native host requests. The generated stream stays in memory.
+Run the direct observer comparison with `cargo test --locked --test reference_views -- --ignored --nocapture`. It only needs the reference build, the existing fixtures and Node.js 24. Set `OAR_TEST_NODE_BIN` to the directory containing `node` if needed. The test starts `scripts/compare-views.mjs`, reads a JSON line per scenario and reports any mismatched field paths. It includes recorded vendor traffic, merged and withdrawn input, reordered receipts, concurrent child sessions and termination. When the reference exports `approvalOf`, the test also compares request categories, display text, approval actions and choices for ACP, Codex app-server and Muse MSP. The generated stream stays in memory.
 
 Review any changed files in `assets`, `API.md`, `tests/public_api.rs` and `tests/fixtures` when updating the reference. The raw traces stay in the repository's `tests/replay/fixtures` directory. A regenerated oracle is useful only after the corresponding behavior has been reviewed.
 

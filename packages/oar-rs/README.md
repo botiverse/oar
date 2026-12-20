@@ -2,7 +2,7 @@
 
 [中文快速开始](README.zh-CN.md) · [API map](API.md) · [Examples](examples) · [Upstream contracts](../../docs/spec/README.md)
 
-`oar-rs` provides the `oar` Rust library and command-line executable. It targets the `@botiverse/oar` 0.155.4 contracts and recordings at `f682de81`, with selected installation, login, control, Codex and ACP approval updates through `aea7f20f`. The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. The `dsh-sqlite` feature opts into bundled SQLite. The TLS stack can still require a C compiler in the default build.
+`oar-rs` provides the `oar` Rust library and command-line executable. It targets the `@botiverse/oar` 0.155.4 contracts and recordings at `f682de81`, with selected installation, login, control, native history and approval updates through `469d3877`. The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. The `dsh-sqlite` feature opts into bundled SQLite. The TLS stack can still require a C compiler in the default build.
 
 ## Try it offline
 
@@ -67,21 +67,31 @@ A successful control means the runtime accepted the input. Inspect `PromptRun` a
 - `agents::create_subagents` manages child sessions, concurrency, depth, followups, reports and shutdown. `serve_mcp_tools` exposes scoped host tools over loopback HTTP. `agents::serve_subagent_mcp` serves the delegation tools over stdio.
 - `RuntimeBackend`, `SessionAdapter` and `define_runtime` support application-defined runtimes. `scripted_runtime` supplies a deterministic test harness.
 
-### CodeBuddy approvals
+### Tool approvals
 
-Set `SessionOptions::approvals` on each open, including resume. CodeBuddy is the only built-in runtime with a verified ACP approval channel. Other built-ins reject this option before launching a session.
+Set `SessionOptions::approvals` on every open, resume or fork. `Some(ApprovalPolicy::Host)` asks your application to handle permission requests. `Some(ApprovalPolicy::Decline)` refuses gated operations automatically. Omitting the policy preserves the adapter's existing behavior. Other built-ins reject an explicit policy before starting the agent.
 
-| Policy | CodeBuddy permission mode | When a tool requires permission |
+| Runtime | Default | Explicit host or decline policy |
 | --- | --- | --- |
-| `None` (default) | `bypassPermissions` | Retains unattended behavior. Use only in a trusted directory. |
-| `Some(ApprovalPolicy::Host)` | `default` | Waits for the host to call `Session::answer_approval`. |
-| `Some(ApprovalPolicy::Decline)` | `dontAsk` | Denies the operation. If the CLI still asks, OAR selects the unique one-time refusal or cancels. |
+| [CodeBuddy](tests/acp_approvals.rs) | `bypassPermissions` | ACP `default` or `dontAsk`. Conflicting launch flags such as `-y` or `--allowedTools` are refused. |
+| [Grok](tests/acp_approvals.rs) | `--always-approve` and `yoloMode` | ACP `default` or `dontAsk`. OAR omits `yoloMode` and rejects `--always-approve` and `--yolo`. |
+| [Codex](tests/codex_approvals.rs) | `approvalPolicy = "never"` and `danger-full-access` | App-server v2 uses `on-request` with the user reviewer. The sandbox defaults to `workspace-write` and `OAR_CODEX_SANDBOX=read-only` tightens it. Explicit sandbox overrides in `launch_args` still take precedence. |
+| [Muse](tests/muse_approvals.rs) | `allowAll` | MSP uses `promptUnmatched` or `denyUnmatched` with the `:ask-me` profile. The CLI starts without `--disable-sandbox` and `--trust-workspace`. |
 
-Both explicit policies reject conflicting launch arguments, including `-y`, `--dangerously-skip-permissions`, `--allowedTools` and `--subagent-permission-mode`. Native tools that do not require permission can still run. Use a separate sandbox if you need filesystem or network isolation.
+On Codex and Muse, explicit approval policies take precedence over `native_permissions = Some("inherit".into())`. With approvals omitted, `inherit` preserves native permission settings. Operations that the agent can run without approval may still execute. Use a separate sandbox for filesystem or network isolation.
 
-In host mode, follow `session.raw_events(Some(&session.start()))` while the turn is running. A blocking wait for the turn alone can leave a tool waiting for you. Pass the type and native body of a `ToApp` request to `approval_of`. Show the action and choices, then answer using the **request ID**, which can differ from the tool call ID. `session.features().approvals` reports whether the control is active.
+In host mode, follow `session.raw_events(Some(&session.start()))` while the turn runs. Waiting only for the turn to finish can leave a tool blocked. Read the native `ToApp` request with `approval_of`, show the action and choices, then call `session.answer_approval` with the **request ID**. The tool call ID may differ. `session.features().approvals` reports whether this control is active.
 
-`ApprovalDecision::AllowOnce` and `Reject { reason: None }` require one unambiguous native option. `Option { option_id }` selects the exact native ID and may grant lasting access. An unsupported choice leaves the request open. `Cancel` sends a cancellation. Remove a prompt on `AppRequestCancelled` and handle late answers as rejections. See the [stdio examples and regression tests](tests/acp_approvals.rs).
+- `ApprovalDecision::AllowOnce` selects a single one-time grant. For a Codex permission profile it grants only the requested network and filesystem fields for that turn.
+- `Reject { reason }` refuses the request. Muse forwards nonblank feedback only when the selected choice accepts it. `Cancel` uses the native cancellation option when available.
+- `Option { option_id }` selects an exact native ID and may grant lasting permissions. An unavailable or ambiguous choice leaves the request pending. Muse records a host answer once the separate `approval/decide` command is accepted.
+- Remove a prompt when you receive `AppRequestCancelled` or an answer, and clear remaining prompts on exit. A runtime can withdraw a request while the user is deciding.
+
+### Native OpenCode sessions
+
+Use `oar::runtimes::opencode::experimental_opencode_list_sessions` with an executable installation and `OpencodeSessionListOptions`. The query initializes a short-lived ACP process and requests one page without opening a conversation. `cwd` selects both the startup directory and native filter. Omitting it leaves the filter unset.
+
+Pass `page.next_cursor.flatten()` back as `cursor` until it is `None`. The page and its sessions preserve vendor extensions in `native`. `OpencodeSessionListOutcome::Unsupported` distinguishes a missing listing endpoint or unsupported installation from a failed query. The default 60-second deadline covers the startup queue, handshake and list request. See the [session-list tests](tests/opencode_sessions.rs).
 
 ### Native Codex history and controls
 
@@ -159,7 +169,7 @@ cargo test --locked --test standalone
 
 ### Native CLI and SDK integration tests
 
-On Unix, opt-in tests run the vendor programs with disposable homes and local model servers. They open two separate Rust CLI processes, resume the saved conversation, check provider input and compare each JSONL record to the saved voyage. They then open a fresh session through the Rust API and exercise busy rejection, queueing, withdrawal when supported, cursor replay, interruption and disposal. The Codex tests specify a read-only sandbox. The model fixtures exercise a local echo tool, Bottega's local conversation tool and a CodeBuddy write to a disposable directory. No provider credentials are needed.
+On Unix, opt-in tests run vendor programs with disposable homes and local providers. The CLI tests resume a conversation in a separate process, check the provider input and compare each JSONL record to the saved voyage. SDK tests exercise busy rejection, queueing, withdrawal when supported, cursor replay, interruption and disposal. The Codex history and control tests use a read-only sandbox. The approval tests use Codex's workspace-write sandbox and verify file creation only after a grant on Codex, CodeBuddy and Grok. Muse uses its built-in `echo` provider to verify both policies, the human reviewer profile, resume and fork. The [MSP fixture](tests/muse_approvals.rs) exercises approval decisions and cancellation. These tests need no provider credentials.
 
 Use absolute paths to trusted installations. The test environment has a minimal `PATH`. For vendor executables distributed as scripts, set `OAR_TEST_NODE_BIN` to the interpreter directory needed by that executable. The versions below identify the local verification setup.
 
@@ -169,9 +179,10 @@ Use absolute paths to trusted installations. The test environment has a minimal 
 | `native_messages` | `OAR_TEST_CLAUDE_BIN` | Claude Code 2.1.352 |
 | `native_messages` | `OAR_TEST_OPENCODE_V1_BIN` | OpenCode 1.19.4 |
 | `native_messages` | `OAR_TEST_OPENCODE_V2_BIN` | OpenCode 2.2.7 |
-| `native_clients` | `OAR_TEST_ANTIGRAVITY_BIN` | Antigravity CLI 1.6.0 |
+| `native_clients` | `OAR_TEST_ANTIGRAVITY_BIN` | Antigravity CLI 1.6.1 |
 | `native_clients` | `OAR_TEST_GROK_BIN` | Grok 1.0.112 |
 | `native_clients` | `OAR_TEST_KIMI_BIN` | Kimi Code 2.10.1 |
+| `native_clients` | `OAR_TEST_MUSE_BIN` | Muse Code 1.5.1-R11278.1 |
 | `native_clients` | `OAR_TEST_CODEBUDDY_BIN` | CodeBuddy 2.191.3 |
 | `native_clients` | `OAR_TEST_QWEN_BIN` | Qwen Code 0.30.6 |
 | `native_clients` | `OAR_TEST_BOTTEGA_BIN` | Bottega 0.3.0 |
@@ -188,7 +199,7 @@ cargo test --locked --test native_messages opencode_v2 -- --ignored
 
 Codex, Claude Code, OpenCode v1 and v2, Grok, Kimi and Qwen call a tool hosted by Rust's `serve_mcp_tools`. Tests verify the structured tool events, delivery of the tool result to the local provider, and redaction of the temporary MCP bearer token. OpenCode v2 uses Code Mode for the same call.
 
-The OpenCode tests also check model discovery, replacement and appended system instructions. Codex, Claude Code, Grok, Antigravity and OpenCode receive the upstream PNG fixture. The tests check the image content in the local provider request and the file path in the public input record.
+The OpenCode tests also check native session listing, resume, model discovery, replacement and appended system instructions. Codex, Claude Code, Grok, Antigravity and OpenCode receive the upstream PNG fixture. The tests check the image content in the local provider request and the file path in the public input record.
 
 ### TypeScript comparison
 

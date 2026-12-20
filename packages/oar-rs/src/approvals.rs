@@ -44,7 +44,8 @@ pub struct ApprovalPrompt {
 }
 
 /// Use an exact option only when its native meaning is known. Such options
-/// can grant lasting permissions. A rejection reason is never sent via ACP.
+/// can grant lasting permissions. Only Muse choices accepting feedback can
+/// receive a nonblank rejection reason.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
