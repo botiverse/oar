@@ -7,6 +7,7 @@ import { codexGoalControl, confirmCodexGoals } from "./goal.js";
 /* oxlint-disable import/max-dependencies, eslint/max-lines -- The adapter composes protocol, input and process-lifetime mechanisms. */
 import { randomUUID } from "node:crypto";
 import type { ControlResult, InputOptions, PromptOptions, RequestRecord, ResponseBody, Session, StartSession } from "../../contracts/session.js";
+import type { SessionConfiguration } from "../../contracts/configure.js";
 import { createAbortFallback } from "../../shared/abort-fallback.js";
 import { acceptCodexSteer, codexUserInput, codexQueueRefusal } from "./input-delivery.js";
 import { inputImagesRefusal } from "../../shared/input-images.js";
@@ -24,6 +25,7 @@ import { prepareCodexOpenParams } from "./open-config.js";
 import { missingDirectoryError, nameThread, openThread, rpcControl, updateThreadEffort, type RpcControlPlan } from "./rpc-control.js";
 import { codexControlRefusal, codexVersion } from "./refusal.js";
 import { codexServerRequests } from "./runtime-requests.js";
+import { configureConfirmation, configureRequest } from "./configure.js";
 import { codexApprovalTurnClosed, codexApprovalWithdrawn, createCodexApprovals } from "./approvals.js";
 import { createUserQuestions } from "../../shared/user-questions.js";
 import { CODEX_QUESTION_CONFIG, codexQuestionWithdrawn, codexUserQuestionRefusal, createCodexSecretQuestions } from "./user-questions.js";
@@ -99,8 +101,9 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     const busy = (): boolean => nativeBusy() || compaction.busy();
     const abortFallback = createAbortFallback(() => { client.kill(); });
     const turnProcesses = codexTurnProcesses(options, kernel, client);
-    // A resume's effort update in flight: codex's thread/settings/updated answers it.
+    // A resume or configure waiting for codex's thread/settings/updated answer.
     let settingsWaiter: ((params: JsonRecord) => void) | null = null;
+    let configuring = false;
     recordOpen = (): void => { kernel.frame({ type: openMethod, native: started, events: readback.events }); };
     // Drive the pure projection fold, applying its commands to the kernel; the
     // fold owns event translation, attribution and graph links; this owns the
@@ -183,6 +186,45 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     await nameThread(client, threadId, codexThreadName(openMethod, options, started), (native) => { kernel.frame({ type: "thread/name/set/error", native, events: [] }); });
     /** Turn a plan builder into a Session control member. */
     const via = <Args extends unknown[]>(plan: (...args: Args) => RpcControlPlan) => async (...args: Args): Promise<ControlResult> => { const result = await rpcControl(kernel, client, plan(...args)); return result; };
+    // oxlint-disable-next-line typescript/require-await -- The control promise is returned directly.
+    const configureControl = async (configuration: SessionConfiguration): Promise<ControlResult> =>
+      kernel.control({ kind: "configure", configuration }, async (): Promise<ResponseBody> => {
+        const prepared = configureRequest(configuration);
+        if ("refusal" in prepared) {
+          return { kind: "rejected", code: "unsupported", reason: prepared.refusal };
+        }
+        if (busy() || ephemeralQueue?.hasHeld() === true || state.queuePausedAfterInterrupt || configuring) {
+          return { kind: "rejected", code: "busy", reason: "Codex configure requires an idle session without a turn, queued input or compaction in progress" };
+        }
+        configuring = true;
+        const { promise: reported, resolve } = Promise.withResolvers<JsonRecord | null>();
+        settingsWaiter = resolve;
+        const timer = setTimeout(() => { resolve(null); }, CODEX_SETTINGS_REPORT_MS);
+        try {
+          let reply: JsonRecord = {};
+          try {
+            reply = await client.request("thread/settings/update", prepared.params(threadId));
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            const cause = asRecord(error instanceof Error ? error.cause : undefined);
+            const native = cause?.method === "thread/settings/update" ? asRecord(cause.native) : null;
+            return codexControlRefusal(message, native ?? undefined);
+          }
+          const pushed = await reported;
+          if (pushed === null) {
+            return { kind: "rejected", code: "error", reason: `codex reported no thread/settings/updated within ${String(CODEX_SETTINGS_REPORT_MS)} ms, so configure cannot be confirmed` };
+          }
+          const mismatch = configureConfirmation(configuration, pushed);
+          if (mismatch !== null) {
+            return { kind: "rejected", code: "runtime_refused", reason: mismatch };
+          }
+          return { kind: "accepted", native: reply };
+        } finally {
+          clearTimeout(timer);
+          if (settingsWaiter === resolve) { settingsWaiter = null; }
+          configuring = false;
+        }
+      });
     const capabilities = { queue: { durable: options.ephemeral !== true }, attribution: "nested", images: true } as const;
     const failPrompt = (decision: ResponseBody, internal?: { readonly allowHeld?: boolean; readonly wireInputId?: string | undefined }): ResponseBody => {
       const request = state.active;
@@ -277,6 +319,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       ...(ephemeralQueue === null ? {} : { withdraw: ephemeralQueue.withdraw }),
       abort: via(turnProcesses.aborting(abortPlan)),
       stopTask: tasks.stop,
+      configure: configureControl,
       ...(questions === undefined ? {} : { answerQuestion: questions.answer }),
       ...(approvals === undefined ? {} : { answerApproval: approvals.answer }),
       rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),

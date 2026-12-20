@@ -1,4 +1,5 @@
 import type { SessionPlacement } from "../contracts/placement.js";
+import type { SessionConfiguration } from "../contracts/configure.js";
 import type {
   ControlOutcome,
   ControlResult,
@@ -65,7 +66,7 @@ export function sealSession(adapterSession: AdapterSession): Session {
   // A session that cannot steer (or withdraw) has no `steer` (`withdraw`): its
   // absence is the capability. Where the adapter has one, the sealed member
   // below replaces it in the spread.
-  const adapterFace: Omit<AdapterSession, "steer" | "withdraw" | "goal" | "stopTask"> = adapterSession;
+  const adapterFace: Omit<AdapterSession, "steer" | "withdraw" | "goal" | "stopTask" | "configure"> = adapterSession;
   const adapterSteer = adapterSession.steer?.bind(adapterSession);
   const steer = adapterSteer === undefined
     ? undefined
@@ -80,6 +81,9 @@ export function sealSession(adapterSession: AdapterSession): Session {
   const adapterStopTask = adapterSession.stopTask?.bind(adapterSession);
   const stopTask = adapterStopTask === undefined ? undefined
     : async (taskId: string): Promise<ControlOutcome> => controlOutcomeOf(await adapterStopTask(taskId));
+  const adapterConfigure = adapterSession.configure?.bind(adapterSession);
+  const configure = adapterConfigure === undefined ? undefined
+    : async (configuration: SessionConfiguration): Promise<ControlOutcome> => controlOutcomeOf(await adapterConfigure(configuration));
   const abort = async (): Promise<ControlOutcome> => controlOutcomeOf(await adapterSession.abort());
   const steerOrQueue = async (input: string, options?: InputOptions): Promise<SteerOrQueueResult> => {
     const identified = identify(options);
@@ -109,6 +113,7 @@ export function sealSession(adapterSession: AdapterSession): Session {
     queue,
     ...(withdraw === undefined ? {} : { withdraw }),
     ...(stopTask === undefined ? {} : { stopTask }),
+    ...(configure === undefined ? {} : { configure }),
     abort,
     events: (observer, options = {}) => {
       const coalesce = options.coalesceText ?? false;
