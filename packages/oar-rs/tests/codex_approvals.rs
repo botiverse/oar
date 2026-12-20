@@ -481,3 +481,54 @@ async fn disconnect_and_dispose_do_not_send_an_approval() {
         s.dispose().await.unwrap();
     }
 }
+
+/// A host reading from the live stream can answer before the next frame.
+/// Both requests must already be registered when the reader sees them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn live_observer_can_answer_approvals_and_questions_immediately() {
+    let peer = Peer::new();
+    let plan = json!({"replies":2,"batch":[
+        ask(7, COMMAND, json!({})),
+        ask("ask", "item/tool/requestUserInput", json!({"questions":[{"id":"q","question":"Which?"}]}))
+    ]});
+    let mut opts = peer
+        .options(Some(ApprovalPolicy::Host))
+        .env("SCENARIO", plan.to_string());
+    opts.user_questions = Some("host".into());
+    let s = peer.open(opts).await.unwrap();
+    let mut events = s.raw_events(None).unwrap();
+    let observer = async {
+        let mut answers = 0;
+        while let Some(r) = events.recv().await {
+            if ended(&r) {
+                return answers;
+            }
+            if !matches!(r.request(), Some(RequestBody::Native { .. })) {
+                continue;
+            }
+            let id = r.request_id().unwrap();
+            match id {
+                "7" => assert!(matches!(
+                    s.answer_approval(id, ApprovalDecision::Cancel).await,
+                    Answer::Answered { .. }
+                )),
+                "ask" => assert!(matches!(
+                    s.answer_question(id, UserQuestionAnswer::Declined { reason: None })
+                        .await,
+                    AnswerQuestionOutcome::Answered { .. }
+                )),
+                _ => panic!("unexpected request {id}"),
+            }
+            answers += 1;
+        }
+        panic!("runtime exited before completing the turn");
+    };
+    let (prompt, count) = timeout(LIMIT, async { tokio::join!(s.prompt("check"), observer) })
+        .await
+        .unwrap();
+    prompt.unwrap().ensure_accepted().unwrap();
+    assert_eq!(count, 2);
+    assert_eq!(peer.replies().len(), 2);
+    assert!(pending(&s).is_empty());
+    s.dispose().await.unwrap();
+}

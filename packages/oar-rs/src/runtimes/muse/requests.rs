@@ -9,6 +9,9 @@ pub fn approval_choice(v: &Value, inherit: bool) -> Option<String> {
     };
     for decision in preferred {
         for c in choices.iter().filter(|v| v["decision"] == *decision) {
+            if inherit && c.get("scope").is_some() && c["scope"] != "once" {
+                continue;
+            }
             if let Some(id) = text(c, "choiceId").filter(|s| !s.trim().is_empty())
                 && choices.iter().filter(|c| c["choiceId"] == id).count() == 1
             {

@@ -19,11 +19,31 @@ pub(super) async fn reapply(
     id: &str,
     opened: &Value,
 ) -> Result<()> {
+    let reported_mode = opened["approvalMode"]["mode"].as_str();
+    let reported_profile = opened["permissionState"]["profileId"].as_str();
+    // Older peers omit these fields on start. An explicit contradiction,
+    // however, means it is unsafe to expose the session to the caller.
+    if o.resume.is_none() {
+        if o.approvals.is_some() {
+            if reported_mode.is_some() && reported_mode != mode(o) {
+                return Err(Error::unsupported(
+                    "approvals",
+                    "Muse session/start returned a different approval mode",
+                ));
+            }
+            if reported_profile.is_some_and(|p| p != ":ask-me") {
+                return Err(Error::unsupported(
+                    "approvals",
+                    "Muse session/start returned a different permission profile",
+                ));
+            }
+        }
+        return Ok(());
+    }
     // A fork takes no policy parameters. A resumed session can restore its
     // persisted mode in preference to the value passed to session/resume.
-    if o.resume.is_some()
-        && let Some(requested) = mode(o)
-        && opened["approvalMode"]["mode"] != requested
+    if let Some(requested) = mode(o)
+        && reported_mode != Some(requested)
     {
         let reply = wire
             .call(
@@ -31,16 +51,16 @@ pub(super) async fn reapply(
                 json!({"sessionId":id,"commandId":command(),"mode":requested}),
             )
             .await?;
-        if reply.get("status").is_some() && reply["status"] != "accepted" {
+        if reply["status"] != "accepted" {
             return Err(Error::unsupported(
                 "approvals",
                 "Muse refused the requested approval mode",
             ));
         }
     }
-    if o.fork.is_some()
-        && o.approvals.is_some()
-        && opened["permissionState"]["profileId"] != ":ask-me"
+    if o.approvals.is_some()
+        && (o.fork.is_some() || reported_profile.is_some())
+        && reported_profile != Some(":ask-me")
     {
         let reply = wire
             .call(
@@ -48,7 +68,7 @@ pub(super) async fn reapply(
                 json!({"sessionId":id,"commandId":command(),"profileId":":ask-me"}),
             )
             .await?;
-        if reply.get("status").is_some() && reply["status"] != "accepted" {
+        if reply["status"] != "accepted" {
             return Err(Error::unsupported(
                 "approvals",
                 "Muse refused the human review profile",
@@ -218,6 +238,14 @@ impl Approvals {
         Ok(params)
     }
 
+    fn refused(&mut self, id: &str, cmd: &str) {
+        if let Some(held) = self.pending.get_mut(id)
+            && held.command.as_deref() == Some(cmd)
+        {
+            held.command = None;
+        }
+    }
+
     fn accept(&mut self, id: &str, cmd: &str) -> Option<RecordAt> {
         if self.pending.get(id)?.command.as_deref() != Some(cmd) {
             return None;
@@ -281,10 +309,16 @@ pub(super) async fn answer(
         let held = live.clone();
         let kernel = k.clone();
         let request = request_id.clone();
+        let command_id = key(&params, "commandId").to_owned();
         let sent = params.clone();
         let reply = wire
             .observed("approval/decide", params, move |reply| {
                 if !reply.as_ref().is_ok_and(|r| r["status"] == "accepted") {
+                    // The very next frame can resolve this same command. It
+                    // must now withdraw the request, even before we wake up.
+                    held.lock()
+                        .approvals
+                        .refused(&request, key(&sent, "commandId"));
                     return;
                 }
                 let at = held
@@ -319,10 +353,12 @@ pub(super) async fn answer(
             return refused(&request_id, Code::RuntimeExited);
         }
         let mut state = live.lock();
-        let Some(held) = state.approvals.pending.get_mut(&request_id) else {
+        if !state.approvals.pending.contains_key(&request_id) {
             return refused(&request_id, Code::AlreadyResolved);
-        };
-        held.command = None;
+        }
+        // Timeouts and write failures need the same cleanup, without
+        // disturbing a new attempt that may already have claimed this id.
+        state.approvals.refused(&request_id, &command_id);
         let reason = reply.err().map_or_else(
             || "Muse refused the approval decision".into(),
             |e| e.message,

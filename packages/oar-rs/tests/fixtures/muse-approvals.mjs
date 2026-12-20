@@ -34,9 +34,9 @@ for await (const line of createInterface({input:process.stdin})) {
     send({id,result:{capabilities:{}}});
   } else if (["session/start","session/resume","session/fork"].includes(method)) {
     sessionId = method==="session/fork" ? "fork" : params.sessionId ?? "root";
-    send({id,result:{session:{sessionId,approvalMode:{mode:"allowAll"},...plan.session}}});
+    send({id,result:{session:{sessionId,...plan.session}}});
   } else if (method === "session/setApprovalMode" || method === "session/setPermissionProfile") {
-    send(plan.rejected===method ? {id,result:{status:"rejected"}} : ack(id));
+    send(plan.missingStatus===method ? {id,result:{}} : plan.rejected===method ? {id,result:{status:"rejected"}} : ack(id));
   } else if (method === "turn/start") {
     const data={...turn, commandId:params.commandId};
     send({method:"turn/started",params:data},{id,result:{...data,status:"accepted",disposition:"started",startedNewTurn:true}},
@@ -52,7 +52,12 @@ for await (const line of createInterface({input:process.stdin})) {
       send({method:"fixture/deciding",params:{}});
       while (!existsSync("release")) await delay(10);
     }
-    if (plan.mode==="external") {
+    if (plan.mode==="rejected-resolved" || plan.mode==="error-resolved") {
+      send(plan.mode==="error-resolved" ? error(id) : {id,result:{status:"rejected"}},
+        resolved,{method:"fixture/resolved",params:{}});
+    } else if (plan.mode==="withdrawn-error") {
+      send({...resolved,params:{sessionId,approvalId}},error(id),{method:"fixture/resolved",params:{}});
+    } else if (plan.mode==="external") {
       send({...resolved,params:{sessionId,approvalId,decidedByCommandId:"other"}},ok,done());
     } else if (plan.mode==="retry" && decisions===1) {
       send({id,result:{status:"rejected"}});

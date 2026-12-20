@@ -134,7 +134,12 @@ async fn policy_controls_launch_resume_and_fork_without_changing_omission_or_inh
     ] {
         for method in ["session/start", "session/resume", "session/fork"] {
             let peer = Peer::new();
-            let mut o = peer.options(policy, json!({"session":{"approvalMode":{"mode":"saved"}}}));
+            let session = if method == "session/start" {
+                json!({})
+            } else {
+                json!({"approvalMode":{"mode":"saved"}})
+            };
+            let mut o = peer.options(policy, json!({"session":session}));
             if inherit {
                 o.native_permissions = Some("inherit".into())
             }
@@ -573,6 +578,100 @@ async fn exit_and_disposal_retire_held_and_in_flight_approvals() {
             peer.params("approval/decide").len(),
             usize::from(mode == "exit-busy")
         );
+        s.dispose().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn explicit_start_rejects_conflicts_and_resume_repairs_only_reported_profiles() {
+    for (policy, mode) in [(HOST, "promptUnmatched"), (DECLINE, "denyUnmatched")] {
+        for session in [
+            json!({"approvalMode":{"mode":"allowAll"}}),
+            json!({"permissionState":{"profileId":":unrestricted"}}),
+        ] {
+            let peer = Peer::new();
+            let o = peer.options(policy, json!({"session":session}));
+            assert!(
+                matches!(peer.open(o).await, Err(Error::UnsupportedOption { option, .. }) if option == "approvals")
+            );
+            assert!(peer.params("turn/start").is_empty());
+        }
+        for profile in [None, Some(":ask-me"), Some(":unrestricted")] {
+            let peer = Peer::new();
+            let session =
+                json!({"approvalMode":{"mode":mode},"permissionState":{"profileId":profile}});
+            let o = peer
+                .options(policy, json!({"session":session}))
+                .resume("saved");
+            peer.open(o).await.unwrap().dispose().await.unwrap();
+            assert!(peer.params("session/setApprovalMode").is_empty());
+            let set = peer.params("session/setPermissionProfile");
+            assert_eq!(set.len(), usize::from(profile == Some(":unrestricted")));
+            if let Some(p) = set.first() {
+                assert_eq!(p["sessionId"], "saved");
+                assert_eq!(p["profileId"], ":ask-me");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn missing_setter_status_cannot_confirm_a_policy() {
+    for method in ["session/setApprovalMode", "session/setPermissionProfile"] {
+        let peer = Peer::new();
+        let mut o = peer
+            .options(HOST, json!({"missingStatus":method}))
+            .resume("saved");
+        o.fork = Some(SessionFork::default());
+        assert!(
+            matches!(peer.open(o).await, Err(Error::UnsupportedOption { option, .. }) if option == "approvals")
+        );
+    }
+}
+
+#[test]
+fn inherited_denials_must_be_one_time_even_when_a_saved_choice_is_offered_first() {
+    use oar::runtimes::muse::approval_choice;
+    let mut options = json!({"availableChoices":[
+        {"choiceId":"session","decision":"denied","scope":"session"},
+        {"choiceId":"permanent","decision":"abort","scope":"always"},
+        {"choiceId":"grant","decision":"approvedForSession","scope":"session"}
+    ]});
+    assert_eq!(approval_choice(&options, true), None);
+    assert_eq!(approval_choice(&options, false).as_deref(), Some("grant"));
+    options["availableChoices"][2] = json!({"choiceId":"now","decision":"abort","scope":"once"});
+    assert_eq!(approval_choice(&options, true).as_deref(), Some("now"));
+}
+
+#[tokio::test]
+async fn a_refused_command_cannot_hide_the_following_resolution() {
+    for mode in ["rejected-resolved", "error-resolved", "withdrawn-error"] {
+        let peer = Peer::new();
+        let s = peer.one(request("a"), mode).await;
+        let id = pending(&s)[0].request_id.clone();
+        let outcome = s.answer_approval(&id, ApprovalDecision::AllowOnce).await;
+        if mode == "withdrawn-error" {
+            assert!(matches!(
+                outcome,
+                Answer::Rejected {
+                    code: Code::AlreadyResolved,
+                    ..
+                }
+            ));
+        } else {
+            assert!(matches!(
+                outcome,
+                Answer::Rejected {
+                    code: Code::AlreadyResolved | Code::Error,
+                    ..
+                }
+            ));
+        }
+        wait(&s, |r| frame(r, "fixture/resolved")).await;
+        assert!(s.records().iter().any(|r| withdrawn(r, &id)));
+        assert!(pending(&s).is_empty());
+        rejected(&s, &id, ApprovalDecision::Cancel, Code::AlreadyResolved).await;
+        assert_eq!(peer.params("approval/decide").len(), 1);
         s.dispose().await.unwrap();
     }
 }

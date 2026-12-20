@@ -19,11 +19,11 @@ node scripts/reference-usage.mjs
 cargo test --locked --test public_api --test catalog --test views --test codex_replay --test acp_replay --test stream_replay --test pi_replay --test usage
 ```
 
-The API map and capability catalog include native Codex and OpenCode queries and explicit approvals through `469d3877`. To regenerate these files and compare approval projections from an older branch, point the reference build and catalog generator at that revision of `packages/oar`. This leaves the working tree's TypeScript source untouched.
+The API map and capability catalog include native Codex and OpenCode queries and explicit approvals through `ed898081`. To regenerate these files and compare approval projections from an older branch, point the reference build and catalog generator at that revision of `packages/oar`. This leaves the working tree's TypeScript source untouched.
 
 ```sh
 mkdir -p .work/reference/source
-git -C ../.. archive 469d3877:packages/oar src assets package.json | tar -xf - -C .work/reference/source
+git -C ../.. archive ed898081:packages/oar src assets package.json | tar -xf - -C .work/reference/source
 export OAR_REFERENCE_SOURCE=.work/reference/source
 node scripts/reference-build.mjs
 node scripts/catalog.mjs
