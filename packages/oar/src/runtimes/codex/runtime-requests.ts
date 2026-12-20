@@ -4,13 +4,14 @@ import type { JsonRecord } from "../../shared/json.js";
 import type { NativeReply, UserQuestions } from "../../shared/user-questions.js";
 import type { AppServerClient } from "./app-server-client.js";
 import { CODEX_QUESTION_METHOD, codexQuestionReply, type CodexSecretQuestions } from "./user-questions.js";
+import type { CodexApprovals } from "./approvals.js";
 
 const declined = "OAR has no way to answer this request";
 
 /**
- * Each decision request's own "no", from the app-server schema. Only a
- * question can be answered by a host, and only when it opted in
- * (SessionOptions.userQuestions); any other request left open would hang the turn.
+ * Each decision request's own "no", from the app-server schema. Questions
+ * and explicit host approvals may stay open. Every other request is answered
+ * here because leaving it open would hang the turn.
  */
 const nativeRefusals = new Map<string, JsonRecord>([
   ["item/commandExecution/requestApproval", { decision: "decline" }],
@@ -30,7 +31,13 @@ export function codexRequestReply(method: string): { readonly result: JsonRecord
 }
 
 /** Record a request codex sent, verbatim, then answer it and record the answer; a question the host answers stays open instead. */
-export function codexServerRequests(kernel: SessionKernel, client: AppServerClient, questions?: UserQuestions, secrets?: CodexSecretQuestions) {
+export function codexServerRequests(
+  kernel: SessionKernel,
+  client: AppServerClient,
+  questions?: UserQuestions,
+  secrets?: CodexSecretQuestions,
+  approvals?: CodexApprovals,
+) {
   return (id: string, method: string, params: JsonRecord): void => {
     kernel.request("toApp", { kind: "native", type: method, native: params }, { id });
     const prompt = questions === undefined || method !== CODEX_QUESTION_METHOD ? null : userQuestionOf(method, params);
@@ -42,6 +49,9 @@ export function codexServerRequests(kernel: SessionKernel, client: AppServerClie
         },
         recorded: codexQuestionReply(prompt, answer, true),
       }));
+      return;
+    }
+    if (approvals?.hold(id, method, params) === true) {
       return;
     }
     const reply = codexRequestReply(method);

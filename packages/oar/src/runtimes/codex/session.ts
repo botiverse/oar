@@ -4,8 +4,9 @@ import { manualCompaction } from "../../shared/manual-compaction.js";
 import { codexCompaction, codexCompactionBusy } from "./compaction.js";
 import { appendCleanupFailure } from "../../shared/executable/process-cleanup.js";
 import { codexGoalControl, confirmCodexGoals } from "./goal.js";
-/* oxlint-disable import/max-dependencies -- The adapter composes protocol, input and process-lifetime mechanisms. */
+/* oxlint-disable import/max-dependencies, eslint/max-lines -- The adapter composes protocol, input and process-lifetime mechanisms. */
 import { randomUUID } from "node:crypto";
+import type { ApprovalDecision, AnswerApprovalOutcome } from "../../contracts/approvals.js";
 import type { ControlResult, InputOptions, PromptOptions, RequestRecord, ResponseBody, Session, StartSession } from "../../contracts/session.js";
 import { createAbortFallback } from "../../shared/abort-fallback.js";
 import { acceptCodexSteer, codexUserInput, codexQueueRefusal } from "./input-delivery.js";
@@ -29,6 +30,7 @@ import { CODEX_QUESTION_CONFIG, codexQuestionWithdrawn, codexUserQuestionRefusal
 import { codexTurnProcesses, refuseSharedTurnProcesses } from "./turn-processes.js";
 import { createCodexRealtime, registerCodexRealtimeSession } from "./realtime.js";
 import { registerCodexNativeSession } from "./native-session.js";
+import { createCodexApprovals } from "./approvals.js";
 /* App-server v2: RPC replies answer controls synchronously before later notifications. Model/effort read-back: open.ts.
  * Reachability: recorded exit/dispose. Native mappings: docs/runtimes/codex.md. */
 interface CodexSessionState {
@@ -48,7 +50,14 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
   refuseSessionOptions({ ...codexUserQuestionRefusal(installation.version), ...codexEphemeralVersionRefusal(installation.version) }, options);
   const sandboxMode = codexLaunchSandboxMode(options);
   const { method: openMethod, params: openParams, redact } = codexThreadOpen(options, sandboxMode);
-  const configOverrides = { ...(sandboxMode === "inherit" ? {} : { sandbox_mode: `"${sandboxMode}"` }), ...(options.goals === true ? { "features.goals": "true" } : {}), ...(options.userQuestions === "host" ? CODEX_QUESTION_CONFIG : {}) };
+  // Explicit OAR approval policies must reach the client callback even when
+  // CODEX_HOME selected guardian_subagent or another native reviewer.
+  const configOverrides = {
+    ...(sandboxMode === "inherit" ? {} : { sandbox_mode: `"${sandboxMode}"` }),
+    ...(options.goals === true ? { "features.goals": "true" } : {}),
+    ...(options.userQuestions === "host" ? CODEX_QUESTION_CONFIG : {}),
+    ...(options.approvals === undefined ? {} : { approvals_reviewer: '"user"' }),
+  };
   const client = startAppServerClient(installation.command, options.env, configOverrides, options.cwd, { redact, ...(options.launchArgs === undefined ? {} : { launchArgs: options.launchArgs }) });
   const cleanup: { reason?: string } = {};
   client.onExit((_code, reason) => { if (reason !== undefined) { cleanup.reason = reason; } });
@@ -83,6 +92,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     };
     const questions = options.userQuestions === "host" ? createUserQuestions(kernel) : undefined;
     const secretQuestions = options.userQuestions === "host" ? createCodexSecretQuestions(credentials.add) : undefined;
+    const approvals = options.approvals === "host" ? createCodexApprovals(kernel, client) : undefined;
     const tasks = codexTaskControl(kernel, client, () => state.projection.subagents);
     const realtime = createCodexRealtime(client, threadId, credentials.redactValue);
     const nativeBusy = (): boolean => state.active !== null || state.spontaneous;
@@ -124,15 +134,23 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
         state.spontaneous = false;
         state.codexTurnId = null;
       }
+      const cancelledApprovals = method === "turn/completed"
+        ? (approvals?.clear() ?? []).map((requestId) => ({ kind: "app_request_cancelled" as const, requestId }))
+        : [];
       const scrubbedParams = secretQuestions === undefined ? params : secretQuestions.scrubNotification(method, params);
       const { state: nextProjection, commands } = foldCodexNotification(state.projection, method, scrubbedParams);
       state.projection = nextProjection;
       const withdrawn = codexQuestionWithdrawn(questions, method, scrubbedParams);
+      const resolvedApproval = method === "serverRequest/resolved" && approvals !== undefined
+        && (typeof scrubbedParams.requestId === "string" || typeof scrubbedParams.requestId === "number")
+        && approvals.withdraw(String(scrubbedParams.requestId))
+        ? [{ kind: "app_request_cancelled" as const, requestId: String(scrubbedParams.requestId) }]
+        : [];
       const links = newSessionLinks(kernel, commands.flatMap((command) => command.kind === "link" ? [command.edge] : []));
       for (const command of commands) {
         switch (command.kind) {
           case "frame":
-            kernel.frame({ ...command.body, events: [...command.body.events, ...withdrawn, ...links] }, {
+            kernel.frame({ ...command.body, events: [...command.body.events, ...withdrawn, ...resolvedApproval, ...cancelledApprovals, ...links] }, {
               ...(command.sessionId === undefined ? {} : { sessionId: command.sessionId }),
               ...(command.spanId === undefined ? {} : { spanId: command.spanId }),
             });
@@ -147,11 +165,12 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       if (isRoot && method === "thread/settings/updated") { settingsWaiter?.(params); }
       if (isRoot && method.startsWith("thread/realtime/")) { realtime.observe(method, scrubbedParams); }
     };
-    const onServerRequest = codexServerRequests(kernel, client, questions, secretQuestions);
+    const onServerRequest = codexServerRequests(kernel, client, questions, secretQuestions, approvals);
     // Registering flushes held frames in wire order around the open mark.
     client.handle({ onNotification, onServerRequest });
     client.onExit((code, reason) => {
       ephemeralQueue?.clear();
+      approvals?.clear();
       abortFallback.clear(); secretQuestions?.clear(); turnProcesses.exited(); realtime.exited(reason);
       // The exit is an outcome only oar observes: it answers our dispose when we caused it, and stands alone on crash.
       kernel.processExited(code, reason);
@@ -257,6 +276,29 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
         },
       };
     };
+    const answerApproval = async (requestId: string, decision: ApprovalDecision): Promise<AnswerApprovalOutcome> => {
+      if (approvals === undefined) {
+        return { kind: "rejected", requestId, code: "unsupported", reason: "Codex approvals are not configured for host control" };
+      }
+      const unreachable = kernel.unreachable();
+      if (unreachable !== null) {
+        approvals.clear();
+        return { kind: "rejected", requestId, code: unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", reason: unreachable.reason };
+      }
+      const result = await approvals.answerHost(requestId, decision);
+      if (result.kind === "rejected") {
+        const blocked = kernel.unreachable();
+        const code = blocked?.code === "runtime_exited"
+          ? "runtime_exited"
+          : (blocked?.code === "disposed" ? "disposed" : (result.code ?? "error"));
+        return { kind: "rejected", requestId, code, reason: blocked?.reason ?? result.reason ?? "Codex refused the approval decision" };
+      }
+      const response = result.response;
+      if (response === undefined) {
+        return { kind: "rejected", requestId, code: "error", reason: "Codex approval was sent without a recorded response" };
+      }
+      return { kind: "answered", requestId, seq: response.seq, response };
+    };
     const sessionFile = asRecord(started.thread)?.path;
     const session: Session = credentials.seal({
       ...(typeof sessionFile === "string" ? { nativeSessionFile: sessionFileLocator(sessionFile, credentials.redact) } : {}),
@@ -271,6 +313,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       abort: via(turnProcesses.aborting(abortPlan)),
       stopTask: tasks.stop,
       ...(questions === undefined ? {} : { answerQuestion: questions.answer }),
+      ...(approvals === undefined ? {} : { answerApproval }),
       rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),
       records: () => kernel.records(),
       graph: () => kernel.graph(),
@@ -278,6 +321,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       dispose: async () => {
         await kernel.dispose(async () => {
           ephemeralQueue?.clear();
+          approvals?.clear();
           const realtimeActive = realtime.active();
           realtime.exited("session disposed");
           // Idle app-server exits on stdin EOF; active turns or realtime calls stop immediately so codex releases sqlite locks.

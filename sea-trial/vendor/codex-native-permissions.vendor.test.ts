@@ -190,4 +190,62 @@ describe.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex SessionOptions.n
       await removeFixtureDirectory(directory, "codex-native-permissions-decline");
     }
   }, 120_000);
+
+  test("host approval answers a real Codex command request and lets the turn continue", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "oar-codex-native-perms-host-"));
+    let calls = 0;
+    const env = await startCodexAimock((mock) => {
+      mock.on({ predicate: () => { calls += 1; return calls === 1; } }, {
+        toolCalls: [{
+          name: "exec_command",
+          arguments: JSON.stringify({
+            cmd: "printf approved",
+            sandbox_permissions: "require_escalated",
+            justification: "test host approval",
+          }),
+        }],
+      });
+      mock.onMessage(/[\s\S]*/u, { content: "done" });
+    });
+    const aimockEnv = env.env;
+    const codexHome = aimockEnv?.CODEX_HOME;
+    if (aimockEnv === undefined || codexHome === undefined) { throw new Error("startCodexAimock returned no CODEX_HOME"); }
+    await prependTopLevelConfig(codexHome, [
+      'sandbox_mode = "read-only"',
+      'approval_policy = "on-request"',
+      'approvals_reviewer = "user"',
+    ]);
+    const installation = await codexInstallation();
+    expectAvailable(installation, "codex");
+    try {
+      const session = await codexSession(installation, {
+        cwd: directory,
+        env: aimockEnv,
+        nativePermissions: "inherit",
+        approvals: "host",
+      });
+      try {
+        const answered: Promise<unknown>[] = [];
+        session.rawEvents((record) => {
+          if (record.kind !== "request" || record.direction !== "toApp" || record.body.kind !== "native" || record.body.type !== "item/commandExecution/requestApproval") { return; }
+          const answer = session.answerApproval?.(record.id, { kind: "allow_once" });
+          if (answer !== undefined) { answered.push(answer); }
+        });
+        const turn = await runTurn(session, "write the file");
+        expect(turn.kind).toBe("completed");
+        await Promise.all(answered);
+        const records = session.records();
+        const approvalRequest = records.find((record) => record.kind === "request" && record.direction === "toApp" && record.body.kind === "native" && record.body.type === "item/commandExecution/requestApproval");
+        expect(approvalRequest).toBeDefined();
+        const approvalRequestId = approvalRequest?.kind === "request" ? approvalRequest.id : undefined;
+        const approvalAnswer = records.find((record) => record.kind === "response" && record.requestId === approvalRequestId && record.body.kind === "answered");
+        expect(approvalAnswer).toMatchObject({ body: { kind: "answered", native: { result: { decision: "accept" } } } });
+      } finally {
+        await session.dispose();
+      }
+    } finally {
+      await env.stop();
+      await removeFixtureDirectory(directory, "codex-native-permissions-host");
+    }
+  }, 120_000);
 });

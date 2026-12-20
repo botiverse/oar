@@ -101,7 +101,13 @@ export function codexThreadOpen(
   const modelParams = options.model === undefined ? {} : { model: options.model };
   const roots = workspaceRoots(options);
   const directoryParams = roots === null ? {} : { runtimeWorkspaceRoots: roots };
-  const approvalParams = options.nativePermissions === "inherit" ? {} : { approvalPolicy: "never" };
+  // An explicit OAR approval policy must win over the saved native policy.
+  // `on-request` makes Codex send app-server approval callbacks, which the
+  // session either holds for the host or answers with a native denial. With
+  // no explicit policy, preserve the existing unattended defaults.
+  const approvalParams = options.approvals === undefined
+    ? (options.nativePermissions === "inherit" ? {} : { approvalPolicy: "never" })
+    : { approvalPolicy: "on-request" };
   const ephemeralParams = options.ephemeral === true ? { ephemeral: true } : {};
   const resumeSandboxParams = codexResumeSandboxParams(options, sandboxMode);
   if (options.resume === undefined) {
@@ -282,14 +288,12 @@ export function codexResumeEffortRefusal(
   const effort = effortIn(asRecord(settings.threadSettings));
   return effort === requested ? null : `codex thread/settings/update left effort ${effort ?? "none (the model's default)"} although ${requested} was requested`;
 }
-
-/** Null explicitly means no tier; an absent field is no evidence. */
+/** Null explicitly means no tier. */
 export function codexServiceTier(record: JsonRecord | null): string | null {
   const value = record?.serviceTier;
   if (value === null) { return "default"; }
   return typeof value === "string" && value.length > 0 ? value : null;
 }
-
 export function codexServiceTierEvents(record: JsonRecord | null): RuntimeEventBody[] {
   const serviceTier = codexServiceTier(record);
   return serviceTier === null ? [] : [{ kind: "service_tier", serviceTier }];
