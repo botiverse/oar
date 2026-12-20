@@ -667,6 +667,7 @@ pub enum CompactionSettlement {
 pub type CompactionObserver = Box<dyn FnMut(&RecordRef) -> Option<CompactionSettlement> + Send>;
 impl Session {
     pub async fn compact(&self, options: CompactionOptions) -> Result<CompactionOutcome> {
+        self.0.kernel.sync_exit().await;
         if options
             .timeout
             .is_some_and(|d| d.as_millis() > i32::MAX as u128)

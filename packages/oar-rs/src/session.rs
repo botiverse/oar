@@ -795,6 +795,7 @@ impl Session {
         request_id: &str,
         answer: UserQuestionAnswer,
     ) -> AnswerQuestionOutcome {
+        self.0.kernel.sync_exit().await;
         let reject = |code: &str, reason: &str| AnswerQuestionOutcome::Rejected {
             request_id: request_id.into(),
             code: code.into(),
@@ -840,7 +841,14 @@ impl Session {
             }
             Err(e) => {
                 self.0.answered.lock().remove(request_id);
-                reject("error", &self.0.kernel.redactor().text(&e.to_string()))
+                let code = match &e {
+                    Error::Rejected {
+                        code: RejectionCode::RuntimeExited,
+                        ..
+                    } => "runtime_exited",
+                    _ => "error",
+                };
+                reject(code, &self.0.kernel.redactor().text(&e.to_string()))
             }
         }
     }
@@ -896,4 +904,59 @@ impl Session {
             _ => Ok(()),
         }
     }
+}
+
+// A driver can observe stdout EOF while stdin is still writable. Exercise
+// the gap deterministically, without assuming any child startup latency.
+#[cfg(test)]
+#[tokio::test]
+async fn eof_defers_questions_and_compaction_until_the_exit_record() {
+    struct Driver;
+    #[async_trait]
+    impl SessionAdapter for Driver {
+        fn features(&self) -> SessionFeatures {
+            SessionFeatures {
+                compact: true,
+                user_questions: true,
+                ..Default::default()
+            }
+        }
+        async fn dispatch(
+            &self,
+            _: &RawEvent,
+            _: &RequestBody,
+            _: &[LoadedImage],
+        ) -> Result<ResponseBody> {
+            panic!("dispatched a control after EOF")
+        }
+    }
+    let k = SessionKernel::new("s");
+    let s = Session::from_adapter(k.clone(), SessionCapabilities::default(), Arc::new(Driver));
+    let request = k.request_at(
+        "q",
+        RequestDirection::ToApp,
+        RequestBody::Native {
+            ty: "question".into(),
+            native: json!({}),
+        },
+        RecordAt::default(),
+    );
+    k.output_closed();
+    let question = s.answer_question("q", UserQuestionAnswer::Declined { reason: None });
+    let compact = s.compact(CompactionOptions::default());
+    tokio::pin!(question, compact);
+    assert!(futures_util::poll!(&mut question).is_pending());
+    assert!(futures_util::poll!(&mut compact).is_pending());
+    assert_eq!(s.cursor().after_seq, request.seq);
+    k.process_exited(Some(9), None);
+    let exit = s.cursor().after_seq;
+    assert!(
+        matches!(question.await, AnswerQuestionOutcome::Rejected { code, .. } if code == "runtime_exited")
+    );
+    assert!(
+        matches!(compact.await.unwrap(), CompactionOutcome::Rejected {
+        request, code: RejectionCode::RuntimeExited, ..
+    } if request.seq > exit)
+    );
+    s.dispose().await.unwrap();
 }

@@ -9,7 +9,7 @@ pub(super) enum Ingress {
     Request(String, String, Value, RecordAt),
     Answer(String, Value, RecordAt),
     Cancelled(FrameBody, RecordAt),
-    OutputClosed(watch::Receiver<bool>),
+    OutputClosed,
     Exit(process::Exit),
 }
 
@@ -136,8 +136,8 @@ impl Sink {
             Ingress::Cancelled(frame, at) => {
                 kernel.frame_at(frame, at);
             }
-            Ingress::OutputClosed(finished) => {
-                kernel.output_closed(finished);
+            Ingress::OutputClosed => {
+                kernel.output_closed();
                 self.finish_approvals(kernel, false);
             }
             Ingress::Exit(exit) => {

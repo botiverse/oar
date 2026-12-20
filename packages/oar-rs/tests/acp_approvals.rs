@@ -586,10 +586,11 @@ async fn closed_stdout_withdraws_before_exit_and_blocks_answers_and_queued_contr
             .iter()
             .any(|r| matches!(r.response(), Some(ResponseBody::Exited { .. })))
     );
-    let ((), queued) = timeout(LIMIT, async {
+    let ((), queued, compact) = timeout(LIMIT, async {
         tokio::join!(
             rejected(&s, id, ApprovalDecision::AllowOnce, Code::RuntimeExited),
-            s.queue("after stdout EOF")
+            s.queue("after stdout EOF"),
+            s.compact(CompactionOptions::default())
         )
     })
     .await
@@ -601,6 +602,9 @@ async fn closed_stdout_withdraws_before_exit_and_blocks_answers_and_queued_contr
     let queued = queued.unwrap();
     assert_eq!(queued.code, Some(RejectionCode::RuntimeExited));
     assert!(cancel.seq < exit.seq && exit.seq < queued.response.seq);
+    assert!(matches!(compact.unwrap(), CompactionOutcome::Rejected {
+        request, code: RejectionCode::RuntimeExited, ..
+    } if request.seq > exit.seq));
     assert_eq!(s.records().iter().filter(|r| withdrawn(r, id)).count(), 1);
     s.dispose().await.unwrap();
 }

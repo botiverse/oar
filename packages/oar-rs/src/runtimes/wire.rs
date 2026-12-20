@@ -238,8 +238,7 @@ impl Wire {
                     },
                     Message::OutputClosed => {
                         if this.options.sync_exit {
-                            this.sink
-                                .publish(Ingress::OutputClosed(this.finished.clone()));
+                            this.sink.publish(Ingress::OutputClosed);
                         }
                     }
                     Message::Exit(mut exit) => {
