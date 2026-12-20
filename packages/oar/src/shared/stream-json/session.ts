@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-lines -- The shared driver composes the complete stream-json lifecycle. */
 import { appendStartupStderr, sessionExitReason } from "../executable/reported-stderr.js";
 import { streamJsonAppRequest } from "./permission.js";
 import { createUserQuestions } from "../user-questions.js";
@@ -28,6 +29,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
   profile: StreamJsonSessionProfile<S>,
 ): Promise<Session> {
   const kernel = credentials.kernel(sessionId);
+  const approvals = profile.createApprovals?.(kernel, text => { child.write(text); });
   const tasks = profile.stopTask === undefined ? undefined : streamJsonTaskControl(kernel, child, profile.stopTask);
   const questions = profile.questionReply === undefined ? undefined : createUserQuestions(kernel);
   const userMessage = profile.userMessage ?? streamJsonUserMessage;
@@ -92,6 +94,10 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
           const nativeResponse = profile.compaction?.responseTo?.(message);
           const correlated = command.agentPath.length === 0 && nativeResponse !== undefined && nativeResponse === compaction?.requestId();
           const closes = command.agentPath.length === 0 && (correlated || command.body.events.some((event) => event.kind === "turn_ended"));
+          const withdrawnOnClose = closes ? approvals?.clear() ?? [] : [];
+          const body = withdrawnOnClose.length === 0
+            ? command.body
+            : { ...command.body, events: [...command.body.events, ...withdrawnOnClose.map(requestId => ({ kind: "app_request_cancelled" as const, requestId }))] };
           if (closes) {
             abortFallback.clear(); completeCancellation(); turnRevision += 1;
             if (state.projection.pendingInputId === null) { state.active = null; }
@@ -104,8 +110,11 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
             writtenQueues.delete(cancelled.inputId);
             if (state.active !== null && cancelled.inputId === (state.active.body.kind === "compact" ? state.active.id : ("inputId" in state.active.body ? state.active.body.inputId : undefined))) { state.active = null; }
           }
-          for (const event of command.body.events) { if (event.kind === "app_request_cancelled") { questions?.withdraw(event.requestId); } }
-          const record = kernel.frame(correlated ? { ...command.body, responseTo: nativeResponse } : command.body, { agentPath: command.agentPath, receivedAt });
+          for (const event of body.events) {
+            if (event.kind === "app_request_cancelled") { questions?.withdraw(event.requestId); approvals?.withdraw(event.requestId); }
+          }
+          const recordBody = correlated ? { ...body, responseTo: nativeResponse } : body;
+          const record = kernel.frame(recordBody, { agentPath: command.agentPath, receivedAt });
           if (record.agentPath.length > 0) { break; }
           ended ||= closes;
           dropped ||= cancelled !== undefined;
@@ -126,7 +135,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
           break;
         }
         case "toApp":
-          streamJsonAppRequest(kernel, child, command.id, command.type, message, profile, questions);
+          streamJsonAppRequest(kernel, child, command.id, command.type, message, profile, questions, approvals, { agentPath: command.agentPath });
           break;
         default:
           break;
@@ -157,6 +166,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
   });
   const finishExit = (code: number | null, cleanupReason?: string): void => {
     abortFallback.clear(); completeCancellation(); turnRevision += 1;
+    approvals?.clear();
     // An exit before fallback still precedes the rejected pending controls.
     const reasons = [profile.exitReason?.(), sessionExitReason(child, cleanupReason, credentials.redact, messages.nonJsonStdout())].filter(value => value !== undefined);
     const reason = reasons.length === 0 ? undefined : reasons.join("; ");
@@ -186,6 +196,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     ...(compaction === null ? {} : { compact: compaction.compact }),
     ...(tasks === undefined ? {} : { stopTask: tasks.stop }),
     ...(questions === undefined ? {} : { answerQuestion: questions.answer }),
+    ...(approvals === undefined ? {} : { answerApproval: approvals.answer }),
     prompt: async (input, inputOptions?: InputOptions): Promise<ControlResult> => {
       if (observingCancellation !== null) { await waitForCancellation(); }
       const body = { kind: "prompt" as const, input, ...inputOptions };
@@ -288,6 +299,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     ...(profile.contextBreakdown === undefined ? {} : { contextBreakdown: profile.contextBreakdown }),
     dispose: async () => {
       await kernel.dispose(async () => {
+        approvals?.clear();
         profile.disposing();
         tasks?.end();
         if (profile.close === undefined) { child.kill(); }

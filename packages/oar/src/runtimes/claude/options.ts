@@ -12,8 +12,12 @@ export const claudeRefusedSessionOptions: RefusedSessionOptions = {
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-  approvals: "This adapter has no verified non-bypass approval path for host control",
 };
+
+/** Claude's stdio permission callback is available from the same version as host questions. */
+export function claudeApprovalRefusal(version?: string): RefusedSessionOptions {
+  return semverAtLeast(version, "2.1.274") ? {} : { approvals: "Claude host approvals need a verified installation of 2.1.274 or later" };
+}
 /** Oldest verified combination of a native sdk attribution and a readable effective setting. */
 export function claudeModelRequestRefusal(version?: string): RefusedSessionOptions {
   return semverAtLeast(version, "2.1.274") ? {} : { modelRequests: "Claude model request capture needs a verified installation of 2.1.274 or later" };

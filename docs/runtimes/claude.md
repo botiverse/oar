@@ -61,7 +61,7 @@ provider's echoed authentication header across live delivery and replay.
 | User turn and `result` | The `prompt` request records intent. After native `command_lifecycle queued`, its turn starts at the matching `started`; otherwise the request remains the fallback start. The root `result` frame emits any `service_tier` and `usage` event (the root's tokens from the main loop's `usage`, the session total from `modelUsage` ([tokens](#token-totals)), and the context the root's latest model call sent ([context](#models-instructions-and-context))) before ending the turn with `turn_ended` (`aborted` while OAR's own interrupt is outstanding, `failed` on `is_error`, else `completed`; a model refusal is `model_refused`; a subscription limit is `quota` with any reported reset, [below](#usage-limits)). |
 | Subagent messages (`parent_tool_use_id`) | `agentPath = [...parentPath, taskCallId]` ([details](#observation-children-and-history)); `capabilities.attribution` is `attributed`. |
 | `tool_use` / `tool_result` blocks | A streamed `content_block_start` gives `tool_call_started` (`callId`, `tool`, no input); `input_json_delta.partial_json` gives append-only `tool_call_input_delta`; the completed `tool_use` gives `tool_call_input` with the whole input. Without a partial opening, the completed block gives one `tool_call_started` carrying its input. `tool_call_ended` (`callId`, `content`, `result`): `is_error: true` is `failed`; `false` or an absent field is `ok` ([evidence](#tool-call-outcome-reporting)). |
-| `control_request` / `control_response` | OAR's interrupt is an `abort` request record whose id is the `control_request` id; claude's `control_response` becomes its `accepted`/`rejected` response. A `control_request` from claude is recorded as a Frame plus a `toApp` request (`app_request` with the request subtype as `type`). For unattended MCP `elicitation` requests, OAR automatically sends `{ action: "decline" }` (matching Claude's Agent SDK default when no handler is configured) and records the `answered` response (`app_answered`), preventing hangs; other unexpected subtypes (such as `can_use_tool` under skip permissions) remain recorded and unanswered. A `control_cancel_request` (claude withdrawing an unanswered request it sent, observed on 2.1.292 when an interrupt arrived while an `elicitation` waited before auto-decline was added) reads as `app_request_cancelled`. |
+| `control_request` / `control_response` | OAR's interrupt is an `abort` request record whose id is the `control_request` id; claude's `control_response` becomes its `accepted`/`rejected` response. A `control_request` from claude is recorded as a Frame plus a `toApp` request (`app_request` with the request subtype as `type`). For unattended MCP `elicitation` requests, OAR automatically sends `{ action: "decline" }` (matching Claude's Agent SDK default when no handler is configured) and records the `answered` response (`app_answered`), preventing hangs. With `approvals: "host"`, `can_use_tool` remains pending until `Session.answerApproval`; with `approvals: "decline"`, it is denied. Other unexpected subtypes remain recorded and unanswered. A `control_cancel_request` (claude withdrawing an unanswered request it sent) reads as `app_request_cancelled`. |
 | `system/task_*` | `task_started`, `task_updated`, `task_ended` events for commands, subagents, workflow runs and backgrounded MCP calls (claude moves a main-conversation MCP call past two minutes to the background). A changed `task_progress.description` emits `task_updated`; repeated descriptions do not. `background_tasks_changed` and nested `workflow_progress` stay native. |
 | `command_lifecycle` | Read by `command_uuid` only for inputs OAR wrote as prompts (a `prompt`, a `queue()` written while idle, a held queue message a turn end drains), never for a steer. `queued` gives `input_queued { inputId }`, which only arms the pending input and changes no status; `started` gives `turn_active { inputId }`. `cancelled` before that input has `started` gives `input_dropped { inputId, reason: "turn_interrupted" }`. A replayed user message or `completed` before this write has received either `queued` or `started` proves an ignored duplicate input id and gives `input_dropped` with `reason: "runtime_refused"`, `failure: "invalid_request"` and a diagnostic `message`. Other `completed` frames, steer lifecycle frames, and `cancelled` after `started` remain native-only ([attribution](#prompt-steering-queueing-and-abort)). |
 | `system/init` | The reported model and service tier; additionally `turn_active` without input identity when a root turn starts on its own, including while a host prompt is still natively queued. A repeated init in an active turn gives no second start. |
@@ -93,7 +93,8 @@ stream-json driver owns message I/O, control pairing, input scheduling and
 interrupts; its fold preserves the original frames and ordered events.
 The [26 full-frame baselines](../../tests/replay/claude-stream-json-equivalence.test.ts)
 were captured before extraction, alongside the existing session interleaving
-regressions. Claude's permission requests remain recorded without an answer.
+regressions. Claude's permission requests remain recorded without an answer
+unless the host opts into `SessionOptions.approvals`.
 
 ### Session creation and resume
 
@@ -988,10 +989,10 @@ process's last `modelUsage`, which a live read found identical
 
 Native Claude supports tool selection, MCP, agents, skills, plugins,
 permission modes, and SDK approval/hook callbacks. OAR passes session MCP
-servers, tool denials and explicit noninteractive permission modes. Other
-native settings can be supplied through configuration or `launchArgs`;
-there is no OAR approval request/reply API. Native configuration still
-applies by default. `userConfiguration: "exclude"` sets the controls described
+servers, tool denials, explicit noninteractive permission modes and the
+verified `approvals` channel. Other native settings can be supplied through
+configuration or `launchArgs`. Native configuration still applies by default.
+`userConfiguration: "exclude"` sets the controls described
 in [user configuration](#user-configuration).
 
 Without an explicit mode, OAR passes `--dangerously-skip-permissions`.
@@ -1006,15 +1007,28 @@ Native safety checks still apply: on Windows, 2.1.312 refused an
 approval, and `none` converted that request into a local denial ([observed
 tool result](https://github.com/botiverse/oar/actions/runs/40713945389/job/122906405704)).
 
-`--permission-prompt-tool` in `launchArgs` is refused before launch: OAR has no
-interface for answering permission requests, and sets the flag itself for
-[user questions](#user-questions). A host-supplied
+`--permission-prompt-tool` in `launchArgs` is refused before launch: OAR owns
+the flag for [user questions](#user-questions) and host approvals. A host-supplied
 `--permission-prompts` must be `none`; unknown or missing mode values and
 combining a mode with `--dangerously-skip-permissions` are also refused with
 `UnsupportedOptionError` on `launchArgs`. This prevents waiting for a host
 permission answer; it does not bound hooks, model requests, or tools. Unattended
 MCP `elicitation` requests are automatically declined with `{ action: "decline" }`,
 while other unexpected native requests remain recorded and unanswered.
+
+`SessionOptions.approvals: "host"` is the opt-in interactive permission path.
+It passes `--permission-mode default` and `--permission-prompt-tool stdio`,
+holds each non-question `can_use_tool` request and exposes
+`Session.answerApproval`. `allow_once` writes Claude's `{ behavior: "allow",
+updatedInput }` response, while `reject` writes `{ behavior: "deny", message }`.
+The native callback has no separate cancellation outcome, so `cancel` is
+reported as unsupported. `option` accepts only the current native behavior
+IDs `allow` and `deny`. `SessionOptions.approvals: "decline"` uses
+`--permission-mode dontAsk`, declines any request that still reaches OAR and
+does not expose an answer method. Both policies are supplied again on resume.
+Native cancellation, turn completion, exit and disposal withdraw pending
+approvals. Evidence is pinned by the [Claude approvals vendor regression](../../sea-trial/vendor/claude-approvals.vendor.test.ts)
+against Claude 2.1.346 and the [unit coverage](../../tests/claude/claude-approvals.test.ts).
 
 ### User questions
 
@@ -1787,6 +1801,8 @@ former only.
    with an explicit native permission mode (omitting both bypass and
    `--permission-prompts none` when `SessionOptions.userQuestions: "host"` is
    combined with `--permission-mode` `default`, `acceptEdits`, or `plan`);
+   `--permission-mode default|dontAsk` plus `--permission-prompt-tool stdio`
+   under `SessionOptions.approvals: "host"|"decline"`;
    `--system-prompt-file`, `--append-system-prompt-file`;
    `--permission-prompt-tool stdio` under `SessionOptions.userQuestions: "host"`
    (which standalone keeps `--dangerously-skip-permissions`, and adds
@@ -2009,7 +2025,8 @@ Evidence and verification limits: [tool-denial audit](../../experiments/disallow
 OAR's default bypass and adds `--permission-prompts none` (except with
 `SessionOptions.userQuestions: "host"` on `default`, `acceptEdits` or `plan`,
 where OAR uses `--permission-prompt-tool stdio` and denies non-question
-approvals); its refusals, limits and resume rule are under
+approvals). Explicit `SessionOptions.approvals` owns the mode and cannot be
+combined with permission launch arguments. Its refusals, limits and resume rule are under
 [permissions](#tools-permissions-and-extensions).
 **Resume must repeat the mode: omission restores OAR bypass.**
 

@@ -1,7 +1,26 @@
 import type { ApprovalPrompt, ApprovalOption } from "../contracts/approvals.js";
-import { asRecord, asRecordList } from "../shared/json.js";
+import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
+
+/** Claude's `can_use_tool` callback has a behavior allow/deny wire shape rather than a choice array. */
+function claudeApproval(record: JsonRecord): ApprovalPrompt {
+  const request = asRecord(record.request);
+  const toolName = text(request?.tool_name);
+  const toolCallId = text(request?.tool_use_id);
+  return {
+    action: {
+      ...(toolName === undefined ? {} : { title: toolName, toolName }),
+      kind: "tool",
+      ...(toolCallId === undefined ? {} : { toolCallId }),
+      ...(request?.input === undefined ? {} : { input: request.input }),
+    },
+    options: [
+      { optionId: "allow", kind: "allow_once" },
+      { optionId: "deny", kind: "reject_once" },
+    ],
+  };
+}
 
 /** Project the closed MSP ApprovalSubject union into a useful host title. */
 export function approvalSubjectText(subject: unknown): string | undefined {
@@ -93,6 +112,7 @@ function codexApproval(type: string, record: Record<string, unknown>): ApprovalP
  */
 export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
   const record = asRecord(body);
+  if (type === "can_use_tool") { return record === null ? null : claudeApproval(record); }
   if (type === "approval/request") {
     if (record === null) { return null; }
     const options: ApprovalOption[] = [];
