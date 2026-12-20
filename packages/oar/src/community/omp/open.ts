@@ -1,5 +1,5 @@
 /* oxlint-disable import/max-dependencies -- Native startup composes the session, error, process and credential helpers. */
-import { readFile } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import type { AvailableInstallation } from "../../contracts/installation.js";
 import type { SessionOptions } from "../../contracts/session.js";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
@@ -63,13 +63,19 @@ export const modelOf = (state: JsonRecord): string | null => {
 /** The `cwd` of an omp session file's header: the first `session` record after its optional title line. */
 async function savedCwd(sessionFile: unknown): Promise<string | null> {
   if (typeof sessionFile !== "string") { return null; }
+  let handle: Awaited<ReturnType<typeof open>> | null = null;
   try {
-    const text = await readFile(sessionFile, "utf8");
-    for (const line of text.slice(0, 65_536).split("\n").slice(0, 4)) {
+    handle = await open(sessionFile, "r");
+    const buffer = Buffer.alloc(65_536);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    const text = buffer.subarray(0, bytesRead).toString("utf8");
+    for (const line of text.split("\n").slice(0, 4)) {
       const record = asRecord(parseJson(line));
       if (record?.type === "session") { return typeof record.cwd === "string" ? record.cwd : null; }
     }
-  } catch { /* Unreadable: the caller refuses an unconfirmed resume. */ }
+  } catch { /* Unreadable: the caller refuses an unconfirmed resume. */ } finally {
+    await handle?.close().catch(() => { /* Best-effort close on a read-only probe. */ });
+  }
   return null;
 }
 
@@ -78,7 +84,9 @@ async function confirmOpen(options: SessionOptions, state: JsonRecord): Promise<
   const sessionId = typeof state.sessionId === "string" ? state.sessionId : "";
   if (options.resume !== undefined) {
     // `--resume` also takes an id prefix; OAR resumes exactly the id it was given.
-    if (sessionId !== options.resume) { throw new Error(`omp resumed a different session: ${sessionId}`); }
+    if (sessionId !== options.resume) {
+      throw new SessionNotFoundError(options.resume, `omp has no session ${options.resume}`, { method: "--resume", native: { sessionId } });
+    }
     // omp runs a resumed session in its saved directory, whatever the launch cwd (probe: resume-other-cwd).
     const saved = await savedCwd(state.sessionFile);
     if (saved === null) {

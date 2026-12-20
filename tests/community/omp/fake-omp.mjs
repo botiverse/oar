@@ -23,9 +23,10 @@ const model = flag("--model") ?? "aimock/aimock-model";
 const requestedLevel = flag("--thinking") ?? "high";
 // The scripted model offers low and high: like omp, other levels are fitted to the nearest one.
 const fitted = { off: "off", minimal: "low", low: "low", medium: "low", high: "high", xhigh: "high", max: "high", persistent: "high" }[requestedLevel] ?? "high";
-const sessionId = resume ?? "01a29166-2dc2-7061-a810-ddd984ee9e91";
+const fullSessionId = "01a29166-2dc2-7061-a810-ddd984ee9e91";
+const sessionId = resume !== undefined && fullSessionId.startsWith(resume) ? fullSessionId : (resume ?? fullSessionId);
 
-if (resume !== undefined && resume !== "01a29166-2dc2-7061-a810-ddd984ee9e91") {
+if (resume !== undefined && !fullSessionId.startsWith(resume)) {
   console.error(`Error: Session "${resume}" not found.\nRun \`omp --resume\` without an argument to pick from recent sessions, or \`omp\` to start a new one.`);
   process.exit(1);
 }

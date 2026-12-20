@@ -181,6 +181,7 @@ test.skipIf(process.platform === "win32")("open refusals: an unknown resume id, 
   const runtime = createOmpRuntime();
   const installation = { kind: "available", via: "executable", command } as const;
   await expect(runtime.session(installation, { cwd, resume: "00000000-0000-4000-8000-000000000000", env: { HOME: home } })).rejects.toMatchObject({ name: "SessionNotFoundError", sessionId: "00000000-0000-4000-8000-000000000000" });
+  await expect(runtime.session(installation, { cwd, resume: "01a29166", env: { HOME: home } })).rejects.toMatchObject({ name: "SessionNotFoundError", sessionId: "01a29166" });
   await expect(runtime.session(installation, { cwd, resume: "01a29166-2dc2-7061-a810-ddd984ee9e91", env: { HOME: home, FAKE_OMP_SCENARIO: "other-cwd" } })).rejects.toMatchObject({ name: "UnsupportedOptionError", reason: "other_cwd" });
   await expect(runtime.session(installation, { cwd, effort: "medium", env: { HOME: home } })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "effort", message: /runs thinking level low for a requested "medium"/u });
   await expect(runtime.session(installation, { cwd, model: "aimock/missing", env: { HOME: home } })).rejects.toMatchObject({ name: "RuntimeFailureError", failure: "model_unavailable" });

@@ -74,6 +74,13 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
     } catch { /* Exit and the bounded fallback are observed separately. */ }
   };
 
+  /** A prompt OAR sent ended without a run: no session_settled is owed for it. */
+  const releaseTurn = (request: RequestRecord): void => {
+    if (turn?.request !== request) { return; }
+    turn = null;
+    if (!runOpen) { settled = true; }
+  };
+
   const start = async (request: RequestRecord, input: string, images: readonly LoadedImage[], queued?: { readonly inputId: string | undefined }): Promise<ResponseBody> => {
     const owned: Turn = { request, queued: queued !== undefined, commandId: undefined };
     turn = owned;
@@ -91,7 +98,7 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
       if (queued !== undefined) { recordHeldRefusal(kernel, "omp/held_refused", request, queued.inputId, decision); }
       return decision;
     } catch (error) {
-      if (turn === owned) { turn = null; }
+      releaseTurn(request);
       if (owned.commandId !== undefined) { commands.delete(owned.commandId); }
       await exitSettled;
       const decision: ResponseBody = kernel.unreachable() ?? { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
@@ -138,13 +145,6 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
     } catch { /* An exit can race the turn's end; the boundary stands without a reading. */ }
     events.push({ kind: "turn_ended", outcome: ompPromptOutcome(frame) });
     return events;
-  };
-
-  /** A prompt OAR sent ended without a run: no session_settled is owed for it. */
-  const releaseTurn = (request: RequestRecord): void => {
-    if (turn?.request !== request) { return; }
-    turn = null;
-    if (!runOpen) { settled = true; }
   };
 
   /** What a command's response says: get_state's model and level, and a prompt omp refused or finished locally. */
