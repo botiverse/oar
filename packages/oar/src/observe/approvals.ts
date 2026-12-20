@@ -26,11 +26,70 @@ export function approvalSubjectText(subject: unknown): string | undefined {
   return text(record.command) ?? text(record.path) ?? text(record.toolName) ?? text(record.itemId);
 }
 
+const CODEX_DECISION_ORDER = ["accept", "acceptForSession", "decline", "cancel"] as const;
+
+function codexOptions(offered: readonly unknown[] = CODEX_DECISION_ORDER): ApprovalOption[] {
+  const options: ApprovalOption[] = [];
+  const seen = new Set<string>();
+  for (const entry of offered) {
+    const decision = text(entry);
+    if (decision === undefined || seen.has(decision)) { continue; }
+    seen.add(decision);
+    options.push({ optionId: decision, kind: decision });
+  }
+  return options;
+}
+
+function codexApproval(type: string, record: Record<string, unknown>): ApprovalPrompt | null {
+  if (type === "item/commandExecution/requestApproval") {
+    const title = text(record.command) ?? text(record.reason) ?? text(record.itemId);
+    const actionKind = text(record.kind) ?? "command";
+    const itemId = text(record.itemId);
+    const offered = Array.isArray(record.availableDecisions) ? record.availableDecisions : CODEX_DECISION_ORDER;
+    return {
+      action: {
+        ...(title === undefined ? {} : { title }),
+        kind: actionKind,
+        ...(itemId === undefined ? {} : { toolCallId: itemId }),
+        input: record,
+      },
+      options: codexOptions(offered),
+    };
+  }
+  if (type === "item/fileChange/requestApproval") {
+    const title = text(record.reason) ?? text(record.grantRoot) ?? text(record.itemId);
+    const itemId = text(record.itemId);
+    return {
+      action: {
+        ...(title === undefined ? {} : { title }),
+        kind: "fileChange",
+        ...(itemId === undefined ? {} : { toolCallId: itemId }),
+        input: record,
+      },
+      options: codexOptions(),
+    };
+  }
+  if (type === "item/permissions/requestApproval") {
+    const title = text(record.reason) ?? text(record.itemId);
+    const itemId = text(record.itemId);
+    return {
+      action: {
+        ...(title === undefined ? {} : { title }),
+        kind: "permissions",
+        ...(itemId === undefined ? {} : { toolCallId: itemId }),
+        input: record.permissions ?? record,
+      },
+      options: [],
+    };
+  }
+  return null;
+}
+
 /**
  * Read a native approval request without changing its option vocabulary.
- * ACP's `session/request_permission` and Muse MSP's `approval/request` are
- * supported shapes. Unknown request types return null so hosts can preserve
- * the native request body.
+ * ACP's `session/request_permission`, Muse MSP's `approval/request` and
+ * codex's app-server approval requests are supported shapes. Unknown request
+ * types return null so hosts can preserve the native request body.
  */
 export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
   const record = asRecord(body);
@@ -60,7 +119,9 @@ export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
       options,
     };
   }
-  if (type !== "session/request_permission") { return null; }
+  if (type !== "session/request_permission") {
+    return record === null ? null : codexApproval(type, record);
+  }
   const toolCall = asRecord(record?.toolCall);
   if (record === null || toolCall === null) { return null; }
   const options: ApprovalOption[] = [];

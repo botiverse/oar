@@ -70,7 +70,7 @@ ends the turn. The adapter declares `capabilities: { queue: { durable: true
 | Reconnects | `error` with `willRetry: true` → `retry`, with the native message and details as `reason`. `attempt` is OAR's count within that thread's turn: native states it only in display text (`Reconnecting... 1/5`), so `maxAttempts` is absent. These appear in the notification stream and not on stderr on 0.163.0 and 0.167.0; a 503 that codex retried below this level announced nothing ([probe](../../experiments/codex-native-signals/README.md)). An `error` without `willRetry` carries detail into the failed `turn_ended` only. |
 | Control replies | The `turn/start`, `turn/steer`, `turn/interrupt` and `thread/queue/add` replies are the `accepted` / `rejected` responses to prompt / steer / abort / queue, with the reply as `native` (so the queue submission id is retained). A `thread/goal/*` reply is its own frame; the [goal control](#native-goals) response only accepts or rejects. Each response is recorded as the reply line is read, before notifications codex wrote after it. |
 | Effective configuration | `model()`, `effort()` and `serviceTier()` fold the `model` / `effort` / `service_tier` events of the open reply and of `thread/settings/updated` ([models](#models-instructions-and-context)). Most native configuration has no public mutator. |
-| Server requests | Recorded as `toApp` request records (method and params verbatim, the server's own id), then answered at once: an open request would hang the turn. The exception is `item/tool/requestUserInput` under `SessionOptions.userQuestions: "host"`, which waits for `Session.answerQuestion` ([user questions](#user-questions)). Decisions get their native refusal (`decline`, `denied`, an empty grant or answer set, `success: false`; [table](../../packages/oar/src/runtimes/codex/runtime-requests.ts)); any other method gets JSON-RPC `-32601`. The reply is the `answered` response record, so `events()` reads `app_request` then `app_answered`; the `serverRequest/resolved {threadId, requestId}` that follows has no event; for a question not yet answered it is `app_request_cancelled`. Through OAR (`approvalPolicy: never`) requests are rare: codex declines MCP elicitations itself and `request_user_input` is unavailable in Default mode. Driving 0.160.1 app-server directly, a `requestUserInput` (plan mode) and an MCP tool approval (`mcpServer/elicitation/request` under `on-request`) cut by `turn/interrupt` were each followed by `serverRequest/resolved` right after the interrupted `turn/completed`. |
+| Server requests | Recorded as `toApp` request records (method and params verbatim, the server's own id), then answered at once: an open request would hang the turn. The exceptions are `item/tool/requestUserInput` under `SessionOptions.userQuestions: "host"` ([user questions](#user-questions)) and `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` and `item/permissions/requestApproval` under `SessionOptions.approvals: "host"` ([approvals](#approvals)), which wait for `Session.answerQuestion` / `Session.answerApproval`. Decisions get their native refusal (`decline`, `denied`, an empty grant or answer set, `success: false`; [table](../../packages/oar/src/runtimes/codex/runtime-requests.ts)); any other method gets JSON-RPC `-32601`. The reply is the `answered` response record, so `events()` reads `app_request` then `app_answered`; the `serverRequest/resolved {threadId, requestId}` that follows has no event; for a question or approval not yet answered it is `app_request_cancelled`. Through OAR (`approvalPolicy: never`) requests are rare: codex declines MCP elicitations itself and `request_user_input` is unavailable in Default mode. Driving 0.160.1 app-server directly, a `requestUserInput` (plan mode) and an MCP tool approval (`mcpServer/elicitation/request` under `on-request`) cut by `turn/interrupt` were each followed by `serverRequest/resolved` right after the interrupted `turn/completed`. |
 | Native children | Notifications of another thread are child-session records (`sessionId` = that thread id, a `graph()` node); a collaboration item naming `receiverThreadIds` / `agentThreadId` emits `session_linked` on that frame for the `tool_call` edge from the sender thread; without such an item no edge is fabricated ([children](#observation-children-and-history)). |
 | Process and observation lifetime | The Session owns its process; `dispose` is a request answered by the observed `exited` response (also recorded, pointing at no request, when the app-server dies on its own). The retained log backs the cursor for this process's lifetime. See the [record-stream spec](../spec/record-stream.md#placement-and-release) for resume. |
 
@@ -1289,7 +1289,50 @@ run). `isSecret` answers are sent as given and recorded as `[redacted]`. [env]
 0.107.0 and later sampled versions (0.111.0, 0.118.0, 0.145.0, 0.172.0) do
 both: the floor is 0.107.0 ([probe](../../experiments/user-questions-2026-11-25.md)).
 
-`SessionOptions.nativePermissions: "inherit"` overrides this per session: OAR
+<a id="approvals"></a>
+`SessionOptions.approvals: "host"` holds command, file-change and permission
+approval requests for `Session.answerApproval`. Both explicit values
+(`"host"` and `"decline"`) take precedence over `nativePermissions: "inherit"`
+and open a non-bypass policy: `approvalPolicy: "on-request"` and
+`approvalsReviewer: "user"` on `thread/start`, `thread/resume` and
+`thread/fork`, with `-c sandbox_mode="workspace-write"` (also sent as RPC
+`sandbox` on resume/fork). With explicit approvals `OAR_CODEX_SANDBOX=read-only`
+tightens the sandbox to `read-only`; other values cannot widen it to
+`danger-full-access`. The open reply is read back: when it carries
+`approvalPolicy`, `approvalsReviewer` or `sandbox`, a reply that does not
+report `on-request` with the `user` reviewer, or reports `dangerFullAccess`
+when `launchArgs` did not override sandbox, refuses the open. `"decline"`
+answers every request at once with Codex's native refusal (`decline` for
+commands and file changes, an empty permission profile) and exposes no
+`answerApproval`; omitted `approvals` keeps `approvalPolicy: "never"` and the
+existing full-access default.
+
+With `"host"`, `Session.answerApproval(requestId, decision)` maps to Codex's
+native decisions: `allow_once` selects `accept` (only when
+`availableDecisions` offers it), `reject` answers `decline`, `cancel` selects
+`cancel` when offered, and `option` accepts one exact string decision from
+`availableDecisions` (for example `acceptForSession`). Real 0.177.4 sends
+`availableDecisions: ["accept", {"acceptWithExecpolicyAmendment": …},
+"cancel"]` for an escalated command but accepts `decline` (the default
+refusal path OAR already sends); object decisions are not exposed as option
+IDs. For `item/permissions/requestApproval`, `allow_once` grants the requested
+profile with `scope: "turn"`, `reject` and `cancel` answer with an empty
+profile and `scope: "turn"`, and `option` is refused. `approvalOf` reads
+command, file-change and permission requests: the action's title, kind,
+`itemId` as `toolCallId`, native input and the string decisions on offer,
+keeping Codex's native decision string as both `optionId` and `kind` without
+synthesized labels. Codex withdrawal (`serverRequest/resolved`) records
+`app_request_cancelled`; `turn/completed` closes that `(threadId, turnId)`'s
+pending approvals on its own frame, so a later answer reports
+`already_resolved` and the trailing `serverRequest/resolved` adds no duplicate
+cancellation. Child-thread approval requests and answers carry the child
+`sessionId` (and the turn `spanId` on the request). A duplicate answer reports
+`already_resolved`, exit `runtime_exited`, and disposal `disposed`. Verified
+on Codex 0.177.4 with the scripted provider
+([vendor](../../sea-trial/vendor/codex-approvals.vendor.test.ts),
+[unit](../../tests/codex/codex-approvals.test.ts)).
+
+Unless explicit `SessionOptions.approvals` takes precedence, `nativePermissions: "inherit"` overrides this per session: OAR
 omits `-c sandbox_mode=...`, `approvalPolicy`, and `sandbox` on `thread/start`,
 `thread/resume`, and `thread/fork` (winning over `OAR_CODEX_SANDBOX` in
 `SessionOptions.env` or `process.env` for that session). On `thread/start`, Codex reads `sandbox_mode`,
@@ -1327,7 +1370,7 @@ leave the user's own configuration untouched should use a separate
 `CODEX_HOME`, which isolates the write even when the session needs write
 access. A CLI `-c` override does not make the trust session-local.
 
-Inheriting native approvals does not add an interactive approval channel: when
+Without explicit `approvals`, inheriting native approvals does not add an interactive approval channel: when
 `config.toml` selects Codex's own reviewer (`approvals_reviewer = "guardian_subagent"`
 or `"auto_review"`), Codex settles requests natively; any approval request that
 still reaches the client (for example `approval_policy = "on-request"` with
@@ -1861,10 +1904,12 @@ material" row describes the former only.
    `enable-remote-control`, unix socket control plane, proxy) are vendor only
    here ([pre-open tests](../../tests/codex/codex-pre-open.test.ts); vendor
    [daemon README][upstream-daemon]).
-7. **Tools and permissions.** `approvalPolicy: "never"` and a full access
-   sandbox, so no approval request is expected; one that arrives is recorded
-   and refused ([tools](#tools-permissions-and-client-callbacks),
-   [outcomes](#tool-call-outcome-reporting)).
+7. **Tools and permissions.** By default `approvalPolicy: "never"` and a
+   full access sandbox, so no approval request is expected; one that arrives
+   is recorded and refused. Explicit `SessionOptions.approvals` opens a
+   non-bypass policy (`"host"` holds requests for `answerApproval`;
+   `"decline"` refuses them immediately) ([tools](#tools-permissions-and-client-callbacks),
+   [approvals](#approvals), [outcomes](#tool-call-outcome-reporting)).
 8. **Extension points.** MCP servers, skills, apps, collab agents, and
    dynamic tools exist natively; OAR passes the session's own MCP servers
    ([session MCP servers](#session-mcp-servers)), per-server `disabled_tools`
@@ -2331,7 +2376,7 @@ Where an SDK option has a counterpart:
 | `workingDirectory`, `additionalDirectories` | `SessionOptions.cwd`, `SessionOptions.additionalDirectories` |
 | `skipGitRepoCheck` | not needed: app-server runs outside a git repository |
 | `sandboxMode` | `OAR_CODEX_SANDBOX` via `SessionOptions.env` or `process.env` (default `danger-full-access`), `SessionOptions.nativePermissions: "inherit"` per session, or `launchArgs: ["-c", "sandbox_mode=..."]` |
-| `approvalPolicy` | default `"never"`; `SessionOptions.nativePermissions: "inherit"` omits the override so `config.toml` (`approval_policy`, `approvals_reviewer`) applies (unhandled client requests are still declined) |
+| `approvalPolicy` | default `"never"`; `SessionOptions.approvals: "host" \| "decline"` opens `on-request` with the `user` reviewer and hold/decline handling, taking precedence over `nativePermissions: "inherit"` ([approvals](#approvals)); otherwise `SessionOptions.nativePermissions: "inherit"` omits the override so `config.toml` (`approval_policy`, `approvals_reviewer`) applies (unhandled client requests are still declined) |
 | `networkAccessEnabled`, `webSearchMode`, `config`, `configOverrides` | `launchArgs: ["-c", "key=value"]` |
 | `outputSchema` (per turn) | `SessionOptions.outputSchema` (every OAR turn; codex returns text) |
 | `codexPathOverride` | `OAR_CODEX_BIN` |

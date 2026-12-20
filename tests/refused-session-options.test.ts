@@ -87,7 +87,7 @@ test("the declarations say which options each runtime refuses", () => {
     qwen: ["effortFallback", "endTurnProcessesOnAbort", "ephemeral", "fork", "goals", "maxTokens", "modelRequests", "name", "nativePermissions", "outputSchema", "resumeCwdPageTimeoutMs", "serviceTier", "sessionLogUpload", "userConfiguration", "userQuestions"],
   };
   for (const runtime of allRuntimes.list()) {
-    if (runtime.id !== "codebuddy" && runtime.id !== "muse") { expected[runtime.id]?.push("approvals"); expected[runtime.id]?.sort(); }
+    if (runtime.id !== "codebuddy" && runtime.id !== "codex" && runtime.id !== "muse") { expected[runtime.id]?.push("approvals"); expected[runtime.id]?.sort(); }
   }
   assert.deepEqual(refused, expected);
 });
