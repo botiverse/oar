@@ -81,6 +81,7 @@ pub struct WireOptions {
     pub reply: Callback,
     pub question: Option<Callback>,
     pub host_approvals: bool,
+    pub sync_exit: bool,
     pub notice: Option<Hook>,
     pub asynchronous: Option<AsyncCallback>,
 }
@@ -96,6 +97,7 @@ impl WireOptions {
             reply: Arc::new(|_, _| None),
             question: None,
             host_approvals: false,
+            sync_exit: false,
             notice: None,
             asynchronous: None,
         }
@@ -106,6 +108,7 @@ enum Ingress {
     Request(String, String, Value, RecordAt),
     Answer(String, Value, RecordAt),
     Cancelled(FrameBody, RecordAt),
+    OutputClosed(watch::Receiver<bool>),
     Exit(process::Exit),
 }
 #[derive(Default)]
@@ -167,6 +170,12 @@ impl Sink {
             }
             Ingress::Cancelled(frame, at) => {
                 kernel.frame_at(frame, at);
+            }
+            Ingress::OutputClosed(finished) => {
+                kernel.output_closed(finished);
+                if let Some(approvals) = &mut self.approvals {
+                    approvals.clear(kernel);
+                }
             }
             Ingress::Exit(exit) => {
                 self.exited = true;
@@ -310,6 +319,13 @@ impl Wire {
                         }
                         _ => this.frame(Packet::new("unparsed", Value::String(line))),
                     },
+                    Message::OutputClosed => {
+                        if this.options.sync_exit {
+                            this.sink
+                                .lock()
+                                .publish(Ingress::OutputClosed(this.finished.clone()));
+                        }
+                    }
                     Message::Exit(mut exit) => {
                         if this.options.codec == Codec::Stream
                             && !this.stopping.load(Ordering::Acquire)

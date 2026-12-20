@@ -246,6 +246,7 @@ pub(super) async fn connect(
     let terminals = Arc::new(Terminals::new(o, matches!(runtime, "devin" | "grok")));
     let mut options = WireOptions::new(Codec::Rpc);
     options.filter = Some(notifications(runtime, ins));
+    options.sync_exit = true;
     options.host_approvals = o.approvals == Some(ApprovalPolicy::Host);
     // Only the default unattended policy can auto-approve a permission request.
     let decline = o.approvals.is_some() || o.native_permissions.is_some();
@@ -332,7 +333,7 @@ pub(super) async fn create(
         )
     }
     match runtime {
-        "grok" => params["_meta"] = json!({"yoloMode":true}),
+        "grok" if o.approvals.is_none() => params["_meta"] = json!({"yoloMode":true}),
         "antigravity" => {
             if let Some(append) = &o.append_system_prompt {
                 if caps["_meta"]["antigravity"]["systemPrompt"]["append"] != true {

@@ -228,6 +228,12 @@ pub(super) async fn prepare(
     {
         return Err(Error::unsupported("systemPrompt", "empty system prompt"));
     }
+    if runtime == "grok" && o.approvals.is_some() {
+        managed_args(
+            &o.launch_args,
+            &["--always-approve", "--yolo", "--permission-mode"],
+        )?;
+    }
     if runtime == "grok"
         && o.resume.is_some()
         && o.append_system_prompt.is_some()
@@ -308,7 +314,13 @@ pub(super) async fn prepare(
         }
     }
     let args: &[&str] = match runtime {
-        "grok" => &["agent", "--always-approve", "--no-leader"],
+        "grok" => match o.approvals {
+            None => &["agent", "--always-approve", "--no-leader"],
+            Some(ApprovalPolicy::Host) => &["--permission-mode", "default", "agent", "--no-leader"],
+            Some(ApprovalPolicy::Decline) => {
+                &["--permission-mode", "dontAsk", "agent", "--no-leader"]
+            }
+        },
         "antigravity" => &[
             "acp",
             "--dangerously-skip-permissions",

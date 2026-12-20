@@ -444,6 +444,7 @@ impl Session {
     }
     async fn issue(&self, body: RequestBody, loaded: Option<&[LoadedImage]>) -> ControlOutcome {
         let k = &self.0.kernel;
+        k.sync_exit().await;
         let (request, before, blocked) = k.begin(body.clone());
         self.resolve_control(request, before, blocked, body, loaded)
             .await
@@ -735,6 +736,7 @@ impl Session {
                 "approvals require host mode",
             );
         }
+        self.0.kernel.sync_exit().await;
         if self.0.shutdown.is_cancelled() {
             return AnswerApprovalOutcome::rejected(request_id, Code::Disposed, "session disposed");
         }

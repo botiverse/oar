@@ -1,6 +1,6 @@
 // Standalone ACP peer. Send adjacent messages in one write to exercise
 // withdrawal and turn closure before the host task has a chance to run.
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync, closeSync, writeSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const sessionId = "root";
@@ -13,7 +13,7 @@ const standard = [
 writeFileSync("args.json", JSON.stringify(process.argv.slice(2)));
 
 function send(...messages) {
-  process.stdout.write(messages.map(m => JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n").join(""));
+  writeSync(1, messages.map(m => JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n").join(""));
 }
 function request(id, scenario, parent, owner = sessionId) {
   const options = [...standard];
@@ -44,6 +44,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       sessionCapabilities: { close: {}, resume: {} },
     }}});
   } else if (msg.method === "session/new" || msg.method === "session/resume") {
+    writeFileSync("open.json", JSON.stringify(msg.params));
     const opened = { id: msg.id, result: { sessionId } };
     if (process.env.EARLY === "withdraw") {
       send(request("early", "early-withdraw", msg.id), withdraw("early"));
@@ -53,14 +54,28 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (msg.method === "session/prompt") {
     current = msg.id;
     const scenario = msg.params.prompt.at(-1).text;
+    if (scenario.startsWith("order-") || scenario === "/compact") {
+      const chunk = text => ({ method: "session/update", params: { sessionId, update: {
+        sessionUpdate: "agent_message_chunk", content: { type: "text", text },
+      }}});
+      const failed = scenario === "order-error" || process.env.ORDER === "error";
+      const answer = failed ? { id: current, error: { code: -32603, message: "failed" } } : finished(current);
+      send(chunk("before"), answer, chunk("after"));
+      continue;
+    }
     const id = ++counter;
     const ask = request(id, scenario, current, scenario === "child" ? "sub" : sessionId);
-    if (scenario === "withdraw") send(ask, withdraw(999), withdraw(id), withdraw(id));
+    if (scenario === "eof") {
+      send(ask);
+      closeSync(1);
+      // Keep stdin open so a premature reply could be written before exit.
+      setTimeout(() => process.exit(8), 3000);
+    } else if (scenario === "withdraw") send(ask, withdraw(999), withdraw(id), withdraw(id));
     else if (scenario === "end") send(ask, finished(current));
     else if (scenario === "error") send(ask, { id: current, error: { code: -32000, message: "failed" } });
     else if (scenario === "exit") {
       send(ask);
-      process.stdout.write("", () => process.exit(5));
+      process.exit(5);
       break;
     } else if (scenario === "many") {
       send(ask, request("child", scenario, current, "sub"), withdraw("child"));
@@ -78,7 +93,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     appendFileSync("answers.jsonl", JSON.stringify(msg) + "\n");
     if (held.scenario === "early-withdraw") {
       send({ id: held.parent, result: { sessionId } });
-    } else if (!["end", "error", "abort", "dispose", "early-hold"].includes(held.scenario)
+    } else if (!["end", "error", "abort", "dispose", "early-hold", "eof"].includes(held.scenario)
                && msg.id !== "child") {
       const reply = msg.result.outcome;
       send({ method: "session/update", params: { sessionId, update: {

@@ -66,14 +66,14 @@ fn projection_preserves_open_option_kinds_input_and_vendor_tool_names() {
 }
 
 #[tokio::test]
-async fn only_codebuddy_admits_approvals_and_other_runtimes_refuse_before_launch() {
+async fn approval_admission_matches_every_capability_version_and_refuses_before_launch() {
     let nowhere = Installation::executable(
         std::env::temp_dir().join("oar-no-such-installation"),
         Some("2.191.3".into()),
     );
     for (id, info) in &catalog().runtimes {
         let rt = Runtime::builtin(id).unwrap();
-        let refused = id != "codebuddy";
+        let refused = !matches!(id.as_str(), "codebuddy" | "grok");
         assert_eq!(
             info.refused_session_options.contains_key("approvals"),
             refused,

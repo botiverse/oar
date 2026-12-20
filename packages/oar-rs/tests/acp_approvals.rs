@@ -7,27 +7,11 @@ use tokio::time::timeout;
 const LIMIT: Duration = Duration::from_secs(10);
 const SECRET: &str = "oar-synthetic-key-for-redaction";
 
+#[path = "common/node_peer.rs"]
+mod node_peer;
+
 fn installation(dir: &Path) -> Installation {
-    fs::write(
-        dir.join("peer.mjs"),
-        include_str!("fixtures/acp-approvals.mjs"),
-    )
-    .unwrap();
-    #[cfg(windows)]
-    let path = {
-        let path = dir.join("peer.cmd");
-        fs::write(&path, r#"@node "%~dp0\peer.mjs" %*"#).unwrap();
-        path
-    };
-    #[cfg(unix)]
-    let path = {
-        use std::os::unix::fs::PermissionsExt;
-        let path = dir.join("peer");
-        fs::write(&path, "#!/bin/sh\nexec node ./peer.mjs \"$@\"\n").unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
-        path
-    };
-    Installation::executable(path, Some("2.191.3".into()))
+    node_peer::install(dir, include_str!("fixtures/acp-approvals.mjs"), "2.191.3")
 }
 
 async fn open(dir: &Path, policy: Option<ApprovalPolicy>, early: &str) -> Session {
@@ -522,4 +506,198 @@ async fn racing_answers_produce_one_wire_response_and_one_record() {
             .count(),
         1
     );
+}
+#[tokio::test]
+async fn grok_modes_and_session_metadata_do_not_bypass_explicit_approvals() {
+    for (policy, mode, expected) in [
+        (None, None, "always"),
+        (Some(ApprovalPolicy::Host), Some("default"), "once"),
+        (Some(ApprovalPolicy::Decline), Some("dontAsk"), "no"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let ins = node_peer::install(
+            dir.path(),
+            include_str!("fixtures/acp-approvals.mjs"),
+            "1.0.100",
+        );
+        let opts = SessionOptions {
+            approvals: policy,
+            launch_args: vec!["--flag".into(), "value".into()],
+            ..SessionOptions::new(dir.path())
+        };
+        let session = timeout(LIMIT, grok_runtime().session(&ins, opts))
+            .await
+            .unwrap()
+            .unwrap();
+        let read = |name: &str| {
+            serde_json::from_slice::<Value>(&fs::read(dir.path().join(name)).unwrap()).unwrap()
+        };
+        let args = read("args.json");
+        let meta = read("open.json")["_meta"].clone();
+        if let Some(mode) = mode {
+            assert_eq!(
+                args,
+                json!([
+                    "--permission-mode",
+                    mode,
+                    "agent",
+                    "--no-leader",
+                    "--flag",
+                    "value",
+                    "stdio"
+                ])
+            );
+            assert!(meta.get("yoloMode").is_none());
+        } else {
+            assert_eq!(
+                args,
+                json!([
+                    "agent",
+                    "--always-approve",
+                    "--no-leader",
+                    "--flag",
+                    "value",
+                    "stdio"
+                ])
+            );
+            assert_eq!(meta["yoloMode"], true);
+        }
+        assert_eq!(
+            session.features().approvals,
+            policy == Some(ApprovalPolicy::Host)
+        );
+        let request = start(&session, "normal").await;
+        if session.features().approvals {
+            assert_eq!(pending(&session).len(), 1);
+            assert!(matches!(
+                session
+                    .answer_approval(request.request_id().unwrap(), ApprovalDecision::AllowOnce)
+                    .await,
+                Answer::Answered { .. }
+            ));
+        }
+        wait(&session, ended).await;
+        let reply = read("answers.jsonl");
+        assert_eq!(reply["result"]["outcome"]["optionId"], expected);
+        assert!(pending(&session).is_empty());
+        session.dispose().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn grok_rejects_conflicting_launch_args_before_starting() {
+    let dir = tempfile::tempdir().unwrap();
+    let ins = Installation::executable(dir.path().join("must-not-spawn"), Some("1.0.100".into()));
+    for policy in [ApprovalPolicy::Host, ApprovalPolicy::Decline] {
+        for arg in [
+            "--always-approve",
+            "--yolo",
+            "--permission-mode=bypassPermissions",
+        ] {
+            let o = SessionOptions {
+                approvals: Some(policy),
+                launch_args: vec![arg.into()],
+                ..SessionOptions::new(dir.path())
+            };
+            assert!(
+                matches!(grok_runtime().session(&ins,o).await,Err(Error::UnsupportedOption{option,..}) if option=="launchArgs")
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn closed_stdout_withdraws_before_exit_and_blocks_answers_and_queued_controls() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = open(dir.path(), Some(ApprovalPolicy::Host), "").await;
+    let request = start(&s, "eof").await;
+    let id = request.request_id().unwrap();
+    let cancel = wait(&s, |r| withdrawn(r, id)).await;
+    assert!(
+        !s.records()
+            .iter()
+            .any(|r| matches!(r.response(), Some(ResponseBody::Exited { .. })))
+    );
+    let ((), queued) = timeout(LIMIT, async {
+        tokio::join!(
+            rejected(&s, id, ApprovalDecision::AllowOnce, Code::RuntimeExited),
+            s.queue("after stdout EOF")
+        )
+    })
+    .await
+    .unwrap();
+    let exit = wait(&s, |r| {
+        matches!(r.response(), Some(ResponseBody::Exited { .. }))
+    })
+    .await;
+    let queued = queued.unwrap();
+    assert_eq!(queued.code, Some(RejectionCode::RuntimeExited));
+    assert!(cancel.seq < exit.seq && exit.seq < queued.response.seq);
+    assert_eq!(s.records().iter().filter(|r| withdrawn(r, id)).count(), 1);
+    s.dispose().await.unwrap();
+}
+#[tokio::test]
+async fn prompt_and_compaction_results_keep_their_position_between_updates_in_one_write() {
+    for compact in [false, true] {
+        for mode in ["ok", "error"] {
+            let dir = tempfile::tempdir().unwrap();
+            let ins = node_peer::install(
+                dir.path(),
+                include_str!("fixtures/acp-approvals.mjs"),
+                "2.4.6",
+            );
+            let options = SessionOptions::new(dir.path()).env("ORDER", mode);
+            let s = opencode_runtime().session(&ins, options).await.unwrap();
+            if compact {
+                let out = s
+                    .compact(CompactionOptions {
+                        timeout: Some(LIMIT),
+                        ..Default::default()
+                    })
+                    .await
+                    .unwrap();
+                match (mode, out) {
+                    ("ok", CompactionOutcome::Unconfirmed { code, .. }) => {
+                        assert_eq!(code, "observation_failed")
+                    }
+                    ("error", CompactionOutcome::Failed { code, .. }) => {
+                        assert_eq!(code, "native_failed")
+                    }
+                    (_, other) => panic!("unexpected settlement: {other:?}"),
+                }
+            } else {
+                s.prompt(format!("order-{mode}"))
+                    .await
+                    .unwrap()
+                    .ensure_accepted()
+                    .unwrap();
+            }
+            wait(&s, |r| matches!(&r.record, Record::Frame{body} if body.native["update"]["content"]["text"]=="after")).await;
+            let frames: Vec<_> = s
+                .records()
+                .iter()
+                .filter_map(|r| match &r.record {
+                    Record::Frame { body } if body.ty == "agent_message_chunk" => Some(
+                        body.native["update"]["content"]["text"]
+                            .as_str()
+                            .unwrap()
+                            .to_owned(),
+                    ),
+                    Record::Frame { body } if body.ty.starts_with("session/prompt") => {
+                        assert_eq!(ended(r), !compact);
+                        assert_eq!(body.response_to.is_some(), compact);
+                        Some(body.ty.clone())
+                    }
+                    _ => None,
+                })
+                .collect();
+            let ty = if mode == "ok" {
+                "session/prompt"
+            } else {
+                "session/prompt/error"
+            };
+            assert_eq!(frames, ["before", ty, "after"]);
+            s.dispose().await.unwrap();
+        }
+    }
 }

@@ -278,6 +278,7 @@ impl Web {
                             .unwrap();
                     while let Some(message) = lines.recv().await {
                         match message {
+                            Message::OutputClosed => continue,
                             Message::Exit(exit) => {
                                 let why = exit.reason.unwrap_or_default().to_ascii_lowercase();
                                 if kap

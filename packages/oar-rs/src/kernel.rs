@@ -241,6 +241,7 @@ struct State {
     listeners: Vec<Weak<Listener>>,
     retention: Option<Retention>,
     exited: bool,
+    pending_exit: Option<tokio::sync::watch::Receiver<bool>>,
     released: bool,
     // A failed close can be retried, but controls must stay blocked between attempts.
     disposed: bool,
@@ -279,7 +280,10 @@ impl State {
                 Record::Response {
                     body: ResponseBody::Exited { .. },
                     ..
-                } => self.exited = true,
+                } => {
+                    self.exited = true;
+                    self.pending_exit = None;
+                }
                 Record::Response {
                     body: ResponseBody::Released { .. },
                     ..
@@ -377,6 +381,17 @@ impl SessionKernel {
     }
     pub fn placement(&self) -> Option<SessionPlacement> {
         self.0.state.lock().placement
+    }
+    // ACP can reach stdout EOF while its child is still running. Controls
+    // must see the final exit result, including those implemented by the host.
+    pub(crate) fn output_closed(&self, finished: tokio::sync::watch::Receiver<bool>) {
+        self.0.state.lock().pending_exit = Some(finished);
+    }
+    pub(crate) async fn sync_exit(&self) {
+        let pending = self.0.state.lock().pending_exit.clone();
+        if let Some(mut finished) = pending {
+            let _ = finished.wait_for(|done| *done).await;
+        }
     }
     pub fn unreachable(&self) -> Option<ResponseBody> {
         self.0.state.lock().blocked()

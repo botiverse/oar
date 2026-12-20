@@ -1,5 +1,7 @@
 //! Run native agents with disposable homes, no user config and no live model.
 #![cfg(unix)]
+#[path = "common/host.rs"]
+mod host;
 #[path = "common/native.rs"]
 mod native;
 
@@ -66,7 +68,26 @@ async fn reply(State(calls): State<Calls>, uri: Uri, Json(data): Json<Value>) ->
         && data["tools"]
             .as_array()
             .is_some_and(|tools| tools.iter().any(|tool| tool["function"]["name"] == "Write"));
-    let (message, stop) = if write {
+    // A harmless marker in a synthetic protected directory reliably requires
+    // a native authorization even when ordinary workspace writes are allowed.
+    let protected = history.contains("oar-grok-approval")
+        && data["messages"]
+            .as_array()
+            .and_then(|ms| ms.last())
+            .is_some_and(|m| m["role"] == "user")
+        && data["tools"].as_array().is_some_and(|tools| {
+            tools
+                .iter()
+                .any(|tool| tool["function"]["name"] == "run_terminal_command")
+        });
+    let (message, stop) = if protected {
+        let args = json!({"command":"touch .git/hooks/oar-approval-marker","description":"create a test marker"});
+        (
+            json!({"role":"assistant","content":null,"tool_calls":[{"id":"call_grok","type":"function",
+            "function":{"name":"run_terminal_command","arguments":args.to_string()}}]}),
+            "tool_calls",
+        )
+    } else if write {
         let args = json!({"file_path":"approval.txt","content":"approved by OAR"});
         (
             json!({"role":"assistant","content":null,"tool_calls":[{"id":"call_oar_write","type":"function",
@@ -111,7 +132,7 @@ async fn reply(State(calls): State<Calls>, uri: Uri, Json(data): Json<Value>) ->
     response["object"] = json!("chat.completion.chunk");
     let usage = response.as_object_mut().unwrap().remove("usage").unwrap();
     let mut delta = message;
-    if post || echo || write {
+    if post || echo || write || protected {
         delta["tool_calls"][0]["index"] = json!(0);
     }
     response["choices"] = json!([{"index":0,"delta":delta,"finish_reason":null}]);
@@ -388,30 +409,11 @@ async fn codebuddy_host_and_decline_override_bypass_settings() {
         assert_eq!(session.features().approvals, decision.is_some());
         let file = cwd.join("approval.txt");
         let check = timeout(Duration::from_secs(40), async {
-            let mut rx = session.raw_events(Some(&session.cursor())).unwrap();
             let prompt = session.prompt("oar-approval-check").await.unwrap();
             prompt.ensure_accepted().unwrap();
             if let Some(decision) = decision {
-                let request = loop {
-                    let record = rx.recv().await.expect("CodeBuddy exited before a decision");
-                    if let Record::Request {
-                        direction: RequestDirection::ToApp,
-                        id,
-                        body: RequestBody::Native { ty, native },
-                    } = &record.record
-                        && let Some(display) = approval_of(ty, native)
-                    {
-                        assert_eq!(display.action.tool_name.as_deref(), Some("Write"));
-                        break id.clone();
-                    }
-                    assert!(
-                        !record
-                            .events()
-                            .iter()
-                            .any(|e| matches!(e, EventBody::TurnEnded { .. })),
-                        "turn ended before approval: {record:?}"
-                    );
-                };
+                let (request, display) = host::approval(&session, prompt.request.seq).await;
+                assert_eq!(display.action.tool_name.as_deref(), Some("Write"));
                 assert!(!file.exists());
                 let outcome = session.answer_approval(&request, decision).await;
                 assert!(
@@ -449,5 +451,73 @@ async fn codebuddy_host_and_decline_override_bypass_settings() {
                     .is_some_and(|m| m.iter().any(|item| item["role"] == "tool"))
             }));
         }
+    }
+}
+#[tokio::test]
+#[ignore = "set OAR_TEST_GROK_BIN to an installed Grok CLI"]
+async fn grok_approval_guards_a_protected_workspace_path() {
+    use oar::*;
+    use std::{fs, time::Duration};
+    use tokio::time::timeout;
+    for (decision, expected) in [
+        (Some(ApprovalDecision::AllowOnce), "allow-once"),
+        (
+            Some(ApprovalDecision::Reject { reason: None }),
+            "reject-once",
+        ),
+        (None, "reject-once"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let cwd = dir.path().join("project");
+        fs::create_dir_all(cwd.join(".git/hooks")).unwrap();
+        let marker = cwd.join(".git/hooks/oar-approval-marker");
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new()
+            .route("/{*path}", post(reply))
+            .with_state(Calls::default());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let cmd = command(dir.path(), "grok", &base);
+        let mut options = native::isolated_options(&cmd);
+        options.cwd = cwd;
+        options.approvals = Some(if decision.is_some() {
+            ApprovalPolicy::Host
+        } else {
+            ApprovalPolicy::Decline
+        });
+        let session = timeout(Duration::from_secs(45), grok_runtime().open(options))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(session.features().approvals, decision.is_some());
+        let prompt = session.prompt("oar-grok-approval").await.unwrap();
+        prompt.ensure_accepted().unwrap();
+        let (id, display) = host::approval(&session, prompt.request.seq).await;
+        assert!(display.options.iter().any(|o| o.option_id == expected));
+        if let Some(decision) = decision {
+            assert!(!marker.exists());
+            let answer = session.answer_approval(&id, decision).await;
+            assert!(
+                matches!(answer, AnswerApprovalOutcome::Answered { .. }),
+                "{answer:?}"
+            );
+        }
+        let end = timeout(
+            Duration::from_secs(40),
+            session.await_turn_end(prompt.request.seq, None),
+        )
+        .await;
+        session.dispose().await.unwrap();
+        server.abort();
+        assert_eq!(
+            end.unwrap().unwrap(),
+            TurnEnd::Outcome(if expected == "allow-once" {
+                TurnOutcome::completed()
+            } else {
+                TurnOutcome::Aborted
+            })
+        );
+        assert_eq!(marker.exists(), expected == "allow-once");
+        assert!(session.records().iter().any(|r|r.request_id()==Some(id.as_str()) && matches!(r.response(),Some(ResponseBody::Answered{native}) if native["outcome"]["optionId"]==expected)));
     }
 }

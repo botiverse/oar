@@ -271,6 +271,7 @@ pub(crate) struct Exit {
 }
 pub(crate) enum Message {
     Line(String),
+    OutputClosed,
     Exit(Exit),
 }
 #[cfg(unix)]
@@ -394,7 +395,7 @@ impl Process {
                     line=lines.next(),if !eof=>match line{
                         Some(Ok(line))=>if !line.trim().is_empty()&&send.send(Message::Line(line)).is_err(){cancel.cancel()},
                         Some(Err(_))=>{failure=Some("invalid or oversized runtime frame".into());cancel.cancel()},
-                        None=>{eof=true;}
+                        None=>{eof=true;let _ = send.send(Message::OutputClosed);}
                     },
                     status=child.wait()=>break status,
                     _=tokio::time::sleep(Duration::from_millis(500)),if eof=>{failure=Some("runtime closed its output stream".into());cancel.cancel()}
