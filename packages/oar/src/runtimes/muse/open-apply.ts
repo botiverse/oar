@@ -4,7 +4,7 @@ import type { SessionOptions } from "../../contracts/session.js";
 import { SessionNotFoundError } from "../../contracts/session-not-found-error.js";
 import { asRecord } from "../../shared/json.js";
 import type { MspClient } from "./msp-client.js";
-import type { MuseOpenMethod, MuseOpenReadback } from "./options.js";
+import { museApprovalMode, type MuseOpenMethod, type MuseOpenReadback } from "./options.js";
 import { uuidv7 } from "./uuidv7.js";
 
 /** Translate MSP `session/start|resume|fork` failures into OAR's typed errors. */
@@ -40,10 +40,19 @@ export async function applyMuseOpenSettings(
   readback: MuseOpenReadback,
 ): Promise<void> {
   if (readback.needsApprovalSet) {
+    const mode = museApprovalMode(options);
+    if (mode === undefined) { throw new Error("Muse approval mode was requested without a mode"); }
     await client.request("session/setApprovalMode", {
       commandId: uuidv7(),
       sessionId,
-      mode: options.approvals === undefined ? "allowAll" : "ask",
+      mode,
+    });
+  }
+  if (readback.needsPermissionProfileSet) {
+    await client.request("session/setPermissionProfile", {
+      commandId: uuidv7(),
+      sessionId,
+      profileId: ":ask-me",
     });
   }
   if (readback.needsModelSet && options.model !== undefined) {

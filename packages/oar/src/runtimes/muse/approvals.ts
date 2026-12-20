@@ -22,24 +22,52 @@ function choiceOf(params: JsonRecord, inherit: boolean): string | undefined {
 }
 
 function uniqueChoice(params: JsonRecord, decision: string): string | undefined {
-  const choices = asRecordList(params.availableChoices)
-    .filter((choice) => choice.decision === decision && typeof choice.choiceId === "string" && choice.choiceId.trim() !== "")
-    .map((choice): string | undefined => typeof choice.choiceId === "string" ? choice.choiceId : undefined)
-    .filter((choice): choice is string => choice !== undefined);
-  return choices.length === 1 ? choices[0] : undefined;
+  const choices = asRecordList(params.availableChoices);
+  const ids = choices.map(choice => typeof choice.choiceId === "string" ? choice.choiceId : undefined)
+    .filter((choice): choice is string => choice !== undefined && choice.trim() !== "");
+  if (new Set(ids).size !== ids.length) { return undefined; }
+  const matches = choices.filter((choice) => choice.decision === decision
+    && typeof choice.choiceId === "string"
+    && choice.choiceId.trim() !== ""
+    && (choice.scope === undefined || choice.scope === "once"));
+  return matches.length === 1 && typeof matches[0]?.choiceId === "string" ? matches[0].choiceId : undefined;
 }
 
-function choiceForDecision(params: JsonRecord, decision: ApprovalDecision): string | undefined {
-  if (decision.kind === "allow_once") { return uniqueChoice(params, "approved"); }
-  if (decision.kind === "reject") { return uniqueChoice(params, "denied"); }
-  if (decision.kind === "cancel") { return uniqueChoice(params, "abort"); }
-  const matches = asRecordList(params.availableChoices).filter((choice) => choice.choiceId === decision.optionId);
-  return decision.optionId.trim() !== "" && matches.length === 1 ? decision.optionId : undefined;
+interface ChoiceSelection { readonly choiceId: string; readonly acceptsFeedback: boolean; }
+
+function choiceForDecision(params: JsonRecord, decision: ApprovalDecision): ChoiceSelection | undefined {
+  const choices = asRecordList(params.availableChoices);
+  const ids = choices.map(choice => typeof choice.choiceId === "string" ? choice.choiceId : undefined)
+    .filter((choice): choice is string => choice !== undefined && choice.trim() !== "");
+  if (new Set(ids).size !== ids.length) { return undefined; }
+  if (decision.kind === "allow_once") {
+    const choiceId = uniqueChoice(params, "approved");
+    if (choiceId === undefined) { return undefined; }
+    const choice = choices.find(candidate => candidate.choiceId === choiceId);
+    return { choiceId, acceptsFeedback: choice?.acceptsFeedback === true };
+  }
+  if (decision.kind === "reject") {
+    const choiceId = uniqueChoice(params, "denied") ?? uniqueChoice(params, "abort");
+    if (choiceId === undefined) { return undefined; }
+    const choice = choices.find(candidate => candidate.choiceId === choiceId);
+    return { choiceId, acceptsFeedback: choice?.acceptsFeedback === true };
+  }
+  if (decision.kind === "cancel") {
+    const choiceId = uniqueChoice(params, "abort");
+    if (choiceId === undefined) { return undefined; }
+    const choice = choices.find(candidate => candidate.choiceId === choiceId);
+    return { choiceId, acceptsFeedback: choice?.acceptsFeedback === true };
+  }
+  const matches = choices.filter((choice) => choice.choiceId === decision.optionId);
+  return decision.optionId.trim() !== "" && matches.length === 1 ? {
+    choiceId: decision.optionId,
+    acceptsFeedback: matches[0]?.acceptsFeedback === true,
+  } : undefined;
 }
 
 type MuseCommand = JsonRecord & { readonly method: string; readonly params: JsonRecord };
 
-function approvalCommand(sessionId: string, params: JsonRecord, choiceId: string): MuseCommand | null {
+function approvalCommand(sessionId: string, params: JsonRecord, selection: ChoiceSelection, feedback?: string): MuseCommand | null {
   const { approvalId } = params;
   const requirementId = asRecord(params.currentRequirementId);
   if (typeof approvalId !== "string" || approvalId.trim() === ""
@@ -54,12 +82,13 @@ function approvalCommand(sessionId: string, params: JsonRecord, choiceId: string
       sessionId,
       approvalId,
       requirementId,
-      choiceId,
+      choiceId: selection.choiceId,
+      ...(feedback !== undefined && selection.acceptsFeedback ? { feedback } : {}),
     },
   };
 }
 
-interface HeldApproval { readonly params: JsonRecord; busy: boolean; }
+interface HeldApproval { readonly params: JsonRecord; busy: boolean; commandId: string | undefined; }
 
 export interface MuseApprovalHostResult {
   readonly kind: "answered" | "rejected";
@@ -77,7 +106,7 @@ export interface MuseApprovals {
   readonly answer: (params: JsonRecord) => JsonRecord;
   readonly hold: (requestId: string, params: JsonRecord) => boolean;
   readonly answerHost: (requestId: string, decision: ApprovalDecision) => Promise<MuseApprovalHostResult>;
-  readonly resolved: (approvalId: string) => void;
+  readonly resolved: (params: JsonRecord | string) => readonly string[];
   readonly clear: () => void;
 }
 
@@ -97,10 +126,10 @@ export function createMuseApprovals(
   const pending = new Map<string, HeldApproval>();
   const autoPending = new Map<string, () => void>();
   const resolved = new Set<string>();
-  const cancel = (requestId: string, held: HeldApproval): void => {
+  const cancel = (requestId: string, held: HeldApproval, notify = true): void => {
     pending.delete(requestId);
     resolved.add(requestId);
-    options.cancelled?.(requestId, held.params);
+    if (notify) { options.cancelled?.(requestId, held.params); }
   };
   const cancelForApproval = (approvalId: string): void => {
     for (const [requestId, held] of pending) {
@@ -120,7 +149,7 @@ export function createMuseApprovals(
 
   function answer(params: JsonRecord): JsonRecord {
     const choiceId = choiceOf(params, inherit);
-    const command = choiceId === undefined ? null : approvalCommand(sessionId, params, choiceId);
+    const command = choiceId === undefined ? null : approvalCommand(sessionId, params, { choiceId, acceptsFeedback: false });
     if (command === null) {
       arm();
       return interrupt(params);
@@ -157,7 +186,7 @@ export function createMuseApprovals(
       const approvalId = params.approvalId;
       if (typeof approvalId === "string") { cancelForApproval(approvalId); }
       resolved.delete(requestId);
-      pending.set(requestId, { params, busy: false });
+      pending.set(requestId, { params, busy: false, commandId: undefined });
       return true;
     },
     answerHost: async (requestId, decision) => {
@@ -171,12 +200,20 @@ export function createMuseApprovals(
       if (held.busy) {
         return { kind: "rejected", code: "error", reason: "an approval answer is already in flight" };
       }
-      const choiceId = choiceForDecision(held.params, decision);
-      const command = choiceId === undefined ? null : approvalCommand(sessionId, held.params, choiceId);
+      const selection = choiceForDecision(held.params, decision);
+      const command = selection === undefined ? null : approvalCommand(
+        sessionId,
+        held.params,
+        selection,
+        decision.kind === "reject" && typeof decision.reason === "string" && decision.reason.trim() !== ""
+          ? decision.reason
+          : undefined,
+      );
       if (command === null) {
         return { kind: "rejected", code: "unsupported", reason: "the requested approval option is unavailable or ambiguous" };
       }
       held.busy = true;
+      held.commandId = typeof command.params.commandId === "string" ? command.params.commandId : undefined;
       try {
         const reply = await client.request(command.method, command.params);
         if (pending.get(requestId) !== held) {
@@ -194,13 +231,27 @@ export function createMuseApprovals(
         return { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
       }
     },
-    resolved(approvalId) {
+    resolved(paramsOrApprovalId) {
+      const approvalId = typeof paramsOrApprovalId === "string"
+        ? paramsOrApprovalId
+        : (typeof paramsOrApprovalId.approvalId === "string" ? paramsOrApprovalId.approvalId : undefined);
+      if (approvalId === undefined) { return []; }
+      const decidedByCommandId = typeof paramsOrApprovalId === "string"
+        ? undefined
+        : (typeof paramsOrApprovalId.decidedByCommandId === "string" ? paramsOrApprovalId.decidedByCommandId : undefined);
       const release = autoPending.get(approvalId);
       if (release !== undefined) {
         autoPending.delete(approvalId);
         release();
       }
-      cancelForApproval(approvalId);
+      const cancelled: string[] = [];
+      for (const [requestId, held] of pending) {
+        if (held.params.approvalId !== approvalId) { continue; }
+        if (decidedByCommandId !== undefined && held.commandId === decidedByCommandId) { continue; }
+        cancel(requestId, held, false);
+        cancelled.push(requestId);
+      }
+      return cancelled;
     },
     clear() {
       for (const [approvalId, release] of autoPending) {

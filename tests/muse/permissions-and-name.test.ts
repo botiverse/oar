@@ -166,7 +166,8 @@ test("Muse host approvals keep the native request pending until the host answers
     expect(await eventually(() => session.records().some(record => record.kind === "frame" && record.body.events.some(event => event.kind === "turn_ended")), 3000)).toBe(true);
     expect(await answerApproval?.(request?.kind === "request" ? request.id : "", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
   });
-  expect(wire.some(message => message?.method === "session/start" && asRecord(message.params)?.approvalMode === "ask")).toBe(true);
+  expect(wire.some(message => message?.method === "session/start" && asRecord(message.params)?.approvalMode === "promptUnmatched")).toBe(true);
+  expect(wire.some(message => message?.method === "session/start" && asRecord(message.params)?.permissionProfile === ":ask-me")).toBe(true);
   expect(wire.some(message => message?.method === "approval/decide" && asRecord(message.params)?.choiceId === "a")).toBe(true);
 });
 
@@ -205,27 +206,52 @@ test("Muse host shorthand decisions select only unique one-time choices", async 
   expect(client.request).toHaveBeenCalledTimes(2);
 });
 
-test("Muse decline approvals use ask mode and select a one-time denial", async () => {
+// oxlint-disable-next-line eslint/max-statements -- exercises both feedback branches of one approval handler.
+test("Muse reject falls back to one-time abort and sends feedback only when accepted", async () => {
+  const request = vi.fn<(method: string, params: JsonRecord) => Promise<JsonRecord>>().mockResolvedValue({ status: "accepted" });
+  const client = { request };
+  const handler = createMuseApprovals(client, source, false, () => () => {}, { host: true });
+  handler.hold("r-abort", {
+    ...pendingApproval,
+    availableChoices: [{ decision: "abort", choiceId: "abort", scope: "once", acceptsFeedback: true }],
+  });
+  expect(await handler.answerHost("r-abort", { kind: "reject", reason: "unsafe" })).toMatchObject({ kind: "answered" });
+  expect(client.request).toHaveBeenLastCalledWith("approval/decide", expect.objectContaining({ choiceId: "abort", feedback: "unsafe" }));
+  handler.hold("r-no-feedback", {
+    ...pendingApproval,
+    availableChoices: [{ decision: "abort", choiceId: "abort-2", scope: "once" }],
+  });
+  expect(await handler.answerHost("r-no-feedback", { kind: "reject", reason: "ignored" })).toMatchObject({ kind: "answered" });
+  const last = request.mock.lastCall?.[1];
+  expect(last).toBeDefined();
+  expect(last).not.toHaveProperty("feedback");
+});
+
+test("Muse decline approvals use denyUnmatched mode and select a one-time denial", async () => {
   const { wire } = await open({
     approvals: "decline",
     env: { FAKE_MUSE_APPROVAL: JSON.stringify({ availableChoices: [allow, deny] }) },
   }, async session => {
     expect(await promptAndWait(session, "needs approval", { timeoutMs: 3000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
   });
-  expect(wire.some(message => message?.method === "session/start" && asRecord(message.params)?.approvalMode === "ask")).toBe(true);
+  expect(wire.some(message => message?.method === "session/start" && asRecord(message.params)?.approvalMode === "denyUnmatched")).toBe(true);
+  expect(wire.some(message => message?.method === "session/start" && asRecord(message.params)?.permissionProfile === ":ask-me")).toBe(true);
   expect(wire.some(message => message?.method === "approval/decide" && asRecord(message.params)?.choiceId === "d")).toBe(true);
 });
 
 test.for([
   ["resume", { resume: source }],
   ["fork", { resume: source, fork: {} }],
-] as const)("Muse host approvals reapply ask mode on %s", async ([, options]) => {
+] as const)("Muse host approvals reapply promptUnmatched mode on %s", async ([, options]) => {
   const { wire } = await open({
     ...options,
     approvals: "host",
     env: { FAKE_MUSE_SESSION: JSON.stringify({ approvalMode: { mode: "allowAll" } }) },
   });
-  expect(wire.some(message => message?.method === "session/setApprovalMode" && asRecord(message.params)?.mode === "ask")).toBe(true);
+  expect(wire.some(message => message?.method === "session/setApprovalMode" && asRecord(message.params)?.mode === "promptUnmatched")).toBe(true);
+  if (options.fork !== undefined) {
+    expect(wire.some(message => message?.method === "session/setPermissionProfile" && asRecord(message.params)?.profileId === ":ask-me")).toBe(true);
+  }
 });
 
 test("approvalOf projects Muse MSP approval choices without changing native decision vocabulary", () => {
@@ -244,6 +270,13 @@ test("approvalOf projects Muse MSP approval choices without changing native deci
       { optionId: "d", kind: "denied" },
     ],
   });
+});
+
+test("approvalOf and app request text project non-shell Muse subjects", async () => {
+  expect(approvalOf("approval/request", {
+    subject: { kind: "network", protocol: "https", host: "example.test", port: 443 },
+    availableChoices: [allow],
+  })?.action.title).toBe("https://example.test:443");
 });
 
 test("the next requirement replaces the pending stage, and terminal acceptance lets a long turn continue", async () => {

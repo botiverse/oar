@@ -1,5 +1,6 @@
 import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
 import { claudeQuestion } from "../shared/user-question-prompt.js";
+import { approvalSubjectText } from "./approvals.js";
 
 /**
  * What a runtime→app request asks for, read off its `type`: the `type` of an
@@ -99,7 +100,7 @@ const TEXTS: ReadonlyMap<string, Texts> = new Map<string, Texts>([
   ["item/commandExecution/requestApproval", (body) => body.command],
   ["elicitation/create", (body) => body.message],
   ["session/request_permission", (body) => asRecord(body.toolCall)?.title],
-  ["approval/request", (body) => asRecord(body.subject)?.command ?? body.toolName],
+  ["approval/request", (body) => approvalSubjectText(body.subject) ?? body.toolName],
 ]);
 
 /**

@@ -7,7 +7,7 @@ import type {
 } from "../../contracts/session.js";
 import { carriesRefusal, emptyInputRefusal } from "../../shared/control-input.js";
 import type { LoadedImage } from "../../shared/input-images.js";
-import type { JsonRecord } from "../../shared/json.js";
+import { asRecord, type JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { MspClient } from "./msp-client.js";
 import type { MuseApprovals } from "./approvals.js";
@@ -109,17 +109,24 @@ export function handleMuseServerRequest(
     userInputHandler.onRequested(params, "userInput/request");
     return;
   }
-  const request = kernel.request("toApp", { kind: "native", type: method, native: params });
+  const origin = asRecord(params.subagentOrigin);
+  const childSessionId = typeof origin?.childSessionId === "string"
+    && origin.childSessionId.trim() !== ""
+    && origin.childSessionId !== kernel.sessionId
+    ? origin.childSessionId
+    : undefined;
+  const at = childSessionId === undefined ? undefined : { sessionId: childSessionId };
+  const request = kernel.request("toApp", { kind: "native", type: method, native: params }, at);
   if (method === "approval/request") {
     // This receipt only acknowledges presentation. The decision is a separate command.
     client.respond(id, { result: {} });
     if (!approvals.hold(request.id, params)) {
-      kernel.respond(request.id, { kind: "answered", native: approvals.answer(params) });
+      kernel.respond(request.id, { kind: "answered", native: approvals.answer(params) }, at);
     }
     return;
   }
   client.respond(id, { error: { code: -32_601, message: `OAR does not handle server request ${method}` } });
-  kernel.respond(request.id, { kind: "answered", native: { declined: true } });
+  kernel.respond(request.id, { kind: "answered", native: { declined: true } }, at);
 }
 
 /** Build the `withdraw` (`turn/unqueue`) RPC plan. */
