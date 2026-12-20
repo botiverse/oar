@@ -46,19 +46,30 @@ export const codexRefusedSessionOptions: RefusedSessionOptions = {
   nativeMemoryDefault: "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",
-  approvals: "Codex approval requests are not yet exposed through Session.answerApproval",
 };
+
+/** Approval routing for this open: explicit policies use a non-bypass reviewer and take precedence over nativePermissions inherit. */
+export function codexApprovalParams(options: SessionOptions): JsonRecord {
+  if (options.approvals !== undefined) { return { approvalPolicy: "on-request", approvalsReviewer: "user" }; }
+  if (options.nativePermissions === "inherit") { return {}; }
+  return { approvalPolicy: "never" };
+}
 
 const CODEX_SANDBOX_MODES = new Set(["read-only", "workspace-write", "danger-full-access"]);
 const CODEX_SANDBOX_CONFIG_KEY = /^(?:sandbox_mode|default_permissions|["'](?:sandbox_mode|default_permissions)["'])\s*=|^(?:permissions|["']permissions["'])\s*[.=]/u;
 
 /** Effective sandbox override for this Codex open (`"inherit"` leaves native configuration in charge). */
 export function codexLaunchSandboxMode(options: SessionOptions, env: Readonly<NodeJS.ProcessEnv> = process.env): string {
+  const effectiveEnv = options.env === undefined ? env : sessionEnvironment(options.env, env);
+  if (options.approvals !== undefined) {
+    // Explicit approval policies start non-bypass and take precedence over nativePermissions: "inherit".
+    // OAR_CODEX_SANDBOX may tighten to read-only, never widen to full access.
+    return environmentValue(effectiveEnv, "OAR_CODEX_SANDBOX") === "read-only" ? "read-only" : "workspace-write";
+  }
   // Default bypasses approvals and sandbox; nativePermissions: "inherit" wins per session over OAR_CODEX_SANDBOX.
   if (options.nativePermissions === "inherit") {
     return "inherit";
   }
-  const effectiveEnv = options.env === undefined ? env : sessionEnvironment(options.env, env);
   return environmentValue(effectiveEnv, "OAR_CODEX_SANDBOX") ?? "danger-full-access";
 }
 
@@ -69,7 +80,7 @@ function inlineConfigOverride(arg: string): string | undefined {
   return undefined;
 }
 
-function launchArgsOverrideSandbox(launchArgs: readonly string[] | undefined): boolean {
+export function codexLaunchArgsOverrideSandbox(launchArgs: readonly string[] | undefined): boolean {
   if (launchArgs === undefined) { return false; }
   for (let index = 0; index < launchArgs.length; index += 1) {
     const arg = launchArgs[index] ?? "";
@@ -91,9 +102,9 @@ function launchArgsOverrideSandbox(launchArgs: readonly string[] | undefined): b
 
 /** Codex thread/resume and thread/fork restore persisted rollout permissions ahead of CLI `-c sandbox_mode=...` unless the RPC sets `sandbox`. */
 export function codexResumeSandboxParams(options: SessionOptions, sandboxMode: string): JsonRecord {
-  return options.nativePermissions !== "inherit"
+  return (options.approvals !== undefined || options.nativePermissions !== "inherit")
     && CODEX_SANDBOX_MODES.has(sandboxMode)
-    && !launchArgsOverrideSandbox(options.launchArgs)
+    && !codexLaunchArgsOverrideSandbox(options.launchArgs)
     ? { sandbox: sandboxMode }
     : {};
 }

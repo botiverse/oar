@@ -3,14 +3,15 @@ import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { JsonRecord } from "../../shared/json.js";
 import type { NativeReply, UserQuestions } from "../../shared/user-questions.js";
 import type { AppServerClient } from "./app-server-client.js";
+import { CODEX_APPROVAL_METHODS, codexApprovalResult, type CodexApprovals, type NativeApprovalReply } from "./approvals.js";
 import { CODEX_QUESTION_METHOD, codexQuestionReply, type CodexSecretQuestions } from "./user-questions.js";
 
 const declined = "OAR has no way to answer this request";
 
 /**
  * Each decision request's own "no", from the app-server schema. Only a
- * question can be answered by a host, and only when it opted in
- * (SessionOptions.userQuestions); any other request left open would hang the turn.
+ * question or approval can be answered by a host, and only when it opted in
+ * (`SessionOptions.userQuestions` / `approvals`); any other request left open would hang the turn.
  */
 const nativeRefusals = new Map<string, JsonRecord>([
   ["item/commandExecution/requestApproval", { decision: "decline" }],
@@ -29,9 +30,27 @@ export function codexRequestReply(method: string): { readonly result: JsonRecord
   return result === undefined ? { error: { code: -32_601, message: `${declined}: ${method}` } } : { result };
 }
 
-/** Record a request codex sent, verbatim, then answer it and record the answer; a question the host answers stays open instead. */
-export function codexServerRequests(kernel: SessionKernel, client: AppServerClient, questions?: UserQuestions, secrets?: CodexSecretQuestions) {
+const stringField = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
+
+/** Record a request codex sent, verbatim, then answer it and record the answer; a question or approval the host answers stays open instead. */
+export function codexServerRequests(kernel: SessionKernel, client: AppServerClient, questions?: UserQuestions, secrets?: CodexSecretQuestions, approvals?: CodexApprovals) {
   return (id: string, method: string, params: JsonRecord): void => {
+    if (approvals !== undefined && CODEX_APPROVAL_METHODS.has(method)) {
+      const threadId = stringField(params.threadId);
+      const turnId = stringField(params.turnId);
+      kernel.request("toApp", { kind: "native", type: method, native: params }, {
+        id,
+        ...(threadId !== undefined && threadId !== kernel.sessionId ? { sessionId: threadId } : {}),
+        ...(turnId === undefined ? {} : { spanId: turnId }),
+      });
+      approvals.hold(id, params, (decision): NativeApprovalReply | null => {
+        const result = codexApprovalResult(method, params, decision);
+        if (result === null) { return null; }
+        const reply = { result };
+        return { send: () => { client.respond(id, reply); }, recorded: reply };
+      });
+      return;
+    }
     kernel.request("toApp", { kind: "native", type: method, native: params }, { id });
     const prompt = questions === undefined || method !== CODEX_QUESTION_METHOD ? null : userQuestionOf(method, params);
     if (questions !== undefined && prompt !== null) {

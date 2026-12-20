@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-lines -- The open-request and reply read-back policy share one module. */
 import { sessionCredentialRedactor } from "../../shared/credential-redactor.js";
 import { ModelConfirmationError } from "../../contracts/model-confirmation-error.js";
 import path from "node:path";
@@ -6,7 +7,7 @@ import { validateCodexToolDenials } from "./tool-denials.js";
 import type { McpServer, RuntimeEventBody, SessionOptions } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { checkMcpServerNames, givenMcpServers, isHttpMcpServer } from "../../shared/mcp-servers.js";
-import { checkCodexEphemeral, codexEphemeralRefusal, codexLaunchSandboxMode, codexRefusedSessionOptions, codexResumeSandboxParams } from "./options.js";
+import { checkCodexEphemeral, codexApprovalParams, codexEphemeralRefusal, codexLaunchArgsOverrideSandbox, codexLaunchSandboxMode, codexRefusedSessionOptions, codexResumeSandboxParams } from "./options.js";
 import { checkSessionName, refuseSessionOptions } from "../../shared/session-options.js";
 
 /*
@@ -101,7 +102,7 @@ export function codexThreadOpen(
   const modelParams = options.model === undefined ? {} : { model: options.model };
   const roots = workspaceRoots(options);
   const directoryParams = roots === null ? {} : { runtimeWorkspaceRoots: roots };
-  const approvalParams = options.nativePermissions === "inherit" ? {} : { approvalPolicy: "never" };
+  const approvalParams = codexApprovalParams(options);
   const ephemeralParams = options.ephemeral === true ? { ephemeral: true } : {};
   const resumeSandboxParams = codexResumeSandboxParams(options, sandboxMode);
   if (options.resume === undefined) {
@@ -214,6 +215,8 @@ function effortIn(record: JsonRecord | null): string | null {
  * level next (`resumeEffort`). Even a matching reply does not guarantee
  * that the provider will receive or accept the same level.
  */
+const reportedReplyValue = (value: unknown): string => (value === undefined ? "absent" : JSON.stringify(value));
+
 export function codexOpenReadback(
   method: CodexOpenMethod,
   options: SessionOptions,
@@ -232,6 +235,16 @@ export function codexOpenReadback(
   }
   const ephemeralRefusal = codexEphemeralRefusal(method, options, thread);
   if (ephemeralRefusal !== null) { return { events, refusal: ephemeralRefusal, resumeEffort: null }; }
+  if (options.approvals !== undefined && ("approvalPolicy" in reply || "approvalsReviewer" in reply || "sandbox" in reply)) {
+    const sandboxDanger = !codexLaunchArgsOverrideSandbox(options.launchArgs) && asRecord(reply.sandbox)?.type === "dangerFullAccess";
+    if (reply.approvalPolicy !== "on-request" || reply.approvalsReviewer !== "user" || sandboxDanger) {
+      return {
+        events,
+        refusal: `codex ${method} did not confirm approvalPolicy on-request with approvalsReviewer user (reported ${reportedReplyValue(reply.approvalPolicy)}/${reportedReplyValue(reply.approvalsReviewer)}${sandboxDanger ? " and sandbox dangerFullAccess" : ""})`,
+        resumeEffort: null,
+      };
+    }
+  }
   const roots = workspaceRoots(options);
   const reportedRoots = reply.runtimeWorkspaceRoots;
   if (roots !== null && (!Array.isArray(reportedRoots) || roots.some((root) => !reportedRoots.includes(root)))) {
