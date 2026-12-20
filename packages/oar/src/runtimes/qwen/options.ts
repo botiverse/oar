@@ -17,9 +17,13 @@ export const qwenRefusedSessionOptions: RefusedSessionOptions = {
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-  approvals: "This adapter has no verified non-bypass approval path for host control",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
 };
+
+/** Qwen's native `can_use_tool` callback is available from the first verified stream-json release. */
+export function qwenApprovalRefusal(version?: string): RefusedSessionOptions {
+  return semverAtLeast(version, "0.26.0") ? {} : { approvals: "Qwen host approvals need a verified installation of 0.26.0 or later" };
+}
 
 /** Qwen 0.26.0+ supports lowering native auto-memory defaults via QWEN_CODE_SYSTEM_DEFAULTS_PATH. */
 export function qwenNativeMemoryRefusal(version: string | undefined): Pick<RefusedSessionOptions, "nativeMemoryDefault"> {

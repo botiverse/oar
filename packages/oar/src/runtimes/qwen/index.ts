@@ -7,14 +7,14 @@ import { semverAtLeast, semverBelow } from "../../shared/semver.js";
 import { qwenInstallation } from "./installation.js";
 import { qwenCredentials } from "./credentials.js";
 import { qwenInstall, qwenInstallPlan } from "./install.js";
-import { qwenNativeMemoryRefusal, qwenRefusedSessionOptions } from "./options.js";
+import { qwenApprovalRefusal, qwenNativeMemoryRefusal, qwenRefusedSessionOptions } from "./options.js";
 
 export { createQwenProviderAuth, QwenProviderAuthError } from "./provider-auth.js";
 export type { QwenProvider, QwenProviderAuth, QwenProviderAuthOptions, QwenProviderAuthErrorKind, QwenProviderConnectOptions, QwenProviderConnectResult } from "./provider-auth.js";
 
 function qwenSessionCapabilities(installation: AvailableInstallation): SessionCapabilityDeclaration {
   const version = installation.via === "executable" ? installation.version : undefined;
-  const refusedSessionOptions = qwenNativeMemoryRefusal(version);
+  const refusedSessionOptions = { ...qwenNativeMemoryRefusal(version), ...qwenApprovalRefusal(version) };
   // 0.26.0: first release adding HTTP MCP (qwen.vendor.test.ts), context usage, and system-defaults memory toggle.
   if (installation.via === "executable" && semverAtLeast(version, "0.26.0")) {
     return {
