@@ -159,9 +159,9 @@ test("CodeBuddy gates aborted on data.category === cancelled, never bare -32002,
 
 test("CodeBuddy falls through to acpFailureOutcome on unrelated data or unknown categories and trims whitespace reasons", () => {
   expect(acpFailureOutcome(new RequestError(-32_603, "401 Unauthorized", { requestId: "req-1" }), [], codebuddyAcpProfile.failureOutcome))
-    .toEqual({ kind: "failed", failure: "auth", reason: "401 Unauthorized" });
+    .toEqual({ kind: "failed", failure: "auth", reason: "401 Unauthorized", fromText: true });
   expect(acpFailureOutcome(new RequestError(-32_603, "Overloaded", { category: "future_category" }), [], codebuddyAcpProfile.failureOutcome))
-    .toEqual({ kind: "failed", failure: "overloaded", reason: "Overloaded" });
+    .toEqual({ kind: "failed", failure: "overloaded", reason: "Overloaded", fromText: true });
   expect(acpFailureOutcome(new RequestError(-32_603, "   ", { category: "custom_model_auth", statusCode: 401, details: "401 Bad token" }), [], codebuddyAcpProfile.failureOutcome))
     .toEqual({ kind: "failed", failure: "auth", status: 401, reason: "401 Bad token" });
 });

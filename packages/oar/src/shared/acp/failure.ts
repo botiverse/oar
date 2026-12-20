@@ -96,5 +96,10 @@ export function acpFailureOutcome(error: unknown, turnFrames: readonly FrameBody
   if (rpcErrorCode(error) === AUTH_REQUIRED) {
     return { kind: "failed", reason, failure: "auth" };
   }
-  return reader?.(error, turnFrames, receivedAt) ?? { kind: "failed", reason, failure: classifyFailure(reason) };
+  const mapped = reader?.(error, turnFrames, receivedAt) ?? null;
+  if (mapped !== null) { return mapped; }
+  const failure = classifyFailure(reason);
+  return failure === "unknown"
+    ? { kind: "failed", reason, failure }
+    : { kind: "failed", reason, failure, fromText: true };
 }

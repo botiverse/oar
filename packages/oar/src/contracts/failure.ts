@@ -49,7 +49,10 @@ export type CredentialProblem = "missing" | "rejected";
  * `failure` before reading it. `reason` is the runtime's own words; `status`
  * the provider's HTTP status, where the runtime reports one.
  */
-export type FailedTurn =
+export type FailedTurn = {
+  /** The shared ACP prompt fallback inferred this class from prose. Absence makes no claim about other classifiers. */
+  readonly fromText?: true;
+} & (
   | {
     readonly kind: "failed";
     readonly failure: "auth";
@@ -83,4 +86,5 @@ export type FailedTurn =
     readonly failure: Exclude<FailureClass, "auth" | "quota">;
     readonly reason: string;
     readonly status?: number;
-  };
+  }
+);

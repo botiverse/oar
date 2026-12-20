@@ -1725,7 +1725,15 @@ documentation.
   advises not to retry either until the host changes the limit or schema.
 
 **`FailedTurn` fields.** Every failed turn carries `failure` and `reason`.
-Optional fields appear only when the runtime explicitly reports them:
+When the shared ACP prompt fallback infers a class from the error wording,
+it sets `fromText: true`. For example, OpenCode's `provider.rate-limit` and
+the words "Rate limit exceeded" alone both yield `rate_limited`. Only the
+latter carries the marker. A host can distinguish the two without parsing
+`reason`. The marker leaves `failureAdvice` unchanged. An unmatched fallback
+stays `unknown` without the marker. Its absence in other adapters or older
+records says nothing about how they classified a failure.
+
+The following optional fields reflect what the runtime explicitly reports:
 - `status`: the HTTP status code reported for the failure (any class).
 - `credential` (`"missing"` or `"rejected"`): only on `auth` when the runtime
   makes the distinction plain.

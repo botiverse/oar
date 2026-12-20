@@ -148,6 +148,15 @@ test.each([
   expect(acpFailureOutcome(error, [], opencodeFailureOutcome)).toMatchObject({ kind: "failed", failure });
 });
 
+test("ACP distinguishes a native rate limit from the same words alone", () => {
+  const reason = "Internal error: Rate limit exceeded";
+  const named = new RequestError(-32_603, reason, { errorName: "provider.rate-limit" });
+  const words = new RequestError(-32_603, reason);
+  const expected = { kind: "failed", reason, failure: "rate_limited" };
+  expect(acpFailureOutcome(named, [], opencodeFailureOutcome)).toEqual(expected);
+  expect(acpFailureOutcome(words, [], opencodeFailureOutcome)).toEqual({ ...expected, fromText: true });
+});
+
 // Anything the table does not name is left to the generic rules (its words).
 test.each([
   { name: "the provider explicitly reports context overflow", data: { service: "session", errorName: "provider.invalid-request" }, message: "Internal error: This model's maximum context length is 10000 tokens. However, your messages resulted in 18000 tokens. Please reduce the length of the messages.", failure: "input_too_large" },
@@ -169,7 +178,7 @@ test.each(["constructor", "toString", "__proto__"])("opencode: inherited name %s
   const reason = "Internal error: invalid x-api-key";
   const error = new RequestError(-32_603, reason, { errorName });
   expect(opencodeFailureOutcome(error, [])).toBeNull();
-  expect(acpFailureOutcome(error, [], opencodeFailureOutcome)).toEqual({ kind: "failed", reason, failure: "auth" });
+  expect(acpFailureOutcome(error, [], opencodeFailureOutcome)).toEqual({ kind: "failed", reason, failure: "auth", fromText: true });
 });
 
 test.each([-32_000, -32_602])("opencode: a known name does not override another RPC code %s", (code) => {
