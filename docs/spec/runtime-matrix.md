@@ -194,11 +194,35 @@ through an offered choice.
 
 | Runtime | `nativePermissions: "inherit"` |
 |---|---|
-| Codex | Omits `-c sandbox_mode=...`, `approvalPolicy`, and `sandbox` on `thread/start`, `thread/resume`, and `thread/fork` (winning over `OAR_CODEX_SANDBOX` in `SessionOptions.env` or `process.env` for that session). `thread/start` reads `sandbox_mode`, `approval_policy`, and `approvals_reviewer` from `CODEX_HOME/config.toml` (or `~/.codex/config.toml`); `thread/resume` and `thread/fork` follow Codex's native precedence (persisted rollout permissions before `config.toml`), so omission on a subsequent open is what restores OAR's bypass over a persisted restricted rollout (`read-only` or Windows `workspace-write`) by sending `sandbox` alongside `approvalPolicy: "never"`. Host `launchArgs` (such as `-c sandbox_mode=...`) suppress OAR's RPC `sandbox` override and take CLI precedence on `thread/start` (`thread/resume` restores persisted rollout profiles ahead of CLI `-c`). Requests routed to Codex's own reviewer (`guardian_subagent` / `auto_review`) settle natively; requests reaching OAR (such as `approvals_reviewer = "user"`) are recorded as `toApp` and immediately declined ([details](../runtimes/codex.md#tools-permissions-and-client-callbacks), [vendor test](../../sea-trial/vendor/codex-native-permissions.vendor.test.ts)). |
-| Muse Code | Omits `--disable-sandbox`, `--trust-workspace` and approval mode overrides on start, resume and fork. Muse can restore a saved `allowAll`. OAR selects only an explicit `denied` or `abort` decision. [MSP handling and fallback](../runtimes/muse.md#native-permissions). |
+| Codex | With `nativePermissions: "inherit"`, omits `-c sandbox_mode=...`, `approvalPolicy`, and `sandbox` on `thread/start`, `thread/resume`, and `thread/fork` (winning over `OAR_CODEX_SANDBOX` in `SessionOptions.env` or `process.env` for that session). `thread/start` reads `sandbox_mode`, `approval_policy`, and `approvals_reviewer` from `CODEX_HOME/config.toml` (or `~/.codex/config.toml`); `thread/resume` and `thread/fork` follow Codex's native precedence (persisted rollout permissions before `config.toml`), so omission on a subsequent open is what restores OAR's bypass over a persisted restricted rollout (`read-only` or Windows `workspace-write`) by sending `sandbox` alongside `approvalPolicy: "never"`. Host `launchArgs` (such as `-c sandbox_mode=...`) suppress OAR's RPC `sandbox` override and take CLI precedence on `thread/start` (`thread/resume` restores persisted rollout profiles ahead of CLI `-c`). Explicit `SessionOptions.approvals: "host"` or `"decline"` takes precedence over `inherit` and opens a verified non-bypass launch policy ([approvals](#host-approvals)). Requests routed to Codex's own reviewer (`guardian_subagent` / `auto_review`) settle natively; requests reaching OAR (such as `approvals_reviewer = "user"`) are recorded as `toApp` and immediately declined unless `SessionOptions.approvals: "host"` holds them ([details](../runtimes/codex.md#tools-permissions-and-client-callbacks), [vendor test](../../sea-trial/vendor/codex-native-permissions.vendor.test.ts)). |
+| Muse Code | With `nativePermissions: "inherit"`, omits `--disable-sandbox`, `--trust-workspace` and approval mode overrides on start, resume and fork, preserving the saved Muse policy, including `allowAll`. Explicit `approvals: "host"` or `"decline"` takes precedence and uses the human `:ask-me` profile. [MSP handling and fallback](../runtimes/muse.md#native-permissions). |
 | Other core runtimes and Pi Durable | Refused at open through `refusedSessionOptions.nativePermissions`. |
 | Community fx and oi | [fx](../runtimes/fx.md) omits `--permission-mode full-access` and [oi](../runtimes/oi.md) omits `--yolo`. For an [ACP permission request](https://agentclientprotocol.com/protocol/v1/tool-calls#requesting-permission) that reaches OAR, the session selects a unique, nonblank `reject_once` option ID or returns `cancelled`. It never saves a denial. |
 | Community Bub, Cybion, Dim, MiniMax Code, Morph and Mistral Vibe | Refused at open through `refusedSessionOptions.nativePermissions`. |
+
+## Host approvals
+
+`SessionOptions.approvals` controls a verified runtime approval channel. The
+option is supplied again on resume and fork and is never recorded as a grant.
+Omission preserves the adapter's existing unattended policy. With `"host"`, a
+`toApp` approval remains pending until `Session.answerApproval(requestId,
+decision)` chooses a current native option. `allow_once` and `reject` require
+one nonblank, unambiguous one-time allow or reject option. `cancel` uses the
+runtime's one-time cancellation outcome when it has one, such as ACP's
+`cancelled` outcome or Muse's `abort` choice. `option` accepts only one exact
+option ID from that request. Unsupported or ambiguous choices do not send a
+native response. Runtime withdrawal, turn closure, exit and disposal make
+later answers report `already_resolved`, `runtime_exited` or `disposed`.
+
+| Runtime | `approvals` |
+|---|---|
+| CodeBuddy (2.191.3 evidence) | `"host"` passes `--permission-mode default` and holds ACP `session/request_permission` (`allow_once` executes the tool and completes the turn; `reject` prevents execution and CodeBuddy ends `session/prompt` with `stopReason: "cancelled"`, yielding `aborted`). `"decline"` passes `--permission-mode dontAsk`, feeding a tool denial back to the model so the turn completes without executing the tool (and selects a unique `reject_once` option or `cancelled` if any permission request still reaches OAR). Both explicit `--permission-mode` flags take precedence over `permissionMode: bypassPermissions` in user or project `settings.json`. |
+| Muse Code (1.5.1 evidence) | `"host"` opens MSP with `approvalMode: "promptUnmatched"` and `permissionProfile: ":ask-me"`, then holds `approval/request` until `Session.answerApproval` sends the selected `approval/decide` choice. `allow_once` selects a unique one-time `approved` choice, `reject` selects a unique one-time `denied` choice or falls back to one-time `abort`, `cancel` selects one-time `abort`, and `option` requires an exact current choice ID. `"decline"` uses `approvalMode: "denyUnmatched"` and the same human profile. Native `approval/resolved` is recorded with cancellation when it settles an unanswered request, while turn closure, exit and disposal use a fallback withdrawal frame. |
+| Codex (0.177.4 evidence; verified on 0.179.0) | Both explicit values open `approvalPolicy: "on-request"` with `approvalsReviewer: "user"` and sandbox `workspace-write` (or `read-only` when `OAR_CODEX_SANDBOX=read-only`; other values cannot widen it) on start, resume and fork, taking precedence over `nativePermissions: "inherit"`; the open reply is read back for the policy, reviewer and sandbox. `"host"` holds `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` and `item/permissions/requestApproval` for `Session.answerApproval`: command/file `allow_once`→`accept` (when offered), `reject`→`decline`, `cancel`→`cancel` (when offered), `option`→one exact offered string decision; permissions `allow_once` grants the requested profile with `scope: "turn"`, `reject`/`cancel` answer an empty profile, and `option` is unsupported. `approvalOf` keeps Codex's native decision strings as `optionId` and `kind` without synthesized labels. Turn closure withdraws that turn's pending approvals on the `turn/completed` frame, and child-thread requests/responses carry the child `sessionId` and turn `spanId`. `"decline"` answers each request with the native refusal at once and exposes no `answerApproval`; omitted keeps `approvalPolicy: "never"` and full access. ([details](../runtimes/codex.md#approvals), [vendor](../../sea-trial/vendor/codex-approvals.vendor.test.ts), [unit](../../tests/codex/codex-approvals.test.ts)) |
+| Grok (1.0.112 evidence) | Both explicit values replace `--always-approve` and `_meta.yoloMode: true` with a top-level `--permission-mode` (`default` for `"host"`, `dontAsk` for `"decline"`) on `grok agent --no-leader stdio`; `launchArgs` may not include `--always-approve` or `--yolo`. `"host"` holds `session/request_permission` for `Session.answerApproval` (`allow_once`→`allow-once`, `reject`→`reject-once` which aborts the turn, `cancel`→ACP `cancelled`, `option`→one exact option ID); `"decline"` answers a unique `reject-once` (or `cancelled`) at once and exposes no `answerApproval`. Grok emits requests only for what its permission rules ask about, not every command. Omitted keeps `--always-approve` and the yolo session meta. ([details](../runtimes/grok.md#tools-mcp-and-permissions), [vendor](../../sea-trial/vendor/grok-approvals.vendor.test.ts), [unit](../../tests/grok/grok-approvals.test.ts)) |
+| Qwen Code (`>= 0.26.0` evidence on 0.26.5) | Both explicit values use native `--approval-mode default`, which is the only verified Qwen mode that emits `can_use_tool`. `"host"` holds the request for `Session.answerApproval` (`allow_once` or option `allow` sends `{ behavior: "allow", updatedInput }`, `reject` or option `deny` sends `{ behavior: "deny", message }`; `cancel` and unknown options are unsupported). `"decline"` sends a native deny immediately and exposes no `answerApproval`. Omitted keeps `--approval-mode yolo` and the existing automatic allow response. Qwen has no verified persistent approval choice. ([details](../runtimes/qwen.md), [vendor](../../sea-trial/vendor/qwen-approvals.vendor.test.ts), [unit](../../tests/qwen/approvals.test.ts)) |
+ | Claude Code (`>= 2.1.274` evidence on 2.1.346) | `"host"` passes `--permission-mode default` and `--permission-prompt-tool stdio`, then holds `can_use_tool` until `Session.answerApproval`. `allow_once` sends Claude's one-time `{ behavior: "allow", updatedInput }`; `reject` sends `{ behavior: "deny", message }`; `option` accepts the native behavior IDs `allow` or `deny`. Claude has no separate cancellation wire outcome, so `cancel` is rejected as unsupported. Standalone `"decline"` passes `--permission-mode dontAsk` and exposes no answer control. Combined with `userQuestions: "host"`, `"decline"` uses `--permission-mode default` so `AskUserQuestion` still reaches `Session.answerQuestion`, while other `can_use_tool` requests are declined. Native cancellation and turn closure withdraw pending requests. |
+| All other runtimes | Refused at open until a non-bypass request path and its lifecycle are verified in a vendor regression. |
 
 ## User questions
 
@@ -213,16 +237,16 @@ recorded. Evidence: [probe](../../experiments/user-questions-2026-11-25.md),
 
 | Runtime | `userQuestions: "host"` |
 |---|---|
-| Claude (`>= 2.1.274`) | Single choice, several choices and free text. Adds `--permission-prompt-tool stdio` and disallows `EnterPlanMode` and `ExitPlanMode`; every `can_use_tool` that is not `AskUserQuestion` is denied. Combines with `--permission-mode` `default`, `acceptEdits` or `plan` (omitting both bypass and `--permission-prompts none`); refused with `--permission-mode dontAsk` or `--permission-prompts` in `launchArgs`. |
+| Claude (`>= 2.1.274`) | Single choice, several choices and free text. Adds `--permission-prompt-tool stdio` and disallows `EnterPlanMode` and `ExitPlanMode`; every `can_use_tool` that is not `AskUserQuestion` is denied. Combines with `--permission-mode` `default`, `acceptEdits` or `plan` (omitting both bypass and `--permission-prompts none`). With `approvals: "decline"`, OAR selects `default` so questions remain routable while non-question approvals are denied. A standalone `--permission-mode dontAsk` or any `--permission-prompts` value in `launchArgs` is refused. |
 | Codex (`>= 0.107.0`) | Single choice and free text; several selected options are rejected `unsupported`. Sets `features.default_mode_request_user_input=true`, which Codex marks under development. |
 | Muse Code | Enables MSP `userInputDialogs`. The host answers or cancels a dialog by its request ID through [the question handler](../../packages/oar/src/runtimes/muse/user-questions.ts). |
 | All other runtimes, and older or unreported versions | Refused at open (`refusedSessionOptions.userQuestions`). |
 
 ## Session controls
 
-`prompt`, `queue` and `abort` are on every session. `steer`, `withdraw` and `stopTask`
-are members a session may lack: a control the runtime cannot do is an
-absent member, never a request that is always rejected
+`prompt`, `queue` and `abort` are on every session. `steer`, `withdraw`,
+`stopTask` and `configure` are members a session may lack: a control the
+runtime cannot do is an absent member, never a request that is always rejected
 ([record stream](record-stream.md#the-rules)). Where `queue.durable` is
 false, the adapter holds queued input in this process; a synchronous observer
 of a `prompt` request that reentrantly calls `queue` places the queued entry
@@ -250,6 +274,12 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 | antigravity (CLI ACP) | yes | yes | no |
 | opencode v1 (ACP) | yes: a plain prompt RPC mid-turn, which joins the running loop at its next step; both prompts are answered at idle | yes | no |
 | opencode v2 (ACP) | yes where `initialize` advertises `_meta.steering.supported` (2.2.7 and later): `_session/steering`, `injected` is accepted into the running turn, `promptRequired` is `no_active_turn` ([mapping](../runtimes/opencode.md#v2-session-behavior); verified natively on 2.3.0, including that abort keeps an accepted steer and slash commands steer as text). Otherwise absent: concurrent native prompts are refused; `steerOrQueue` and `deliver` use the host queue | yes | no |
+
+`configure` is present only where a runtime exposes a verified between-turn
+setter: currently Codex `>= 0.133.0`
+([mapping](../runtimes/codex.md#live-configuration),
+[contract](configure.md)). It is absent on older or unreported Codex versions
+and on every other runtime.
 
 For ACP runtimes with `steer` (Grok, Devin, Antigravity, OpenCode v1 and v2), OAR
 rechecks the original active turn after startup waits and at SDK dispatch.
@@ -1115,7 +1145,7 @@ reading the message.
 
 `Runtime.refusedSessionOptions` declares, before any session opens, the
 `SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer; `resumeCwdPageTimeoutMs`: any supplied value), each with that reason. The adapter checks the same map, so
+non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `approvals`: `"host"` or `"decline"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer; `resumeCwdPageTimeoutMs`: any supplied value), each with that reason. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even

@@ -47,6 +47,22 @@ output to the child. Selecting `reject_once` closed the tool call as
 `failed`. The root prompt returned `end_turn` in both cases.
 [Native permission forwarding change](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.16).
 
+`SessionOptions.approvals` remains refused. [env] On Linux x64 with agy 1.6.1
+and a local Gemini provider (2026-12-20), omitting
+`--dangerously-skip-permissions` under the default `request-review` preset
+emitted `session/request_permission` (`allow` / `deny`) for `run_command`;
+selecting `allow`, `deny` or ACP `cancelled` all ended the root prompt with
+`end_turn`, and `session/cancel` aborted the pending request. However, when
+`<gemini-directory>/antigravity-cli/settings.json` set `"toolPermission":
+"always-proceed"` (the CLI's Turbo preset, stored in the same profile directory
+as native login and saved conversations), `agy acp --process-per-session`
+executed `run_command` with no `session/request_permission` while `session/new`
+still reported `modes.currentModeId: "default"`. Top-level `agy --settings ...
+acp --process-per-session` was accepted by the outer flag parser without error
+but ignored by ACP session workers. `approvals` stays refused until `agy acp`
+provides a per-session non-bypass switch or an authoritative ACP readback of
+the effective `toolPermission` policy.
+
 ## High-level mapping to OAR
 
 OAR exposes an ordered record stream per Session. ACP messages are retained
@@ -234,9 +250,9 @@ const first = await antigravityRuntime.session(installation, options);
 const resumed = await antigravityRuntime.session(installation, { ...options, resume: first.id });
 ```
 
-The native resume ignores a different supplied `cwd` and keeps the saved
-working directory. Before any resume/load request, OAR requires a native
-`session/list` entry with a non-empty saved cwd equal to the requested cwd.
+OAR checks the saved directory before sending a resume or load request.
+It requires a native `session/list` entry with a non-empty saved cwd equal
+to the requested cwd.
 A different or unconfirmed directory gives `ResumeCwdError`, extending
 `UnsupportedOptionError` on `cwd` with a typed [reason](resume-cwd.md).
 Missing listing capability, an incomplete listing and an unlisted id all
@@ -244,6 +260,14 @@ refuse construction rather than silently opening elsewhere
 ([resume-cwd contract](resume-cwd.md)). A listing transport/authentication
 failure retains its existing error classification and prevents resume;
 authentication failure does not mean the saved directory is unusable.
+
+The native command directory can differ from the listed directory. On
+Linux x64 with agy 1.6.1, a session saved in A and reopened in B via
+`session/resume` or `session/load` ran `pwd` in B. The model also saw B.
+On 1.6.0 the shell and the model both used A. A new process still listed A
+after the turn on both versions. The
+[version comparison](../../experiments/runtime-version-checks/2026-12-19.md#what-changes-on-resume)
+uses a local Gemini provider. OAR still refuses the move.
 
 The agy process reading the session determines how to interpret `session/list`.
 OAR uses the current ACP connection's `initialize.agentInfo.version`, including
@@ -865,7 +889,7 @@ never rewrites the host process environment.
 The [migration report](../../experiments/antigravity-cli-acp-2026-11-05.md)
 links repeatable native controls and the runtime-specific vendor tests.
 The local behavior suite covers prompt, steer, queue, cancellation, resume,
-models, images and disposal as applicable. Required CI (`ci.yml`) installs the pinned CLI 1.5.25 archive on Linux,
+models, images and disposal as applicable. Required CI (`ci.yml`) installs the pinned CLI 1.6.1 archive on Linux,
 verifies its SHA-512, and runs the behavior and vendor suites with an isolated
 home and local provider; daily `platform-matrix.yml` runs the same install and
 suites on macOS and Windows.

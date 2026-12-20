@@ -1,5 +1,6 @@
 import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
 import { claudeQuestion } from "../shared/user-question-prompt.js";
+import { approvalSubjectText } from "./approvals.js";
 
 /**
  * What a runtime→app request asks for, read off its `type`: the `type` of an
@@ -34,6 +35,7 @@ export type AppRequestKind = "approval" | "question" | "service" | "unknown";
  *   through the v1 APIs, which OAR does not use.
  * - claude: the `control_request` subtypes claude 2.1.288 sends its host,
  *   recorded under the subtype (claude/projection.ts).
+ * - muse: MSP `approval/request` messages from `muse serve`.
  * - morph (community): the approval a task waits on (community/morph/tracker.ts).
  */
 const KINDS: ReadonlyMap<string, AppRequestKind> = new Map<string, AppRequestKind>([
@@ -57,6 +59,7 @@ const KINDS: ReadonlyMap<string, AppRequestKind> = new Map<string, AppRequestKin
   ["elicitation", "question"],
 
   ["approval", "approval"],
+  ["approval/request", "approval"],
 ]);
 
 /**
@@ -94,9 +97,12 @@ const TEXTS: ReadonlyMap<string, Texts> = new Map<string, Texts>([
   ["can_use_tool", (body) => asRecord(body.request)?.tool_name],
   ["mcpServer/elicitation/request", (body) => body.message],
   ["item/tool/requestUserInput", (body) => questionTexts(body)],
-  ["item/commandExecution/requestApproval", (body) => body.command],
+  ["item/commandExecution/requestApproval", (body) => text(body.command) ?? body.reason],
+  ["item/fileChange/requestApproval", (body) => text(body.reason) ?? body.grantRoot],
+  ["item/permissions/requestApproval", (body) => body.reason],
   ["elicitation/create", (body) => body.message],
   ["session/request_permission", (body) => asRecord(body.toolCall)?.title],
+  ["approval/request", (body) => approvalSubjectText(body.subject) ?? body.toolName],
 ]);
 
 /**

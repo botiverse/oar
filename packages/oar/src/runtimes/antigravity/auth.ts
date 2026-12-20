@@ -61,12 +61,16 @@ async function runAntigravityLogin(installation: AvailableInstallation, command:
   assertPositiveTimerMs(timeoutMs);
   const secrets = new LoginSecrets();
   const interactionFailure = Promise.withResolvers<Ending>();
+  const promptAbort = new AbortController();
+  const abortPrompt = (): void => { promptAbort.abort(); };
   const flow: { urlSent: boolean; asked: boolean; settled: boolean; lastLine: string | undefined } = { urlSent: false, asked: false, settled: false, lastLine: undefined };
   /** Read after a wait: the login may have ended while the caller answered. */
-  const ended = (): boolean => flow.settled;
+  const ended = (): boolean => flow.settled || interaction.signal?.aborted === true || promptAbort.signal.aborted;
   let child: LoginProcess | null = null;
   const interactionFailed = (error: unknown): void => {
+    if (ended()) { return; }
     flow.settled = true;
+    promptAbort.abort();
     interactionFailure.resolve({ kind: "interaction_failed", message: errorMessage(error) });
   };
   const ask = async (): Promise<void> => {
@@ -74,9 +78,13 @@ async function runAntigravityLogin(installation: AvailableInstallation, command:
     flow.asked = true;
     let answer = "";
     try {
-      answer = await interaction.prompt({ kind: "manual_code", message: "Paste the authorization code, or the full URL of the page you land on after signing in" });
+      answer = await interaction.prompt({
+        kind: "manual_code",
+        message: "Paste the authorization code, or the full URL of the page you land on after signing in",
+        signal: promptAbort.signal,
+      });
     } catch (error) {
-      if (interaction.signal?.aborted !== true) { interactionFailed(error); }
+      if (!ended()) { interactionFailed(error); }
       return;
     }
     const code = answer.trim();
@@ -93,7 +101,7 @@ async function runAntigravityLogin(installation: AvailableInstallation, command:
     child = spawnLoginProcess(command, ["acp", "--login", ...antigravityStateArgs(env)], env, {
       onLine(line) {
         const url = URL_LINE.exec(line)?.[1];
-        if (url !== undefined && !flow.urlSent) {
+        if (url !== undefined && !flow.urlSent && !ended()) {
           flow.urlSent = true;
           try {
             interaction.onEvent({ kind: "auth_url", url, instructions: "Open this URL and sign in with Google, then paste the code the page shows (or its full address)." });
@@ -108,6 +116,8 @@ async function runAntigravityLogin(installation: AvailableInstallation, command:
   } catch (error) {
     return { kind: "failed", reason: "process_failed", detail: secrets.line(errorMessage(error)) };
   }
+  interaction.signal?.addEventListener("abort", abortPrompt, { once: true });
+  if (interaction.signal?.aborted === true) { promptAbort.abort(); }
   const bounds = loginBounds(interaction.signal, timeoutMs);
   try {
     const ending = await Promise.race([
@@ -118,6 +128,7 @@ async function runAntigravityLogin(installation: AvailableInstallation, command:
       interactionFailure.promise,
     ]);
     flow.settled = true;
+    promptAbort.abort();
     if (ending.kind === "stop") { child.stop(); await child.exited; return stoppedResult(ending.stop, timeoutMs); }
     if (ending.kind === "interaction_failed") { child.stop(); await child.exited; return { kind: "failed", reason: "interaction_failed", detail: secrets.line(ending.message) }; }
     const { exit } = ending;
@@ -127,6 +138,8 @@ async function runAntigravityLogin(installation: AvailableInstallation, command:
     return { kind: "failed", reason: exit.exitCode === 1 && flow.lastLine !== undefined ? "rejected" : "process_failed", detail: flow.lastLine === undefined ? `agy acp --login exited with ${how}` : secrets.line(flow.lastLine) };
   } finally {
     flow.settled = true;
+    promptAbort.abort();
+    interaction.signal?.removeEventListener("abort", abortPrompt);
     bounds.dispose();
   }
 }

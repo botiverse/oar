@@ -46,7 +46,7 @@ export interface AcpSessionProfile extends AcpDerivedSessionHooks, AcpSteerReque
   /** Only initialize; default 60 seconds, independent of requestTimeoutMs. */
   readonly initializeTimeoutMs?: number;
   /** Isolated process startup only. Returns an idempotent release for initialize, exit or failed open. */
-  readonly acquireStartup?: (options: SessionOptions, timeoutMs: number) => Promise<() => void>;
+  readonly acquireStartup?: (options: SessionOptions, timeoutMs: number, signal?: AbortSignal) => Promise<() => void>;
   readonly maxInputBytes?: number; // OAR's bound on one input's UTF-8 bytes, for a runtime seen to cut long input silently: longer ones are refused (`unsupported`, `input_too_large`)
   /** Only session/new and session/resume, when native startup work needs a larger bound. */
   readonly sessionStartTimeoutMs?: number;
@@ -151,6 +151,8 @@ export type AcpNativeTurnReport =
   | { readonly kind: "ended"; readonly promptId: string; readonly outcome: TurnOutcome; readonly key?: string };
 
 export interface AcpNativeTurns {
+  /** Whether a differently named native completion identifies the running turn. */
+  readonly isEndAlias?: (runningId: string, endedId: string) => boolean;
   /** Prompt-level fields naming one OAR prompt (merged into `_meta`). */
   readonly promptMeta: (promptId: string) => JsonRecord;
   /** Read a live root notification; replays and other sessions never reach this. */

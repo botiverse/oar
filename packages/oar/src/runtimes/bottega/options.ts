@@ -23,6 +23,7 @@ export const bottegaRefusedSessionOptions: RefusedSessionOptions = {
   ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "bottega asks no approvals and has no permission or sandbox settings for a session to inherit",
+  approvals: "This adapter has no verified non-bypass approval path for host control",
   modelRequests: "bottega serve reports no provider request; this adapter has none to keep",
   userQuestions: "bottega's agent asks through the conversation, not a question a host answers",
 };

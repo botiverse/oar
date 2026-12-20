@@ -3,8 +3,10 @@
 Local probes, 2026-09-29: claude 2.1.284, codex-cli 0.155.1, grok 1.0.41,
 kimi 2.0.0, pi SDK 0.84.2. Reproduction:
 [experiments/effort-channels.ts](../../experiments/effort-channels.ts). These
-are native facts for a later `Session.configure` design; nothing here is
-implemented.
+are native facts for `Session.configure`; Codex's between-turn slice is
+implemented in `packages/oar/src/runtimes/codex/configure.ts` (see
+[configure](../spec/configure.md) and
+[codex](../runtimes/codex.md#live-configuration)).
 
 **The question.** Which native surface changes the model and/or reasoning
 effort of a *running* session between turns without restarting the runtime

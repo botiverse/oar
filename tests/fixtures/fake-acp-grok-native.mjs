@@ -107,12 +107,13 @@ function grokNativePrompt(message, { send, result }) {
     return;
   }
   finish(send, result);
-  if (text === "wake") {
+  if (text === "wake" || text === "remote-wake") {
     setTimeout(() => {
-      queueChanged(send, "subagent-completed-child");
+      const wakeId = text === "remote-wake" ? "remote-turn-123" : "subagent-completed-child";
+      queueChanged(send, wakeId);
       chunk(send, "woke");
       // Held open until the test interjects or a later wake-end request arrives.
-      running = { id: null, promptId: "subagent-completed-child", own: true };
+      running = { id: null, promptId: wakeId, own: true };
     }, 20);
   }
 }
@@ -131,6 +132,12 @@ function grokNativeInterject(message, { send, result }) {
   if (running.own === true) {
     const current = running;
     running = null;
+    // Unified Grok reports a background wake under a different completion id.
+    if (current.promptId === "remote-turn-123") {
+      vendor(send, { sessionUpdate: "turn_completed", prompt_id: "task-completed-bg-bash-call#123", stop_reason: "end_turn", usage });
+      queueChanged(send, null);
+      return;
+    }
     queueChanged(send, null);
     send({ jsonrpc: "2.0", method: "_x.ai/session_notification", params: { sessionId: SESSION, _meta: { eventId: `own-${current.promptId}` }, update: { sessionUpdate: "turn_completed", prompt_id: current.promptId, stop_reason: "end_turn", usage } } });
     return;

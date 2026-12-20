@@ -1,0 +1,102 @@
+{
+  "runtime": "CodeBuddy",
+  "version": "2.191.3",
+  "date": "2026-12-18",
+  "provider": "loopback OpenAI-compatible fixture",
+  "accountUsed": false,
+  "isolatedConfigDirectory": true,
+  "inheritedAuthTokenCleared": true,
+  "cases": [
+    {
+      "mode": "default",
+      "permissionRequests": 1,
+      "optionKinds": [
+        "allow_always",
+        "allow_once",
+        "reject_once"
+      ],
+      "firstStop": [
+        "cancelled"
+      ],
+      "secondStop": [],
+      "filesCreated": 0,
+      "sameSession": null,
+      "observation": "request cancelled"
+    },
+    {
+      "mode": "dontAsk",
+      "permissionRequests": 0,
+      "optionKinds": [],
+      "firstStop": [
+        "end_turn"
+      ],
+      "secondStop": [],
+      "filesCreated": 0,
+      "sameSession": null,
+      "observation": "no request, denied"
+    },
+    {
+      "mode": "bypassPermissions",
+      "permissionRequests": 0,
+      "optionKinds": [],
+      "firstStop": [
+        "end_turn"
+      ],
+      "secondStop": [],
+      "filesCreated": 1,
+      "sameSession": null,
+      "observation": "no request, completed"
+    },
+    {
+      "mode": "grant",
+      "permissionRequests": 1,
+      "optionKinds": [
+        "allow_always",
+        "allow_once",
+        "reject_once"
+      ],
+      "firstStop": [
+        "end_turn",
+        "end_turn"
+      ],
+      "secondStop": [],
+      "filesCreated": 2,
+      "sameSession": null,
+      "observation": "one allow_always request reused in same session"
+    },
+    {
+      "mode": "resume",
+      "permissionRequests": 2,
+      "optionKinds": [
+        "allow_always",
+        "allow_once",
+        "reject_once"
+      ],
+      "firstStop": [
+        "end_turn"
+      ],
+      "secondStop": [
+        "end_turn"
+      ],
+      "filesCreated": 2,
+      "sameSession": true,
+      "observation": "fresh process emitted a second request after session/load"
+    },
+    {
+      "mode": "settings-precedence",
+      "permissionRequests": 1,
+      "optionKinds": [
+        "allow_always",
+        "allow_once",
+        "reject_once"
+      ],
+      "firstStop": [
+        "cancelled"
+      ],
+      "secondStop": [],
+      "filesCreated": 0,
+      "sameSession": null,
+      "observation": "explicit --permission-mode default overrides user and project bypassPermissions settings"
+    }
+  ]
+}

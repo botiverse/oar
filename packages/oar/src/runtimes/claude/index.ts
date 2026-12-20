@@ -1,4 +1,4 @@
-import { claudeModelRequestRefusal, claudeRefusedSessionOptions } from "./options.js";
+import { claudeApprovalRefusal, claudeModelRequestRefusal, claudeRefusedSessionOptions } from "./options.js";
 /* oxlint-disable import/max-dependencies -- The runtime declaration imports one module per capability. */
 import { semverAtLeast } from "../../shared/semver.js";
 import { runtimeBrands } from "../../brands.js";
@@ -29,6 +29,7 @@ export const claudeRuntime = defineRedactedRuntime({
     refusedSessionOptions: {
       ...claudeModelRequestRefusal(installation.via === "executable" ? installation.version : undefined),
       ...claudeUserQuestionRefusal(installation.via === "executable" ? installation.version : undefined),
+      ...claudeApprovalRefusal(installation.via === "executable" ? installation.version : undefined),
     },
     steer: true, images: true, contextUsage: { tokens: true, contextWindow: true }, mcpTransports: ["stdio", "http"], stopTask: true,
   }),

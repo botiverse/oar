@@ -8,6 +8,10 @@ import { bottegaInstallation, BOTTEGA_PACKAGE } from "./installation.js";
 export const bottegaInstallMethod: NpmInstallMethod = {
   packageName: BOTTEGA_PACKAGE,
   source: "https://www.npmjs.com/package/@botiverse/bottega",
+  nodePolicy: {
+    lines: [{ min: "24.0.0" }],
+    required: ">=24.0.0",
+  },
 };
 
 export const bottegaInstallPlan = npmInstallPlan(bottegaInstallMethod);

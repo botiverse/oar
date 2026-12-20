@@ -1,4 +1,4 @@
-/* oxlint-disable import/max-dependencies -- Session assembly wires the environment, process, terminal host, recorder and control machinery. */
+/* oxlint-disable import/max-dependencies, max-lines -- Session assembly wires the environment, process, terminal host, recorder and control machinery. */
 import type { SessionCleanup } from "../../contracts/placement.js";
 import { appendCleanupFailure, cleanupFailureReason } from "../executable/process-cleanup.js";
 import { reportedStderr } from "../executable/reported-stderr.js";
@@ -75,6 +75,7 @@ export function acpSession(profile: AcpSessionProfile): StartSession {
         recorder.step(step.method, step.response);
       }, { ...state, steps: openSteps(context) }, initializeStartedAt).catch(async (error: unknown) => {
         releaseStartup?.();
+        state.approvalState.clear();
         runtime.kill();
         await runtime.exited;
         await terminalHost.dispose();
@@ -108,12 +109,13 @@ export function finishAcpSession(
 ): Session {
   const { terminalHost, recorder, usageGate, tokenUsage, nativeTurns } = sessionState;
   const kernel = credentials.kernel(opened.sessionId, shared?.redact);
+  const approvals = options.approvals === "host" ? sessionState.approvalState.bind(kernel) : undefined;
 
   const capabilities = { ...profile.capabilities, images: profile.capabilities.images ?? acpTakesImages(opened.initialized) };
   const ownership = shared;
   let compaction: ReturnType<typeof manualCompaction> | null = null;
   const promptUsage = (response: JsonRecord): RuntimeEventBody | null => tokenUsage.prompt(response, opened.initialized);
-  const turns = createAcpTurns({ operationBusy: () => compaction?.busy() === true, kernel, runtime, profile, usageGate, capabilities, promptMeta: profile.promptMeta?.(options), promptUsage,
+  const turns = createAcpTurns({ operationBusy: () => compaction?.busy() === true, onTurnClose: () => { approvals?.clear(); }, kernel, runtime, profile, usageGate, capabilities, promptMeta: profile.promptMeta?.(options), promptUsage,
     ...(nativeTurns === undefined ? {} : { native: { promptParams: (inputId: string | undefined): JsonRecord => ({ _meta: nativeTurns.name(inputId) }), afterClose: nativeTurns.afterOarTurn } }),
     ...(ownership === undefined ? {} : { fallback: async (request: RequestRecord): Promise<void> => { ownership.stopRequests(); await lifecycle?.abortFallback(request); } }),
   });
@@ -156,11 +158,12 @@ export function finishAcpSession(
     catch (error) { kernel.respond("", { kind: "cleanup", result: { kind: "failed", reason: error instanceof Error ? error.message : String(error) } }); }
   };
   const observedLease = ownership === undefined ? undefined : { ...ownership.lease, onExit: (listener: (code: number | null) => void): (() => void) => ownership.lease.onExit((code) => {
-    listener(code); turns.onExit(); void disposeTerminals();
+    listener(code); approvals?.clear(); turns.onExit(); void disposeTerminals();
   }) };
   const lifecycle = observedLease === undefined || ownership === undefined ? undefined : processSessionLifecycle(kernel, observedLease, ownership.cleanup, 5000);
   // oxlint-disable-next-line promise/prefer-await-to-then, promise/always-return -- Exit observation outlives session creation.
   if (ownership === undefined) { void runtime.exited.then((code) => {
+    approvals?.clear();
     void disposeTerminals();
     // An outcome only oar observes: answers our dispose when we caused the
     // exit, stands alone (requestId "") when the runtime died on its own.
@@ -247,6 +250,13 @@ export function finishAcpSession(
   return credentials.seal({
     id: kernel.sessionId,
     capabilities,
+    ...(approvals === undefined ? {} : {
+      answerApproval: async (requestId, decision) => {
+        if (runtime.closed && kernel.unreachable() === null) { await runtime.exited; }
+        const outcome = await approvals.answer(requestId, decision);
+        return outcome;
+      },
+    }),
     prompt: (input, inputOptions?: InputOptions): Promise<ControlResult> => control({ kind: "prompt", input, ...inputOptions }, (request): ResponseBody =>
       (turns.active() === null && !turns.queued() && compaction?.busy() !== true ? turns.begin(request, input, inputOptions?.images) : { kind: "rejected", code: "busy", reason: "busy" })),
     ...steer,
@@ -260,7 +270,7 @@ export function finishAcpSession(
       return (async (): Promise<ResponseBody> => {
         const claim = turnTerminals.aborting(state, request);
         const answer = await turns.abort(state, request);
-        if (answer.kind === "accepted") { claim.accepted(); } else { claim.refused(); }
+        if (answer.kind === "accepted") { approvals?.clear(); claim.accepted(); } else { claim.refused(); }
         return answer;
       })();
     }),
@@ -272,16 +282,17 @@ export function finishAcpSession(
       if (lifecycle !== undefined && ownership !== undefined) {
         await lifecycle.dispose(async run => {
           await serial(async () => {
-            ownership.stopRequests(); turns.onExit();
+            ownership.stopRequests(); approvals?.clear(); turns.onExit();
             try { await run(); } finally { ownership.detach(); }
           });
         });
-        ownership.stopRequests(); turns.onExit(); ownership.detach();
+        ownership.stopRequests(); approvals?.clear(); turns.onExit(); ownership.detach();
         return;
       }
       await kernel.dispose(async () => {
         // Native cancel can orphan tools before exit, including detached POSIX tools.
         await runtime.prepareShutdown();
+        approvals?.clear();
         const state = turns.active();
         if (state !== null && !runtime.closed) {
           if (!state.abortRequested) { runtime.markNativeStop(); }

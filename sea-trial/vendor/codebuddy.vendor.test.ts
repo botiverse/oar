@@ -1,15 +1,31 @@
 import { asRecord, asRecordList } from "../../packages/oar/src/shared/json.js";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { echoServers, startHttpEcho, scriptEchoes, echoesReceived, EXPECTED_ECHOES, HTTP_AUTHORIZATION, STDIO_TOKEN, leakedCredentials } from "./support/echo-mcp.js";
 import { expect, test } from "vitest";
 import { codebuddyRuntime } from "../../packages/oar/src/runtimes/codebuddy/index.js";
-import { promptAndWait } from "../../packages/oar/src/observe/turns.js";
+import { awaitTurnEnd, promptAndWait } from "../../packages/oar/src/observe/turns.js";
 import type { Session } from "../../packages/oar/src/contracts/session.js";
 import { startCodebuddyAimock } from "../harness/codebuddy-aimock.js";
 import { expectAvailable } from "./support/asserts.js";
 
 const enabled = process.env.OAR_TEST === "codebuddy-aimock";
+const approvalToolCall = (id: string) => ({ toolCalls: [{ id, name: "Write", arguments: JSON.stringify({ file_path: `${id}.txt`, content: id }) }] });
+async function fileExists(file: string): Promise<boolean> {
+  try { await stat(file); return true; } catch { return false; }
+}
+async function writeBypassSettings(home: string | undefined, cwd: string): Promise<void> {
+  for (const base of [home, cwd]) {
+    if (base === undefined) { continue; }
+    const directory = path.join(base, ".codebuddy");
+    await mkdir(directory, { recursive: true });
+    await writeFile(path.join(directory, "settings.json"), JSON.stringify({ permissionMode: "bypassPermissions" }));
+  }
+}
+function pendingApproval(session: Session): ReturnType<Session["records"]>[number] | undefined {
+  const records = session.records();
+  return records.findLast(record => record.kind === "request" && record.direction === "toApp" && !records.some(response => response.kind === "response" && response.requestId === record.id));
+}
 
 test.skipIf(!enabled)("CodeBuddy ACP sends immediate consecutive inputs once, then resumes with its history", async () => {
   const provider = await startCodebuddyAimock((mock) => { mock.onMessage(/[\s\S]*/u, { content: "ok" }); });
@@ -36,6 +52,61 @@ test.skipIf(!enabled)("CodeBuddy ACP sends immediate consecutive inputs once, th
     expect(typeof session.steer).toBe("undefined");
   } finally { await session?.dispose(); await provider.stop(); }
 }, 120_000);
+
+test.skipIf(!enabled)("CodeBuddy enforces host and decline approval policies", async () => {
+  let session: Session | undefined = undefined;
+  try {
+    const installation = await codebuddyRuntime.installation();
+    expectAvailable(installation, "CodeBuddy");
+    const runHostApproval = async (marker: string, decision: { readonly kind: "allow_once" | "reject" }, expectedOutcome: "completed" | "aborted", expectedWritten: boolean) => {
+      const provider = await startCodebuddyAimock((mock) => {
+        mock.on({ predicate: request => JSON.stringify(request.messages).includes(marker) && !request.messages.some(message => message.role === "tool") }, approvalToolCall(`approval-${decision.kind}`));
+        mock.on({ predicate: request => JSON.stringify(request.messages).includes(marker) && request.messages.some(message => message.role === "tool") }, { content: `${decision.kind} complete` });
+      });
+      try {
+        await writeBypassSettings(provider.env.HOME, provider.cwd);
+        const options = { cwd: provider.cwd, env: provider.env, model: "deepseek-flash" };
+        session = await codebuddyRuntime.session(installation, { ...options, approvals: "host" });
+        expect("answerApproval" in session).toBe(true);
+        const current = session;
+        const started = await current.prompt(marker);
+        expect(started.response.body.kind).toBe("accepted");
+        await expect.poll(() => pendingApproval(current), { timeout: 30_000 }).toBeDefined();
+        const request = pendingApproval(current);
+        expect(request?.kind).toBe("request");
+        expect(await current.answerApproval?.(request?.kind === "request" ? request.id : "", decision)).toMatchObject({ kind: "answered" });
+        const ended = await awaitTurnEnd(current, started.request.seq);
+        expect(ended).toEqual({ kind: expectedOutcome });
+        expect(await fileExists(path.join(provider.cwd, `approval-${decision.kind}.txt`))).toBe(expectedWritten);
+      } finally {
+        await session?.dispose();
+        session = undefined;
+        await provider.stop();
+      }
+    };
+    await runHostApproval("APPROVAL_ALLOW_ONCE", { kind: "allow_once" }, "completed", true);
+    await runHostApproval("APPROVAL_REJECT", { kind: "reject" }, "aborted", false);
+    const provider = await startCodebuddyAimock((mock) => {
+      mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_DECLINE") && !request.messages.some(message => message.role === "tool") }, approvalToolCall("approval-decline"));
+      mock.on({ predicate: request => JSON.stringify(request.messages).includes("APPROVAL_DECLINE") && request.messages.some(message => message.role === "tool") }, { content: "decline complete" });
+    });
+    try {
+      await writeBypassSettings(provider.env.HOME, provider.cwd);
+      const options = { cwd: provider.cwd, env: provider.env, model: "deepseek-flash" };
+      session = await codebuddyRuntime.session(installation, { ...options, approvals: "decline" });
+      expect("answerApproval" in session).toBe(false);
+      const declined = await session.prompt("APPROVAL_DECLINE");
+      const ended = await awaitTurnEnd(session, declined.request.seq);
+      expect(ended).toEqual({ kind: "completed" });
+      expect(await fileExists(path.join(provider.cwd, "approval-decline.txt"))).toBe(false);
+      expect(session.records().filter(record => record.kind === "request" && record.direction === "toApp")).toEqual([]);
+    } finally {
+      await session?.dispose();
+      session = undefined;
+      await provider.stop();
+    }
+  } finally { session = undefined; }
+}, 180_000);
 
 test.skipIf(!enabled)("CodeBuddy ACP reports a provider failure rather than a successful answer", async () => {
   const provider = await startCodebuddyAimock((mock) => { mock.onMessage(/[\s\S]*/u, { status: 401, error: { type: "invalid_request_error", code: "invalid_api_key", message: "Invalid synthetic key" } }); });

@@ -47,10 +47,10 @@ import { killGraceMs } from "../../../shared/executable/index.js";
  * reparented away from it (a shell's background job after the shell
  * exited), unless that process cleared the variable; it scans again until
  * a pass finds nothing, at most five times. After a disconnect, or once its
- * parent pid changed (checked every second, for a host gone without the
- * disconnect being seen), with no host left to do it, it also SIGKILLs its
- * own process group. A child blocked in synchronous code runs neither
- * check.
+ * IPC pipe closes or parent pid changed (checked every second, for a host
+ * gone without the disconnect being seen), with no host left to do it, it
+ * also SIGKILLs its own process group. A child blocked in synchronous code
+ * runs neither check.
  * Not reached: on macOS and Windows, a process reparented away from the
  * child before its exit (no marker scan there); anywhere, a process that
  * cleared the marker and left the child's tree or group.
@@ -147,10 +147,13 @@ process.on("uncaughtException", (error) => {
   process.exit(1);
 });
 process.on("disconnect", () => { orphaned = true; void shutdown(1); });
-// A host gone without the disconnect reaching this process. Needs an event loop that still yields. POSIX reparents an
-// orphan, so its ppid changes; Windows keeps the dead parent's pid, so there the parent pid is checked for a live process.
+// A host gone without the disconnect reaching this process. Needs an event loop that still yields. The kernel IPC
+// pipe handle closes as soon as the original host exits (even if Windows reuses its PID); POSIX also reparents an
+// orphan (ppid changes), and Windows falls back to probing the parent pid when there is no IPC channel.
+const hadIpc = typeof process.send === "function";
 const parent = process.ppid;
 const parentGone = () => {
+  if (hadIpc && !process.connected) { return true; }
   if (process.ppid !== parent) { return true; }
   if (!windows) { return false; }
   try { process.kill(parent, 0); return false; } catch (error) { return error.code === "ESRCH"; }

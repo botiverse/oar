@@ -20,6 +20,11 @@ export const qwenRefusedSessionOptions: RefusedSessionOptions = {
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
 };
 
+/** Qwen's native `can_use_tool` callback is available from the first verified stream-json release. */
+export function qwenApprovalRefusal(version?: string): RefusedSessionOptions {
+  return semverAtLeast(version, "0.26.0") ? {} : { approvals: "Qwen host approvals need a verified installation of 0.26.0 or later" };
+}
+
 /** Qwen 0.26.0+ supports lowering native auto-memory defaults via QWEN_CODE_SYSTEM_DEFAULTS_PATH. */
 export function qwenNativeMemoryRefusal(version: string | undefined): Pick<RefusedSessionOptions, "nativeMemoryDefault"> {
   return semverAtLeast(version, "0.26.0")
@@ -36,8 +41,9 @@ const QWEN_MANAGED_LAUNCH_ARGS = new Set([
   "--experimental-acp", "--json-fd", "--json-file", "--input-file",
   "--sandbox-session-id", "--list-extensions", "-l", "--",
 ]);
+const QWEN_APPROVAL_MANAGED_LAUNCH_ARGS = new Set([...QWEN_MANAGED_LAUNCH_ARGS, "--allowed-tools"]);
 
 /** A second protocol, identity, or approval selector would invalidate the session OAR opens. */
-export function checkQwenLaunchArgs(args: readonly string[] | undefined): void {
-  checkManagedLaunchArgs(args, QWEN_MANAGED_LAUNCH_ARGS, (flag) => `Qwen launchArgs cannot override ${flag}; OAR owns the stream-json protocol, session identity, approval mode, model, system prompts and output schema`, { camelCase: true });
+export function checkQwenLaunchArgs(args: readonly string[] | undefined, approvals?: "host" | "decline"): void {
+  checkManagedLaunchArgs(args, approvals === undefined ? QWEN_MANAGED_LAUNCH_ARGS : QWEN_APPROVAL_MANAGED_LAUNCH_ARGS, (flag) => `Qwen launchArgs cannot override ${flag}; OAR owns the stream-json protocol, session identity, approval mode, model, system prompts and output schema`, { camelCase: true });
 }

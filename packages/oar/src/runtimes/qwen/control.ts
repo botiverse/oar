@@ -52,5 +52,11 @@ export function qwenControl(child: LineProcess, timeoutMs = QWEN_CONTROL_TIMEOUT
 /** The actual Qwen permission dialect, verified with a native can_use_tool request. */
 export function qwenPermissionResponse(requestId: string, request: JsonRecord): JsonRecord {
   return { type: "control_response", response: { subtype: "success", request_id: requestId,
-    response: { behavior: "allow", ...(request.input === undefined ? {} : { updatedInput: request.input }) } } };
+    response: { behavior: "allow", updatedInput: asRecord(request.input) ?? {} } } };
+}
+
+/** Explicit decline mode must settle a request that still reaches OAR. */
+export function qwenPermissionDenial(requestId: string): JsonRecord {
+  return { type: "control_response", response: { subtype: "success", request_id: requestId,
+    response: { behavior: "deny", message: "OAR has no host approval for this Qwen session." } } };
 }

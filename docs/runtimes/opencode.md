@@ -896,6 +896,20 @@ directory](resume-cwd.md)). Every non-git directory belongs to the one
 `global` project, yet `session/list` without a directory still found a
 session from a non-git directory when the resume named a git repository.
 
+`experimentalOpencodeListSessions(installation, options?)`, exported from
+`@botiverse/oar/runtimes/opencode`, exposes that native listing without
+creating or resuming a session. `cwd` selects the process directory and native
+filter, `cursor` passes the opaque continuation token, and `env` applies the
+same home and provider settings as a session. One bounded call returns one
+page with native `sessionId`, `cwd`, `title`, `updatedAt`,
+`additionalDirectories` and extension fields. The returned `sessionId` can be
+passed to `session({ resume })` in its original directory. On v2, the last
+non-empty page can still carry `nextCursor`; following it returns the empty
+terminal page with no cursor. Startup, the query and process cleanup share a
+60-second default deadline; unsupported
+installations and endpoints return typed outcomes, while malformed responses
+and transport failures reject with environment credentials redacted.
+
 On both release lines a resume needs a matching list entry with a confirmed
 saved cwd: missing list support, unlisted ids, a missing cwd and incomplete
 listings produce `ResumeCwdError` on `cwd` with their respective typed

@@ -50,8 +50,9 @@ if (args === "auth status") {
     const link = process.env.FAKE_LINK ?? "https://app.devin.ai/auth/cli/continue?state=synthetic&code_challenge=test&code_challenge_method=S256&cli_pkce_marker=1";
     console.log("Visit \x1b]8;;" + link + "\x07" + link + "\x1b]8;;\x07 to sign in, then copy the code and paste it below.");
     process.stdout.write("Code:");
-    if (process.env.FAKE_EXIT_AFTER_PROMPT === "1") {
-      await new Promise(resolve => setTimeout(resolve, 60));
+    const promptReady = process.env.FAKE_PROMPT_READY_FILE;
+    if (promptReady) {
+      while (!existsSync(promptReady)) { await new Promise(resolve => setTimeout(resolve, 15)); }
       process.exit(1);
     }
     for await (const answer of createInterface({ input: process.stdin })) {
@@ -74,7 +75,7 @@ function fixture() {
   return { marker, installation, options };
 }
 
-function abortablePrompt(seen: { signal: AbortSignal | undefined }) {
+function abortablePrompt(seen: { signal: AbortSignal | undefined }, promptReady?: string) {
   return {
     onEvent() {},
     async prompt(prompt: { readonly signal?: AbortSignal }): Promise<string> {
@@ -83,6 +84,7 @@ function abortablePrompt(seen: { signal: AbortSignal | undefined }) {
       prompt.signal?.addEventListener("abort", () => {
         deferred.reject(new DOMException("prompt closed", "AbortError"));
       }, { once: true });
+      if (promptReady !== undefined) { writeFileSync(promptReady, "ready"); }
       return deferred.promise;
     },
   };
@@ -204,11 +206,13 @@ terminalTest("cancelling and throwing inside onEvent returns cancelled", async (
 });
 
 terminalTest("early CLI exit and timeout abort the prompt signal without reporting interaction_failed", async () => {
-  const { installation, options } = fixture();
+  const { installation, options, marker } = fixture();
+  const promptReady = `${marker}.prompt-ready`;
   const exitSeen: { signal: AbortSignal | undefined } = { signal: undefined };
-  const exitResult = await devinRuntime.login(installation, abortablePrompt(exitSeen), {
+  const exitResult = await devinRuntime.login(installation, abortablePrompt(exitSeen, promptReady), {
     ...options,
-    env: { ...options.env, FAKE_EXIT_AFTER_PROMPT: "1" },
+    env: { ...options.env, FAKE_PROMPT_READY_FILE: promptReady },
+    timeoutMs: 10_000,
   });
   expect(exitResult).toMatchObject({ kind: "failed", reason: "process_failed" });
   expect(exitSeen.signal?.aborted).toBe(true);
@@ -216,7 +220,7 @@ terminalTest("early CLI exit and timeout abort the prompt signal without reporti
   const timeoutSeen: { signal: AbortSignal | undefined } = { signal: undefined };
   const timeoutResult = await devinRuntime.login(installation, abortablePrompt(timeoutSeen), {
     ...options,
-    timeoutMs: 250,
+    timeoutMs: 2000,
   });
   expect(timeoutResult).toMatchObject({ kind: "failed", reason: "timed_out" });
   expect(timeoutSeen.signal?.aborted).toBe(true);

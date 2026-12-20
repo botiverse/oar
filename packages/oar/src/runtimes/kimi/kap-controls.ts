@@ -73,6 +73,10 @@ function maybeScheduleDrain(state: KapRuntimeState): void {
 
 const WS_CLOSED_REJECTION: ResponseBody = { kind: "rejected", code: "runtime_exited", reason: "Kimi KAP WebSocket is closed" };
 
+function unavailableOr(state: KapRuntimeState, fallback: ResponseBody): ResponseBody {
+  return state.kernel.unreachable() ?? (state.socket.closed() ? WS_CLOSED_REJECTION : fallback);
+}
+
 function hasActiveRootTurn(state: KapRuntimeState): boolean {
   return state.activeRootTurn !== null || state.awaitingTurnStart || state.prompting || state.dispatching;
 }
@@ -154,7 +158,7 @@ export async function drainHeldInput(state: KapRuntimeState): Promise<void> {
     });
     finish(state.kernel.unreachable() ?? delivered);
   } catch (error) {
-    finish(state.kernel.unreachable() ?? mapPromptControlError(error));
+    finish(unavailableOr(state, mapPromptControlError(error)));
   } finally {
     state.dispatching = false;
     maybeScheduleDrain(state);
@@ -186,7 +190,7 @@ export function createKapControls(state: KapRuntimeState): Pick<
               const response = await postKapPrompt(state, promptOptions?.inputId ?? req.id, buildKapContent(input, loaded));
               return response;
             } catch (error) {
-              return mapPromptControlError(error);
+              return unavailableOr(state, mapPromptControlError(error));
             }
           });
           return delivery;
@@ -221,7 +225,7 @@ export function createKapControls(state: KapRuntimeState): Pick<
             return { kind: "accepted", native: data };
           } catch (error) {
             removePendingSteer(state.pendingSteers, pendingSteer);
-            return mapSteerControlError(error);
+            return unavailableOr(state, mapSteerControlError(error));
           } finally {
             maybeScheduleDrain(state);
           }
@@ -256,10 +260,9 @@ export function createKapControls(state: KapRuntimeState): Pick<
           const data = await state.socket.command({ type: "task.stop", session_id: state.sessionId, agent_id: agentId, task_id: taskId });
           return { kind: "accepted", native: data };
         } catch (error) {
-          if (error instanceof KapApiError) {
-            return { kind: "rejected", code: "runtime_refused", reason: error.msg, native: error.envelope };
-          }
-          return { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
+          return unavailableOr(state, error instanceof KapApiError
+            ? { kind: "rejected", code: "runtime_refused", reason: error.msg, native: error.envelope }
+            : { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) });
         }
       });
       return result;
@@ -288,7 +291,7 @@ export function createKapControls(state: KapRuntimeState): Pick<
         } catch (error) {
           disarm();
           if (error instanceof KapApiError && isNoActiveTurnKapError(error)) { clearStaleSteersIfIdle(state); }
-          return mapAbortControlError(error);
+          return unavailableOr(state, mapAbortControlError(error));
         }
       });
       return result;

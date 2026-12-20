@@ -52,6 +52,10 @@ OAR speaks MSP directly with zero added runtime dependencies:
 - `mcpServers`: passed in `session/start` and `session/resume` under `config.mcpServers` using `stdio` and `streamableHttp` transports (requires `sessionMcp` in `requestedCapabilities`). Verified on `muse 1.4.25` with both local HTTP (custom headers redacted from records) and stdio MCP servers.
 - `userQuestions`: when `userQuestions: "host"`, OAR negotiates `userInputDialogs: true` and routes MSP `userInput/request` and `userInput/requested` through `userQuestionOf` / `answerQuestion` (`userInput/answer`, `userInput/cancel`, `userInput/settled`). Otherwise OAR passes `--disable-request-user-input` and `userInputDialogs: false`.
 - `nativePermissions` controls the [launch flags and approval responses](#native-permissions) for this open.
+- `approvals: "host"` opens MSP in `approvalMode: "promptUnmatched"` with the
+  `:ask-me` permission profile and exposes `Session.answerApproval` for pending
+  `approval/request` messages. `"decline"` uses `approvalMode: "denyUnmatched"`
+  with the same human reviewer profile and selects only one-time denial choices.
 - `manualCompaction`: `session.compact()` wires MSP `session/compact` and observes `item/completed` (`kind: "compaction"`), but `manualCompaction` stays undeclared on `museRuntime` until measured on a live Meta model (`--provider echo` rejects with `compaction_unavailable`).
 - Refused session options: `systemPrompt` (use `appendSystemPrompt` mapped to `config.developerPrompt`), `modelRequests`, `effortFallback`, `serviceTier`, `outputSchema`, `disallowedTools`, `userConfiguration`, `goals`, `endTurnProcessesOnAbort`, `nativeMemoryDefault`, `sessionLogUpload`, and `maxTokens`.
 - Forking caveats: `session/fork` supports whole-session forks and `fork.through` (`cutPoint: { lastTurnId }`). OAR can set the model, effort, approval mode and name on the copy. OAR refuses nonblank `appendSystemPrompt`, nonempty `mcpServers` and extra `additionalDirectories` on a fork. It sends neither a configuration override nor workspace roots in `session/fork`.
@@ -63,12 +67,28 @@ By default OAR passes `--disable-sandbox --trust-workspace`, requests
 when needed. For an MSP `approval/request` it prefers an offered `approved`
 choice, then `approvedForSession`.
 
+Explicit `approvals: "host"` or `"decline"` keeps the Muse sandbox enabled,
+requests `:ask-me` on start and resume, and applies `:ask-me` after a fork when
+the copied session reports another permission profile. Host mode uses
+`promptUnmatched`, while decline mode uses `denyUnmatched`.
+
 Pass `nativePermissions: "inherit"` on each open to omit both flags and both
 mode overrides. **This preserves saved policy, including `allowAll`.** Muse
 can run actions without asking OAR. For requests that reach OAR, the adapter
 prefers `denied`, then `abort`. It never chooses a policy amendment. The
 [MSP decisions](https://github.com/meta-models/muse-code-sdk/blob/98e9647d51652e3cc0a8cffc28b360617f14fe2c/rust/clients/sdk-rs/src/msp/view/approval/decision.rs)
 distinguish a one-time refusal from saving a deny rule.
+
+With `SessionOptions.approvals: "host"`, OAR requests `approvalMode: "promptUnmatched"`,
+records the native `approval/request`, and leaves it pending until
+`Session.answerApproval(requestId, decision)`. `allow_once`, `reject` and
+`cancel` require unique one-time `approved`, `denied` or `abort` choices. A
+`reject` falls back to a one-time `abort` choice when no `denied` choice is
+offered. Nonblank rejection feedback is sent only when the selected choice
+declares `acceptsFeedback`.
+An exact `option` decision is accepted only for a current choice ID. OAR never
+selects `approvedForSession`, `approvedPolicyAmendment` or
+`deniedPolicyAmendment` for the shorthand decisions.
 
 The empty JSON-RPC receipt only acknowledges presentation. OAR answers
 separately with `approval/decide` using the offered ID and current
@@ -89,7 +109,7 @@ or a fork, using the new ID. A plain resume never renames the session. Its
 metadata can omit `session.name`, so OAR preserves custom and automatic names
 even when it cannot read one back.
 
-## Verification on December 14, 2026
+## Verification on December 20, 2026
 
 The experimental JSON schema exported by Linux x64 Muse Code 1.4.28
 (`1.4.28-R10562.1`) matched the [published MSP schema](https://github.com/meta-models/muse-code-sdk/blob/98e9647d51652e3cc0a8cffc28b360617f14fe2c/schema/msp/experimental/msp.schema.json).
@@ -98,6 +118,19 @@ reported `onRequest`. An inherited resume of a session started in
 `allowAll` reported `allowAll` with source `replay`. Reopening after a
 conflicting name confirmed that both custom and automatic names survived.
 Naming a fork left the source unchanged.
+
+The real Muse Code **1.5.1 (`1.5.1-R11278.1`)** was also probed against the
+MSP schema revisions `98e9647d` and `4f27d3bd`. That probe verified the closed
+approval modes `allowAll`, `promptUnmatched`, `onRequest`, and `denyUnmatched`,
+the `:ask-me` permission profile, and the native ordering where
+`approval/resolved` precedes the `approval/decide` result. The fixture mirrors
+that ordering so host answers remain recorded as answered instead of being
+withdrawn prematurely.
+
+The opt-in vendor regression is
+[`sea-trial/vendor/muse-host-approvals.vendor.test.ts`](../../sea-trial/vendor/muse-host-approvals.vendor.test.ts).
+Run it with `OAR_TEST=muse-vendor` on a machine with Muse installed. It skips
+when the proprietary binary is unavailable.
 
 Echo issued no approval challenges. The [MSP fixture tests](../../tests/muse/permissions-and-name.test.ts)
 cover decision selection, receipts, failed or missing replies and name

@@ -6,6 +6,10 @@ import { codebuddyInstallation } from "./installation.js";
 export const codebuddyInstallMethod: NpmInstallMethod = {
   packageName: "@tencent-ai/codebuddy-code",
   source: "https://www.codebuddy.ai/docs/cli/installation",
+  nodePolicy: {
+    lines: [{ min: "20.0.0" }],
+    required: ">=20.0.0",
+  },
 };
 
 export const codebuddyInstallPlan = npmInstallPlan(codebuddyInstallMethod);

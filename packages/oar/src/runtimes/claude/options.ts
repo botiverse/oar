@@ -14,6 +14,10 @@ export const claudeRefusedSessionOptions: RefusedSessionOptions = {
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
 };
 
+/** Claude's stdio permission callback is available from the same version as host questions. */
+export function claudeApprovalRefusal(version?: string): RefusedSessionOptions {
+  return semverAtLeast(version, "2.1.274") ? {} : { approvals: "Claude host approvals need a verified installation of 2.1.274 or later" };
+}
 /** Oldest verified combination of a native sdk attribution and a readable effective setting. */
 export function claudeModelRequestRefusal(version?: string): RefusedSessionOptions {
   return semverAtLeast(version, "2.1.274") ? {} : { modelRequests: "Claude model request capture needs a verified installation of 2.1.274 or later" };

@@ -72,6 +72,16 @@ rl.on("line", (line) => {
       }
       send({ id: req.id, result: { voices: { v1: ["cove", "sol"], v2: ["marin", "alloy"], v3: ["cove", "sol", "marin"], defaultV1: "cove", defaultV2: "marin" } } });
       return;
+    case "thread/loaded/list":
+      send({ id: req.id, result: { data: [{ id: "thread-rt-1", turns: [] }], nextCursor: null, backwardsCursor: null } });
+      send({ method: "future/notice", params: { threadId: "thread-rt-1", secret } });
+      return;
+    case "thread/read":
+      send({ id: req.id, result: { thread: { id: req.params?.threadId, turns: [] } } });
+      return;
+    case "oar/test/nativeError":
+      send({ id: req.id, error: { code: -32_000, message: "native refusal " + secret } });
+      return;
     case "thread/start":
       send({ id: req.id, result: { thread: { id: "thread-rt-1" }, model: "gpt-5.4" } });
       return;

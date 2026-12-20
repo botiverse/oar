@@ -5,6 +5,7 @@ import type { RuntimeEventBody, TurnOutcome, SessionCapabilities, Session, Frame
 import type { LoadedImage } from "../input-images.js";
 import type { JsonRecord } from "../json.js";
 import type { StreamJsonProjectionState } from "./state.js";
+import type { StreamJsonApprovalFactory } from "./approvals.js";
 
 export interface StreamJsonUpdate<S> {
   readonly state: S;
@@ -70,6 +71,8 @@ export interface StreamJsonSessionProfile<S extends StreamJsonProjectionState> {
   readonly contextBreakdown?: Session["contextBreakdown"];
   /** The wire form of a host's answer to a question. Present only when the host answers (SessionOptions.userQuestions). */
   readonly questionReply?: (requestId: string, request: JsonRecord, answer: UserQuestionAnswer) => JsonRecord;
+  /** Host approval handling for a verified stream-json permission channel. */
+  readonly createApprovals?: StreamJsonApprovalFactory;
   /** A native reply to a runtime control_request, already in the runtime's own wire shape; null leaves the request unanswered. */
   readonly appRequestResponse?: (type: string, requestId: string, request: JsonRecord) => JsonRecord | null;
 }

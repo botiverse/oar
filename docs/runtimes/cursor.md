@@ -267,14 +267,15 @@ run with `envBase: "clean"`
 **Host death.** The child must not outlive the host, SIGKILL included. When
 its IPC channel disconnects (the host ended, or died without running any
 exit hook), or when its parent is gone (checked every second, by an unref'd timer,
-for a child whose event loop was too busy to see the disconnect but still
-yields: on POSIX its parent pid has changed, because an orphan is
-reparented; on Windows, which keeps the dead parent's pid, no process with
-that pid exists any more, so a pid reused within that second goes
-unnoticed), the child shuts down as above: it closes its open agents, waiting
-for them for up to half of `OAR_KILL_GRACE_MS`, exits, ends its descendants
-from its exit hook, and also SIGKILLs its own process group (POSIX), since
-no host is left to. A host that calls `process.exit` ends it and its
+for a child whose event loop was too busy to see the disconnect or whose
+`disconnect` listeners were removed: first by checking the OS kernel IPC pipe
+handle via `process.connected`, which drops as soon as the original host exits
+even if Windows reassigns its numeric PID to a replacement process, then on
+POSIX by parent pid change after reparenting, and on Windows by `ESRCH` when
+no IPC channel was present), the child shuts down as above: it closes its open
+agents, waiting for them for up to half of `OAR_KILL_GRACE_MS`, exits, ends its
+descendants from its exit hook, and also SIGKILLs its own process group (POSIX),
+since no host is left to. A host that calls `process.exit` ends it and its
 descendants through OAR's exit hook (`trackOwnedProcess`). Tested on Linux:
 a host SIGKILLed with a session open whose run started a tool, detached or
 in the child's group, leaves neither the child nor the tool running, and
@@ -282,8 +283,11 @@ the fake agent's close work ran first
 ([test](../../tests/cursor/cursor-subprocess-host-death.test.ts)), and a
 finished command's background job is gone too (Linux, through the marker).
 A child whose disconnect listeners were removed still ends, through the
-parent pid check (the same test). A child blocked in synchronous code runs
-neither check and outlives its host with its tools. A host run by systemd
+1-second timer checking the disconnected IPC pipe handle and parent pid (the
+same test, and the controlled PID-reuse test in
+[cursor-parent-lifetime.test.ts](../../tests/cursor/cursor-parent-lifetime.test.ts)).
+A child blocked in synchronous code runs neither check and outlives its host
+with its tools. A host run by systemd
 with `KillMode=control-group` (the default) has a backstop outside OAR:
 stopping the service ends every process left in its cgroup, reparented ones
 included; that was not tested here.

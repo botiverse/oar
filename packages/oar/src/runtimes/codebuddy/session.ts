@@ -8,7 +8,10 @@ import { acpSession, type AcpSessionProfile } from "../../shared/acp/session.js"
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { checkCodebuddyLaunchArgs, codebuddyRefusedSessionOptions } from "./options.js";
 
-const args = (options: SessionOptions): readonly string[] => ["--acp", "--permission-mode", "bypassPermissions",
+const permissionMode = (approvals: SessionOptions["approvals"]): string =>
+  (approvals === "host" ? "default" : (approvals === "decline" ? "dontAsk" : "bypassPermissions"));
+
+const args = (options: SessionOptions): readonly string[] => ["--acp", "--permission-mode", permissionMode(options.approvals),
     ...((options.disallowedTools?.length ?? 0) === 0 ? [] : ["--disallowedTools", options.disallowedTools?.join(",") ?? ""])];
 
 export const codebuddyAcpProfile: AcpSessionProfile = {

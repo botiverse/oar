@@ -22,4 +22,5 @@ export const oiRefusedSessionOptions: RefusedSessionOptions = {
   maxTokens: "oi sets its output token cap only in its config (max_tokens), not per session over ACP",
   fork: "oi advertises no session/fork",
   userQuestions: "This adapter has no verified way for a host to answer oi's questions",
+  approvals: "This adapter has no verified non-bypass approval path for host control",
 };

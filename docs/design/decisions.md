@@ -12,6 +12,97 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## No classifier provenance flags on FailedTurn (2026-12-20)
+
+**Considered:** adding an optional `fromText?: true` marker to `FailedTurn`
+when `shared/acp/failure.ts` infers a non-`unknown` `FailureClass` through the
+`classifyFailure` prose fallback after the runtime's `AcpFailureReader` returns
+`null` ([#1669](https://github.com/botiverse/oar/pull/1669)), so a host can
+distinguish a vendor-coded error (such as OpenCode `provider.rate-limit`) from
+one matched on error wording alone before switching models.
+
+**Refused:** `FailedTurn` (`contracts/failure.ts`) is OAR's runtime-agnostic
+consumption contract: adapters map each runtime's signals so hosts react once
+to `failure` and `failureAdvice(failure)` without branching on adapter
+internals ([failure evidence](../spec/runtime-matrix.md#failure-evidence)).
+Exposing an ACP-fallback provenance flag creates an asymmetric, misleading
+cross-runtime signal: non-ACP adapters that also classify from prose (`pi`,
+`pi-durable`, `cursor`, `factory`, and `isContextOverflowMessage` /
+`anthropicLimitText` on `claude` and `pi`), as well as ACP profile hooks that
+classify from prose outside `acpFailureOutcome`'s fallback branch (`grok`
+spontaneous turns in `grok/native-turns.ts`, `antigravity/quota.ts`, and
+`devin/session.ts`), all omit the marker, whereas verified ACP `-32603` prompt
+errors whose `data` carries no mapped category (OpenCode `1.x` `429` rate
+limits, `401`, `400` billing, `500` and `529` overloads; OpenCode `2.x` `500`
+and `529` overloads under `errorName: "APIError"` plus `400` billing and
+context-overflow errors under `provider.invalid-request`) forward genuine
+provider failures through error text and receive `fromText: true`. A host
+treating
+`fromText` as lower confidence would refuse to fail over on real OpenCode `1.x`
+`429`s or `2.x` `529` overloads while failing over on prose-matched errors from
+non-ACP runtimes or ACP profile hooks. Meanwhile, the accompanying `Frame`
+(`type: "session/prompt/error"`, `record.body.native`, after credential
+redaction) already preserves the JSON-RPC error (`code`, `message`, `data`)
+without loss. When a prose pattern misclassifies a non-rate-limit or
+non-provider error, the defect belongs in `classifyFailure` or the runtime's
+`failureOutcome` reader (keeping ambiguous wording at `"unknown"`), not in a
+qualifier flag alongside an untrusted class.
+
+**What would reopen it:** cross-runtime evidence of a distinct host retry or
+failover action that cannot be expressed by an accurate `FailureClass` (fixing
+false-positive prose patterns to `"unknown"`) and applies uniformly across
+every runtime adapter rather than exposing a single transport's fallback branch.
+
+## Multi-stage runtime installation and progress observations (2026-12-18)
+
+**Considered:** keeping `installPlan()` and `install()` as a single vendor
+command that returns `unsupported / missing_tool` whenever `npm` is absent on
+`PATH`, runs whatever `node` happens to sit on `PATH` without checking the
+package's `engines.node` range, fails `requires_privileges` when a default
+system `/usr/local` global prefix is root-owned, and buffers installer output
+silently until exit.
+
+**Decided:** model runtime installation as an ordered multi-stage pipeline
+(`InstallPlan.steps`, with optional `stage`, `label` and `reason` metadata on
+`InstallStep`) and expose non-fatal stage and transfer observations through
+`InstallOptions.onProgress` (`InstallProgress`, [spec](../spec/install.md)).
+
+Single-executable and desktop hosts (such as Raft Computer SEA and Electron
+hosts) run on user machines that often have either no `node` / `npm` on `PATH`,
+an older system `node` below a runtime's `engines.node` floor (`@deepseek-ai/dsh`
+requires `^24.22.3 || >=26.13.1`, `@botiverse/bottega` requires `>=24`,
+`@earendil-works/pi-coding-agent` requires `>=22.19.0`), or a root-owned
+`/usr/local` default global prefix. For npm-packaged runtimes, when `npm` or
+`node` is absent or `node --version` fails the package's version policy,
+`installPlan()` plans a two-stage user-space installation without `sudo` or
+shell-profile edits: Stage 1 downloads the official Node.js 24 LTS archive and
+`SHASUMS256.txt` from `nodejs.org/dist/latest-v24.x`, verifies its SHA-256
+digest (`checksum_mismatch` on tamper), and unpacks into
+`<oarData>/toolchains/node`; Stage 2 installs the runtime package into
+`<oarData>/npm/packages` and binds launchers (`<oarData>/npm/bin/<cli>` on
+POSIX, sibling `node.exe` beside `<cli>.cmd` for `parseWindowsShim` on Windows)
+so `#!/usr/bin/env node` and Windows shims execute on the compatible Node
+toolchain even when `PATH` has no `node` or an incompatible older `node`. Later
+npm runtime installs reuse an already-bootstrapped compatible toolchain in one
+stage. When `node` and `npm` on `PATH` already satisfy the policy and only the
+unconfigured default global prefix is unwritable, `installPlan()` uses the same
+user-space `<oarData>/npm` prefix bound to that system `node` instead of asking
+for elevated privileges; an explicit unwritable `NPM_CONFIG_PREFIX` still
+returns `requires_privileges`.
+
+`InstallProgress` reports `stageIndex`, `totalStages`, `step`, `phase` and
+optional `message`, and carries `completed`, `total` and `unit` (`"bytes"`,
+`"packages"`, `"percent"`) only when genuinely measured (HTTP stream bytes,
+`npm` arborist `placeDep` / `ADD` counts, or `curl` percentage frames). Stages
+whose vendor script runs silent `curl -fsSL` omit quantitative fields rather
+than fabricating percentages; `oar install` renders a determinate progress bar
+when `total` is known and an indeterminate stage bar otherwise.
+
+**What would reopen it:** a vendor shipping a verified self-contained native
+installer on all three platforms (retiring its npm fallback), or official
+Node.js publishing musl Linux binaries under `nodejs.org/dist` (enabling
+user-space toolchain bootstrap on Alpine without system `npm`).
+
 ## Bottega failure prose stays unclassified (2026-12-17)
 
 **Considered:** passing `bottega serve`'s `turn_ended.reason` through the shared
@@ -478,7 +569,56 @@ request, or stop reaching the shell or MCP servers; a platform other than
 Linux, which needs the same measurement before it shares this way; and, for
 hooks, a native way to give them the thread's values.
 
+## Host approvals for verified ACP runtimes (2026-12-18)
+
+**Considered:** keeping ACP permission requests on OAR's unattended bypass
+policy for every session. The CodeBuddy probe found that its default mode
+emits `session/request_permission`, while `dontAsk` silently rejects tools and
+`bypassPermissions` executes them. The probe also showed that an
+`allow_always` grant is process-scoped and is requested again after
+`session/load` in a new process. Persisting such a grant in OAR would change
+the vendor's security boundary.
+
+**Accepted:** `SessionOptions.approvals` has two explicit policies. `"host"`
+holds a native request and exposes `Session.answerApproval(requestId,
+decision)`. `"decline"` starts the runtime's verified non-bypass denial mode
+(such as CodeBuddy's `--permission-mode dontAsk`) and answers any permission
+request that still reaches OAR with only a unique `reject_once` option or the
+protocol's `cancelled` outcome. The omitted value preserves the existing
+unattended behavior. Decisions keep the runtime's native option IDs and kinds.
+They are never upgraded to an `allow_always` or `reject_always` choice and
+never persisted across processes.
+
+The answer contract is keyed only by `requestId`, because ACP tool-call IDs
+are absent from some permission protocols. A pending request is withdrawn on
+native cancellation, turn closure, process exit or disposal. A late answer
+reports `already_resolved`, `runtime_exited` or `disposed` according to the
+stream's reachability. Unverified runtimes declare `approvals` in
+`refusedSessionOptions` before launch.
+
+The verified runtime set now also includes Claude Code's and Qwen Code's
+stream-json `can_use_tool` callbacks. Claude and Qwen have only one-time
+`allow` and `deny` behaviors, so `cancel` remains unsupported there and the
+adapters never synthesize a persistent choice. The real Claude 2.1.346 and
+Qwen 0.26.5 regressions cover their respective default-mode host paths and
+decline paths. Qwen keeps its existing yolo launch when the option is omitted,
+and only Qwen 0.26.0 or later declares the host approval options supported.
+
+The cheapest regression is the fake ACP request test covering pending,
+allow-once, reject, cancel, turn-end withdrawal, ambiguous options and
+duplicate answers. The CodeBuddy vendor regression separately verifies that
+explicit `--permission-mode default` and `--permission-mode dontAsk` arguments
+take precedence over settings that say `bypassPermissions`.
+
+**What would reopen it:** a runtime proves a different request identity or a
+durable grant model, or supplies a host approval protocol whose lifecycle
+cannot be represented by the current request and response records.
+
 ## Noninteractive native permission modes, not host approvals (2026-10-28)
+
+This historical decision is superseded for verified ACP runtimes by the
+2026-12-18 host-approval contract above. Its Claude-specific launch policy
+and evidence remain unchanged.
 
 **Accepted:** a Claude host can tighten native policy through `launchArgs`
 without adding a general approval API. The Claude adapter omits its default
@@ -663,8 +803,25 @@ contract is therefore: persist
 `Session.events()` (or a voyage log when the native frames matter), keep
 `runtime` plus `Session.id`, resume natively.
 
-**Not decided here:** listing a runtime's stored session ids without their
-contents is a smaller, separate question and stays open.
+**Originally not decided here:** listing a runtime's stored session ids without their
+contents was a smaller, separate question.
+
+**Resolved for driver-native discovery (2026-12-18, #631):** the common
+`Session` contract still gains no history readback, but a runtime's own entry
+point may expose native session discovery and reading with that runtime's
+fields and pagination. The first implementations are
+`experimentalCodexListThreads` and `experimentalCodexReadThread` on
+`@botiverse/oar/runtimes/codex`: they call `thread/list` and `thread/read`
+without resuming a thread, and a listed `id` can supply
+`SessionOptions.resume` directly. Native turns and items remain Codex-shaped
+data, never fabricated live `Event`s. This is an explicit binding to Codex,
+not a provider-independent listing or history schema. For connection-scoped
+methods, `experimentalCodexNative(session).request(...)` uses the live Codex
+connection and records the native request and response. Native mutations are
+the host's responsibility because OAR's projection may not know their effects.
+`experimentalOpencodeListSessions` provides the same native discovery boundary
+for OpenCode through ACP `session/list`, retaining ACP session metadata and
+pagination rather than defining a cross-runtime listing schema.
 
 **What would reopen it:** a host whose sessions are created outside it (by
 the vendor CLI directly) and that must render them, or a runtime landscape

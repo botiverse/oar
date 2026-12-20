@@ -3,6 +3,7 @@ import path from "node:path";
 import type { InstallationProbe } from "../../contracts/installation.js";
 import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
 import { resolveExecutable } from "../../shared/executable/index.js";
+import { oarManagedNpmCandidate } from "../../shared/install-managed-paths.js";
 import { npmGlobalBin, probeNpmGlobalPrefix } from "../../shared/install-npm.js";
 import { createProbeTimeoutBudget, executableInstallation, stepProbeTimeoutMs, type ProbeTimeoutBudget } from "../../shared/installation.js";
 
@@ -13,7 +14,10 @@ const CODEBUDDY_OPTIONS = {
 const directInstallation = executableInstallation(
   "OAR_CODEBUDDY_BIN",
   "codebuddy",
-  (env) => [path.join(environmentHome(env), ".local", "bin", process.platform === "win32" ? "codebuddy.exe" : "codebuddy")],
+  (env) => [
+    path.join(environmentHome(env), ".local", "bin", process.platform === "win32" ? "codebuddy.exe" : "codebuddy"),
+    oarManagedNpmCandidate("codebuddy", env),
+  ],
   ["--help"],
   CODEBUDDY_OPTIONS,
 );

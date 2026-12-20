@@ -4,7 +4,7 @@ import type { SessionOptions } from "../../contracts/session.js";
 import { SessionNotFoundError } from "../../contracts/session-not-found-error.js";
 import { asRecord } from "../../shared/json.js";
 import type { MspClient } from "./msp-client.js";
-import type { MuseOpenMethod, MuseOpenReadback } from "./options.js";
+import { museApprovalMode, type MuseOpenMethod, type MuseOpenReadback } from "./options.js";
 import { uuidv7 } from "./uuidv7.js";
 
 /** Translate MSP `session/start|resume|fork` failures into OAR's typed errors. */
@@ -40,7 +40,28 @@ export async function applyMuseOpenSettings(
   readback: MuseOpenReadback,
 ): Promise<void> {
   if (readback.needsApprovalSet) {
-    await client.request("session/setApprovalMode", { commandId: uuidv7(), sessionId, mode: "allowAll" });
+    const mode = museApprovalMode(options);
+    if (mode === undefined) { throw new Error("Muse approval mode was requested without a mode"); }
+    const reply = await client.request("session/setApprovalMode", {
+      commandId: uuidv7(),
+      sessionId,
+      mode,
+    });
+    if (reply.status !== "accepted") {
+      const reported = typeof reply.status === "string" ? reply.status : "(none)";
+      throw new Error(`muse session/setApprovalMode returned status ${reported}, not accepted for ${mode}`);
+    }
+  }
+  if (readback.needsPermissionProfileSet) {
+    const reply = await client.request("session/setPermissionProfile", {
+      commandId: uuidv7(),
+      sessionId,
+      profileId: ":ask-me",
+    });
+    if (reply.status !== "accepted") {
+      const reported = typeof reply.status === "string" ? reply.status : "(none)";
+      throw new Error(`muse session/setPermissionProfile returned status ${reported}, not accepted for :ask-me`);
+    }
   }
   if (readback.needsModelSet && options.model !== undefined) {
     try {

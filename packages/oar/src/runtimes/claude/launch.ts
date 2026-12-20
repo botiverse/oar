@@ -54,7 +54,7 @@ export function claudeSessionArgs(sessionId: string, options: Pick<SessionOption
 
 function spawnClaude(command: string, sessionId: string, options: SessionOptions, mcpConfig: string | null, tierSettings: JsonRecord, nativeArgs: readonly string[], capture?: string): LineProcess {
   const directories = resolvedAdditionalDirectories(options);
-  const asks = options.userQuestions === "host";
+  const asks = options.userQuestions === "host" || options.approvals !== undefined;
   const disallowed = [...new Set([...options.disallowedTools ?? [], ...(asks ? CLAUDE_QUESTION_DISALLOWED : [])])];
   const configuration = claudeUserConfiguration(options);
   const settings = { ...tierSettings, ...configuration.settings };
@@ -109,7 +109,7 @@ export async function launchClaude(command: string, sessionId: string, options: 
   refuseManagedLaunchArgs(options.launchArgs);
   refuseForkLaunchArgs(options.launchArgs, options.fork);
   if (options.userQuestions === "host") { refuseQuestionLaunchArgs(options.launchArgs); }
-  const permissions = claudePermissionArgs(options.launchArgs, options.userQuestions);
+  const permissions = claudePermissionArgs(options.launchArgs, options.userQuestions, options.approvals);
   refuseSessionOptions(claudeRefusedSessionOptions, options);
   checkSessionName(options);
   const tierSettings = claudeServiceTierSettings(options.serviceTier);

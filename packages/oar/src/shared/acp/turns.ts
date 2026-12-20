@@ -68,6 +68,7 @@ export function createAcpTurns(deps: {
   readonly promptUsage: (response: JsonRecord) => RuntimeEventBody | null;
   readonly fallback?: (request: RequestRecord) => Promise<void>;
   readonly operationBusy?: () => boolean;
+  readonly onTurnClose?: () => void;
   /** Native turns (`nativeTurns`): params naming a prompt from its input id, and what a closing turn hands on (native-turns.ts). */ readonly native?: { readonly promptParams: (inputId: string | undefined) => JsonRecord; readonly afterClose: () => readonly RuntimeEventBody[] } | undefined;
 }): AcpTurns {
   const { kernel, runtime, profile, usageGate, capabilities, promptUsage, promptMeta } = deps;
@@ -86,6 +87,7 @@ export function createAcpTurns(deps: {
   let nextRequest = 0;
   let observingCancellation: Promise<CancellationObservation> | null = null;
   const closeTurn = (state: ActiveTurn): readonly RuntimeEventBody[] => {
+    deps.onTurnClose?.();
     state.cancellation?.complete();
     if (state.fallback !== null) {
       clearTimeout(state.fallback);
@@ -127,16 +129,18 @@ export function createAcpTurns(deps: {
     const requestNumber = nextRequest;
     // An unsent steer must not keep its original turn open while awaiting dispatch.
     if (steered === undefined) { state.pending.add(requestNumber); }
-    const dispatch = { sent: false };
+    const dispatch: { sent: boolean; release?: (() => void) | undefined } = { sent: false };
     void (async (): Promise<void> => {
       try {
         // oxlint-disable-next-line eslint/no-underscore-dangle -- `_meta` is the native ACP extension envelope.
         const params = promptMeta === undefined ? extraParams : { ...extraParams, _meta: { ...promptMeta, ...asRecord(extraParams._meta) } };
         const result = await promptAcp(runtime, rootId, prompt, params, {
-          beforeSend: () => {
+          beforeSend: (requestParams) => {
             if (steered !== undefined && (active !== state || state.abortRequested)) { throw staleSteer; }
             state.pending.add(requestNumber);
             usageGate.arm();
+            // Kimi and Dim must receive the following usage update before turn end.
+            if (profile.usageUpdateAfterPrompt !== true) { dispatch.release = runtime.holdPromptResponse?.(requestParams); }
           },
           sent: () => { dispatch.sent = true; steered?.respond({ kind: "accepted" }); },
           received: () => { if (dispatch.sent) { state.answered.add(requestNumber); } },
@@ -178,7 +182,7 @@ export function createAcpTurns(deps: {
           steered: steered !== undefined,
           ...(refused ? { dropped: steered.inputId } : {}),
         }, refused ? null : outcome);
-      }
+      } finally { dispatch.release?.(); }
     })();
   };
   const gone = (): ResponseBody => ({ kind: "rejected", code: "runtime_exited", reason: acpProcessExitedError(runtime.exitCode).message });

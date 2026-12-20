@@ -51,7 +51,9 @@ test("the URL is relayed without its escapes, the pasted code goes to stdin only
   const fake = fakeClaude();
   const interaction = recordedInteraction([CODE]);
   const result = await claudeLogin(installation(fake), interaction);
-  expect({ result, events: interaction.events, prompts: interaction.prompts }).toMatchInlineSnapshot(`
+  expect(interaction.prompts.every((prompt) => prompt.signal instanceof AbortSignal)).toBe(true);
+  const prompts = interaction.prompts.map(({ signal: _signal, ...prompt }) => prompt);
+  expect({ result, events: interaction.events, prompts }).toMatchInlineSnapshot(`
     {
       "events": [
         {

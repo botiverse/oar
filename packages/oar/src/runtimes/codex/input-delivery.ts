@@ -47,8 +47,9 @@ export function codexUserInput(input: string, images: readonly InputImage[] = []
 }
 
 /** A native interrupted completion suspends queue dispatch; acceptance would park input indefinitely. */
-export function codexQueueRefusal(context: { readonly compacting: boolean; readonly interrupted: boolean; readonly hasSchema: boolean; readonly images: readonly InputImage[] | undefined }): ResponseBody | null {
+export function codexQueueRefusal(context: { readonly compacting: boolean; readonly configuring?: boolean; readonly interrupted: boolean; readonly hasSchema: boolean; readonly images: readonly InputImage[] | undefined }): ResponseBody | null {
   if (context.compacting) { return { kind: "rejected", code: "busy", reason: "Wait for manual compaction before queuing another turn" }; }
+  if (context.configuring === true) { return { kind: "rejected", code: "busy", reason: "Wait for configure to finish before queuing another turn" }; }
   if (context.interrupted) {
     return { kind: "rejected", code: "no_active_turn", reason: "Codex does not automatically consume queued input after interruption; use prompt to start a new turn" };
   }

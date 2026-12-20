@@ -1,8 +1,9 @@
-/* oxlint-disable import/max-dependencies -- Cross-runtime regression suite verifies all 7 affected RPC transports together. */
+/* oxlint-disable import/max-dependencies -- Cross-runtime regression suite verifies the affected RPC transports together. */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { observeAcpSession } from "../packages/oar/src/shared/acp/session-stream.js";
 import type { spawnLineProcess } from "../packages/oar/src/shared/executable/index.js";
 import type { LoginProcess, spawnLoginProcess } from "../packages/oar/src/shared/login.js";
 import { claudeCommands } from "../packages/oar/src/runtimes/claude/inventory.js";
@@ -64,6 +65,28 @@ afterEach(() => {
   process.off("unhandledRejection", onUnhandled);
   mocks.nextLineProcess = null;
   mocks.nextLoginProcess = null;
+});
+
+test("ACP write failure releases a prompt boundary even before the caller unwinds", async () => {
+  const params = { sessionId: "root", prompt: [] };
+  const stream = observeAcpSession({
+    writable: new WritableStream({ write() { throw new Error("EPIPE"); } }),
+    readable: new ReadableStream({
+      start(controller) {
+        controller.enqueue({ jsonrpc: "2.0", id: 1, result: { stopReason: "end_turn" } });
+        controller.close();
+      },
+    }),
+  });
+  const release = stream.hold(params);
+  try {
+    await expect(stream.writable.getWriter().write({ jsonrpc: "2.0", method: "session/prompt", id: 1, params })).rejects.toThrow("EPIPE");
+    const reader = stream.readable.getReader();
+    await expect(reader.read()).resolves.toMatchObject({ done: false, value: { id: 1 } });
+    // If the failed write left the response held, the stream cannot reach EOF.
+    await expect(Promise.race([reader.read(), setImmediate()])).resolves.toMatchObject({ done: true });
+    expect(unhandled).toEqual([]);
+  } finally { release(); }
 });
 
 test("dshControl clears pending entry and timer without killing child or leaking unhandled rejections", async () => {
@@ -185,15 +208,19 @@ const COVERED_PENDING_WRITE_TRANSPORTS: readonly string[] = [
   "runtimes/pi/rpc/control.ts",
   "runtimes/qoder/control.ts",
   "runtimes/qwen/control.ts",
+  "shared/acp/session-stream.ts",
   "shared/stream-json/task-control.ts",
 ];
 
 const NON_RPC_PENDING_STATE_MAPS: readonly string[] = [
   "runtimes/claude/model-requests.ts",
+  "runtimes/codex/approvals.ts",
   "runtimes/codex/user-questions.ts",
   "runtimes/muse/approvals.ts",
   "runtimes/muse/user-questions.ts",
+  "shared/acp/approvals.ts",
   "shared/acp/turn-terminals.ts",
+  "shared/stream-json/approvals.ts",
   "shared/user-questions.ts",
 ];
 

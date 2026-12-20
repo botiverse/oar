@@ -13,6 +13,8 @@ import { closeLineProcess } from "../../shared/executable/close.js";
 import { claudeContextBreakdownReader } from "./context-breakdown.js";
 import { launchClaude } from "./launch.js";
 import { claudeProjectionProfile, claudeUsageBaselined, initialClaudeProjection, resumedClaudeProjection } from "./projection.js";
+import { claudeApprovalRefusal } from "./options.js";
+import { createStreamJsonApprovals } from "../../shared/stream-json/approvals.js";
 
 /** Decline unattended MCP elicitations as Claude's Agent SDK does when no handler is set; leave other control requests unanswered. */
 export function claudeAppRequestResponse(type: string, requestId: string): {
@@ -29,7 +31,7 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
   if (installation.via !== "executable") {
     throw new Error("The claude session adapter needs an executable installation");
   }
-  refuseSessionOptions(claudeUserQuestionRefusal(installation.version), options);
+  refuseSessionOptions({ ...claudeUserQuestionRefusal(installation.version), ...claudeApprovalRefusal(installation.version) }, options);
   // A fork (SessionOptions.fork) runs under a new id OAR assigns, like a new session.
   const sessionId = options.fork === undefined ? options.resume ?? globalThis.crypto.randomUUID() : globalThis.crypto.randomUUID();
   const requests = await openClaudeModelRequests(sessionId, options, installation.version);
@@ -65,10 +67,11 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
     exited: (code) => { readback.exited(code); contextBreakdown.exited(); compaction.close(); },
     disposing: () => { requests?.close(); contextBreakdown.exited(); compaction.close(); },
     contextBreakdown: contextBreakdown.read,
+    ...(options.approvals === "host" ? { createApprovals: createStreamJsonApprovals("Claude") } : {}),
     close: async (active) => { if (active) { child.kill(); await child.exited; } else { await closeLineProcess(child); } },
     // Decline unattended MCP elicitations; keep permission and other control requests recorded-only.
     // With host questions claude also routes approvals here (a hook's "ask"); no one answers those, so they are denied.
-    appRequestResponse: options.userQuestions === "host"
+    appRequestResponse: options.userQuestions === "host" || options.approvals === "decline"
       ? (type, requestId): JsonRecord | null => type === "can_use_tool" ? claudePermissionDenial(requestId) : claudeAppRequestResponse(type, requestId)
       : claudeAppRequestResponse,
     ...(options.userQuestions === "host" ? { questionReply: claudeQuestionReply } : {}),

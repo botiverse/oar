@@ -27,6 +27,7 @@ test("appRequestKind classifies each runtime's request types", () => {
     ]),
     claude: kinds(["can_use_tool", "elicitation"]),
     morph: kinds(["approval"]),
+    muse: kinds(["approval/request"]),
   }).toMatchInlineSnapshot(`
     {
       "claude": {
@@ -42,6 +43,9 @@ test("appRequestKind classifies each runtime's request types", () => {
       },
       "morph": {
         "approval": "approval",
+      },
+      "muse": {
+        "approval/request": "approval",
       },
     }
   `);

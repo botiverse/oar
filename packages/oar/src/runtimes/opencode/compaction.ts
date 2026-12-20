@@ -36,26 +36,30 @@ export const opencodeCompaction: NonNullable<AcpSessionProfile["compaction"]> = 
   return {
     async start(request, reply) {
       requestId = request.id;
-      let native: unknown = null;
-      let type = "session/prompt";
+      const params = { sessionId: kernel.sessionId, prompt: [{ type: "text", text: "/compact" }] };
+      const release = runtime.holdPromptResponse?.(params);
       try {
-        native = await withAcpDeadline(runtime, type, null,
-          // oxlint-disable-next-line typescript/promise-function-async -- Direct SDK dispatch, then admission.
-          (options) => {
-            const pending = runtime.connection.agent.request(type, { sessionId: kernel.sessionId, prompt: [{ type: "text", text: "/compact" }] }, options);
-            reply({ kind: "accepted" });
-            return pending;
-          });
-      } catch (error) {
-        if (!(error instanceof RequestError)) { throw error; }
-        type = "session/prompt/error";
-        native = acpErrorNative(error);
-      }
-      // The SDK router yields between updates; consume every preceding marker before settlement.
-      await settleUpdates();
-      const response = type === "session/prompt" ? asRecord(native) : null;
-      const usage = response === null ? null : promptUsage(response);
-      kernel.frame({ type, native, responseTo: request.id, events: usage === null ? [] : [usage] });
+        let native: unknown = null;
+        let type = "session/prompt";
+        try {
+          native = await withAcpDeadline(runtime, type, null,
+            // oxlint-disable-next-line typescript/promise-function-async -- Direct SDK dispatch, then admission.
+            (options) => {
+              const pending = runtime.connection.agent.request(type, params, options);
+              reply({ kind: "accepted" });
+              return pending;
+            });
+        } catch (error) {
+          if (!(error instanceof RequestError)) { throw error; }
+          type = "session/prompt/error";
+          native = acpErrorNative(error);
+        }
+        // The SDK router yields between updates; consume every preceding marker before settlement.
+        await settleUpdates();
+        const response = type === "session/prompt" ? asRecord(native) : null;
+        const usage = response === null ? null : promptUsage(response);
+        kernel.frame({ type, native, responseTo: request.id, events: usage === null ? [] : [usage] });
+      } finally { release?.(); }
     },
     observe(frame: Frame) {
       if (requestId !== null && frame.body.responseTo === requestId) {

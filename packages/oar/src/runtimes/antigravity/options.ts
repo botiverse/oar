@@ -28,5 +28,6 @@ export const antigravityRefusedSessionOptions: RefusedSessionOptions = {
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
+  approvals: "agy acp 1.6.1 exposes no per-session override or ACP readback for settings.json toolPermission: \"always-proceed\" (Turbo), which bypasses session/request_permission while user configuration shares native login storage (docs/runtimes/antigravity.md#native-concepts-and-calling-interfaces)",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
 };

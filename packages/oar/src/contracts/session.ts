@@ -1,4 +1,6 @@
-/* oxlint-disable import/max-dependencies -- Session composes the independently owned control and observation contracts. */
+/* oxlint-disable import/max-dependencies, max-lines, eslint/sort-imports -- Session composes the independently owned control and observation contracts. */
+import type { ApprovalControl } from "./approvals.js";
+import type { ConfigureControl, SessionConfiguration } from "./configure.js";
 import type { AdapterGoalControl, GoalControl } from "./goal.js";
 import type { CompactionOptions, CompactionOutcome } from "./compaction.js";
 import type { ContextUsage, Cursor, Event, RawEvent, RejectionCode, SessionGraph, TokenTotals } from "./records.js";
@@ -16,6 +18,7 @@ import type { UserQuestionControl } from "./user-questions.js";
 
 export type { GoalControl, AdapterGoalControl, GoalSnapshot, GoalStatus, KnownGoalStatus, GoalSetOptions } from "./goal.js";
 export type { CompactionOptions, CompactionOutcome, ManualCompaction } from "./compaction.js";
+export type { ConfigureControl, SessionConfiguration } from "./configure.js";
 export type { ControlResult, ControlOutcome } from "./control.js";
 export type { McpServer, SessionFork, SessionOptions, UserConfigurationCategory } from "./session-options.js";
 export type { CredentialProblem, FailedTurn, FailureClass } from "./failure.js";
@@ -181,7 +184,7 @@ export interface SessionResources {
  * The SPI face: what an adapter actually builds. The API face extends it
  * with derivations sealSession computes over the stream.
  */
-export interface AdapterSession extends UserQuestionControl {
+export interface AdapterSession extends UserQuestionControl, ApprovalControl, ConfigureControl {
   /** Optional recorded controls for the runtime's structured goal. */
   readonly goal?: AdapterGoalControl;
   /** Native manual compaction. Waiting limits do not cancel it or free its input slot. */
@@ -227,6 +230,8 @@ export interface Session extends AdapterSession {
   /** Present only where OAR holds the queue and can remove an entry before it is sent: a host offers withdraw, edit (withdraw, then `queue`) and send now (withdraw, then `deliver`) only where it exists. */
   withdraw?(inputId: string): Promise<ControlOutcome>;
   stopTask?(taskId: string): Promise<ControlOutcome>;
+  /** Change model / effort between turns without restarting the process. Present only where the runtime exposes a verified between-turn setter. */
+  configure?(configuration: SessionConfiguration): Promise<ControlOutcome>;
   abort(): Promise<ControlOutcome>;
   /**
    * The consumer face of the stream: every fact oar read, flat and attributed

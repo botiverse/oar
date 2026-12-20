@@ -6,6 +6,10 @@ import { dshInstallation } from "./installation.js";
 export const dshInstallMethod: NpmInstallMethod = {
   packageName: "@deepseek-ai/dsh",
   source: "https://www.npmjs.com/package/@deepseek-ai/dsh",
+  nodePolicy: {
+    lines: [{ major: 24, min: "24.22.3" }, { min: "26.13.1" }],
+    required: "^24.22.3 || >=26.13.1",
+  },
 };
 
 export const dshInstallPlan = npmInstallPlan(dshInstallMethod);
