@@ -110,6 +110,9 @@ pub async fn experimental_opencode_list_sessions(
     if let Some(cwd) = &options.cwd {
         query.cwd = cwd.clone();
     }
+    // Cancellation drops the query future before we can reap its child.
+    // Keep the directory reserved through cleanup if initialization failed.
+    let mut startup = None;
     let mut owned = None;
     let mut session = query.session();
     let redactor = Redactor::from_options(&session);
@@ -133,7 +136,7 @@ pub async fn experimental_opencode_list_sessions(
                 }
             }
             session.cwd = cwd;
-            let gate = acp::acquire_opencode_startup(&session).await?;
+            startup = Some(acp::acquire_opencode_startup(&session).await?);
             let mut launch = Launch::new(command).with_options(&session).args(["acp"]);
             launch.redactor = redactor.clone();
             let wire = Wire::open(launch, WireOptions::new(Codec::Rpc))?;
@@ -142,12 +145,12 @@ pub async fn experimental_opencode_list_sessions(
             let init = wire
                 .request("initialize", acp::base_initialize(), false, None, budget)
                 .await?;
-            drop(gate);
             if !init.is_object() {
                 return Err(Error::protocol(
                     "OpenCode initialize returned no capabilities",
                 ));
             }
+            startup.take();
             let unavailable = Outcome::Unsupported {
                 reason: Reason::EndpointUnavailable,
             };
@@ -179,5 +182,6 @@ pub async fn experimental_opencode_list_sessions(
             cleanup.map_err(|e| redactor.error(e))?;
         }
     }
+    drop(startup);
     result.map_err(|e| redactor.error(e))
 }

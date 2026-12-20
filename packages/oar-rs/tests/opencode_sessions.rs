@@ -164,18 +164,25 @@ async fn queued_deadline_never_spawns_and_cancelling_an_active_query_releases_th
     active
         .env
         .insert("SCENARIO".into(), Some("hang-init".into()));
-    let first = ins.clone();
-    let worker = tokio::spawn(async move { list(&first, &active).await });
-    tokio::time::timeout(Duration::from_secs(5), async {
+    let worker = list(&ins, &active);
+    tokio::pin!(worker);
+    let started = tokio::time::timeout(Duration::from_secs(5), async {
         while !fs::read_to_string(&log).is_ok_and(|s| s.ends_with('\n')) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-    })
-    .await
-    .unwrap();
+    });
+    tokio::select! {
+        result = &mut worker => panic!("initialize finished early: {result:?}"),
+        ready = started => ready.unwrap(),
+    };
     assert!(matches!(list(&ins, &waiting).await, Err(Error::Timeout(_))));
     signal.cancel();
-    assert!(matches!(worker.await.unwrap(), Err(Error::Cancelled)));
+    // Poll cancellation up to the first await in close. Keep the query
+    // suspended there while a second caller tries the very same directory.
+    assert!(futures_util::poll!(worker.as_mut()).is_pending());
+    waiting.timeout = Some(Duration::from_millis(500));
+    assert!(matches!(list(&ins, &waiting).await, Err(Error::Timeout(_))));
+    assert!(matches!(worker.await, Err(Error::Cancelled)));
     let entries = trace(&log);
     assert_eq!(entries.len(), 1);
     #[cfg(unix)]
@@ -187,7 +194,27 @@ async fn queued_deadline_never_spawns_and_cancelling_an_active_query_releases_th
             "cancelled query left the child alive"
         );
     }
+    // A successful initialize releases the gate even if session/list hangs.
+    let signal = CancellationToken::new();
+    let mut slow = Options {
+        signal: Some(signal.clone()),
+        timeout: Some(Duration::from_secs(15)),
+        ..waiting.clone()
+    };
+    slow.env.insert("SCENARIO".into(), Some("hang".into()));
+    let worker = list(&ins, &slow);
+    tokio::pin!(worker);
+    tokio::select! {
+        result = &mut worker => panic!("session/list finished early: {result:?}"),
+        ready = tokio::time::timeout(Duration::from_secs(5), async {
+            while !fs::read_to_string(&log).unwrap().contains("session/list") {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }) => ready.unwrap(),
+    }
     waiting.timeout = Some(Duration::from_secs(5));
     assert!(matches!(list(&ins, &waiting).await, Ok(Outcome::Ok(_))));
-    assert_eq!(trace(&log).len(), 3);
+    signal.cancel();
+    assert!(matches!(worker.await, Err(Error::Cancelled)));
+    assert_eq!(trace(&log).len(), 5);
 }
