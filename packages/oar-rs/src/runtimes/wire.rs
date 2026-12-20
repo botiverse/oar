@@ -377,17 +377,26 @@ impl Wire {
         }
     }
     pub fn app_request(&self, id: impl Into<String>, ty: &str, native: Value) {
-        self.sink.lock().publish(Ingress::Request(
-            id.into(),
-            ty.into(),
-            native,
-            Default::default(),
-        ))
+        self.app_request_at(id, ty, native, RecordAt::default());
     }
-    pub fn app_answer(&self, id: impl Into<String>, native: Value) {
+    pub(super) fn app_request_at(
+        &self,
+        id: impl Into<String>,
+        ty: &str,
+        native: Value,
+        at: RecordAt,
+    ) {
         self.sink
             .lock()
-            .publish(Ingress::Answer(id.into(), native, Default::default()))
+            .publish(Ingress::Request(id.into(), ty.into(), native, at))
+    }
+    pub fn app_answer(&self, id: impl Into<String>, native: Value) {
+        self.app_answer_at(id, native, RecordAt::default());
+    }
+    pub(super) fn app_answer_at(&self, id: impl Into<String>, native: Value, at: RecordAt) {
+        self.sink
+            .lock()
+            .publish(Ingress::Answer(id.into(), native, at))
     }
     pub fn frame(&self, packet: Packet) {
         self.sink.lock().publish(Ingress::Packet(packet))

@@ -18,62 +18,104 @@ pub fn approval_choice(v: &Value, inherit: bool) -> Option<String> {
     }
     None
 }
-pub(super) fn fallback(w: &Arc<Wire>, live: &Arc<Mutex<Live>>, key: String, cmd: String) {
+pub(super) struct Fallback {
+    command: String,
+    pub(super) owner: String,
+}
+pub(super) fn fallback(
+    w: &Arc<Wire>,
+    live: &Arc<Mutex<Live>>,
+    key: String,
+    cmd: String,
+    owner: String,
+) {
     let w = Arc::downgrade(w);
     let l = live.clone();
-    l.lock().approvals.insert(key.clone(), cmd.clone());
+    l.lock().fallbacks.insert(
+        key.clone(),
+        Fallback {
+            command: cmd.clone(),
+            owner,
+        },
+    );
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(10)).await;
-        if l.lock().approvals.get(&key) == Some(&cmd)
+        if l.lock()
+            .fallbacks
+            .get(&key)
+            .is_some_and(|f| f.command == cmd)
             && let Some(w) = w.upgrade()
         {
             w.stop()
         }
     });
 }
-fn approval(w: &Arc<Wire>, p: &Value, live: &Arc<Mutex<Live>>, inherit: bool) -> Value {
-    let id = key(p, "approvalId").to_owned();
-    let req = &p["currentRequirementId"];
-    let command_id = command();
-    let session = key(p, "sessionId").to_owned();
-    let mut params = json!({"sessionId":session,"commandId":command_id});
-    let method = if let Some(choice) = approval_choice(p, inherit)
-        && !id.trim().is_empty()
-        && req["approvalId"] == id
-        && req["sourceIndex"]
-            .as_u64()
-            .is_some_and(|n| n <= 9_007_199_254_740_991)
-    {
-        params["approvalId"] = json!(id);
-        params["requirementId"] = req.clone();
-        params["choiceId"] = choice.into();
-        "approval/decide"
-    } else {
-        set(&mut params, "turnId", text(p, "turnId"));
-        "turn/interrupt"
+
+fn automatic(
+    w: &Arc<Wire>,
+    p: &Value,
+    live: &Arc<Mutex<Live>>,
+    inherit: bool,
+    decline: bool,
+) -> Value {
+    let session = {
+        let state = live.lock();
+        if state.root.is_empty() {
+            key(p, "sessionId").to_owned()
+        } else {
+            state.root.clone()
+        }
     };
-    fallback(w, live, id.clone(), command_id.clone());
+    let owner = approvals::owner(p, &session).to_owned();
+    let turn = text(p, "turnId");
+    let choice = if decline {
+        approvals::select(p, &ApprovalDecision::Reject { reason: None })
+            .and_then(|c| text(c, "choiceId"))
+    } else {
+        approval_choice(p, inherit)
+    };
+    let (method, params) =
+        if let Some(params) = choice.and_then(|c| approvals::decision_params(&session, p, &c)) {
+            ("approval/decide", params)
+        } else {
+            let mut params = json!({"sessionId":session,"commandId":command()});
+            set(&mut params, "turnId", turn.as_ref());
+            ("turn/interrupt", params)
+        };
+    let command_id = key(&params, "commandId").to_owned();
+    let id = nonblank(&p["approvalId"]).unwrap_or(&command_id).to_owned();
+    fallback(w, live, id.clone(), command_id.clone(), owner);
     let cmd = json!({"method":method,"params":params});
     let w = w.clone();
     let l = live.clone();
     tokio::spawn(async move {
         let result = w.call(method, params).await;
-        if l.lock().approvals.get(&id) != Some(&command_id) || method != "approval/decide" {
+        if method != "approval/decide" {
             return;
         }
-        if let Ok(reply) = result
-            && reply["status"] == "accepted"
         {
-            if reply["terminal"] == true {
-                l.lock().approvals.remove(&id);
+            let mut state = l.lock();
+            if !state
+                .fallbacks
+                .get(&id)
+                .is_some_and(|f| f.command == command_id)
+            {
+                return;
             }
-        } else {
-            let mut cancel = json!({"sessionId":session,"commandId":command()});
-            if let Some(turn) = l.lock().turn.as_ref() {
-                cancel["turnId"] = json!(turn)
+            if let Ok(reply) = result
+                && reply["status"] == "accepted"
+            {
+                if reply["terminal"] == true {
+                    state.fallbacks.remove(&id);
+                }
+                return;
             }
-            let _ = w.call("turn/interrupt", cancel).await;
+            // The turn may now need an interrupt. Keep its fallback armed
+            // until the matching turn ends or a new stage supersedes it.
         }
+        let mut cancel = json!({"sessionId":session,"commandId":command()});
+        set(&mut cancel, "turnId", turn);
+        let _ = w.call("turn/interrupt", cancel).await;
     });
     cmd
 }
@@ -83,18 +125,46 @@ pub(super) fn options(live: Arc<Mutex<Live>>, o: &SessionOptions) -> WireOptions
         Some(|method| matches!(method, "approval/request" | "userInput/request"));
     let host = o.user_questions.is_some();
     let inherit = o.native_permissions.is_some();
-    opts.filter = Some(Arc::new(move |w, p| {
-        if !matches!(
-            p.method.as_str(),
-            "userInput/request" | "userInput/requested" | "approval/request"
-        ) {
-            return Some(p);
+    let policy = o.approvals;
+    opts.filter = Some(Arc::new(move |w, mut p| {
+        match p.method.as_str() {
+            "approval/resolved" => {
+                let mut state = live.lock();
+                if let Some(id) = nonblank(&p.native["approvalId"]) {
+                    state.fallbacks.remove(id);
+                }
+                p.cancelled_request = state.approvals.resolved(&p.native);
+                return Some(p);
+            }
+            "turn/completed" => {
+                let target = approvals::owner(&p.native, &live.lock().root).to_owned();
+                approvals::clear(w, &live, Some(&target));
+                return Some(p);
+            }
+            "userInput/request" | "userInput/requested" | MUSE_APPROVAL => {}
+            _ => return Some(p),
         }
         let id = new_id();
         let data = &p.native;
-        if p.method == "approval/request" {
-            w.app_request(&id, &p.method, data.clone());
-            w.app_answer(id, approval(w, data, &live, inherit));
+        if p.method == MUSE_APPROVAL {
+            let at = approvals::at(data);
+            if policy == Some(ApprovalPolicy::Host) {
+                let replaced = live.lock().approvals.hold(&id, data);
+                if let Some(packet) = replaced {
+                    w.frame(packet);
+                }
+            }
+            w.app_request_at(&id, &p.method, data.clone(), at.clone());
+            if policy != Some(ApprovalPolicy::Host) {
+                let cmd = automatic(
+                    w,
+                    data,
+                    &live,
+                    inherit,
+                    policy == Some(ApprovalPolicy::Decline),
+                );
+                w.app_answer_at(id, cmd, at);
+            }
             return None;
         }
         let uid = text(data, "userInputId")?;

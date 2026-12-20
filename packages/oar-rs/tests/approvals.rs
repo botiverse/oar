@@ -73,7 +73,7 @@ async fn approval_admission_matches_every_capability_version_and_refuses_before_
     );
     for (id, info) in &catalog().runtimes {
         let rt = Runtime::builtin(id).unwrap();
-        let refused = !matches!(id.as_str(), "codebuddy" | "grok" | "codex");
+        let refused = !matches!(id.as_str(), "codebuddy" | "codex" | "grok" | "muse");
         assert_eq!(
             info.refused_session_options.contains_key("approvals"),
             refused,

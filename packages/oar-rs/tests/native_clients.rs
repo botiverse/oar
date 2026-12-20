@@ -521,3 +521,81 @@ async fn grok_approval_guards_a_protected_workspace_path() {
         assert!(session.records().iter().any(|r|r.request_id()==Some(id.as_str()) && matches!(r.response(),Some(ResponseBody::Answered{native}) if native["outcome"]["optionId"]==expected)));
     }
 }
+#[tokio::test]
+#[ignore = "set OAR_TEST_MUSE_BIN to an installed Muse Code CLI"]
+async fn muse_reads_back_the_human_reviewer_profile_in_an_isolated_echo_session() {
+    use oar::*;
+    use std::time::Duration;
+    use tokio::time::timeout;
+    for (policy, mode) in [
+        (ApprovalPolicy::Host, "promptUnmatched"),
+        (ApprovalPolicy::Decline, "denyUnmatched"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = native::isolated_command(dir.path(), "OAR_TEST_MUSE_BIN", "OAR_MUSE_BIN");
+        let mut opts = native::isolated_options(&cmd);
+        opts.native_permissions = Some("inherit".into());
+        opts.approvals = Some(policy);
+        opts.launch_args = vec!["--provider".into(), "echo".into()];
+        let session = timeout(Duration::from_secs(45), muse_runtime().open(opts.clone()))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(session.features().approvals, policy == ApprovalPolicy::Host);
+        let opening = session
+            .records()
+            .iter()
+            .find_map(|r| match &r.record {
+                Record::Frame { body } if body.ty == "session/start" => {
+                    Some(body.native["session"].clone())
+                }
+                _ => None,
+            })
+            .expect("MSP open response");
+        assert_eq!(opening["approvalMode"]["mode"], mode);
+        assert_eq!(opening["permissionState"]["profileId"], ":ask-me");
+        assert_eq!(opening["permissionState"]["reviewerAuthority"], "human");
+        let prompt = session.prompt("oar-echo").await.unwrap();
+        prompt.ensure_accepted().unwrap();
+        let turn = timeout(
+            Duration::from_secs(30),
+            session.await_turn_end(prompt.request.seq, None),
+        )
+        .await;
+        session.dispose().await.unwrap();
+        assert_eq!(
+            turn.unwrap().unwrap(),
+            TurnEnd::Outcome(TurnOutcome::completed())
+        );
+        // Open the saved session again under the other policy. Forks inherit
+        // service settings and have to apply the new mode after opening.
+        opts.resume = Some(session.id().into());
+        opts.approvals = Some(if policy == ApprovalPolicy::Host {
+            ApprovalPolicy::Decline
+        } else {
+            ApprovalPolicy::Host
+        });
+        let fork = policy == ApprovalPolicy::Decline;
+        if fork {
+            opts.fork = Some(SessionFork::default());
+        }
+        let next = timeout(Duration::from_secs(45), muse_runtime().open(opts))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(next.id() != session.id(), fork);
+        assert_eq!(next.features().approvals, fork);
+        let prompt = next.prompt("oar-echo-again").await.unwrap();
+        prompt.ensure_accepted().unwrap();
+        let turn = timeout(
+            Duration::from_secs(30),
+            next.await_turn_end(prompt.request.seq, None),
+        )
+        .await;
+        next.dispose().await.unwrap();
+        assert_eq!(
+            turn.unwrap().unwrap(),
+            TurnEnd::Outcome(TurnOutcome::completed())
+        );
+    }
+}

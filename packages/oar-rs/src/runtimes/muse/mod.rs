@@ -11,6 +11,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
+mod approvals;
 mod projection;
 mod requests;
 pub use projection::*;
@@ -26,7 +27,9 @@ struct Live {
     commands: HashMap<String, String>,
     turns: HashMap<String, String>,
     queued: HashMap<String, String>,
-    approvals: HashMap<String, String>,
+    root: String,
+    approvals: approvals::Approvals,
+    fallbacks: HashMap<String, requests::Fallback>,
     pending: HashMap<String, (String, UserQuestionPrompt)>,
     seen: HashSet<String>,
 }
@@ -83,8 +86,9 @@ pub fn session_open(o: &SessionOptions) -> Result<(&'static str, Value)> {
     if o.resume.is_none() || !o.additional_directories.is_empty() {
         params["workspaceRoot"] = json!(root)
     }
-    if o.resume.is_none() && o.native_permissions.is_none() {
-        params["approvalMode"] = "allowAll".into()
+    set(&mut params, "approvalMode", approvals::mode(o));
+    if o.approvals.is_some() {
+        params["permissionProfile"] = ":ask-me".into();
     }
     set(&mut params, "modelId", o.model.as_ref());
     if let Some(append) = append {
@@ -140,12 +144,15 @@ pub async fn open(
     catalog().runtimes["muse"]
         .capabilities_for(ins.version())
         .validate(&o)?;
+    if o.approvals.is_some() {
+        managed_args(&o.launch_args, &["--disable-sandbox", "--trust-workspace"])?;
+    }
     let (method, params) = session_open(&o)?;
     let live = Arc::new(Mutex::new(Live::default()));
     let opts = requests::options(live.clone(), &o);
     let mut launch = Launch::new(ins.command()?).args(["serve"]).with_options(&o);
     launch.redactor.remember_runtime("muse", &o.env);
-    if o.native_permissions.is_none() {
+    if o.native_permissions.is_none() && o.approvals.is_none() {
         launch = launch.args(["--disable-sandbox", "--trust-workspace"])
     }
     if o.user_questions.is_none() {
@@ -171,22 +178,14 @@ pub async fn open(
             let s = &started["session"];
             let id = first_string(s, &["sessionId"])
                 .ok_or_else(|| Error::protocol("MSP returned no sessionId"))?;
+            live.lock().root=id.clone();
             let k = wire.kernel(&id, &o);
             k.opened(placement, SessionPlacement::Isolated)?;
             wire.bind(
                 k.clone(),
                 MuseProjection::with_live(id.clone(), live.clone()),
             );
-            if o.resume.is_some()
-                && o.native_permissions.is_none()
-                && s["approvalMode"]["mode"] != "allowAll"
-            {
-                wire.call(
-                    "session/setApprovalMode",
-                    json!({"commandId":command(),"sessionId":id,"mode":"allowAll"}),
-                )
-                .await?;
-            }
+            approvals::reapply(&wire,&o,&id,s).await?;
             if let Some(model) = &o.model
                 && s["modelId"] != *model
                 && (o.fork.is_none()
@@ -224,6 +223,7 @@ pub async fn open(
                 live,
                 k: k.clone(),
                 questions: o.user_questions.is_some(),
+                host_approvals:o.approvals==Some(ApprovalPolicy::Host),
                 file,
                 effort: o.effort,
             };
@@ -245,6 +245,7 @@ struct Driver {
     k: SessionKernel,
     live: Arc<Mutex<Live>>,
     questions: bool,
+    host_approvals: bool,
     file: Option<PathBuf>,
     effort: Option<String>,
 }
@@ -259,6 +260,7 @@ impl SessionAdapter for Driver {
             resources: true,
             native_session_file: self.file.is_some(),
             user_questions: self.questions,
+            approvals: self.host_approvals,
             compact: true,
             ..Default::default()
         }
@@ -340,14 +342,20 @@ impl SessionAdapter for Driver {
             (method, l.epoch)
         };
         if method == "turn/interrupt" {
-            requests::fallback(&self.wire, &self.live, cmd.clone(), cmd.clone())
+            requests::fallback(
+                &self.wire,
+                &self.live,
+                cmd.clone(),
+                cmd.clone(),
+                self.k.id().to_owned(),
+            )
         }
         let reply = match self.wire.call(method, params).await {
             Ok(reply) => reply,
             Err(e) => {
                 let mut l = self.live.lock();
                 l.commands.remove(&cmd);
-                l.approvals.remove(&cmd);
+                l.fallbacks.remove(&cmd);
                 if method == "session/compact" {
                     l.compact = None
                 }
@@ -403,6 +411,9 @@ impl SessionAdapter for Driver {
             queued: None,
         })
     }
+    async fn answer_approval(&self, id: &str, decision: ApprovalDecision) -> AnswerApprovalOutcome {
+        approvals::answer(self, id, decision).await
+    }
     async fn answer(&self, id: &str, a: UserQuestionAnswer) -> Result<Value> {
         requests::answer(self, id, a).await
     }
@@ -417,6 +428,7 @@ impl SessionAdapter for Driver {
             .map(|f| json!(self.k.redactor().text(&f.to_string_lossy()))))
     }
     async fn close(&self) -> Result<Option<ResponseBody>> {
+        approvals::clear(&self.wire, &self.live, None);
         if !self.k.native_busy() {
             let _ = self
                 .wire

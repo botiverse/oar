@@ -238,7 +238,7 @@ impl Projector for MuseProjection {
     fn project(&mut self, p: &mut Packet) -> Vec<E> {
         let v = &p.native;
         let mut events = vec![];
-        let session = first_string(v, &["sessionId"]).unwrap_or_else(|| self.root.clone());
+        let session = approvals::owner(v, &self.root).to_owned();
         let root = self.root == session;
         if !root {
             p.at.session_id = Some(session.clone())
@@ -298,7 +298,6 @@ impl Projector for MuseProjection {
                 };
                 let input_id = if root {
                     l.epoch += 1;
-                    l.approvals.clear();
                     l.turn = None;
                     turn_id.and_then(|t| l.turns.remove(&t))
                 } else {
@@ -407,11 +406,29 @@ impl Projector for MuseProjection {
                     events.push(E::AppRequestCancelled { request_id: id })
                 }
             }
-            "approval/resolved" if root => {
-                self.live.lock().approvals.remove(key(v, "approvalId"));
+            "oar/approval_withdrawn" => {
+                p.at.span_id = None;
+                if let Some(request_id) = p.cancelled_request.take() {
+                    events.push(E::AppRequestCancelled { request_id })
+                }
             }
             _ => {}
         }
+        if let Some(child) = approvals::child(v)
+            && child != self.root
+            && self.children.insert(child.into())
+        {
+            events.push(E::link(&self.root, child));
+        }
         events
+    }
+    fn on_exit(&mut self, k: &SessionKernel) {
+        for mut packet in approvals::retire(&self.live, None) {
+            let events = self.project(&mut packet);
+            k.frame_at(
+                FrameBody::new(packet.method, packet.native, events),
+                packet.at,
+            );
+        }
     }
 }
