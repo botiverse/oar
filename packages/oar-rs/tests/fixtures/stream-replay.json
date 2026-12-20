@@ -381,7 +381,8 @@
         {
           "kind": "toApp",
           "id": "task-stop-0",
-          "type": "stop_task"
+          "type": "stop_task",
+          "agentPath": []
         }
       ],
       [
@@ -522,7 +523,8 @@
         {
           "kind": "toApp",
           "id": "task-stop-1",
-          "type": "stop_task"
+          "type": "stop_task",
+          "agentPath": []
         }
       ],
       [
@@ -2415,7 +2417,8 @@
         {
           "kind": "toApp",
           "id": "q",
-          "type": "can_use_tool"
+          "type": "can_use_tool",
+          "agentPath": []
         }
       ],
       [
@@ -2442,6 +2445,26 @@
             ]
           },
           "agentPath": []
+        }
+      ],
+      [
+        {
+          "kind": "frame",
+          "body": {
+            "type": "control_request",
+            "events": []
+          },
+          "agentPath": [
+            "child"
+          ]
+        },
+        {
+          "kind": "toApp",
+          "id": "sub",
+          "type": "can_use_tool",
+          "agentPath": [
+            "child"
+          ]
         }
       ],
       [
@@ -2513,6 +2536,15 @@
       {
         "type": "control_cancel_request",
         "request_id": "q"
+      },
+      {
+        "type": "control_request",
+        "request_id": "sub",
+        "parent_tool_use_id": "child",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Read"
+        }
       },
       {
         "type": "system",
@@ -4088,7 +4120,8 @@
         {
           "kind": "toApp",
           "id": "q",
-          "type": "can_use_tool"
+          "type": "can_use_tool",
+          "agentPath": []
         }
       ],
       [
@@ -4115,6 +4148,26 @@
             ]
           },
           "agentPath": []
+        }
+      ],
+      [
+        {
+          "kind": "frame",
+          "body": {
+            "type": "control_request",
+            "events": []
+          },
+          "agentPath": [
+            "child"
+          ]
+        },
+        {
+          "kind": "toApp",
+          "id": "sub",
+          "type": "can_use_tool",
+          "agentPath": [
+            "child"
+          ]
         }
       ],
       [
@@ -4190,6 +4243,15 @@
       {
         "type": "control_cancel_request",
         "request_id": "q"
+      },
+      {
+        "type": "control_request",
+        "request_id": "sub",
+        "parent_tool_use_id": "child",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Read"
+        }
       },
       {
         "type": "system",

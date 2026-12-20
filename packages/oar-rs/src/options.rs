@@ -194,7 +194,7 @@ pub struct SessionOptions {
     pub session_log_upload: Option<String>,
     pub native_permissions: Option<String>,
     pub user_questions: Option<String>,
-    /// Explicit native approval handling. Supported by CodeBuddy, Codex, Grok and Muse.
+    /// Explicit native approvals for Claude Code 2.1.274+, CodeBuddy, Codex, Grok and Muse.
     /// Only omission selects the default. Explicit null is invalid.
     #[serde(default, deserialize_with = "crate::contracts::present")]
     pub approvals: Option<ApprovalPolicy>,

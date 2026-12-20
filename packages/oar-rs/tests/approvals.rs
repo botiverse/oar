@@ -73,18 +73,24 @@ async fn approval_admission_matches_every_capability_version_and_refuses_before_
     );
     for (id, info) in &catalog().runtimes {
         let rt = Runtime::builtin(id).unwrap();
-        let refused = !matches!(id.as_str(), "codebuddy" | "codex" | "grok" | "muse");
+        let refused = !matches!(
+            id.as_str(),
+            "claude" | "codebuddy" | "codex" | "grok" | "muse"
+        );
         assert_eq!(
             info.refused_session_options.contains_key("approvals"),
             refused,
             "{id}"
         );
-        for caps in
-            std::iter::once(&info.capabilities).chain(info.versions.iter().map(|v| &v.capabilities))
-        {
+        for (caps, version) in std::iter::once((&info.capabilities, None)).chain(
+            info.versions
+                .iter()
+                .map(|v| (&v.capabilities, Some(v.min.as_str()))),
+        ) {
+            let old_claude = id == "claude" && !version_at_least(version, "2.1.274");
             assert_eq!(
                 caps.refused_session_options.contains_key("approvals"),
-                refused,
+                refused || old_claude,
                 "{id}"
             );
         }

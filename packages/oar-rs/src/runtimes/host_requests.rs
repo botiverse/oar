@@ -8,6 +8,7 @@ use tokio::sync::oneshot;
 #[derive(Clone, Copy)]
 pub(super) enum Route {
     Acp,
+    Claude,
     Codex(CodexApproval),
 }
 
@@ -15,6 +16,7 @@ impl Route {
     pub(super) fn parse(codec: Codec, method: &str) -> Option<Self> {
         match codec {
             Codec::Rpc if method == PERMISSION_METHOD => Some(Self::Acp),
+            Codec::Stream if method == "can_use_tool" => Some(Self::Claude),
             Codec::Codex => CodexApproval::parse(method).map(Self::Codex),
             _ => None,
         }
@@ -26,6 +28,7 @@ impl Route {
                 session_id: text(params, "sessionId"),
                 ..Default::default()
             },
+            Self::Claude => RecordAt::default(),
             Self::Codex(_) => RecordAt {
                 session_id: nonblank(&params["threadId"]).map(str::to_owned),
                 span_id: nonblank(&params["turnId"]).map(str::to_owned),
@@ -33,6 +36,29 @@ impl Route {
             },
         }
     }
+}
+
+/// The stdio callback accepts only one-time actions. Sending updatedPermissions
+/// would alter future policy, so preserve only the agent's object input.
+fn claude_reply(native: &Value, decision: ApprovalDecision) -> Option<Value> {
+    let (allow, reason) = match decision {
+        ApprovalDecision::AllowOnce => (true, None),
+        ApprovalDecision::Reject { reason } => (false, reason),
+        ApprovalDecision::Option { option_id } if option_id == "allow" => (true, None),
+        ApprovalDecision::Option { option_id } if option_id == "deny" => (false, None),
+        _ => return None,
+    };
+    let body = if allow {
+        let input = &native["request"]["input"];
+        json!({"behavior":"allow","updatedInput":input.as_object().cloned().unwrap_or_default()})
+    } else {
+        let message = reason
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("The host rejected this permission request.");
+        json!({"behavior":"deny","message":message})
+    };
+    Some(json!({"subtype":"success","response":body}))
 }
 
 struct Pending {
@@ -113,6 +139,26 @@ impl Approvals {
         let Some((_, request)) = self.pending.first() else {
             return;
         };
+        if matches!(request.route, Route::Claude) {
+            for event in events.iter() {
+                if let EventBody::AppRequestCancelled { request_id } = event
+                    && self.pending.shift_remove(request_id).is_some()
+                {
+                    self.resolved.insert(request_id.clone());
+                }
+            }
+            if p.at.agent_path.is_empty()
+                && events
+                    .iter()
+                    .any(|event| matches!(event, EventBody::TurnEnded { .. }))
+            {
+                for (id, _) in self.pending.drain(..) {
+                    self.resolved.insert(id.clone());
+                    events.push(EventBody::AppRequestCancelled { request_id: id });
+                }
+            }
+            return;
+        }
         // Every wire uses one protocol. ACP closes approvals on the root
         // turn boundary. Codex limits a closure to the matching thread/turn.
         if matches!(request.route, Route::Acp) {
@@ -168,6 +214,7 @@ impl Approvals {
         kernel: &SessionKernel,
         id: &str,
         decision: ApprovalDecision,
+        agent_path: &[String],
     ) -> AnswerApprovalOutcome {
         use AnswerApprovalRejectionCode as Code;
         let reject = |code, reason| AnswerApprovalOutcome::rejected(id, code, reason);
@@ -186,6 +233,7 @@ impl Approvals {
         };
         let result = match request.route {
             Route::Acp => acp::approvals::response(&request.native, decision),
+            Route::Claude => claude_reply(&request.native, decision),
             Route::Codex(kind) => codex::approvals::response(kind, &request.native, decision),
         };
         let Some(result) = result else {
@@ -201,11 +249,17 @@ impl Approvals {
         self.resolved.insert(id.into());
         let mut at = request.route.at(&request.native);
         at.span_id = None;
+        at.agent_path = agent_path.to_vec();
         if request.reply.send(result.clone()).is_err() {
             return reject(Code::RuntimeExited, "runtime disconnected");
         }
         let native = match request.route {
             Route::Acp => result,
+            Route::Claude => {
+                let mut response = result;
+                response["request_id"] = id.into();
+                json!({"type":"control_response","response":response})
+            }
             Route::Codex(_) => json!({"result":result}),
         };
         let response = kernel.respond_at(id, ResponseBody::Answered { native }, at);

@@ -19,15 +19,16 @@ node scripts/reference-usage.mjs
 cargo test --locked --test public_api --test catalog --test views --test codex_replay --test acp_replay --test stream_replay --test pi_replay --test usage
 ```
 
-The API map and capability catalog include native Codex and OpenCode queries and explicit approvals through `ed898081`. To regenerate these files and compare approval projections from an older branch, point the reference build and catalog generator at that revision of `packages/oar`. This leaves the working tree's TypeScript source untouched.
+The API map, capability catalog and stream-json replay include native Codex and OpenCode queries, explicit approvals and child agent paths through `88c59607`. On older branches, use the following source revision to regenerate these files and compare approval projections. This leaves the working tree's TypeScript source untouched.
 
 ```sh
 mkdir -p .work/reference/source
-git -C ../.. archive ed898081:packages/oar src assets package.json | tar -xf - -C .work/reference/source
+git -C ../.. archive 88c59607:packages/oar src assets package.json | tar -xf - -C .work/reference/source
 export OAR_REFERENCE_SOURCE=.work/reference/source
 node scripts/reference-build.mjs
 node scripts/catalog.mjs
 node scripts/reference-api.mjs
+node scripts/reference-stream.mjs
 ```
 
 Run the direct observer comparison with `cargo test --locked --test reference_views -- --ignored --nocapture`. It only needs the reference build, the existing fixtures and Node.js 24. Set `OAR_TEST_NODE_BIN` to the directory containing `node` if needed. The test starts `scripts/compare-views.mjs`, reads a JSON line per scenario and reports any mismatched field paths. It includes recorded vendor traffic, merged and withdrawn input, reordered receipts, concurrent child sessions and termination. When the reference exports `approvalOf`, the test also compares request categories, display text, approval actions and choices for ACP, Codex app-server and Muse MSP. The generated stream stays in memory.

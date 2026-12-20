@@ -23,6 +23,7 @@ Set `SessionOptions::approvals` on every open, resume or fork. `Some(ApprovalPol
 
 | Runtime | Default | Explicit host or decline policy |
 | --- | --- | --- |
+| [Claude Code 2.1.274+](../tests/claude_approvals.rs) | `--dangerously-skip-permissions` | Uses `--permission-prompt-tool stdio` with `default` for host decisions and `dontAsk` for decline. With host questions, decline uses `default` and denies tool requests over stdio. |
 | [CodeBuddy](../tests/acp_approvals.rs) | `bypassPermissions` | ACP `default` or `dontAsk`. Conflicting launch flags such as `-y` or `--allowedTools` are refused. |
 | [Grok](../tests/acp_approvals.rs) | `--always-approve` and `yoloMode` | ACP `default` or `dontAsk`. OAR omits `yoloMode` and rejects `--always-approve` and `--yolo`. |
 | [Codex](../tests/codex_approvals.rs) | `approvalPolicy = "never"` and `danger-full-access` | App-server v2 uses `on-request` with the user reviewer. The sandbox defaults to `workspace-write` and `OAR_CODEX_SANDBOX=read-only` tightens it. Explicit sandbox overrides in `launch_args` still take precedence. |
@@ -33,7 +34,7 @@ On Codex and Muse, explicit approval policies take precedence over `native_permi
 In host mode, follow `session.raw_events(Some(&session.start()))` while the turn runs. Waiting only for the turn to finish can leave a tool blocked. Read the native `ToApp` request with `approval_of`, show the action and choices, then call `session.answer_approval` with the **request ID**. The tool call ID may differ. `session.features().approvals` reports whether this control is active.
 
 - `ApprovalDecision::AllowOnce` selects a single one-time grant. For a Codex permission profile it grants only the requested network and filesystem fields for that turn.
-- `Reject { reason }` refuses the request. Muse forwards nonblank feedback only when the selected choice accepts it. `Cancel` uses the native cancellation option when available.
+- `Reject { reason }` refuses the request. Claude Code offers one-time allow or deny and forwards a nonblank rejection reason. It does not accept `Cancel` or change future permissions. Muse forwards nonblank feedback only when the selected choice accepts it. `Cancel` uses the native cancellation option when available.
 - `Option { option_id }` selects an exact native ID and may grant lasting permissions. An unavailable or ambiguous choice leaves the request pending. Muse records a host answer once the separate `approval/decide` command is accepted.
 - Remove a prompt when you receive `AppRequestCancelled` or an answer, and clear remaining prompts on exit. A runtime can withdraw a request while the user is deciding.
 
@@ -119,7 +120,7 @@ cargo test --locked --test standalone
 
 ### Native CLI and SDK integration tests
 
-On Unix, opt-in tests run vendor programs with disposable homes and local providers. The CLI tests resume a conversation in a separate process, check the provider input and compare each JSONL record to the saved voyage. SDK tests exercise busy rejection, queueing, withdrawal when supported, cursor replay, interruption and disposal. The Codex history and control tests use a read-only sandbox. The approval tests use Codex's workspace-write sandbox and verify file creation only after a grant on Codex, CodeBuddy and Grok. Muse uses its built-in `echo` provider to verify both policies, the human reviewer profile, resume and fork. The [MSP fixture](../tests/muse_approvals.rs) exercises approval decisions and cancellation. These tests need no provider credentials.
+On Unix, opt-in tests run vendor programs with disposable homes and local providers. The CLI tests resume a conversation in a separate process, check the provider input and compare each JSONL record to the saved voyage. SDK tests exercise busy rejection, queueing, withdrawal when supported, cursor replay, interruption and disposal. The Codex history and control tests use a read-only sandbox. The approval tests use Codex's workspace-write sandbox and verify file creation only after a grant on Codex, Claude Code, CodeBuddy and Grok. Muse uses its built-in `echo` provider to verify both policies, the human reviewer profile, resume and fork. The [MSP fixture](../tests/muse_approvals.rs) exercises approval decisions and cancellation. These tests need no provider credentials.
 
 Use absolute paths to trusted installations. The test environment has a minimal `PATH`. For vendor executables distributed as scripts, set `OAR_TEST_NODE_BIN` to the interpreter directory needed by that executable. The versions below identify the local verification setup.
 

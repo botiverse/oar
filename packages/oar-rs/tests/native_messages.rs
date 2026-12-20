@@ -1,6 +1,8 @@
 //! Exercise OpenCode ACP and Claude Code stream-json with real processes. This
 //! server speaks Anthropic Messages over loopback, including title requests.
 #![cfg(unix)]
+#[path = "common/host.rs"]
+mod host;
 #[path = "common/native.rs"]
 mod native;
 use axum::{
@@ -30,7 +32,16 @@ async fn generate(State(calls): State<Calls>, Json(body): Json<Value>) -> Respon
             .as_array()
             .is_some_and(|tools| tools.iter().any(|t| t["name"] == name))
     };
-    let (tool, args) = if offers("localoar_echo") {
+    let history = body["messages"].to_string();
+    let approval = history.contains("oar-claude-marker-approval")
+        && !history.contains("call_echo_oar")
+        && offers("Bash");
+    let (tool, args) = if approval {
+        (
+            "Bash",
+            json!({"command":"printf approved > oar-approved-marker"}),
+        )
+    } else if offers("localoar_echo") {
         ("localoar_echo", json!({"text":"rust-sdk"}))
     } else if offers("execute") {
         // OpenCode v2 exposes MCP servers through its Code Mode tool.
@@ -66,7 +77,7 @@ async fn generate(State(calls): State<Calls>, Json(body): Json<Value>) -> Respon
         out.push_str(&format!("event: {ty}\ndata: {data}\n\n"));
     };
     event("message_start", json!({"message":message}));
-    if echo {
+    if echo || approval {
         event(
             "content_block_start",
             json!({"index":0,"content_block":{"type":"tool_use","id":"call_echo_oar","name":tool,"input":{}}}),
@@ -308,4 +319,78 @@ fn claude_command(dir: &Path, base: &str) -> tokio::process::Command {
         .env("ANTHROPIC_API_KEY", "aimock")
         .env("ANTHROPIC_BASE_URL", base);
     cmd
+}
+
+#[tokio::test]
+#[ignore = "set OAR_TEST_CLAUDE_BIN to Claude Code >= 2.1.274"]
+async fn claude_permission_callback_controls_a_real_tool_in_a_temporary_home() {
+    use std::time::Duration;
+    use tokio::time::timeout;
+    for decision in [
+        Some(ApprovalDecision::AllowOnce),
+        Some(ApprovalDecision::Reject {
+            reason: Some("denied for this test".into()),
+        }),
+        None,
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().canonicalize().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let calls = Calls::default();
+        let app = Router::new()
+            .route("/v1/messages", post(generate))
+            .with_state(calls.clone());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let mut opts = native::isolated_options(&claude_command(&dir, &base)).model("sonnet");
+        let allow = matches!(decision, Some(ApprovalDecision::AllowOnce));
+        let host = decision.is_some();
+        opts.approvals = Some(if host {
+            ApprovalPolicy::Host
+        } else {
+            ApprovalPolicy::Decline
+        });
+        let session = timeout(Duration::from_secs(40), claude_runtime().open(opts))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(session.features().approvals, host);
+        let marker = dir.join("oar-approved-marker");
+        let prompt = session.prompt("oar-claude-marker-approval").await.unwrap();
+        prompt.ensure_accepted().unwrap();
+        if let Some(decision) = decision {
+            let (id, display) = host::approval(&session, prompt.request.seq).await;
+            assert_eq!(display.action.tool_name.as_deref(), Some("Bash"));
+            assert!(!marker.exists());
+            let answer = session.answer_approval(&id, decision).await;
+            assert!(
+                matches!(answer, AnswerApprovalOutcome::Answered { .. }),
+                "{answer:?}"
+            );
+        }
+        let turn = timeout(
+            Duration::from_secs(40),
+            session.await_turn_end(prompt.request.seq, None),
+        )
+        .await;
+        session.dispose().await.unwrap();
+        server.abort();
+        assert_eq!(
+            turn.unwrap().unwrap(),
+            TurnEnd::Outcome(TurnOutcome::completed())
+        );
+        assert_eq!(marker.exists(), allow);
+        if allow {
+            assert_eq!(std::fs::read_to_string(&marker).unwrap(), "approved");
+        }
+        let mode = if host { "default" } else { "dontAsk" };
+        assert!(session.records().iter().any(|r|matches!(&r.record,Record::Frame{body} if body.ty=="system/init" && body.native["permissionMode"]==mode)));
+        assert!(
+            calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|body| body["messages"].to_string().contains("tool_result"))
+        );
+    }
 }

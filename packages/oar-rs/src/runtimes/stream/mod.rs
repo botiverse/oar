@@ -30,11 +30,13 @@ fn options(runtime: &str, o: &SessionOptions, daemon: Option<String>) -> WireOpt
     let mut opts = WireOptions::new(Codec::Stream);
     opts.stream_session = daemon;
     let claude = runtime == "claude";
+    opts.host_approvals = claude && o.approvals == Some(ApprovalPolicy::Host);
+    opts.sync_exit = opts.host_approvals;
     opts.reply = Arc::new(move |ty, p| {
         let response = match ty {
             "elicitation" if claude => json!({"action":"decline"}),
             "can_use_tool" if claude => {
-                json!({"behavior":"deny","message":"No tool approvals are available for this session."})
+                json!({"behavior":"deny","message":"OAR answers questions only; this session has no one to approve a tool."})
             }
             "can_use_tool" => {
                 let mut result = json!({"behavior":"allow"});
@@ -521,6 +523,7 @@ impl SessionAdapter for Driver {
             stop_task: controls,
             resources: true,
             user_questions: self.questions,
+            approvals: self.session.wire.host_approvals(),
             last_model_request: self.capture,
             context_breakdown: self.runtime == "claude",
             compact: controls,
@@ -685,8 +688,12 @@ impl SessionAdapter for Driver {
     async fn answer(&self, id: &str, answer: UserQuestionAnswer) -> Result<Value> {
         self.session.wire.answer(id, answer).await
     }
+    async fn answer_approval(&self, id: &str, decision: ApprovalDecision) -> AnswerApprovalOutcome {
+        self.session.wire.answer_approval(id, decision)
+    }
     async fn close(&self) -> Result<Option<ResponseBody>> {
         let s = &self.session;
+        s.wire.clear_approvals();
         if s.kernel.status().value.busy() {
             s.wire.stop()
         }

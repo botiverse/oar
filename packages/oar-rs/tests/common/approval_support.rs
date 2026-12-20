@@ -1,4 +1,4 @@
-//! Assertions shared by the ACP, app-server and MSP stdio fixtures.
+//! Assertions shared by the ACP, app-server, stream-json and MSP stdio fixtures.
 use oar::{AnswerApprovalOutcome as Answer, AnswerApprovalRejectionCode as Code, *};
 use std::time::Duration;
 use tokio::time::timeout;

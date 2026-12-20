@@ -123,7 +123,7 @@ fn claude_options(o: &SessionOptions, p: &mut Prepared) -> Result<()> {
             json!(format!("file:{}", tmp.path().display()));
         p.requests = Some(tmp);
     }
-    let host = o.user_questions.is_some();
+    let host = o.user_questions.is_some() || o.approvals.is_some();
     let mut mode = false;
     for (index, a) in o.launch_args.iter().enumerate() {
         let arg = a.split('=').next().unwrap_or_default();
@@ -134,6 +134,17 @@ fn claude_options(o: &SessionOptions, p: &mut Prepared) -> Result<()> {
             return Err(Error::unsupported(
                 "launchArgs",
                 "cannot override managed settings",
+            ));
+        }
+        if o.approvals.is_some()
+            && matches!(
+                arg,
+                "--permission-mode" | "--permission-prompts" | "--dangerously-skip-permissions"
+            )
+        {
+            return Err(Error::unsupported(
+                "approvals",
+                "Claude approval policies manage native permission flags",
             ));
         }
         if arg == "--permission-mode" {
@@ -163,7 +174,16 @@ fn claude_options(o: &SessionOptions, p: &mut Prepared) -> Result<()> {
     if settings != json!({}) {
         args.extend(["--settings".into(), settings.to_string()])
     }
-    if mode {
+    if let Some(policy) = o.approvals {
+        // dontAsk also blocks AskUserQuestion inside Claude. With a host
+        // question channel, let stdio deny all non-question callbacks instead.
+        let mode = if policy == ApprovalPolicy::Host || o.user_questions.is_some() {
+            "default"
+        } else {
+            "dontAsk"
+        };
+        args.extend(["--permission-mode".into(), mode.into()]);
+    } else if mode {
         if o.launch_args
             .iter()
             .any(|a| a == "--dangerously-skip-permissions")

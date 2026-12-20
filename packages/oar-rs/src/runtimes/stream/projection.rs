@@ -754,6 +754,8 @@ pub enum ProjectionCommand {
         #[serde(rename = "type")]
         ty: String,
         native: Value,
+        #[serde(default)]
+        agent_path: Vec<String>,
     },
 }
 impl StreamProjection {
@@ -781,13 +783,15 @@ impl StreamProjection {
             };
             return vec![ProjectionCommand::Respond { request_id, body }];
         }
-        let question = (ty == "control_request").then(|| ProjectionCommand::ToApp {
-            id: text(&native, "request_id").unwrap_or_else(new_id),
-            ty: text(&native["request"], "subtype").unwrap_or_else(|| ty.into()),
-            native: native.clone(),
-        });
+        let app_request = ty == "control_request";
         let mut p = Packet::new(ty.to_string(), native);
         let events = self.project(&mut p);
+        let question = app_request.then(|| ProjectionCommand::ToApp {
+            id: text(&p.native, "request_id").unwrap_or_else(new_id),
+            ty: text(&p.native["request"], "subtype").unwrap_or_else(|| p.method.clone()),
+            native: p.native.clone(),
+            agent_path: p.at.agent_path.clone(),
+        });
         let mut result = vec![ProjectionCommand::Frame {
             body: FrameBody::new(p.method, p.native, events),
             agent_path: p.at.agent_path,

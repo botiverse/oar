@@ -11,10 +11,11 @@
 
 ## 工具审批
 
-每次新建、恢复或分叉会话时，均可设置 `SessionOptions::approvals`。`Some(ApprovalPolicy::Host)` 由宿主处理权限请求，`Some(ApprovalPolicy::Decline)` 自动拒绝需要审批的操作。省略时沿用原有策略。除下表所列四个内置运行时外，其他内置运行时会在启动前拒绝显式审批配置。
+每次新建、恢复或分叉会话时，均可设置 `SessionOptions::approvals`。`Some(ApprovalPolicy::Host)` 由宿主处理权限请求，`Some(ApprovalPolicy::Decline)` 自动拒绝需要审批的操作。省略时沿用原有策略。除下表所列运行时外，其他内置运行时会在启动前拒绝显式审批配置。
 
 | 运行时 | 默认策略 | 宿主审批和自动拒绝 |
 | --- | --- | --- |
+| [Claude Code 2.1.274 及以上版本](../tests/claude_approvals.rs) | `--dangerously-skip-permissions` | 使用 `--permission-prompt-tool stdio`。宿主审批启用 `default`，自动拒绝启用 `dontAsk`。同时启用宿主问答时，自动拒绝改用 `default` 并通过标准输入拒绝工具请求 |
 | [CodeBuddy](../tests/acp_approvals.rs) | `bypassPermissions` | 分别启用 ACP 的 `default` 和 `dontAsk`，拒绝 `-y`、`--allowedTools` 等冲突参数 |
 | [Grok](../tests/acp_approvals.rs) | `--always-approve` 和 `yoloMode` | 分别启用 `default` 和 `dontAsk`，省略 `yoloMode`，拒绝 `--always-approve` 和 `--yolo` |
 | [Codex](../tests/codex_approvals.rs) | `approvalPolicy = "never"` 和 `danger-full-access` | app-server v2 启用 `on-request` 和用户审核。默认使用 `workspace-write`，可通过 `OAR_CODEX_SANDBOX=read-only` 收紧权限。`launch_args` 中显式指定的沙箱参数仍然优先 |
@@ -25,7 +26,7 @@ Codex 和 Muse 的显式审批策略优先于 `native_permissions = Some("inheri
 宿主模式下，使用 `session.raw_events(Some(&session.start()))` 持续读取记录。只等待回合结束可能导致工具一直等待审批。把发往 `ToApp` 的原生请求类型和内容交给 `approval_of`，展示动作及原生选项，再用**请求 ID** 调用 `session.answer_approval`。工具调用 ID 可能与请求 ID 不同。可通过 `session.features().approvals` 确认是否启用了宿主审批。
 
 - `ApprovalDecision::AllowOnce` 只选择无歧义的单次授权。对于 Codex 的权限申请，仅在当前回合授予请求中的网络和文件系统权限。
-- `Reject { reason }` 拒绝请求。仅当 Muse 的选项允许反馈时，才会转交非空的拒绝原因。`Cancel` 使用运行时提供的取消选项。
+- `Reject { reason }` 拒绝请求。Claude Code 只允许单次授权或拒绝，可转交非空拒绝原因，不支持 `Cancel`，也不会修改后续权限。仅当 Muse 的选项允许反馈时，才会转交非空的拒绝原因。`Cancel` 使用运行时提供的取消选项。
 - `Option { option_id }` 可以选择指定的原生选项，其中可能包含长期授权。无法匹配时请求继续等待。Muse 接受单独发送的 `approval/decide` 命令后才会记录宿主答复。
 - 运行时可能在用户决策期间撤销请求。收到 `AppRequestCancelled` 或答复记录后应移除该项。运行时退出后应清空剩余待审批项。
 
@@ -87,7 +88,7 @@ cargo test --locked --doc
 
 [可选集成测试](guide.md#native-cli-and-sdk-integration-tests) 在临时主目录运行 Codex、Claude Code、OpenCode 1.x 和 2.x、Grok、Antigravity、Kimi Code、CodeBuddy、Muse Code、Qwen Code、Pi CLI 和 Bottega。测试使用本地模型服务或客户端自带的 `echo` 模式，无需真实账号或模型密钥。
 
-测试覆盖跨进程续聊、CLI 输出与录像逐条比对、排队、游标重放、中止和释放。CodeBuddy、Codex 和 Grok 通过临时项目中的文件验证审批结果。Muse 使用真实客户端核对权限配置、恢复和分叉，使用 [MSP 测试进程](../tests/muse_approvals.rs) 验证审批决定和撤销。OpenCode 两个版本均检查原生会话列表与恢复。部分客户端还检查图片、系统提示词和 Rust 提供的本地 MCP 工具。
+测试覆盖跨进程续聊、CLI 输出与录像逐条比对、排队、游标重放、中止和释放。Claude Code、CodeBuddy、Codex 和 Grok 通过临时项目中的文件验证审批结果。Muse 使用真实客户端核对权限配置、恢复和分叉，使用 [MSP 测试进程](../tests/muse_approvals.rs) 验证审批决定和撤销。OpenCode 两个版本均检查原生会话列表与恢复。部分客户端还检查图片、系统提示词和 Rust 提供的本地 MCP 工具。
 
 [生成 TypeScript 对照环境](../scripts/README.md) 后，还可执行 `cargo test --locked --test reference_views -- --ignored --nocapture`。该测试让 Rust 和同一提交的 TypeScript 读取相同记录，比较会话状态、输入更新顺序、回合结果、审批请求、任务、用量和对话视图。
 

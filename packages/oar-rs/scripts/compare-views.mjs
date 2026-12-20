@@ -230,3 +230,23 @@ for (const [i, [type, native]] of approvals.entries()) {
   stream('native-approval-answered-' + i, [...start, ask, answer, completed]);
   stream('native-approval-withdrawn-' + i, [...start, ask, cancel, completed]);
 }
+
+// Claude uses the same callback for questions and tool approvals. Exercise
+// child routing as well as the root's answered and withdrawn views.
+for (const [i, details] of [
+  {tool_name:'Bash',tool_use_id:'command',input:{command:'echo ok'}},
+  {tool_name:'Edit',tool_use_id:'edit',description:'Change a file',input:null},
+  {tool_name:' ',description:'  ',input:'scalar'},
+  {tool_name:'Read'},
+  {tool_name:'AskUserQuestion',input:{questions:[{question:'Color?',header:'Color',options:[{label:'Blue'}]}]}},
+].entries()) {
+  const agentPath = i % 2 ? ['subagent'] : [];
+  const native = {type:'control_request',request_id:'ask',request:{subtype:'can_use_tool',...details}};
+  const ask = {kind:'request',direction:'toApp',id:'ask',agentPath,body:{kind:'native',type:'can_use_tool',native}};
+  const answer = {...reply('ask','answered',{native:{type:'control_response',
+    response:{subtype:'success',request_id:'ask',response:{behavior:'deny',message:'declined'}}}}),agentPath};
+  const cancel = frame([{kind:'app_request_cancelled',requestId:'ask'}], 'control_cancel_request', {agentPath});
+  stream('claude-held-' + i, [...start,ask]);
+  stream('claude-answered-' + i, [...start,ask,answer,completed]);
+  stream('claude-withdrawn-' + i, [...start,ask,cancel,completed]);
+}

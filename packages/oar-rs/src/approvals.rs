@@ -225,11 +225,37 @@ fn choices(values: &Value, id: &str, kind: &str, label: &str) -> Vec<ApprovalOpt
         .collect()
 }
 
-/// Read an ACP, Muse MSP or Codex app-server approval request. Opaque IDs,
+/// Read an ACP, Claude, Muse MSP or Codex app-server approval request. Opaque IDs,
 /// native option kinds and raw inputs are preserved. Unknown methods return None.
 pub fn approval_of(ty: &str, body: &Value) -> Option<ApprovalPrompt> {
     if !body.is_object() {
         return None;
+    }
+    if ty == "can_use_tool" {
+        let request = body["request"].as_object()?;
+        if crate::user_question_of(ty, body).is_some() {
+            return None;
+        }
+        let tool_name = request.get("tool_name").and_then(text);
+        let action = ApprovalAction {
+            title: request
+                .get("description")
+                .and_then(text)
+                .or_else(|| tool_name.clone()),
+            kind: Some("tool".into()),
+            tool_call_id: request.get("tool_use_id").and_then(text),
+            tool_name,
+            input: request.get("input").cloned(),
+        };
+        let options = ["allow", "deny"]
+            .into_iter()
+            .map(|id| ApprovalOption {
+                option_id: id.into(),
+                kind: id.into(),
+                label: None,
+            })
+            .collect();
+        return Some(ApprovalPrompt { action, options });
     }
     if ty == MUSE_APPROVAL {
         let subject = &body["subject"];

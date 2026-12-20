@@ -122,7 +122,7 @@ cargo run --locked --example offline
 
 ### 工具审批
 
-CodeBuddy、Codex、Grok 和 Muse 支持宿主审批 `ApprovalPolicy::Host` 和自动拒绝 `ApprovalPolicy::Decline`。其他内置运行时会拒绝显式审批配置。助手仍可执行无需审批的操作，接入前请先查看[默认权限和沙箱设置](docs/guide.zh-CN.md#工具审批)。
+Claude Code 2.1.274 及以上版本、CodeBuddy、Codex、Grok 和 Muse 支持宿主审批 `ApprovalPolicy::Host` 和自动拒绝 `ApprovalPolicy::Decline`。其他内置运行时会拒绝显式审批配置。助手仍可执行无需审批的操作，接入前请先查看[默认权限和沙箱设置](docs/guide.zh-CN.md#工具审批)。
 
 ## 不打开会话也能做什么
 
@@ -166,4 +166,4 @@ OAR_CODEX_SANDBOX=read-only oar run codex "解释这个项目的构建流程" --
 - [Rust SDK 指南](docs/guide.zh-CN.md) · [示例](examples) · [TypeScript 与 Rust API 对照表](API.md)
 - [记录流](../../docs/spec/record-stream.md) · [运行时能力表](../../docs/spec/runtime-matrix.md) · [上游设计](../../docs/design/README.md)
 
-Rust 包与命令行跟随 [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4)，另含上游截至 [`ed898081`](https://github.com/botiverse/oar/commit/ed89808122f61d3ad72973c1771382b97d15dfb7) 的部分更新。[Apache-2.0](LICENSE) · [版权说明](NOTICE)
+Rust 包与命令行跟随 [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4)，另含上游截至 [`88c59607`](https://github.com/botiverse/oar/commit/88c59607b9ae432a57263e7167e259f1a234696d) 的部分更新。[Apache-2.0](LICENSE) · [版权说明](NOTICE)

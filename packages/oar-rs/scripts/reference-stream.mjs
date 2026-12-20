@@ -73,6 +73,7 @@ for(const runtime of ['qwen','qoder']){
     {type:'control_request',request_id:'q',request:{subtype:'can_use_tool'}},
     {type:'control_response',response:{request_id:'q',subtype:'error',error:'denied'}},
     {type:'control_cancel_request',request_id:'q'},
+    {type:'control_request',request_id:'sub',parent_tool_use_id:'child',request:{subtype:'can_use_tool',tool_name:'Read'}},
     ...['compacting','compacting',null].map(status=>({type:'system',subtype:'status',status})),
     {type:'system',subtype:'compact_boundary',compact_metadata:{trigger:'manual'}}
   ]);

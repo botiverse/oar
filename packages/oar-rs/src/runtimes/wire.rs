@@ -120,6 +120,9 @@ struct Sink {
     projector: Option<Box<dyn Projector>>,
     pending: Vec<Ingress>,
     approvals: Option<Box<Approvals>>,
+    // Stream-json has no thread ID on control callbacks. Keep the projected
+    // agent path until the matching answer or withdrawal, including pre-bind frames.
+    stream_paths: Option<HashMap<String, Vec<String>>>,
 }
 impl Sink {
     fn publish(&mut self, entry: Ingress) {
@@ -139,6 +142,21 @@ impl Sink {
                 if let Some(approvals) = &mut self.approvals {
                     approvals.observe(kernel, &p, &mut events);
                 }
+                if let Some(paths) = &mut self.stream_paths {
+                    if p.native["type"] == "control_request"
+                        && let Some(id) = p.native["request_id"].as_str()
+                    {
+                        paths.insert(id.to_owned(), p.at.agent_path.clone());
+                    }
+                    // A late cancellation cannot turn an answered call back
+                    // into a withdrawn one.
+                    events.retain(|event| match event {
+                        EventBody::AppRequestCancelled { request_id } => {
+                            paths.remove(request_id).is_some()
+                        }
+                        _ => true,
+                    });
+                }
                 let frame = FrameBody {
                     ty: p.method.clone(),
                     native: p.native.clone(),
@@ -149,7 +167,10 @@ impl Sink {
                 kernel.frame_at(frame, p.at.clone());
                 projector.after(kernel, &p);
             }
-            Ingress::Request(id, ty, native, at) => {
+            Ingress::Request(id, ty, native, mut at) => {
+                if let Some(path) = self.stream_paths.as_ref().and_then(|paths| paths.get(&id)) {
+                    at.agent_path.clone_from(path);
+                }
                 projector.on_request(&at);
                 kernel.request_at(
                     id,
@@ -158,7 +179,14 @@ impl Sink {
                     at,
                 );
             }
-            Ingress::Answer(id, native, at) => {
+            Ingress::Answer(id, native, mut at) => {
+                if let Some(path) = self
+                    .stream_paths
+                    .as_mut()
+                    .and_then(|paths| paths.remove(&id))
+                {
+                    at.agent_path = path;
+                }
                 kernel.respond_at(id, ResponseBody::Answered { native }, at);
             }
             Ingress::Cancelled(frame, at) => {
@@ -272,6 +300,7 @@ pub struct Wire {
 impl Wire {
     pub fn open(launch: Launch, options: WireOptions) -> Result<Arc<Self>> {
         let (process, mut incoming) = Process::open(&launch)?;
+        let stream_paths = (options.codec == Codec::Stream).then(HashMap::new);
         let (finish, finished) = watch::channel(false);
         let approvals = options.host_approvals.then(Box::<Approvals>::default);
         let wire = Arc::new(Self {
@@ -283,6 +312,7 @@ impl Wire {
             pending: Mutex::new(Some(HashMap::new())),
             sink: Mutex::new(Sink {
                 approvals,
+                stream_paths,
                 ..Default::default()
             }),
             questions: Default::default(),
@@ -883,6 +913,10 @@ impl Wire {
         let now = Some(now_ms());
         if self.options.host_approvals
             && let Some(route) = Route::parse(self.options.codec, &method)
+            && (!matches!(route, Route::Claude)
+                || (id.is_string()
+                    && params["request"].is_object()
+                    && super::user_question_of(&method, &params).is_none()))
         {
             let at = RecordAt {
                 received_at: now,
@@ -909,7 +943,11 @@ impl Wire {
                 if let Ok(result) = rx.await
                     && let Some(w) = weak.upgrade()
                 {
-                    let _ = w.write_reply(id, json!({"result":result})).await;
+                    let body = match route {
+                        Route::Claude => result,
+                        _ => json!({"result":result}),
+                    };
+                    let _ = w.write_reply(id, body).await;
                 }
             });
             return;
@@ -1037,6 +1075,7 @@ impl Wire {
         let Sink {
             kernel: Some(k),
             approvals: Some(approvals),
+            stream_paths,
             ..
         } = &mut *sink
         else {
@@ -1046,7 +1085,17 @@ impl Wire {
                 "host approvals are unavailable",
             );
         };
-        approvals.answer(k, id, decision)
+        let path = stream_paths
+            .as_ref()
+            .and_then(|paths| paths.get(id))
+            .map_or(&[][..], Vec::as_slice);
+        let result = approvals.answer(k, id, decision, path);
+        if matches!(result, AnswerApprovalOutcome::Answered { .. })
+            && let Some(paths) = stream_paths
+        {
+            paths.remove(id);
+        }
+        result
     }
     pub async fn answer(&self, id: &str, answer: UserQuestionAnswer) -> Result<Value> {
         let (native_id, prompt) = self
@@ -1056,6 +1105,9 @@ impl Wire {
             .ok_or_else(|| Error::invalid("unknown or cancelled question"))?;
         if self.options.codec == Codec::Codex {
             self.secret_outputs.lock().remember(&prompt, &answer)
+        }
+        if let Some(paths) = &mut self.sink.lock().stream_paths {
+            paths.remove(id);
         }
         let (wire, recorded) =
             super::questions::reply(self.options.codec, &prompt, &answer, &self.redactor);
