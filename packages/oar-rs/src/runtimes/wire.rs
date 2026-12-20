@@ -1,7 +1,7 @@
 //! One reader per native subprocess. Responses are routed before waking
 //! callers, so notifications in the same OS read keep their wire positions.
 use super::{
-    host_requests::{Approvals, Route},
+    host_requests::{ApprovalReply, Approvals, Route},
     identifier, text,
 };
 use crate::{
@@ -788,8 +788,6 @@ impl Wire {
             }
             return;
         }
-        let key = identifier(&id);
-        let now = Some(now_ms());
         if self.options.host_approvals
             && let Some(route) = Route::parse(self.options.codec, &method)
             && (!matches!(route, Route::StreamJson)
@@ -797,34 +795,15 @@ impl Wire {
                     && params["request"].is_object()
                     && super::user_question_of(&method, &params).is_none()))
         {
-            let at = RecordAt {
-                received_at: now,
-                ..route.at(&params)
-            };
-            // Register before publishing, without awaiting the host on the reader.
-            // Keep the native id (number or string) for the actual RPC reply.
-            let (tx, rx) = oneshot::channel();
-            if !self.sink.hold(key, route, method, params, at, tx) {
+            if !self.sink.hold(self, id, route, method, params) {
                 self.stop();
-                return;
             }
-            let weak = Arc::downgrade(self);
-            tokio::spawn(async move {
-                if let Ok(result) = rx.await
-                    && let Some(w) = weak.upgrade()
-                {
-                    let body = match route {
-                        Route::StreamJson => result,
-                        _ => json!({"result":result}),
-                    };
-                    let _ = w.write_reply(id, body).await;
-                }
-            });
             return;
         }
+        let key = identifier(&id);
         let at = RecordAt {
             session_id: text(&params, "sessionId"),
-            received_at: now,
+            received_at: Some(now_ms()),
             ..Default::default()
         };
         let data = if self.options.codec == Codec::Stream {
@@ -921,19 +900,77 @@ impl Wire {
             self.sink.clear_approvals();
         }
     }
-    pub(super) fn answer_approval(
-        &self,
+    // ACP withdrawals also require a native cancellation response. They
+    // never produce an Answered record, and may originate on the reader.
+    pub(super) fn cancel_acp(self: &Arc<Self>, id: Value) {
+        let w = self.clone();
+        tokio::spawn(async move {
+            let body = json!({"result":super::acp::approvals::cancelled()});
+            if w.write_reply(id, body).await.is_err() {
+                w.stop();
+            }
+        });
+    }
+
+    pub(super) async fn answer_approval(
+        self: &Arc<Self>,
         id: &str,
         decision: ApprovalDecision,
     ) -> AnswerApprovalOutcome {
-        if self.process.exited() || self.stopping.load(Ordering::Acquire) {
-            return AnswerApprovalOutcome::rejected(
-                id,
-                AnswerApprovalRejectionCode::RuntimeExited,
-                "runtime exited",
-            );
+        use AnswerApprovalRejectionCode as Code;
+        let wire = self.clone();
+        let request_id = id.to_owned();
+        let mut write = Box::pin(async move {
+            let id = &request_id;
+            if wire.process.exited() || wire.stopping.load(Ordering::Acquire) {
+                return AnswerApprovalOutcome::rejected(id, Code::RuntimeExited, "runtime exited");
+            }
+            let (kernel, reply, _writing) = match wire.sink.claim(id, decision) {
+                Ok(held) => held,
+                Err(outcome) => return outcome,
+            };
+            let ApprovalReply {
+                native_id,
+                body,
+                mut at,
+            } = reply;
+            if let Err(error) = wire.write_reply(native_id.clone(), body.clone()).await {
+                let code = if matches!(
+                    error,
+                    Error::Rejected {
+                        code: RejectionCode::RuntimeExited,
+                        ..
+                    }
+                ) {
+                    Code::RuntimeExited
+                } else {
+                    Code::Error
+                };
+                return AnswerApprovalOutcome::rejected(
+                    id,
+                    code,
+                    wire.redactor.text(&error.to_string()),
+                );
+            }
+            if let Some(path) = wire.sink.answered(id) {
+                at.agent_path = path;
+            }
+            let native = wire.recorded_reply(native_id, body);
+            let response = kernel.respond_at(id, ResponseBody::Answered { native }, at);
+            AnswerApprovalOutcome::Answered {
+                request_id,
+                seq: response.seq,
+                response,
+            }
+        });
+        // A subscriber can complete a ready write inline. Once a write is
+        // pending, keep it alive even when the caller drops its future.
+        if let std::task::Poll::Ready(outcome) = futures_util::poll!(&mut write) {
+            return outcome;
         }
-        self.sink.answer_approval(id, decision)
+        tokio::spawn(write).await.unwrap_or_else(|_| {
+            AnswerApprovalOutcome::rejected(id, Code::Error, "approval write interrupted")
+        })
     }
     pub async fn answer(&self, id: &str, answer: UserQuestionAnswer) -> Result<Value> {
         let (native_id, prompt) = self
@@ -944,10 +981,10 @@ impl Wire {
         if self.options.codec == Codec::Codex {
             self.secret_outputs.lock().remember(&prompt, &answer)
         }
-        self.sink.answered(id);
         let (wire, recorded) =
             super::questions::reply(self.options.codec, &prompt, &answer, &self.redactor);
         self.write_reply(native_id.clone(), wire).await?;
+        self.sink.answered(id);
         Ok(self.recorded_reply(native_id, recorded))
     }
     pub async fn exited(&self) {

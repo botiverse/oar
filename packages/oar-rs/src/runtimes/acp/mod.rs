@@ -851,7 +851,7 @@ impl SessionAdapter for Driver {
         }
     }
     async fn answer_approval(&self, id: &str, decision: ApprovalDecision) -> AnswerApprovalOutcome {
-        self.wire.answer_approval(id, decision)
+        self.wire.answer_approval(id, decision).await
     }
     async fn close(&self) -> Result<Option<ResponseBody>> {
         self.wire.clear_approvals();

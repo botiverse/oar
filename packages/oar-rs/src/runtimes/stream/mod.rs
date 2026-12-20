@@ -36,7 +36,7 @@ fn options(runtime: &str, o: &SessionOptions, daemon: Option<String>) -> WireOpt
     let qwen = runtime == "qwen";
     let explicit_approvals = o.approvals.is_some();
     opts.host_approvals = (claude || qwen) && o.approvals == Some(ApprovalPolicy::Host);
-    opts.sync_exit = opts.host_approvals;
+    opts.sync_exit = true;
     opts.reply = Arc::new(move |ty, p| {
         let response = match ty {
             "elicitation" if claude => json!({"action":"decline"}),
@@ -700,7 +700,7 @@ impl SessionAdapter for Driver {
         self.session.wire.answer(id, answer).await
     }
     async fn answer_approval(&self, id: &str, decision: ApprovalDecision) -> AnswerApprovalOutcome {
-        self.session.wire.answer_approval(id, decision)
+        self.session.wire.answer_approval(id, decision).await
     }
     async fn close(&self) -> Result<Option<ResponseBody>> {
         let s = &self.session;

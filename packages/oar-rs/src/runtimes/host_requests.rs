@@ -1,9 +1,12 @@
 //! Reverse RPC approvals. Update pending decisions atomically in the wire
 //! sink, then publish the resulting records without its lock.
+use super::wire::Wire;
 use super::{acp, codex, wire::Codec, *};
 use indexmap::IndexMap;
-use std::collections::HashSet;
-use tokio::sync::oneshot;
+use std::{
+    collections::HashSet,
+    sync::{Arc, Weak},
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum Route {
@@ -67,13 +70,22 @@ fn stream_reply(native: &Value, decision: ApprovalDecision) -> Option<Value> {
 struct Pending {
     route: Route,
     native: Value,
-    reply: oneshot::Sender<Value>,
+    native_id: Value,
+    wire: Weak<Wire>,
+}
+
+pub(super) struct ApprovalReply {
+    pub native_id: Value,
+    pub body: Value,
+    pub at: RecordAt,
 }
 
 impl Pending {
     fn cancel_acp(self, id: String) -> (FrameBody, RecordAt) {
         let at = self.route.at(&self.native);
-        let _ = self.reply.send(acp::approvals::cancelled());
+        if let Some(wire) = self.wire.upgrade() {
+            wire.cancel_acp(self.native_id);
+        }
         (
             FrameBody::new(
                 "$/cancel_request",
@@ -97,7 +109,8 @@ impl Approvals {
         id: &str,
         route: Route,
         native: &Value,
-        reply: oneshot::Sender<Value>,
+        native_id: Value,
+        wire: &Arc<Wire>,
     ) -> bool {
         if self.pending.contains_key(id) {
             // Two concurrent requests with the same ID cannot be answered safely.
@@ -109,7 +122,8 @@ impl Approvals {
             Pending {
                 route,
                 native: native.clone(),
-                reply,
+                native_id,
+                wire: Arc::downgrade(wire),
             },
         );
         true
@@ -211,11 +225,13 @@ impl Approvals {
         Vec::new()
     }
 
-    pub(super) fn answer(
+    // Claim one decision before writing. A concurrent answer or a withdrawal
+    // must not send another reply for the same native request.
+    pub(super) fn claim(
         &mut self,
         id: &str,
         decision: ApprovalDecision,
-    ) -> std::result::Result<(Value, RecordAt), AnswerApprovalOutcome> {
+    ) -> std::result::Result<ApprovalReply, AnswerApprovalOutcome> {
         use AnswerApprovalRejectionCode as Code;
         let reject = |code, reason| Err(AnswerApprovalOutcome::rejected(id, code, reason));
         let Some(request) = self.pending.get(id) else {
@@ -249,18 +265,14 @@ impl Approvals {
         self.resolved.insert(id.into());
         let mut at = request.route.at(&request.native);
         at.span_id = None;
-        if request.reply.send(result.clone()).is_err() {
-            return reject(Code::RuntimeExited, "runtime disconnected");
-        }
-        let native = match request.route {
-            Route::Acp => result,
-            Route::StreamJson => {
-                let mut response = result;
-                response["request_id"] = id.into();
-                json!({"type":"control_response","response":response})
-            }
-            Route::Codex(_) => json!({"result":result}),
+        let body = match request.route {
+            Route::StreamJson => result,
+            Route::Acp | Route::Codex(_) => json!({"result":result}),
         };
-        Ok((native, at))
+        Ok(ApprovalReply {
+            native_id: request.native_id,
+            body,
+            at,
+        })
     }
 }

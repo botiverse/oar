@@ -66,6 +66,7 @@ async fn connect(
     launch = launch.args(["--listen", "stdio://"]);
     launch.redactor.remember_runtime("codex", &launch.env);
     let mut options = WireOptions::new(Codec::Codex);
+    options.sync_exit = true;
     options.reply = Arc::new(reply);
     options.host_approvals = o.approvals == Some(ApprovalPolicy::Host);
     if o.user_questions.is_some() {
@@ -879,7 +880,7 @@ impl SessionAdapter for Driver {
         }
     }
     async fn answer_approval(&self, id: &str, decision: ApprovalDecision) -> AnswerApprovalOutcome {
-        self.wire.answer_approval(id, decision)
+        self.wire.answer_approval(id, decision).await
     }
     async fn answer(&self, id: &str, answer: UserQuestionAnswer) -> Result<Value> {
         self.wire.answer(id, answer).await

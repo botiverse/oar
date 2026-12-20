@@ -19,6 +19,7 @@ struct State {
     kernel: Option<SessionKernel>,
     projector: Option<Box<dyn Projector>>,
     pending: VecDeque<Ingress>,
+    writing: usize,
     approvals: Option<Box<Approvals>>,
     // Stream-json has no thread ID on control callbacks. Keep the projected
     // path until the matching answer or withdrawal, including pre-bind frames.
@@ -26,6 +27,17 @@ struct State {
 }
 
 pub(super) struct Sink(Mutex<State>);
+
+pub(super) struct Writing<'a> {
+    sink: &'a Sink,
+}
+impl Drop for Writing<'_> {
+    fn drop(&mut self) {
+        let mut state = self.sink.0.lock();
+        state.writing -= 1;
+        self.sink.drain(state);
+    }
+}
 
 impl Sink {
     pub(super) fn new(options: &WireOptions) -> Self {
@@ -55,11 +67,16 @@ impl Sink {
     // producers only append. Returning it and checking for an empty queue
     // happen under the same lock so a final enqueue can never be stranded.
     fn drain<'a>(&'a self, mut state: MutexGuard<'a, State>) {
+        if state.writing != 0 {
+            return;
+        }
         let Some(mut projector) = state.projector.take() else {
             return;
         };
         let kernel = state.kernel.clone().expect("bound projector");
-        while let Some(entry) = state.pending.pop_front() {
+        while state.writing == 0
+            && let Some(entry) = state.pending.pop_front()
+        {
             drop(state);
             self.deliver(&kernel, projector.as_mut(), entry);
             state = self.0.lock();
@@ -144,19 +161,23 @@ impl Sink {
 
     pub(super) fn hold(
         &self,
-        key: String,
+        wire: &Arc<Wire>,
+        id: Value,
         route: Route,
         method: String,
         params: Value,
-        at: RecordAt,
-        reply: oneshot::Sender<Value>,
     ) -> bool {
+        let key = identifier(&id);
+        let at = RecordAt {
+            received_at: Some(now_ms()),
+            ..route.at(&params)
+        };
         let mut state = self.0.lock();
         if state.exited
             || !state
                 .approvals
                 .as_mut()
-                .is_some_and(|a| a.hold(&key, route, &params, reply))
+                .is_some_and(|a| a.hold(&key, route, &params, id, wire))
         {
             return false;
         }
@@ -187,45 +208,39 @@ impl Sink {
         self.0.lock().stream_paths.as_mut()?.remove(id)
     }
 
-    pub(super) fn answer_approval(
+    pub(super) fn claim(
         &self,
         id: &str,
         decision: ApprovalDecision,
-    ) -> AnswerApprovalOutcome {
+    ) -> std::result::Result<(SessionKernel, ApprovalReply, Writing<'_>), AnswerApprovalOutcome>
+    {
         use AnswerApprovalRejectionCode as Code;
-        let (kernel, native, at) = {
-            let mut state = self.0.lock();
-            if state.exited {
-                return AnswerApprovalOutcome::rejected(id, Code::RuntimeExited, "runtime exited");
-            }
-            let State {
-                kernel: Some(k),
-                approvals: Some(approvals),
-                stream_paths,
-                ..
-            } = &mut *state
-            else {
-                return AnswerApprovalOutcome::rejected(
-                    id,
-                    Code::Unsupported,
-                    "host approvals are unavailable",
-                );
-            };
-            let (native, mut at) = match approvals.answer(id, decision) {
-                Ok(answer) => answer,
-                Err(rejected) => return rejected,
-            };
-            if let Some(path) = stream_paths.as_mut().and_then(|paths| paths.remove(id)) {
-                at.agent_path = path;
-            }
-            (k.clone(), native, at)
-        };
-        let response = kernel.respond_at(id, ResponseBody::Answered { native }, at);
-        AnswerApprovalOutcome::Answered {
-            request_id: id.into(),
-            seq: response.seq,
-            response,
+        let mut state = self.0.lock();
+        if state.exited {
+            return Err(AnswerApprovalOutcome::rejected(
+                id,
+                Code::RuntimeExited,
+                "runtime exited",
+            ));
         }
+        let State {
+            kernel: Some(k),
+            approvals: Some(approvals),
+            writing,
+            ..
+        } = &mut *state
+        else {
+            return Err(AnswerApprovalOutcome::rejected(
+                id,
+                Code::Unsupported,
+                "host approvals are unavailable",
+            ));
+        };
+        let reply = approvals.claim(id, decision)?;
+        // A fast child can resolve the call or end the turn in the same
+        // scheduler tick as the write. Hold those frames until its outcome.
+        *writing += 1;
+        Ok((k.clone(), reply, Writing { sink: self }))
     }
 }
 
@@ -263,6 +278,131 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    struct Pass;
+    #[cfg(unix)]
+    impl Projector for Pass {
+        fn project(&mut self, _: &mut Packet) -> Vec<EventBody> {
+            vec![]
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn dropping_a_blocked_answer_preserves_the_write_and_record_order() {
+        use futures_util::FutureExt;
+        let dir = tempfile::tempdir().unwrap();
+        let launch = Launch::new("/bin/sh").cwd(dir.path()).args([
+            "-c",
+            "while [ ! -e read ]; do /bin/sleep 0.01; done; exec /bin/cat > received",
+        ]);
+        let mut opts = WireOptions::new(Codec::Stream);
+        opts.host_approvals = true;
+        let wire = Wire::open(launch, opts).unwrap();
+        let k = SessionKernel::new("s");
+        wire.bind(k.clone(), Pass);
+        wire.receive(json!({"type":"control_request","request_id":"a","request":{
+            "subtype":"can_use_tool","tool_name":"Read","input":{}
+        }}))
+        .await;
+        let mut rx = k.raw_events(None).unwrap();
+        // Force a partial write by exceeding the capacity of the unread pipe.
+        let reason = "x".repeat(2 * 1024 * 1024);
+        let deny = ApprovalDecision::Reject {
+            reason: Some(reason.clone()),
+        };
+        assert!(wire.answer_approval("a", deny).now_or_never().is_none());
+        assert!(matches!(
+            wire.answer_approval("a", ApprovalDecision::AllowOnce).await,
+            AnswerApprovalOutcome::Rejected {
+                code: AnswerApprovalRejectionCode::AlreadyResolved,
+                ..
+            }
+        ));
+        wire.frame(Packet::new("next", Value::Null));
+        assert!(rx.try_recv().is_err());
+        std::fs::write(dir.path().join("read"), "").unwrap();
+        timeout(Duration::from_secs(8), async {
+            let response = rx.recv().await.unwrap();
+            assert!(matches!(
+                response.response(),
+                Some(ResponseBody::Answered { .. })
+            ));
+            assert!(
+                matches!(&rx.recv().await.unwrap().record, Record::Frame{body} if body.ty == "next")
+            );
+        })
+        .await
+        .unwrap();
+        wire.close().await.unwrap();
+        let reply: Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join("received")).unwrap()).unwrap();
+        assert_eq!(reply["response"]["response"]["message"], reason);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn closed_stdin_never_records_a_successful_approval() {
+        for (codec, request) in [
+            (
+                Codec::Codex,
+                json!({"id":17,"method":"item/commandExecution/requestApproval","params":{}}),
+            ),
+            (
+                Codec::Rpc,
+                json!({"id":17,"method":"session/request_permission","params":{
+                    "sessionId":"s","options":[{"kind":"allow_once","optionId":"yes"}]
+                }}),
+            ),
+            (
+                Codec::Stream,
+                json!({"type":"control_request","request_id":"17","request":{
+                    "subtype":"can_use_tool","tool_name":"Read","input":{}
+                }}),
+            ),
+        ] {
+            // The request can only reach the reader after fd 0 is closed.
+            // Keep stdout and the process alive until the attempted reply.
+            let launch = Launch::new("/bin/sh").args([
+                "-c",
+                r#"exec 0<&-; printf '%s\n' "$1"; exec /bin/sleep 8"#,
+                "peer",
+                &request.to_string(),
+            ]);
+            let mut opts = WireOptions::new(codec);
+            opts.host_approvals = true;
+            let wire = Wire::open(launch, opts).unwrap();
+            let k = SessionKernel::new("s");
+            let mut rx = k.raw_events(None).unwrap();
+            wire.bind(k.clone(), Pass);
+            timeout(Duration::from_secs(3), async {
+                while rx.recv().await.unwrap().request_id() != Some("17") {}
+            })
+            .await
+            .unwrap();
+            assert!(!wire.process.exited());
+            let outcome = wire
+                .answer_approval("17", ApprovalDecision::AllowOnce)
+                .await;
+            wire.close().await.unwrap();
+            assert!(
+                matches!(
+                    outcome,
+                    AnswerApprovalOutcome::Rejected {
+                        code: AnswerApprovalRejectionCode::RuntimeExited,
+                        ..
+                    }
+                ),
+                "{codec:?}: {outcome:?}"
+            );
+            assert!(
+                !k.records()
+                    .iter()
+                    .any(|r| matches!(r.response(), Some(ResponseBody::Answered { .. })))
+            );
+        }
+    }
 
     struct Nested(Arc<Sink>);
     impl Projector for Nested {
