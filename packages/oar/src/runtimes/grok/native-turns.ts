@@ -14,6 +14,13 @@ import { asRecord, type JsonRecord } from "../../shared/json.js";
  * (live 1.0.77: experiments/grok-interject/README.md).
  */
 export const grokNativeTurns: AcpNativeTurns = {
+  // Unified Grok queues remote-turn-<turnId> but completes a background
+  // shell wake as task-completed-<taskId>#<turnId>. Task ids are opaque.
+  isEndAlias(runningId, endedId) {
+    const separator = endedId.lastIndexOf("#");
+    return endedId.startsWith("task-completed-") && separator > "task-completed-".length
+      && separator < endedId.length - 1 && runningId === `remote-turn-${endedId.slice(separator + 1)}`;
+  },
   promptMeta: (promptId) => ({ promptId }),
   read(method, params) {
     if (method === "_x.ai/queue/changed") {

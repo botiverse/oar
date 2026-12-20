@@ -92,3 +92,39 @@ test("a native run wholly inside an open OAR turn stays inside it", () => {
   expect(turns.afterOarTurn()).toEqual([]);
   expect(driver.adopted).toBe(0);
 });
+
+test.each([false, true])("a task completion names the remote wake after the last # (idle first: %s)", (idleFirst) => {
+  const { project, driver } = tracker();
+  const done = () => project("_x.ai/session_notification", completed("task-completed-bg-bash-call#123", { stop_reason: "cancelled" }));
+  expect(project("_x.ai/queue/changed", queue("remote-turn-123"))).toEqual([{ kind: "turn_active" }]);
+  if (idleFirst) { project("_x.ai/queue/changed", queue(null)); }
+  expect(driver.active).not.toBeNull();
+  expect(done()).toEqual([{ kind: "turn_ended", outcome: { kind: "aborted" } }]);
+  expect(done()).toEqual([]);
+  expect(driver).toMatchObject({ active: null, released: 1 });
+});
+
+test.each([
+  ["remote-turn-123", "task-completed-call-456#other"],
+  ["remote-turn-123", "task-completed-call-456#0123"],
+  ["remote-turn-123", "task-completed-call-456"],
+  ["remote-turn-123", "other#123"],
+  ["subagent-completed-123", "task-completed-call-456#123"],
+])("an unrelated end %s / %s does not release the turn", (runningId, endedId) => {
+  const { project, driver } = tracker();
+  project("_x.ai/queue/changed", queue(runningId));
+  project("_x.ai/session_notification", completed(endedId));
+  project("_x.ai/queue/changed", queue(null));
+  expect(driver.active).not.toBeNull();
+});
+
+test("a remote wake completed under a task id inside an OAR prompt stays inside it", () => {
+  const { turns, project, driver } = tracker();
+  driver.active = { oar: true };
+  project("_x.ai/queue/changed", queue("remote-turn-123"));
+  expect(project("_x.ai/session_notification", completed("task-completed-call-456#123"))).toEqual([]);
+  expect(driver.active).toEqual({ oar: true });
+  driver.active = null;
+  expect(turns.afterOarTurn()).toEqual([]);
+  expect(driver.adopted).toBe(0);
+});

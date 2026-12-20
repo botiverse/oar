@@ -156,3 +156,20 @@ test("a Grok turn that starts while the session is still being set up is the act
     expect(ends(session.records()).at(-1)).toEqual({ kind: "turn_ended", outcome: { kind: "aborted" } });
   } finally { await session.dispose(); }
 });
+
+test("a remote wake completed under its task id lets the next Grok prompt through", async () => {
+  const session = await grok();
+  try {
+    await promptAndWait(session, "remote-wake");
+    await until(() => texts(session.records()).includes("woke"));
+    expect(await session.prompt("not yet")).toMatchObject({ kind: "rejected", code: "busy" });
+    const before = session.records().length;
+    expect(await session.steer?.("finish the wake")).toMatchObject({ kind: "accepted" });
+    await until(() => session.records().slice(before).some((record) => record.kind === "frame" && record.body.type === "_x.ai/queue/changed"));
+    expect(ends(session.records())).toHaveLength(2);
+    expect(statusOf(session.records(), session.id).value.kind).toBe("idle");
+    expect(await promptAndWait(session, "next")).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
+    expect(texts(session.records())).toContain("echo:next");
+    expect(ends(session.records())).toHaveLength(3);
+  } finally { await session.dispose(); }
+});
