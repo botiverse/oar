@@ -21,7 +21,8 @@ for(const entry of entryPoints){
   if(!keys)throw new Error('Missing export from '+entry);
   for(const key of keys){
     if(paths.has(key)||excluded.has(key))continue;
-    const ns=entry==='agents/index'?'agents::':entry==='forms/index'?'forms::':entry==='runtimes/codex/index'?'runtimes::codex::':'';
+    const ns=entry==='agents/index'?'agents::':entry==='forms/index'?'forms::':entry==='runtimes/codex/index'?'runtimes::codex::':
+      key==='experimentalOpencodeListSessions'?'runtimes::opencode::':'';
     const errors=['ModelConfirmation','ResumeCwd','RuntimeFailure','SessionNotFound','SessionUnavailable','UnsupportedOption'];
     const rust=key==='createMiniMaxCodeRuntime'?'create_minimax_code_runtime':
       errors.includes(key.slice(0,-5))&&key.endsWith('Error')?'Error::'+key.slice(0,-5):

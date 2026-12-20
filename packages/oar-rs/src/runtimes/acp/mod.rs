@@ -15,6 +15,7 @@ mod prepare;
 mod projection;
 mod prompt_config;
 mod startup;
+pub(super) use startup::acquire_for_query as acquire_opencode_startup;
 mod terminal;
 mod turn_terminals;
 pub use projection::*;
@@ -99,7 +100,7 @@ pub fn prompt_blocks(i: &Input, images: &[LoadedImage]) -> Result<Vec<Value>> {
     }
     Ok(blocks)
 }
-fn has(cap: &Value) -> bool {
+pub(super) fn has(cap: &Value) -> bool {
     cap == true || cap.is_object()
 }
 async fn verify_cwd(
@@ -177,8 +178,11 @@ async fn verify_cwd(
         params = json!({"cursor":next})
     }
 }
+pub(super) fn base_initialize() -> Value {
+    json!({"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":true},"clientInfo":{"name":"oar","version":"0.0.0"}})
+}
 fn initialize(runtime: &str, o: &SessionOptions, v: &Installation) -> Value {
-    let mut init = json!({"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":true},"clientInfo":{"name":"oar","version":"0.0.0"}});
+    let mut init = base_initialize();
     if runtime == "grok" {
         init["_meta"] = json!({"clientIdentifier":"oar","clientType":"generic","startupHints":{"nonInteractive":true,"skipGitStatus":true,"skipProjectLayout":true}});
         set(

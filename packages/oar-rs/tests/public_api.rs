@@ -102,6 +102,7 @@ use oar::runtimes::codex::experimental_codex_read_thread as _;
 use oar::runtimes::codex::experimental_codex_read_voice_settings as _;
 use oar::runtimes::codex::experimental_codex_realtime as _;
 use oar::runtimes::codex::experimental_codex_write_voice_settings as _;
+use oar::runtimes::opencode::experimental_opencode_list_sessions as _;
 use oar::scripted_runtime as _;
 use oar::seal_session as _;
 use oar::serve_mcp_tools as _;

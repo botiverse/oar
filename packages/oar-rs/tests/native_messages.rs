@@ -177,7 +177,51 @@ async fn exercise(var: &str) {
         "expected the local model in the OpenCode catalog"
     );
     let first = turn(dir, var, "one", None).await;
-    let second = turn(dir, var, "two", Some(&first.header.session_id)).await;
+    use runtimes::opencode::{
+        OpencodeSessionListOptions, OpencodeSessionListOutcome, experimental_opencode_list_sessions,
+    };
+    let ins = Installation::executable(std::env::var_os(var).unwrap(), None);
+    let mut options = OpencodeSessionListOptions {
+        // The CLI opens with current_dir(), which resolves macOS /var aliases.
+        cwd: Some(dir.canonicalize().unwrap()),
+        env: native::isolated_options(&command(dir, var)).env,
+        ..Default::default()
+    };
+    let page = experimental_opencode_list_sessions(&ins, &options)
+        .await
+        .unwrap();
+    let OpencodeSessionListOutcome::Ok(page) = page else {
+        panic!("{var}: {page:?}")
+    };
+    let saved = page
+        .sessions
+        .iter()
+        .find(|s| s.session_id == first.header.session_id)
+        .unwrap_or_else(|| {
+            panic!(
+                "{var}: missing session {} in {page:?}",
+                first.header.session_id
+            )
+        });
+    assert_eq!(
+        std::fs::canonicalize(&saved.cwd).unwrap(),
+        dir.canonicalize().unwrap()
+    );
+    assert!(
+        saved
+            .title
+            .as_ref()
+            .and_then(Option::as_deref)
+            .is_some_and(|s| !s.is_empty())
+    );
+    if let Some(Some(cursor)) = page.next_cursor {
+        options.cursor = Some(cursor);
+        let last = experimental_opencode_list_sessions(&ins, &options)
+            .await
+            .unwrap();
+        assert!(matches!(last, OpencodeSessionListOutcome::Ok(p) if p.sessions.is_empty()));
+    }
+    let second = turn(dir, var, "two", Some(&saved.session_id)).await;
     assert_eq!(first.header.session_id, second.header.session_id);
     for (i, run) in [first, second].into_iter().enumerate() {
         if var == "OAR_TEST_OPENCODE_V2_BIN" {

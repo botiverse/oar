@@ -1,6 +1,6 @@
 # Public entry points
 
-This maps 120 distinct JavaScript value exports in `@botiverse/oar 0.155.4` to Rust imports. Each value appears under its first entry point. The import test checks public visibility. See [the verification notes](README.md#verification) for behavioral coverage.
+This maps 121 distinct JavaScript value exports in `@botiverse/oar 0.155.4` to Rust imports. Each value appears under its first entry point. The import test checks public visibility. See [the verification notes](README.md#verification) for behavioral coverage.
 
 The JavaScript-only exports `createPiProviderAuth`, `cursorNativeEnvironment`, `runCursorChild` are excluded. The Rust adapter uses the Pi CLI over RPC. Cursor and DSH require host configuration. See [runtime integrations](README.md#runtime-integrations) for the supported modes.
 
@@ -128,3 +128,4 @@ Rust represents optional operations as methods returning typed results. The erro
 | `./runtimes/codex` | `experimentalCodexReadVoiceSettings` | `oar::runtimes::codex::experimental_codex_read_voice_settings` |
 | `./runtimes/codex` | `experimentalCodexRealtime` | `oar::runtimes::codex::experimental_codex_realtime` |
 | `./runtimes/codex` | `experimentalCodexWriteVoiceSettings` | `oar::runtimes::codex::experimental_codex_write_voice_settings` |
+| `./runtimes/opencode` | `experimentalOpencodeListSessions` | `oar::runtimes::opencode::experimental_opencode_list_sessions` |

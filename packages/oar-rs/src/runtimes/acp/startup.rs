@@ -50,6 +50,15 @@ fn directory(o: &SessionOptions) -> Result<PathBuf> {
 /// A Tokio mutex gives each data directory its own FIFO. Cancelling a waiter
 /// drops its queue position and every early exit releases the owned guard.
 pub(super) async fn acquire(o: &SessionOptions) -> Result<OwnedMutexGuard<()>> {
+    tokio::time::timeout(Duration::from_secs(60), acquire_for_query(o))
+        .await
+        .map_err(|_| Error::timeout("OpenCode startup queue"))?
+}
+
+// Session listing has one caller-supplied deadline including this queue.
+pub(in crate::runtimes) async fn acquire_for_query(
+    o: &SessionOptions,
+) -> Result<OwnedMutexGuard<()>> {
     static GATES: LazyLock<Mutex<Gates>> = LazyLock::new(Default::default);
     let key = directory(o)?;
     let gate = {
@@ -63,9 +72,7 @@ pub(super) async fn acquire(o: &SessionOptions) -> Result<OwnedMutexGuard<()>> {
             gate
         }
     };
-    tokio::time::timeout(Duration::from_secs(60), gate.lock_owned())
-        .await
-        .map_err(|_| Error::timeout("OpenCode startup queue"))
+    Ok(gate.lock_owned().await)
 }
 
 #[derive(Default)]
