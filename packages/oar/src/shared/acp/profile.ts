@@ -151,6 +151,8 @@ export type AcpNativeTurnReport =
   | { readonly kind: "ended"; readonly promptId: string; readonly outcome: TurnOutcome; readonly key?: string };
 
 export interface AcpNativeTurns {
+  /** Whether a differently named native completion identifies the running turn. */
+  readonly isEndAlias?: (runningId: string, endedId: string) => boolean;
   /** Prompt-level fields naming one OAR prompt (merged into `_meta`). */
   readonly promptMeta: (promptId: string) => JsonRecord;
   /** Read a live root notification; replays and other sessions never reach this. */

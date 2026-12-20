@@ -423,6 +423,14 @@ session stays busy until Grok's own end. A Grok run that also ends before
 then stays inside the prompt's turn.
 ([test](../../tests/acp/grok-interject.test.ts): late-drain, race, overlap and stop cases.)
 
+Unified Grok 2.0.21 (public 1.0.112) can start a background shell wake
+with `runningPromptId: "remote-turn-<turnId>"` and report its completion
+with `prompt_id: "task-completed-<taskId>#<turnId>"`. OAR matches the
+suffix after the last `#` to the full turn id and releases the adopted
+turn on that completion. An idle queue alone cannot end a turn.
+See the [tracker cases](../../tests/grok/grok-native-turns.test.ts)
+and the [next-prompt regression](../../tests/acp/grok-interject.test.ts).
+
 **Queue (mapped):** `queue()` is a host-memory FIFO
 (`capabilities.queue.durable: false`), drained one message per turn end; a
 drained input gets a `prompt` request whose `carries` names the input id
