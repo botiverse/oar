@@ -1,6 +1,6 @@
 # OAR Rust SDK 与命令行
 
-Rust 包名为 `oar-rs`，代码中使用 `oar`。本实现以 `@botiverse/oar 0.155.4` 的 `f682de81` 为基线，已同步至 `469d3877` 的安装、登录、会话控制、原生历史查询和审批相关改动。Rust 版单独管理版本。接口名称和模块归属见 [API 对照表](API.md)。
+Cargo 包、Rust 库和命令行都叫 `oar`。本实现以 `@botiverse/oar 0.155.4` 的 `f682de81` 为基线，已同步至 `469d3877` 的安装、登录、会话控制、原生历史查询和审批相关改动。Rust 包的版本号跟随上游 OAR 正式版。接口名称和模块归属见 [API 对照表](API.md)。
 
 ## 离线运行
 
@@ -20,7 +20,7 @@ cargo run --locked --bin oar -- --help
 
 ```toml
 [dependencies]
-oar = { package = "oar-rs", path = "../oar/packages/oar-rs" }
+oar = { path = "../oar/packages/oar-rs" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 

@@ -1231,8 +1231,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "oar-rs"
-version = "0.1.0"
+name = "oar"
+version = "0.155.4"
 dependencies = [
  "aes-gcm",
  "async-trait",

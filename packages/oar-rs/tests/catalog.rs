@@ -1,5 +1,20 @@
 use oar::*;
 #[test]
+fn cli_and_crate_match_oar_name_and_version() {
+    assert_eq!(env!("CARGO_PKG_NAME"), "oar");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_oar"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(catalog().version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        format!("oar {}", catalog().version)
+    );
+}
+
+#[test]
 fn pinned_metadata() {
     let c = catalog();
     assert_eq!(c.version, UPSTREAM_VERSION);

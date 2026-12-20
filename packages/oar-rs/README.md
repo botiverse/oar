@@ -2,7 +2,7 @@
 
 [中文快速开始](README.zh-CN.md) · [API map](API.md) · [Examples](examples) · [Upstream contracts](../../docs/spec/README.md)
 
-`oar-rs` provides the `oar` Rust library and command-line executable. It targets the `@botiverse/oar` 0.155.4 contracts and recordings at `f682de81`, with selected installation, login, control, native history and approval updates through `469d3877`. The crate has its own version. It builds with Rust 1.88 or newer using Cargo and Tokio. The `dsh-sqlite` feature opts into bundled SQLite. The TLS stack can still require a C compiler in the default build.
+The `oar` crate provides the Rust SDK and the `oar` command-line executable. It targets the `@botiverse/oar` 0.155.4 contracts and recordings at `f682de81`, with selected installation, login, control, native history and approval updates through `469d3877`. The crate version follows the upstream OAR release. It builds with Rust 1.88 or newer using Cargo and Tokio. The `dsh-sqlite` feature opts into bundled SQLite. The TLS stack can still require a C compiler in the default build.
 
 ## Try it offline
 
@@ -22,7 +22,7 @@ Use a local path to this checkout. The following assumes the application is next
 
 ```toml
 [dependencies]
-oar = { package = "oar-rs", path = "../oar/packages/oar-rs" }
+oar = { path = "../oar/packages/oar-rs" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 

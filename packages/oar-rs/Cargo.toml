@@ -1,6 +1,6 @@
 [package]
-name = "oar-rs"
-version = "0.1.0"
+name = "oar"
+version = "0.155.4"
 edition = "2024"
 rust-version = "1.88"
 description = "Rust SDK and CLI for the Open Agent Runtime record stream and coding-agent runtimes"
