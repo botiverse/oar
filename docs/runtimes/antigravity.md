@@ -36,9 +36,10 @@ directories, for example, fail the primary-cwd contract below.
 
 Permission modes are `default`, `accept-edits` and `plan`. OAR starts the
 CLI with `--dangerously-skip-permissions` under the host-approved tools
-contract; it does not select `yolo`, which the new CLI does not offer.
-The CLI uses its existing configuration and login. OAR sends no synthetic
-`authenticate` request.
+contract unless explicit `SessionOptions.approvals` selects the native
+default permissions instead; it does not select `yolo`, which the new CLI
+does not offer. The CLI uses its existing configuration and login. OAR sends
+no synthetic `authenticate` request.
 
 In a direct Linux ACP session on 1.5.16 using native default permissions,
 a subagent's shell command sent `session/request_permission` on the root
@@ -46,6 +47,22 @@ session ID. Selecting `allow_once` completed the command and delivered its
 output to the child. Selecting `reject_once` closed the tool call as
 `failed`. The root prompt returned `end_turn` in both cases.
 [Native permission forwarding change](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.16).
+
+<a id="approvals"></a>
+`SessionOptions.approvals: "host"` omits `--dangerously-skip-permissions` and
+holds `session/request_permission` for `Session.answerApproval`;
+`"decline"` also omits the flag and answers a unique `reject_once` (`deny`) or
+`cancelled` immediately, exposing no `answerApproval`. Omitted `approvals`
+keeps the existing `--dangerously-skip-permissions` launch.
+`launchArgs` including `--dangerously-skip-permissions` are refused with
+`UnsupportedOptionError` when `approvals` is set. On 1.6.1 a default-mode
+`run_command` emits native options `allow` (`allow_once`) and `deny`
+(`reject_once`); `allow_once` runs the command and completes the root turn
+while `reject` sends `deny`, prevents execution and still completes the turn.
+Native options and `rawInput` are preserved through `approvalOf`. Verified
+with the scripted provider
+([vendor](../../sea-trial/vendor/antigravity-approvals.vendor.test.ts),
+[unit](../../tests/antigravity/antigravity-approvals.test.ts)).
 
 ## High-level mapping to OAR
 
@@ -55,7 +72,7 @@ Control calls have request/response records.
 
 | Native concept | OAR mapping |
 | --- | --- |
-| Executable | One `agy acp --dangerously-skip-permissions --process-per-session` process per Session, launched in `cwd` with the env overlay. |
+| Executable | One `agy acp --dangerously-skip-permissions --process-per-session` process per Session, launched in `cwd` with the env overlay; explicit `approvals` omits `--dangerously-skip-permissions`. |
 | Conversation | `Session.id` is the native id; `resume` uses `session/resume`, without replay. |
 | Prompt and immediate input | `prompt()` starts a turn; `steer()` sends another prompt into the active native loop. The newest prompt answer ends that loop. |
 | Queue | OAR's volatile FIFO, not a durable native queue; withdrawal before dispatch is supported. |

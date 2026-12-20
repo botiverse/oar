@@ -17,8 +17,13 @@ import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 
 /** Native CLI ACP; a per-session worker is the vendor's required channel for HTTP MCP. */
-export function antigravityAcpArgs(env: Readonly<NodeJS.ProcessEnv> = process.env): readonly string[] {
-  return ["acp", "--dangerously-skip-permissions", "--process-per-session", ...antigravityStateArgs(env)];
+export function antigravityAcpArgs(env: Readonly<NodeJS.ProcessEnv> = process.env, options?: SessionOptions): readonly string[] {
+  return [
+    "acp",
+    ...(options?.approvals === undefined ? ["--dangerously-skip-permissions"] : []),
+    "--process-per-session",
+    ...antigravityStateArgs(env),
+  ];
 }
 
 /** Native CLI 1.5.0 declares append metadata, but no tool-denial channel. */
@@ -64,7 +69,7 @@ function listedCwdNormalizer(initialized: JsonRecord): (listed: string) => strin
 }
 
 export const antigravityAcpProfile: AcpSessionProfile = {
-  args: (options) => antigravityAcpArgs(antigravityEnvironment(options.env)),
+  args: (options) => antigravityAcpArgs(antigravityEnvironment(options.env), options),
   environment: (options) => antigravityEnvironment(options.env),
   resumeKeepsSessionCwd: true,
   listedCwdNormalizer,
@@ -87,6 +92,9 @@ export const antigravityAcpProfile: AcpSessionProfile = {
   // Native CLI configuration and cached authentication select the provider.
   validateOptions: (options) => {
     refuseSessionOptions(antigravityRefusedSessionOptions, options);
+    if (options.approvals !== undefined && (options.launchArgs ?? []).some((arg) => arg === "--dangerously-skip-permissions")) {
+      throw new UnsupportedOptionError("launchArgs", "Antigravity approvals cannot be combined with launchArgs that skip permission prompts");
+    }
   },
   sessionMeta,
   // Only the config response confirms the selected family and thought level.
