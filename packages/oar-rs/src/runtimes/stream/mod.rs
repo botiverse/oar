@@ -30,7 +30,9 @@ fn options(runtime: &str, o: &SessionOptions, daemon: Option<String>) -> WireOpt
     let mut opts = WireOptions::new(Codec::Stream);
     opts.stream_session = daemon;
     let claude = runtime == "claude";
-    opts.host_approvals = claude && o.approvals == Some(ApprovalPolicy::Host);
+    let qwen = runtime == "qwen";
+    let explicit_approvals = o.approvals.is_some();
+    opts.host_approvals = (claude || qwen) && o.approvals == Some(ApprovalPolicy::Host);
     opts.sync_exit = opts.host_approvals;
     opts.reply = Arc::new(move |ty, p| {
         let response = match ty {
@@ -38,6 +40,12 @@ fn options(runtime: &str, o: &SessionOptions, daemon: Option<String>) -> WireOpt
             "can_use_tool" if claude => {
                 json!({"behavior":"deny","message":"OAR answers questions only; this session has no one to approve a tool."})
             }
+            // Host decisions are held by the wire. Never auto-allow a
+            // malformed callback that could not be presented to the host.
+            "can_use_tool" if qwen && explicit_approvals => {
+                json!({"behavior":"deny","message":"OAR has no host approval for this Qwen session."})
+            }
+            "can_use_tool" if qwen => host_requests::stream_allow(&p["input"]),
             "can_use_tool" => {
                 let mut result = json!({"behavior":"allow"});
                 set(&mut result, "updatedInput", p.get("input"));

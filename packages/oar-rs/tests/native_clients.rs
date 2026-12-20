@@ -347,6 +347,87 @@ async fn qwen_resume_and_replay() {
 }
 
 #[tokio::test]
+#[ignore = "set OAR_TEST_QWEN_BIN and OAR_TEST_NODE_BIN for Qwen Code >= 0.26.0"]
+async fn qwen_host_and_decline_control_real_mcp_execution() {
+    use oar::*;
+    use std::{
+        sync::atomic::{AtomicUsize, Ordering},
+        time::Duration,
+    };
+    use tokio::time::timeout;
+
+    for (decision, allowed) in [
+        (Some(ApprovalDecision::AllowOnce), true),
+        (
+            Some(ApprovalDecision::Reject {
+                reason: Some("host denied".into()),
+            }),
+            false,
+        ),
+        (None, false),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let calls = Calls::default();
+        let app = Router::new()
+            .route("/{*path}", post(reply))
+            .with_state(calls.clone());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let executions = Arc::new(AtomicUsize::new(0));
+        let echo = native::echo_server(executions.clone(), false).await;
+        let cmd = command(home.path(), "qwen", &base);
+        let mut opts = native::isolated_options(&cmd);
+        opts.approvals = Some(if decision.is_some() {
+            ApprovalPolicy::Host
+        } else {
+            ApprovalPolicy::Decline
+        });
+        opts.mcp_servers.push(echo.server.clone());
+        let session = timeout(Duration::from_secs(45), qwen_runtime().open(opts))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(session.features().approvals, decision.is_some());
+        let checked = timeout(Duration::from_secs(45), async {
+            let prompt = session.prompt("invoke-test-echo").await.unwrap();
+            prompt.ensure_accepted().unwrap();
+            if let Some(choice) = decision {
+                let (request, display) = host::approval(&session, prompt.request.seq).await;
+                assert_eq!(
+                    display.action.tool_name.as_deref(),
+                    Some("mcp__localoar__echo")
+                );
+                assert_eq!(executions.load(Ordering::SeqCst), 0);
+                let answer = session.answer_approval(&request, choice).await;
+                assert!(
+                    matches!(answer, AnswerApprovalOutcome::Answered { .. }),
+                    "{answer:?}"
+                );
+            }
+            session
+                .await_turn_end(prompt.request.seq, None)
+                .await
+                .unwrap()
+        })
+        .await;
+        session.dispose().await.unwrap();
+        echo.close().await.unwrap();
+        server.abort();
+        assert!(matches!(
+            checked.expect("Qwen approval deadline"),
+            TurnEnd::Outcome(TurnOutcome::Completed { .. })
+        ));
+        let behavior = if allowed { "allow" } else { "deny" };
+        assert!(session.records().iter().any(|r|matches!(r.response(),Some(ResponseBody::Answered{native}) if native["response"]["response"]["behavior"] == behavior)));
+        assert_eq!(executions.load(Ordering::SeqCst), usize::from(allowed));
+        if allowed {
+            native::verify_echo(&calls.lock().unwrap());
+        }
+    }
+}
+
+#[tokio::test]
 #[ignore = "set OAR_TEST_BOTTEGA_BIN to the Bottega executable"]
 async fn bottega_resume_and_replay() {
     exercise("bottega").await

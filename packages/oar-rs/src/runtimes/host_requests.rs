@@ -8,7 +8,7 @@ use tokio::sync::oneshot;
 #[derive(Clone, Copy)]
 pub(super) enum Route {
     Acp,
-    Claude,
+    StreamJson,
     Codex(CodexApproval),
 }
 
@@ -16,7 +16,7 @@ impl Route {
     pub(super) fn parse(codec: Codec, method: &str) -> Option<Self> {
         match codec {
             Codec::Rpc if method == PERMISSION_METHOD => Some(Self::Acp),
-            Codec::Stream if method == "can_use_tool" => Some(Self::Claude),
+            Codec::Stream if method == "can_use_tool" => Some(Self::StreamJson),
             Codec::Codex => CodexApproval::parse(method).map(Self::Codex),
             _ => None,
         }
@@ -28,7 +28,7 @@ impl Route {
                 session_id: text(params, "sessionId"),
                 ..Default::default()
             },
-            Self::Claude => RecordAt::default(),
+            Self::StreamJson => RecordAt::default(),
             Self::Codex(_) => RecordAt {
                 session_id: nonblank(&params["threadId"]).map(str::to_owned),
                 span_id: nonblank(&params["turnId"]).map(str::to_owned),
@@ -38,9 +38,13 @@ impl Route {
     }
 }
 
+pub(super) fn stream_allow(input: &Value) -> Value {
+    json!({"behavior":"allow","updatedInput":input.as_object().cloned().unwrap_or_default()})
+}
+
 /// The stdio callback accepts only one-time actions. Sending updatedPermissions
 /// would alter future policy, so preserve only the agent's object input.
-fn claude_reply(native: &Value, decision: ApprovalDecision) -> Option<Value> {
+fn stream_reply(native: &Value, decision: ApprovalDecision) -> Option<Value> {
     let (allow, reason) = match decision {
         ApprovalDecision::AllowOnce => (true, None),
         ApprovalDecision::Reject { reason } => (false, reason),
@@ -49,8 +53,7 @@ fn claude_reply(native: &Value, decision: ApprovalDecision) -> Option<Value> {
         _ => return None,
     };
     let body = if allow {
-        let input = &native["request"]["input"];
-        json!({"behavior":"allow","updatedInput":input.as_object().cloned().unwrap_or_default()})
+        stream_allow(&native["request"]["input"])
     } else {
         let message = reason
             .as_deref()
@@ -139,7 +142,7 @@ impl Approvals {
         let Some((_, request)) = self.pending.first() else {
             return;
         };
-        if matches!(request.route, Route::Claude) {
+        if matches!(request.route, Route::StreamJson) {
             for event in events.iter() {
                 if let EventBody::AppRequestCancelled { request_id } = event
                     && self.pending.shift_remove(request_id).is_some()
@@ -233,7 +236,7 @@ impl Approvals {
         };
         let result = match request.route {
             Route::Acp => acp::approvals::response(&request.native, decision),
-            Route::Claude => claude_reply(&request.native, decision),
+            Route::StreamJson => stream_reply(&request.native, decision),
             Route::Codex(kind) => codex::approvals::response(kind, &request.native, decision),
         };
         let Some(result) = result else {
@@ -255,7 +258,7 @@ impl Approvals {
         }
         let native = match request.route {
             Route::Acp => result,
-            Route::Claude => {
+            Route::StreamJson => {
                 let mut response = result;
                 response["request_id"] = id.into();
                 json!({"type":"control_response","response":response})

@@ -80,6 +80,28 @@ for (const [i, toolCall] of [
   stream('approval-answered-' + i, [...start, ask, answer, completed]);
   stream('approval-withdrawn-' + i, [...start, ask, cancel, completed]);
 }
+// Both Qwen and Claude send stream-json permission requests. Check what
+// the host sees before a choice, after each answer and after withdrawal.
+for (const [client, agentPath, request] of [
+  ['qwen', [], { tool_name: 'mcp__echo__echo', input: { text: 'probe' } }],
+  ['qwen-scalar', [], { tool_name: 'echo', input: 'opaque' }],
+  ['claude-child', ['child'], { tool_name: 'Bash', tool_use_id: 'call', description: 'echo probe', input: { command: 'echo probe' } }],
+]) {
+  const native = { type: 'control_request', request_id: 'ask', request: { subtype: 'can_use_tool', ...request } };
+  const ask = { kind: 'request', direction: 'toApp', id: 'ask', agentPath, body: { kind: 'native', type: 'can_use_tool', native } };
+  stream(client + '-held', [...start, ask]);
+  for (const decision of [
+    { behavior: 'allow', updatedInput: typeof request.input === 'object' ? request.input : {} },
+    { behavior: 'deny', message: 'declined' },
+  ]) {
+    const response = { subtype: 'success', request_id: 'ask', response: decision };
+    const answer = reply('ask', 'answered', { native: { type: 'control_response', response } });
+    stream(client + '-' + decision.behavior, [...start, ask, { ...answer, agentPath }, completed]);
+  }
+  const cancel = { type: 'control_cancel_request', request_id: 'ask' };
+  const withdrawn = { kind: 'frame', agentPath, body: { type: cancel.type, native: cancel, events: [{ kind: 'app_request_cancelled', requestId: 'ask' }] } };
+  stream(client + '-withdrawn', [...start, ask, withdrawn, completed]);
+}
 function commands(name, rows) {
   const payloads = rows.flat().map(row => {
     if (row.kind === 'respond') return { ...row, kind:'response' };

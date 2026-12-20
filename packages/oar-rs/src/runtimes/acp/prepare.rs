@@ -138,27 +138,8 @@ async fn opencode(p: &mut Prepared, v2: bool, o: &SessionOptions) -> Result<()> 
     Ok(())
 }
 
-// CodeBuddy accepts camelCase aliases even for flags that OAR passes in
-// kebab-case. Normalize only the name, keeping the original argv for launch.
 fn check_codebuddy_args(o: &SessionOptions) -> Result<()> {
-    let flags: Vec<String> = o
-        .launch_args
-        .iter()
-        .map(|arg| {
-            let flag = arg.split('=').next().unwrap_or_default();
-            if !flag.starts_with("--") {
-                return flag.to_owned();
-            }
-            let mut name = String::with_capacity(flag.len());
-            for c in flag.chars() {
-                if c.is_ascii_uppercase() {
-                    name.push('-');
-                }
-                name.push(c.to_ascii_lowercase());
-            }
-            name
-        })
-        .collect();
+    let flags = normalized_launch_flags(&o.launch_args);
     // These optional CLI overrides can pre-authorize tools or change the
     // policy of child agents. Keep them available for unattended sessions.
     if o.approvals.is_some() {

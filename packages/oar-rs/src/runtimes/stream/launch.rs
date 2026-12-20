@@ -296,12 +296,60 @@ fn qwen_memory(p: &mut Prepared, o: &SessionOptions, ins: &Installation) -> Resu
     });
     Ok(())
 }
+fn check_qwen_args(o: &SessionOptions) -> Result<()> {
+    let flags = normalized_launch_flags(&o.launch_args);
+    if o.approvals.is_some() {
+        managed_args(&flags, &["--allowed-tools"])?;
+    }
+    managed_args(
+        &flags,
+        &[
+            "--input-format",
+            "--output-format",
+            "--channel",
+            "--approval-mode",
+            "--yolo",
+            "-y",
+            "--include-partial-messages",
+            "--no-include-partial-messages",
+            "--session-id",
+            "--resume",
+            "-r",
+            "--continue",
+            "-c",
+            "--fork-session",
+            "--acp",
+            "--prompt",
+            "-p",
+            "--json-schema",
+            "-o",
+            "--prompt-interactive",
+            "-i",
+            "--model",
+            "-m",
+            "--system-prompt",
+            "--append-system-prompt",
+            "--experimental-acp",
+            "--json-fd",
+            "--json-file",
+            "--input-file",
+            "--sandbox-session-id",
+            "--list-extensions",
+            "-l",
+            "--",
+        ],
+    )
+}
+
 pub(super) fn prepare(
     runtime: &str,
     id: &str,
     o: &SessionOptions,
     ins: &Installation,
 ) -> Result<Prepared> {
+    if runtime == "qwen" {
+        check_qwen_args(o)?;
+    }
     let mut p = Prepared {
         launch: Launch::new(ins.command()?).with_options(o),
         files: vec![],
@@ -368,7 +416,11 @@ pub(super) fn prepare(
             "--channel=SDK",
             "--include-partial-messages",
             "--approval-mode",
-            "yolo",
+            if o.approvals.is_some() {
+                "default"
+            } else {
+                "yolo"
+            },
         ],
         "qoder" => &[
             "--print",

@@ -75,7 +75,7 @@ async fn approval_admission_matches_every_capability_version_and_refuses_before_
         let rt = Runtime::builtin(id).unwrap();
         let refused = !matches!(
             id.as_str(),
-            "claude" | "codebuddy" | "codex" | "grok" | "muse"
+            "claude" | "codebuddy" | "codex" | "grok" | "muse" | "qwen"
         );
         assert_eq!(
             info.refused_session_options.contains_key("approvals"),
@@ -87,10 +87,14 @@ async fn approval_admission_matches_every_capability_version_and_refuses_before_
                 .iter()
                 .map(|v| (&v.capabilities, Some(v.min.as_str()))),
         ) {
-            let old_claude = id == "claude" && !version_at_least(version, "2.1.274");
+            let too_old = match id.as_str() {
+                "claude" => !version_at_least(version, "2.1.274"),
+                "qwen" => !version_at_least(version, "0.26.0"),
+                _ => false,
+            };
             assert_eq!(
                 caps.refused_session_options.contains_key("approvals"),
-                refused || old_claude,
+                refused || too_old,
                 "{id}"
             );
         }

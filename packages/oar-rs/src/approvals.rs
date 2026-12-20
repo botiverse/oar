@@ -225,7 +225,7 @@ fn choices(values: &Value, id: &str, kind: &str, label: &str) -> Vec<ApprovalOpt
         .collect()
 }
 
-/// Read an ACP, Claude, Muse MSP or Codex app-server approval request. Opaque IDs,
+/// Read an ACP, stream-json, Muse MSP or Codex app-server approval request. Opaque IDs,
 /// native option kinds and raw inputs are preserved. Unknown methods return None.
 pub fn approval_of(ty: &str, body: &Value) -> Option<ApprovalPrompt> {
     if !body.is_object() {

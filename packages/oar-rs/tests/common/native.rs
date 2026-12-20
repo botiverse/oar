@@ -1,7 +1,12 @@
 //! End-to-end CLI checks using temporary homes and loopback providers.
 use oar::*;
 use serde_json::{Value, json};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 use std::{path::Path, time::Duration};
+
 use tokio::{process::Command, time::timeout};
 
 pub fn isolated_command(dir: &Path, test_env: &str, bin_env: &str) -> Command {
@@ -179,36 +184,42 @@ pub fn isolated_options(command: &Command) -> SessionOptions {
     opts
 }
 
+/// A local MCP handler reports the exact number of authorized executions.
+/// A permission test omits the optional read-only hint.
+pub async fn echo_server(received: Arc<AtomicUsize>, read_only: bool) -> ServedMcpTools {
+    let echo = HostTool::new(
+        "echo",
+        json!({"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}),
+        move |args, _| {
+            let received = received.clone();
+            async move {
+                received.fetch_add(1, Ordering::SeqCst);
+                if args["text"] != "rust-sdk" {
+                    return Err(Error::invalid("unexpected test echo input"));
+                }
+                Ok("oar-reply-echo".to_owned())
+            }
+        },
+    )
+    .description("Return a fixed local test response");
+    let echo = if read_only {
+        echo.annotations(json!({"readOnlyHint":true}))
+    } else {
+        echo
+    };
+    serve_mcp_tools(ServeMcpToolsOptions::new("localoar", vec![echo]))
+        .await
+        .unwrap()
+}
+
 /// Use exactly the disposable CLI home and provider settings for a new SDK
 /// session. Never inherit login variables or mutate process-wide settings.
 pub async fn controls(command: Command, id: &str, model: Option<&str>, mcp: bool) {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    };
     let mut opts = isolated_options(&command);
     opts.model = model.map(str::to_owned);
     let calls = Arc::new(AtomicUsize::new(0));
     let server = if mcp {
-        let received = calls.clone();
-        let echo = HostTool::new(
-            "echo",
-            json!({"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}),
-            move |args, _| {
-                let received = received.clone();
-                async move {
-                    if args["text"] == "rust-sdk" {
-                        received.fetch_add(1, Ordering::SeqCst);
-                    }
-                    Ok("oar-reply-echo".to_owned())
-                }
-            },
-        )
-        .description("Return a fixed local test response")
-        .annotations(json!({"readOnlyHint":true}));
-        let server = serve_mcp_tools(ServeMcpToolsOptions::new("localoar", vec![echo]))
-            .await
-            .unwrap();
+        let server = echo_server(calls.clone(), true).await;
         opts.mcp_servers.push(server.server.clone());
         Some(server)
     } else {

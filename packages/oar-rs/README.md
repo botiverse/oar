@@ -122,7 +122,7 @@ cargo run --locked --example offline
 
 ### Tool approvals
 
-Claude Code 2.1.274+, CodeBuddy, Codex, Grok and Muse support `ApprovalPolicy::Host` and `ApprovalPolicy::Decline`. Other built-ins reject an explicit policy. Agents may perform actions without requesting approval. Review the [defaults and sandbox settings](docs/guide.md#tool-approvals) before enabling an agent.
+Claude Code 2.1.274+, Qwen Code 0.26.0+, CodeBuddy, Codex, Grok and Muse support `ApprovalPolicy::Host` and `ApprovalPolicy::Decline`. Other built-ins reject an explicit policy. Agents may perform actions without requesting approval. Review the [defaults and sandbox settings](docs/guide.md#tool-approvals) before enabling an agent.
 
 ## Without a session
 
@@ -166,4 +166,4 @@ Run `cargo test --locked --manifest-path packages/oar-rs/Cargo.toml --test stand
 - [Rust SDK guide](docs/guide.md) · [Examples](examples) · [TypeScript to Rust API map](API.md)
 - [Record stream](../../docs/spec/record-stream.md) · [Runtime matrix](../../docs/spec/runtime-matrix.md) · [Upstream design](../../docs/design/README.md)
 
-The crate and CLI follow [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4), with selected updates through [`88c59607`](https://github.com/botiverse/oar/commit/88c59607b9ae432a57263e7167e259f1a234696d). [Apache-2.0](LICENSE) · [Notices](NOTICE)
+The crate and CLI follow [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4), with selected updates through [`53740bad`](https://github.com/botiverse/oar/commit/53740badc1d402f097977d866f51a6c22dcb518e). [Apache-2.0](LICENSE) · [Notices](NOTICE)

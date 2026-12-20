@@ -263,6 +263,27 @@ fn uri_drives_are_specific_to_windows() {
         cfg!(windows)
     );
 }
+// CodeBuddy and Qwen accept camelCase aliases. Normalize only the name
+// for conflict checks and keep the original arguments for the child.
+fn normalized_launch_flags(args: &[String]) -> Vec<String> {
+    args.iter()
+        .map(|arg| {
+            let flag = arg.split('=').next().unwrap_or_default();
+            if !flag.starts_with("--") {
+                return flag.to_owned();
+            }
+            let mut name = String::with_capacity(flag.len());
+            for c in flag.chars() {
+                if c.is_ascii_uppercase() {
+                    name.push('-');
+                }
+                name.push(c.to_ascii_lowercase());
+            }
+            name
+        })
+        .collect()
+}
+
 pub(crate) fn managed_args(args: &[String], owned: &[&str]) -> Result<()> {
     for arg in args {
         let mut name = arg.split('=').next().unwrap_or_default();

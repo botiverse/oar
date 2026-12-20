@@ -19,7 +19,7 @@ impl Peer {
         let dir = tempfile::tempdir().unwrap();
         let ins = node_peer::install(
             dir.path(),
-            include_str!("fixtures/claude-approvals.mjs"),
+            include_str!("fixtures/stream-approvals.mjs"),
             "2.1.274",
         );
         Self { dir, ins }
