@@ -141,7 +141,7 @@ export function processWsFrame(
   if (projected.endedInteractionId !== undefined) {
     const wasPendingToApp = pendingToApp.has(projected.endedInteractionId);
     const cancelled = approvals?.withdraw(projected.endedInteractionId, projected.endedInteractionOutcome) ?? false;
-    if (cancelled && wasPendingToApp) {
+    if (cancelled && wasPendingToApp && !body.events.some((event) => event.kind === "app_request_cancelled" && event.requestId === projected.endedInteractionId)) {
       body = {
         ...body,
         events: [...body.events, { kind: "app_request_cancelled" as const, requestId: projected.endedInteractionId }],
