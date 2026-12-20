@@ -24,8 +24,10 @@ test.skipIf(process.env.OAR_TEST !== "muse-vendor")("Muse 1.5.1 host approvals u
     });
     const open = session.records().find(record => record.kind === "frame" && record.body.type === "session/start");
     expect(open?.kind === "frame" ? open.body.native : undefined).toMatchObject({
-      approvalMode: "promptUnmatched",
-      permissionProfile: ":ask-me",
+      session: {
+        approvalMode: { mode: "promptUnmatched" },
+        permissionState: { profileId: ":ask-me", reviewerAuthority: "human" },
+      },
     });
     expect(museServeArgs({ cwd, approvals: "host" })).not.toContain("--disable-sandbox");
   } finally {

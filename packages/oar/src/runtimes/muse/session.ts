@@ -120,6 +120,13 @@ export const museSession: StartSession = withSessionCredentials(async (installat
     const abortFallback = createAbortFallback(() => { client.kill(); });
     const approvals = createMuseApprovals(client, sessionId, options.nativePermissions === "inherit" || options.approvals === "decline", () => abortFallback.arm(), {
       host: options.approvals === "host",
+      answered: (requestId, native) => {
+        const requestRecord = kernel.records().find(record => record.kind === "request" && record.id === requestId);
+        const responseAt = requestRecord?.kind === "request" && requestRecord.sessionId !== sessionId
+          ? { sessionId: requestRecord.sessionId }
+          : undefined;
+        return kernel.respond(requestId, { kind: "answered", native }, responseAt);
+      },
       cancelled: (requestId, native) => {
         const origin = asRecord(native.subagentOrigin);
         const childSessionId = typeof origin?.childSessionId === "string" && origin.childSessionId.trim() !== ""
@@ -137,13 +144,13 @@ export const museSession: StartSession = withSessionCredentials(async (installat
       }
       const result = await approvals.answerHost(requestId, decision);
       if (result.kind === "rejected") {
-        return { kind: "rejected", requestId, code: result.code ?? "error", reason: result.reason ?? "Muse refused the approval decision" };
+        const blocked = kernel.unreachable();
+        const code = blocked?.code === "disposed"
+          ? "disposed"
+          : (blocked?.code === "runtime_exited" ? "runtime_exited" : (result.code ?? "error"));
+        return { kind: "rejected", requestId, code, reason: blocked?.reason ?? result.reason ?? "Muse refused the approval decision" };
       }
-      const requestRecord = kernel.records().find(record => record.kind === "request" && record.id === requestId);
-      const responseAt = requestRecord?.kind === "request" && requestRecord.sessionId !== sessionId
-        ? { sessionId: requestRecord.sessionId }
-        : undefined;
-      const response = kernel.respond(requestId, { kind: "answered", native: result.native }, responseAt);
+      const response = result.response ?? kernel.respond(requestId, { kind: "answered", native: result.native });
       return { kind: "answered", requestId, seq: response.seq, response };
     };
 

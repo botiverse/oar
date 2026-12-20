@@ -1,6 +1,8 @@
+/* oxlint-disable eslint/max-lines -- Approval policy selection and wire settlement intentionally share one state machine. */
 import type { AnswerApprovalRejectionCode, ApprovalDecision } from "../../contracts/approvals.js";
+import type { ResponseRecord } from "../../contracts/session.js";
 import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
-import type { MspClient } from "./msp-client.js";
+import type { MspClient, MspRpcOutcome } from "./msp-client.js";
 import { fireMspRequest } from "./rpc-control.js";
 import { uuidv7 } from "./uuidv7.js";
 
@@ -88,7 +90,12 @@ function approvalCommand(sessionId: string, params: JsonRecord, selection: Choic
   };
 }
 
-interface HeldApproval { readonly params: JsonRecord; busy: boolean; commandId: string | undefined; }
+interface HeldApproval {
+  readonly params: JsonRecord;
+  busy: boolean;
+  commandId: string | undefined;
+  answered: { readonly native: JsonRecord; readonly response: ResponseRecord | undefined } | undefined;
+}
 
 function approvalSessionId(params: JsonRecord, rootSessionId: string): string {
   const origin = asRecord(params.subagentOrigin);
@@ -100,6 +107,7 @@ function approvalSessionId(params: JsonRecord, rootSessionId: string): string {
 export interface MuseApprovalHostResult {
   readonly kind: "answered" | "rejected";
   readonly native?: JsonRecord;
+  readonly response?: ResponseRecord;
   readonly code?: AnswerApprovalRejectionCode;
   readonly reason?: string;
 }
@@ -107,6 +115,7 @@ export interface MuseApprovalHostResult {
 interface MuseApprovalsOptions {
   readonly host?: boolean;
   readonly cancelled?: (requestId: string, native: JsonRecord) => void;
+  readonly answered?: (requestId: string, native: JsonRecord) => ResponseRecord;
 }
 
 export interface MuseApprovals {
@@ -131,6 +140,7 @@ export function createMuseApprovals(
   options: MuseApprovalsOptions = {},
 ): MuseApprovals {
   const pending = new Map<string, HeldApproval>();
+  const answered = new Map<string, HeldApproval>();
   const autoPending = new Map<string, { readonly release: () => void; readonly sessionId: string }>();
   const resolved = new Set<string>();
   const cancel = (requestId: string, held: HeldApproval, notify = true): void => {
@@ -193,13 +203,24 @@ export function createMuseApprovals(
       const approvalId = params.approvalId;
       if (typeof approvalId === "string") { cancelForApproval(approvalId); }
       resolved.delete(requestId);
-      pending.set(requestId, { params, busy: false, commandId: undefined });
+      pending.set(requestId, { params, busy: false, commandId: undefined, answered: undefined });
       return true;
     },
     answerHost: async (requestId, decision) => {
       await Promise.resolve();
       const held = pending.get(requestId);
       if (held === undefined) {
+        const completed = answered.get(requestId);
+        if (completed !== undefined) {
+          answered.delete(requestId);
+          const native = completed.answered?.native;
+          const response = completed.answered?.response;
+          return {
+            kind: "answered",
+            ...(native === undefined ? {} : { native }),
+            ...(response === undefined ? {} : { response }),
+          };
+        }
         return resolved.has(requestId)
           ? { kind: "rejected", code: "already_resolved", reason: "the approval was already answered or withdrawn" }
           : { kind: "rejected", code: "unknown_request", reason: "no approval with this request id waits for an answer" };
@@ -221,8 +242,23 @@ export function createMuseApprovals(
       }
       held.busy = true;
       held.commandId = typeof command.params.commandId === "string" ? command.params.commandId : undefined;
+      const onSettled = (outcome: MspRpcOutcome): void => {
+        if (outcome.kind !== "result" || outcome.result.status !== "accepted" || pending.get(requestId) !== held) { return; }
+        pending.delete(requestId);
+        resolved.add(requestId);
+        const response = options.answered?.(requestId, command);
+        held.answered = { native: command, response };
+        answered.set(requestId, held);
+      };
       try {
-        const reply = await client.request(command.method, command.params);
+        const reply = await client.request(command.method, command.params, onSettled);
+        if (held.answered !== undefined) {
+          return {
+            kind: "answered",
+            native: held.answered.native,
+            ...(held.answered.response === undefined ? {} : { response: held.answered.response }),
+          };
+        }
         if (pending.get(requestId) !== held) {
           return { kind: "rejected", code: "already_resolved", reason: "the approval was already answered or withdrawn" };
         }
@@ -232,7 +268,8 @@ export function createMuseApprovals(
         }
         pending.delete(requestId);
         resolved.add(requestId);
-        return { kind: "answered", native: command };
+        const response = options.answered?.(requestId, command);
+        return { kind: "answered", native: command, ...(response === undefined ? {} : { response }) };
       } catch (error) {
         held.busy = false;
         return { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
