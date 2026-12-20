@@ -83,7 +83,10 @@ export async function openKapTransport(
     assertAuthReady(auth);
 
     const agentConfig: JsonRecord = {
-      permission_mode: "yolo",
+      // Explicit OAR approval policies must leave Kimi's permission gate
+      // enabled. Omitted approvals preserve the historical unattended yolo
+      // behavior used by this transport.
+      permission_mode: options.approvals === undefined ? "yolo" : "default",
       ...(options.model === undefined ? {} : { model: options.model }),
       ...(options.effort === undefined ? {} : { thinking: options.effort }),
     };

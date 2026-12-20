@@ -230,7 +230,7 @@ Below is the **ACP fallback** mapping (`kimi acp`):
 | Native agent and turn | Only ACP's `main` agent reaches this transport; every `session/update` is one frame with `native` verbatim. No `spanId` (ACP updates carry no turn id). |
 | Prompt, steer, queue, and cancel | `prompt()` is a `toRuntime` request whose `session/prompt` answer carries `turn_ended`. The session has no `steer` (no ACP method); `queue()` is a host-memory FIFO; `abort()` is `session/cancel` with a kill fallback. |
 | Typed events, history, and child graph | Events for message/thought/tool/usage/model updates; unknown kinds recorded with no events. No child session arrives on this transport, so the graph holds the root only. |
-| Client execution and interaction duties | Every reverse request (`session/request_permission`, `terminal/*`) is a `toApp` request record (verbatim, under the runtime's JSON-RPC id) and OAR's fixed-policy answer the `answered` response; `events()` reads the pair as `app_request` (method as `type`) and `app_answered`. |
+| Client execution and interaction duties | Every reverse request (`session/request_permission`, `terminal/*`) is a `toApp` request record (verbatim, under the runtime's JSON-RPC id). Omitted approvals retain yolo's automatic policy. `approvals: "host"` holds permission requests for `Session.answerApproval`, while `approvals: "decline"` selects Kimi's one-shot reject option. `events()` reads the request and answer records as `app_request` and `app_answered`. |
 
 See the [Kimi profile](../../packages/oar/src/runtimes/kimi/session.ts),
 [ACP opening path](../../packages/oar/src/shared/acp/profile.ts),
@@ -698,15 +698,18 @@ default), disables client filesystem methods, and passes the session's own
 MCP servers ([below](#session-mcp-servers)). Vendor-configured tools can
 still run; OAR has no generic client-tool callback.
 
-OAR uses yolo when available and answers `session/request_permission` with
-`allow_always`, then `allow_once`, otherwise `cancelled`. With yolo selected
-no `request_permission` arrives; the only reverse requests are `terminal/*`,
-and while a command runs kimi polls `terminal/output` every ~250 ms, each poll
-a `toApp` request/answer pair, terminal output included
-(`busy-and-late-control`, `kimi-wire-tap.ts`). No caller decision channel
-exists, so approval and question semantics cannot be represented as
-application interactions; the stream shows what was asked and what OAR
-answered.
+OAR keeps the historical yolo mode when `approvals` is omitted. For explicit
+approval policies, ACP selects Kimi's `default` mode and KAP sends
+`permission_mode: "default"` at session creation. `approvals: "host"` keeps a
+KAP `interaction/approval` pending until `Session.answerApproval` maps
+`allow_once`, `reject`, or `cancel` to KAP's `approved`, `rejected`, or
+`cancelled` decision at `POST /sessions/{id}/approvals/{approval_id}`. KAP
+does not expose a persistent grant through this adapter. `approvals: "decline"`
+sends `rejected` immediately. Older KAP builds that only expose the generic
+interaction route remain compatible through a 404 fallback. Questions keep
+the existing automatic dismissal policy, and ACP terminal requests remain
+host-managed by the terminal implementation. The request and answer records
+retain the native body for observation.
 
 ### Session MCP servers
 
@@ -1118,8 +1121,8 @@ startup or MCP timeouts remain intermittent and unexplained. The shared
 suite reports capability skips separately.
 [CI scope and evidence](../../experiments/acp-ci-2026-10-29.md).
 
-Open gaps: questions and approvals (no `request_permission` arrives under
-yolo), post-turn compaction, whether every kimi tool opens with its name as
+Open gaps: questions (no `request_permission` arrives under yolo), post-turn
+compaction, whether every kimi tool opens with its name as
 `title`, abort effects on background children, concurrent same-ID
 controllers and in-flight work across OAR subprocesses, and any child usage
 (the transport carries none). [Session MCP servers](#session-mcp-servers)

@@ -21,7 +21,11 @@ function runAcpStub() {
     if (req.method === "initialize") {
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: {} } })}\n`);
     } else if (req.method === "session/new") {
-      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { sessionId: "acp-fallback-session-1" } })}\n`);
+      const availableModes = scenario === "acp_missing_default" ? [{ id: "yolo" }] : [{ id: "default" }, { id: "yolo" }];
+      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { sessionId: "acp-fallback-session-1", modes: { availableModes } } })}\n`);
+    } else if (req.method === "session/set_mode") {
+      recordLog({ mode: "acp", method: req.method, params: req.params });
+      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: {} })}\n`);
     } else if (req.method === "session/prompt") {
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { stopReason: "end_turn" } })}\n`);
     }
@@ -57,6 +61,12 @@ function emitPromptTurn(ctx, promptId, texts) {
 function emitTurnCompletion({ wsHub, turnId, promptId, texts }) {
   if (texts.includes("INTERACT")) {
     wsHub.broadcast({ type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "pending", tool_call_id: "call-1" });
+    if (texts.includes("INTERACT_TURN_END")) {
+      const now = new Date().toISOString();
+      setTimeout(() => {
+        wsHub.broadcast({ type: "turn.ended", session_id: "kap-sess-1", agent_id: "main", event_created_at: now, turn: { turn_id: turnId, ordinal: 0, kind: "agent", status: "ended", outcome: "completed", steps: [] } });
+      }, 15);
+    }
     return;
   }
   const now = new Date().toISOString();
@@ -96,6 +106,10 @@ function handleCompact(wsHub, res) {
 }
 
 function handleInteraction(ctx, res) {
+  if (ctx.url.includes("/approvals/") && !["approved", "rejected", "cancelled"].includes(ctx.body.decision)) {
+    sendErr(res, 40_001, "Unsupported KAP approval decision");
+    return;
+  }
   sendOk(res, { resolved: true });
   setTimeout(() => {
     const now = new Date().toISOString();
@@ -155,7 +169,7 @@ function dispatchRoute(ctx, res) {
   if (ctx.method === "GET" && ctx.url.startsWith("/api/v1/sessions/")) { handleGetSession(ctx.url, res); return; }
   if (ctx.method === "POST" && ctx.url.endsWith(":resume")) { handleResumeSession(ctx, res); return; }
   if (ctx.method === "POST" && ctx.url.endsWith("/prompts")) { handlePrompt(ctx, res); return; }
-  if (ctx.method === "POST" && ctx.url.includes("/interactions/")) { handleInteraction(ctx, res); return; }
+  if (ctx.method === "POST" && (ctx.url.includes("/interactions/") || ctx.url.includes("/approvals/"))) { handleInteraction(ctx, res); return; }
   dispatchSecondaryRoute(ctx, res);
 }
 

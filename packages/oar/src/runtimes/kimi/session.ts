@@ -21,15 +21,19 @@ export function selectKimiAuthMethod(initialized: JsonRecord): string | undefine
 }
 
 export function supportsKimiYolo(response: JsonRecord): boolean {
+  return supportsKimiMode(response, "yolo");
+}
+
+function supportsKimiMode(response: JsonRecord, modeId: string): boolean {
   const modes = asRecord(response.modes);
   const availableModes = Array.isArray(modes?.availableModes) ? modes.availableModes : [];
-  if (availableModes.map((mode) => asRecord(mode)).some((mode) => mode?.id === "yolo")) {
+  if (availableModes.map((mode) => asRecord(mode)).some((mode) => mode?.id === modeId)) {
     return true;
   }
   const options = Array.isArray(response.configOptions) ? response.configOptions : [];
   const mode = options.map((option) => asRecord(option)).find((option) => option?.id === "mode");
   const values = Array.isArray(mode?.options) ? mode.options : [];
-  return values.map((value) => asRecord(value)).some((option) => option?.value === "yolo");
+  return values.map((value) => asRecord(value)).some((option) => option?.value === modeId);
 }
 
 function kimiConfigOption(response: JsonRecord, id: string): JsonRecord | null {
@@ -163,7 +167,17 @@ export const kimiAcpProfile: AcpSessionProfile = {
   // 2026-10-03), so a resume elsewhere is refused (profile.ts).
   resumeKeepsSessionCwd: true,
   // These runtimes lack a unique native missing-session code (#294).
-  configureSession: async ({ request, sessionId, response }) => {
+  configureSession: async ({ request, sessionId, response, options }) => {
+    if (options.approvals !== undefined) {
+      // ACP's `default` mode maps to Kimi's manual permission policy. Refuse
+      // explicitly requested OAR approval control when the handshake does not
+      // advertise that mode rather than silently falling back to yolo.
+      if (!supportsKimiMode(response, "default")) {
+        throw new UnsupportedOptionError("approvals", "Kimi ACP did not advertise the default permission mode");
+      }
+      await request("session/set_mode", { sessionId, modeId: "default" });
+      return;
+    }
     if (supportsKimiYolo(response)) {
       await request(
         "session/set_mode",
