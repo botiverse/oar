@@ -596,11 +596,13 @@ reports `already_resolved`, `runtime_exited` or `disposed` according to the
 stream's reachability. Unverified runtimes declare `approvals` in
 `refusedSessionOptions` before launch.
 
-The verified runtime set now also includes Claude Code's stream-json
-`can_use_tool` callback. Claude's wire has only one-time `allow` and `deny`
-behaviors, so `cancel` remains unsupported there and the adapter never
-synthesizes a persistent choice. The real `claude 2.1.346` regression covers
-the `default` + stdio host path and the `dontAsk` decline path.
+The verified runtime set now also includes Claude Code's and Qwen Code's
+stream-json `can_use_tool` callbacks. Claude and Qwen have only one-time
+`allow` and `deny` behaviors, so `cancel` remains unsupported there and the
+adapters never synthesize a persistent choice. The real Claude 2.1.346 and
+Qwen 0.26.5 regressions cover their respective default-mode host paths and
+decline paths. Qwen keeps its existing yolo launch when the option is omitted,
+and only Qwen 0.26.0 or later declares the host approval options supported.
 
 The cheapest regression is the fake ACP request test covering pending,
 allow-once, reject, cancel, turn-end withdrawal, ambiguous options and

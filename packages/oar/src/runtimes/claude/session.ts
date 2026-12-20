@@ -13,8 +13,8 @@ import { closeLineProcess } from "../../shared/executable/close.js";
 import { claudeContextBreakdownReader } from "./context-breakdown.js";
 import { launchClaude } from "./launch.js";
 import { claudeProjectionProfile, claudeUsageBaselined, initialClaudeProjection, resumedClaudeProjection } from "./projection.js";
-import { createClaudeApprovals } from "./approvals.js";
 import { claudeApprovalRefusal } from "./options.js";
+import { createStreamJsonApprovals } from "../../shared/stream-json/approvals.js";
 
 /** Decline unattended MCP elicitations as Claude's Agent SDK does when no handler is set; leave other control requests unanswered. */
 export function claudeAppRequestResponse(type: string, requestId: string): {
@@ -67,7 +67,7 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
     exited: (code) => { readback.exited(code); contextBreakdown.exited(); compaction.close(); },
     disposing: () => { requests?.close(); contextBreakdown.exited(); compaction.close(); },
     contextBreakdown: contextBreakdown.read,
-    ...(options.approvals === "host" ? { createApprovals: createClaudeApprovals } : {}),
+    ...(options.approvals === "host" ? { createApprovals: createStreamJsonApprovals("Claude") } : {}),
     close: async (active) => { if (active) { child.kill(); await child.exited; } else { await closeLineProcess(child); } },
     // Decline unattended MCP elicitations; keep permission and other control requests recorded-only.
     // With host questions claude also routes approvals here (a hook's "ask"); no one answers those, so they are denied.

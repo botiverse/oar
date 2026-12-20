@@ -53,7 +53,7 @@ its runtime. OAR itself requires Node 24 or newer.
 | Tool denial | Native `--exclude-tools`; matching and aliases are Qwen's. |
 | MCP | Per-session `initialize.mcpServers`: stdio command/args/env or streamable HTTP `httpUrl`/headers. Pass again on resume. Credentials do not enter the Qwen command line or OAR records. |
 | Tool-call ids | Native ids as Qwen records them, which can differ from the provider's raw ids; see [Tool-call ids](#tool-call-ids). |
-| Permissions | Explicit native `--approval-mode yolo`; Qwen's default auto mode uses a model classifier. If `can_use_tool` still arrives, OAR records the app request and sends Qwen's allow/updatedInput response. |
+| Permissions | With approvals omitted, OAR uses native `--approval-mode yolo` and preserves its automatic allow behavior. `approvals: "host"` or `"decline"` uses Qwen's verified `--approval-mode default`; host mode holds `can_use_tool` for `Session.answerApproval`, while decline mode sends a native deny. These policies require Qwen 0.26.0 or later. |
 | Images | Rejected before input submission; `images: false`. |
 | Structured output | Refused with `UnsupportedOptionError`: native 0.26.0 explicitly disallows `--json-schema` with stream-json input. No adapter emulation. |
 | Install | Official standalone installer on macOS/Linux, checksum verification by the vendor script, with `--method standalone --no-modify-path`. No npm fallback or shell-profile change. Windows returns unsupported with the official PowerShell instructions. |
@@ -506,6 +506,9 @@ floor: configured catalogs work on 0.26.0, 0.27.4 and 0.28.0
   tool denial, missing resume and native extension-lock failure. The persisted
   credential audit scans all fixture files after both native processes exit;
   a completed turn alone does not stop background model-registry writes.
+- [Approval vendor tests](../../sea-trial/vendor/qwen-approvals.vendor.test.ts):
+  Qwen default mode holds a real `can_use_tool` request for host approval and
+  decline mode denies the request without exposing an answer control.
 - [Tool-id vendor controls](../../sea-trial/vendor/qwen-tool-ids.vendor.test.ts):
   see [Tool-call ids](#tool-call-ids).
 - [No-lifecycle regression](../../tests/qwen/session.test.ts): busy checks before

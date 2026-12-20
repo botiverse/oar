@@ -28,3 +28,21 @@ test("launchQwen passes resumed session ids in --flag=value form and refuses das
   });
   expect(spawnLineProcess).not.toHaveBeenCalled();
 });
+
+test.each(["host", "decline"] as const)("launchQwen uses Qwen default approval mode for %s", async approvals => {
+  const child = fakeLineProcess();
+  spawnLineProcess.mockReturnValue(child);
+  await launchQwen("qwen", "session-id", { cwd: "/work", approvals }, "0.26.0");
+  const args = spawnLineProcess.mock.calls[0]?.[1] ?? [];
+  expect(args.slice(args.indexOf("--approval-mode"), args.indexOf("--approval-mode") + 2)).toEqual(["--approval-mode", "default"]);
+  child.end(0);
+});
+
+test("launchQwen keeps yolo when approvals are omitted", async () => {
+  const child = fakeLineProcess();
+  spawnLineProcess.mockReturnValue(child);
+  await launchQwen("qwen", "session-id", { cwd: "/work" }, "0.26.0");
+  const args = spawnLineProcess.mock.calls[0]?.[1] ?? [];
+  expect(args.slice(args.indexOf("--approval-mode"), args.indexOf("--approval-mode") + 2)).toEqual(["--approval-mode", "yolo"]);
+  child.end(0);
+});

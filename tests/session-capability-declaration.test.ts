@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines -- Runtime capability gates stay together for the shared declaration contract. */
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai-durable/models";
@@ -204,6 +205,17 @@ it.each([
 ] as const)("gates Qwen nativeMemoryDefault refusal at 0.26.0 (%s)", (version, refused) => {
   const declaration = qwenRuntime.sessionCapabilities(executable(version)).refusedSessionOptions;
   expect(declaration?.nativeMemoryDefault === undefined).toBe(!refused);
+});
+
+it.each([
+  ["0.25.9", true],
+  ["0.26.0-rc.1", true],
+  ["0.26.0", false],
+  ["0.28.0", false],
+  [undefined, true],
+] as const)("gates Qwen approvals at 0.26.0 (%s)", (version, refused) => {
+  const declaration = qwenRuntime.sessionCapabilities(executable(version)).refusedSessionOptions;
+  expect(declaration?.approvals === undefined).toBe(!refused);
 });
 
 it.each([
