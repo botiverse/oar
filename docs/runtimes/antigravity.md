@@ -47,6 +47,22 @@ output to the child. Selecting `reject_once` closed the tool call as
 `failed`. The root prompt returned `end_turn` in both cases.
 [Native permission forwarding change](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.16).
 
+`SessionOptions.approvals` remains refused. [env] On Linux x64 with agy 1.6.1
+and a local Gemini provider (2026-12-20), omitting
+`--dangerously-skip-permissions` under the default `request-review` preset
+emitted `session/request_permission` (`allow` / `deny`) for `run_command`;
+selecting `allow`, `deny` or ACP `cancelled` all ended the root prompt with
+`end_turn`, and `session/cancel` aborted the pending request. However, when
+`<gemini-directory>/antigravity-cli/settings.json` set `"toolPermission":
+"always-proceed"` (the CLI's Turbo preset, stored in the same profile directory
+as native login and saved conversations), `agy acp --process-per-session`
+executed `run_command` with no `session/request_permission` while `session/new`
+still reported `modes.currentModeId: "default"`. Top-level `agy --settings ...
+acp --process-per-session` was accepted by the outer flag parser without error
+but ignored by ACP session workers. `approvals` stays refused until `agy acp`
+provides a per-session non-bypass switch or an authoritative ACP readback of
+the effective `toolPermission` policy.
+
 ## High-level mapping to OAR
 
 OAR exposes an ordered record stream per Session. ACP messages are retained
