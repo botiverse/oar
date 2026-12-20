@@ -1,10 +1,12 @@
 //! A real stdio connection with a deterministic ACP peer, including on Windows.
 use oar::{AnswerApprovalOutcome as Answer, AnswerApprovalRejectionCode as Code, *};
 use serde_json::{Value, json};
-use std::{fs, path::Path, time::Duration};
+use std::{fs, path::Path};
 use tokio::time::timeout;
 
-const LIMIT: Duration = Duration::from_secs(10);
+#[path = "common/approval_support.rs"]
+mod support;
+use support::*;
 const SECRET: &str = "oar-synthetic-key-for-redaction";
 
 #[path = "common/node_peer.rs"]
@@ -37,32 +39,6 @@ async fn open(dir: &Path, policy: Option<ApprovalPolicy>, early: &str) -> Sessio
     session
 }
 
-async fn wait(s: &Session, matches: impl Fn(&RawEvent) -> bool) -> RecordRef {
-    let mut rx = s.raw_events(Some(&s.start())).unwrap();
-    timeout(LIMIT, async {
-        while let Some(record) = rx.recv().await {
-            if matches(&record) {
-                return record;
-            }
-        }
-        panic!("session ended before expected record")
-    })
-    .await
-    .expect("missing record")
-}
-fn pending(s: &Session) -> Vec<PendingRequest> {
-    view_of(&s.records(), "test", Some(s.id())).pending_requests
-}
-fn withdrawn(r: &RawEvent, id: &str) -> bool {
-    r.events()
-        .iter()
-        .any(|e| matches!(e,EventBody::AppRequestCancelled{request_id} if request_id==id))
-}
-fn ended(r: &RawEvent) -> bool {
-    r.events()
-        .iter()
-        .any(|e| matches!(e, EventBody::TurnEnded { .. }))
-}
 async fn start(s: &Session, scenario: &str) -> RecordRef {
     let control = timeout(LIMIT, s.prompt(scenario)).await.unwrap().unwrap();
     control.ensure_accepted().unwrap();
@@ -74,14 +50,6 @@ async fn start(s: &Session, scenario: &str) -> RecordRef {
     })
     .await
 }
-async fn rejected(s: &Session, id: &str, decision: ApprovalDecision, expected: Code) {
-    let answer = s.answer_approval(id, decision).await;
-    assert!(
-        matches!(&answer,Answer::Rejected{request_id,code,..} if request_id==id && *code==expected),
-        "{answer:?}"
-    );
-}
-
 #[tokio::test]
 async fn omitted_and_decline_run_unattended_and_never_guess_a_denial() {
     for (policy, scenarios) in [

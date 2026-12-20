@@ -3,6 +3,7 @@ use crate::*;
 use serde_json::{Value, json};
 
 mod abort;
+mod host_requests;
 mod questions;
 pub(crate) mod wire;
 pub use questions::*;

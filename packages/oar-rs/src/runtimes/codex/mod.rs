@@ -4,6 +4,7 @@ use super::*;
 use crate::{installation::env_value, process::Launch};
 use parking_lot::Mutex;
 use std::{path::PathBuf, sync::Arc, time::Duration};
+pub(super) mod approvals;
 mod cleanup;
 #[path = "failure.rs"]
 mod diagnostic;
@@ -44,15 +45,10 @@ async fn connect(
     let mut launch = Launch::new(installation.command()?)
         .with_options(o)
         .args(["app-server"]);
-    if o.native_permissions.is_none() {
-        let sandbox =
-            env_value(&o.env, "OAR_CODEX_SANDBOX").unwrap_or_else(|| "danger-full-access".into());
-        if sandbox != "inherit" {
-            launch.args.extend([
-                "-c".into(),
-                format!("sandbox_mode={}", json!(sandbox.to_string_lossy())),
-            ])
-        }
+    if let Some(sandbox) = approvals::launch_sandbox(o) {
+        launch
+            .args
+            .extend(["-c".into(), format!("sandbox_mode={}", json!(sandbox))]);
     }
     if o.goals == Some(true) {
         launch
@@ -70,6 +66,7 @@ async fn connect(
     launch.redactor.remember_runtime("codex", &launch.env);
     let mut options = WireOptions::new(Codec::Codex);
     options.reply = Arc::new(reply);
+    options.host_approvals = o.approvals == Some(ApprovalPolicy::Host);
     if o.user_questions.is_some() {
         options.question = Some(Arc::new(questions::question))
     }
@@ -276,9 +273,7 @@ async fn open_params(w: &Wire, o: &SessionOptions) -> Result<(&'static str, Valu
     };
     let mut params = json!({"cwd":o.cwd});
     let mut config = json!({});
-    if o.native_permissions.is_none() {
-        params["approvalPolicy"] = "never".into()
-    }
+    approvals::apply(o, &mut params);
     if o.ephemeral == Some(true) {
         params["ephemeral"] = true.into()
     }
@@ -290,16 +285,6 @@ async fn open_params(w: &Wire, o: &SessionOptions) -> Result<(&'static str, Valu
             "lastTurnId",
             o.fork.as_ref().and_then(|f| f.through.as_ref()),
         );
-        if o.native_permissions.is_none() && !overrides_sandbox(&o.launch_args) {
-            let sandbox = env_value(&o.env, "OAR_CODEX_SANDBOX")
-                .unwrap_or_else(|| "danger-full-access".into());
-            if matches!(
-                &*sandbox.to_string_lossy(),
-                "danger-full-access" | "workspace-write" | "read-only"
-            ) {
-                params["sandbox"] = json!(sandbox.to_string_lossy())
-            }
-        }
     } else {
         params["experimentalRawEvents"] = true.into();
         set(&mut config, "model_reasoning_effort", o.effort.as_ref());
@@ -428,6 +413,7 @@ async fn finish_open(
         .step(method, params)
         .await
         .map_err(|e| open_error(method, &o, e))?;
+    approvals::verify(&o, method, &opened)?;
     if let Some(roots) = roots
         && list(&roots)
             .iter()
@@ -592,6 +578,7 @@ impl SessionAdapter for Driver {
             compact: true,
             goals: self.options.goals == Some(true),
             user_questions: self.options.user_questions.is_some(),
+            approvals: self.wire.host_approvals(),
             resources: true,
             native_session_file: self.file.is_some(),
             ..Default::default()
@@ -892,6 +879,9 @@ impl SessionAdapter for Driver {
             }
         }
     }
+    async fn answer_approval(&self, id: &str, decision: ApprovalDecision) -> AnswerApprovalOutcome {
+        self.wire.answer_approval(id, decision)
+    }
     async fn answer(&self, id: &str, answer: UserQuestionAnswer) -> Result<Value> {
         self.wire.answer(id, answer).await
     }
@@ -905,6 +895,7 @@ impl SessionAdapter for Driver {
         }
     }
     async fn close(&self) -> Result<Option<ResponseBody>> {
+        self.wire.clear_approvals();
         let active = self.realtime.active() || !self.live.lock().turns.is_empty();
         self.realtime.exited("session disposed");
         if active {

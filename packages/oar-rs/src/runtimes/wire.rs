@@ -1,7 +1,9 @@
 //! One reader per native subprocess. Responses are routed before waking
 //! callers, so notifications in the same OS read keep their wire positions.
-use super::{acp::approvals::Approvals, identifier, text};
-use crate::approvals::PERMISSION_METHOD;
+use super::{
+    host_requests::{Approvals, Route},
+    identifier, text,
+};
 use crate::{
     process::{DiagnosticTail, Launch, Message, Process},
     *,
@@ -134,17 +136,8 @@ impl Sink {
                 if let Some(request_id) = p.cancelled_request.take() {
                     events.push(EventBody::AppRequestCancelled { request_id })
                 }
-                // A child turn end must not cancel a parent's pending requests.
-                if let Some(approvals) = &mut self.approvals
-                    && p.at
-                        .session_id
-                        .as_deref()
-                        .is_none_or(|id| id == kernel.id())
-                    && events
-                        .iter()
-                        .any(|e| matches!(e, EventBody::TurnEnded { .. }))
-                {
-                    approvals.clear(kernel);
+                if let Some(approvals) = &mut self.approvals {
+                    approvals.observe(kernel, &p, &mut events);
                 }
                 let frame = FrameBody {
                     ty: p.method.clone(),
@@ -820,13 +813,13 @@ impl Wire {
                 .await;
                 return;
             }
-            if self.options.host_approvals && method == "$/cancel_request" {
+            if codec == Codec::Rpc && self.options.host_approvals && method == "$/cancel_request" {
                 let mut sink = self.sink.lock();
                 if let Some(id @ (Value::String(_) | Value::Number(_))) = params.get("requestId")
                     && let Some((frame, at)) = sink
                         .approvals
                         .as_mut()
-                        .and_then(|a| a.withdraw(&identifier(id)))
+                        .and_then(|a| a.withdraw_acp(&identifier(id)))
                 {
                     sink.publish(Ingress::Cancelled(frame, at));
                 }
@@ -878,12 +871,14 @@ impl Wire {
             return;
         }
         let key = identifier(&id);
-        let at = RecordAt {
-            session_id: text(&params, "sessionId"),
-            received_at: Some(now_ms()),
-            ..Default::default()
-        };
-        if self.options.host_approvals && method == PERMISSION_METHOD {
+        let now = Some(now_ms());
+        if self.options.host_approvals
+            && let Some(route) = Route::parse(self.options.codec, &method)
+        {
+            let at = RecordAt {
+                received_at: now,
+                ..route.at(&params)
+            };
             // Register before publishing, without awaiting the host on the reader.
             // Keep the native id (number or string) for the actual RPC reply.
             let (tx, rx) = oneshot::channel();
@@ -892,7 +887,7 @@ impl Wire {
                 if !sink
                     .approvals
                     .as_mut()
-                    .is_some_and(|a| a.hold(&key, &params, tx))
+                    .is_some_and(|a| a.hold(&key, route, &params, tx))
                 {
                     drop(sink);
                     self.stop();
@@ -910,6 +905,11 @@ impl Wire {
             });
             return;
         }
+        let at = RecordAt {
+            session_id: text(&params, "sessionId"),
+            received_at: now,
+            ..Default::default()
+        };
         let data = if self.options.codec == Codec::Stream {
             &params["request"]
         } else if self.options.codec == Codec::Droid {

@@ -1871,8 +1871,7 @@
         "userConfiguration": "codex isolated homes can persist temporary history paths in the shared index, breaking resume after cleanup; user-configuration exclusion is not supported",
         "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
         "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
-        "maxTokens": "This adapter has no verified per-session output token limit",
-        "approvals": "Codex approval requests are not yet exposed through Session.answerApproval"
+        "maxTokens": "This adapter has no verified per-session output token limit"
       },
       "resumedSessionOptions": {
         "systemPrompt": {
@@ -1912,7 +1911,6 @@
           "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
           "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
           "maxTokens": "This adapter has no verified per-session output token limit",
-          "approvals": "Codex approval requests are not yet exposed through Session.answerApproval",
           "userQuestions": "Codex user questions need a verified installation of 0.107.0 or later",
           "ephemeral": "Codex ephemeral sessions need a verified installation of 0.169.0 or later"
         },
@@ -1940,7 +1938,6 @@
               "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
-              "approvals": "Codex approval requests are not yet exposed through Session.answerApproval",
               "ephemeral": "Codex ephemeral sessions need a verified installation of 0.169.0 or later"
             },
             "steer": true,
@@ -1967,7 +1964,6 @@
               "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
-              "approvals": "Codex approval requests are not yet exposed through Session.answerApproval",
               "ephemeral": "Codex ephemeral sessions need a verified installation of 0.169.0 or later"
             },
             "steer": true,
@@ -2001,7 +1997,6 @@
               "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
-              "approvals": "Codex approval requests are not yet exposed through Session.answerApproval",
               "ephemeral": "Codex ephemeral sessions need a verified installation of 0.169.0 or later"
             },
             "steer": true,
@@ -2035,7 +2030,6 @@
               "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
               "maxTokens": "This adapter has no verified per-session output token limit",
-              "approvals": "Codex approval requests are not yet exposed through Session.answerApproval",
               "ephemeral": "Codex ephemeral sessions need a verified installation of 0.169.0 or later"
             },
             "steer": true,
@@ -2072,8 +2066,7 @@
               "userConfiguration": "codex isolated homes can persist temporary history paths in the shared index, breaking resume after cleanup; user-configuration exclusion is not supported",
               "nativeMemoryDefault": "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
               "sessionLogUpload": "This adapter has no verified switch to stop vendor session-log upload",
-              "maxTokens": "This adapter has no verified per-session output token limit",
-              "approvals": "Codex approval requests are not yet exposed through Session.answerApproval"
+              "maxTokens": "This adapter has no verified per-session output token limit"
             },
             "steer": true,
             "images": true,

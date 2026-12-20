@@ -18,6 +18,10 @@ async fn generate(State(calls): State<Calls>, body: axum::body::Bytes) -> impl I
     let request: Value = serde_json::from_slice(&body).expect("uncompressed Responses request");
     native::pace(&request).await;
     let echo = native::requests_echo(&request);
+    let approval = request["input"].to_string().contains("oar-marker-approval")
+        && request["input"]
+            .as_array()
+            .is_some_and(|inputs| !inputs.iter().any(|v| v["type"] == "function_call_output"));
     let n = {
         let mut calls = calls.lock().unwrap();
         calls.push(request);
@@ -40,8 +44,13 @@ async fn generate(State(calls): State<Calls>, body: axum::body::Bytes) -> impl I
         "response.created",
         json!({"response":{"id":response_id,"object":"response","status":"in_progress","output":[]}}),
     );
-    if echo {
-        let item = json!({"id":format!("fc_{n}"),"call_id":"call_echo_oar","type":"function_call","namespace":"mcp__localoar","name":"echo","arguments":json!({"text":"rust-sdk"}).to_string(),"status":"completed"});
+    if echo || approval {
+        let item = if approval {
+            let args = json!({"cmd":"touch oar-approved-marker","sandbox_permissions":"require_escalated","justification":"create a test marker"});
+            json!({"id":format!("fc_{n}"),"call_id":"call_approval","type":"function_call","name":"exec_command","arguments":args.to_string(),"status":"completed"})
+        } else {
+            json!({"id":format!("fc_{n}"),"call_id":"call_echo_oar","type":"function_call","namespace":"mcp__localoar","name":"echo","arguments":json!({"text":"rust-sdk"}).to_string(),"status":"completed"})
+        };
         let mut start = item.clone();
         start["arguments"] = json!("");
         start["status"] = json!("in_progress");
@@ -103,6 +112,8 @@ async fn generate(State(calls): State<Calls>, body: axum::body::Bytes) -> impl I
     ([(CONTENT_TYPE, "text/event-stream")], out)
 }
 
+#[path = "common/host.rs"]
+mod host;
 #[path = "common/native.rs"]
 mod native;
 async fn turn(dir: &Path, base: &str, prompt: &str, resume: Option<&str>) -> Voyage {
@@ -110,11 +121,8 @@ async fn turn(dir: &Path, base: &str, prompt: &str, resume: Option<&str>) -> Voy
     native::turn(command, dir, "codex", Some("gpt-5.4"), prompt, resume, &[]).await
 }
 
-#[tokio::test]
-#[ignore = "set OAR_TEST_CODEX_BIN for an installed native Codex app-server"]
-async fn native_codex_two_offline_turns_resume_and_replay() {
-    let dir = tempfile::tempdir().unwrap();
-    let home = dir.path().join("codex-home");
+async fn provider(dir: &Path) -> (String, Calls, tokio::task::JoinHandle<()>) {
+    let home = dir.join("codex-home");
     std::fs::create_dir(&home).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}/v1", listener.local_addr().unwrap());
@@ -142,6 +150,14 @@ stream_max_retries = 0
         ),
     )
     .unwrap();
+    (base, calls, server)
+}
+
+#[tokio::test]
+#[ignore = "set OAR_TEST_CODEX_BIN for an installed native Codex app-server"]
+async fn native_codex_two_offline_turns_resume_and_replay() {
+    let dir = tempfile::tempdir().unwrap();
+    let (base, calls, server) = provider(dir.path()).await;
     let first = turn(dir.path(), &base, "one", None).await;
     let second = turn(dir.path(), &base, "two", Some(&first.header.session_id)).await;
     assert_eq!(first.header.session_id, second.header.session_id);
@@ -243,4 +259,68 @@ async fn check_history(dir: &Path, base: &str, id: &str) {
         matches!(&items,CodexNativeQueryOutcome::Ok(page) if !page.data.is_empty()),
         "{items:?}"
     );
+}
+#[tokio::test]
+#[ignore = "set OAR_TEST_CODEX_BIN for an installed native Codex app-server"]
+async fn native_codex_host_and_decline_handle_exec_approvals() {
+    use std::time::Duration;
+    use tokio::time::timeout;
+    for (decision, expected) in [
+        (Some(ApprovalDecision::AllowOnce), "accept"),
+        (Some(ApprovalDecision::Reject { reason: None }), "decline"),
+        (None, "decline"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (base, _, server) = provider(dir.path()).await;
+        let cmd = codex_command(dir.path(), &base);
+        let mut opts = native::isolated_options(&cmd)
+            .env("OAR_CODEX_SANDBOX", "danger-full-access")
+            .model("gpt-5.4");
+        opts.native_permissions = Some("inherit".into());
+        opts.approvals = Some(if decision.is_some() {
+            ApprovalPolicy::Host
+        } else {
+            ApprovalPolicy::Decline
+        });
+        let session = timeout(Duration::from_secs(40), codex_runtime().open(opts))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(session.features().approvals, decision.is_some());
+        assert!(session.records().iter().any(|r|matches!(&r.record, Record::Frame{body} if body.ty=="thread/start"
+            && body.native["approvalPolicy"]=="on-request" && body.native["approvalsReviewer"]=="user"
+            && body.native["sandbox"]["type"]=="workspaceWrite")));
+        let marker = dir.path().join("oar-approved-marker");
+        let prompt = session.prompt("oar-marker-approval").await.unwrap();
+        prompt.ensure_accepted().unwrap();
+        let (id, display) = host::approval(&session, prompt.request.seq).await;
+        assert!(display.action.tool_call_id.is_some());
+        assert!(!marker.exists());
+        if let Some(decision) = decision {
+            assert_eq!(
+                view_of(&session.records(), "test", Some(session.id()))
+                    .pending_requests
+                    .len(),
+                1
+            );
+            let answer = session.answer_approval(&id, decision).await;
+            assert!(
+                matches!(answer, AnswerApprovalOutcome::Answered { .. }),
+                "{answer:?}"
+            );
+        }
+        let turn = timeout(
+            Duration::from_secs(40),
+            session.await_turn_end(prompt.request.seq, None),
+        )
+        .await;
+        session.dispose().await.unwrap();
+        server.abort();
+        assert_eq!(
+            turn.unwrap().unwrap(),
+            TurnEnd::Outcome(TurnOutcome::completed())
+        );
+        assert_eq!(marker.exists(), expected == "accept");
+        assert!(session.records().iter().any(|r|r.request_id()==Some(id.as_str()) && matches!(r.response(),Some(ResponseBody::Answered{native}) if native["result"]["decision"]==expected)));
+    }
 }
