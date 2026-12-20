@@ -15,14 +15,16 @@ interface SessionConfiguration {
 ```
 
 - Given fields apply together in one native operation; omitted fields stay
-  unchanged. `effort: null` explicitly clears effort for a model that takes
-  none.
-- A blank `model` or non-null `effort`, or a configuration with neither field,
-  is rejected `unsupported` before anything is sent.
+  unchanged. `effort: null` asks the runtime to clear effort for a model that
+  takes none; a runtime that cannot clear an explicit effort override rejects
+  it `unsupported`.
+- A blank `model` or non-null `effort`, a value containing a NUL character, or
+  a configuration with neither field is rejected `unsupported` before anything
+  is sent.
 - The call is refused `busy` while a turn is active, queued input is pending,
-  or a native compaction or another configure is in progress. A change never
-  mutates an input admitted before it; callers re-apply settings after the
-  boundary they want.
+  an active goal is held, or a native compaction or another configure is in
+  progress. A change never mutates an input admitted before it; callers
+  re-apply settings after the boundary they want.
 - The call records a `configure` request (its `configuration` verbatim) and a
   response: `accepted` or `rejected` with a typed `code` and prose `reason`.
   Reachability refusals (`runtime_exited`, `disposed`, `session_released`)
@@ -33,15 +35,21 @@ interface SessionConfiguration {
 
 ## Codex mapping
 
-Codex sends `thread/settings/update { threadId, model?, effort? }` and
-confirms with the pushed `thread/settings/updated { threadId, threadSettings }`
-frame. OAR waits for that root push (bounded by `CODEX_SETTINGS_REPORT_MS`),
-checks `threadSettings.model` / `threadSettings.effort` against the requested
+`Session.configure` is present on Codex `>= 0.133.0` only; older or
+unreported versions omit the member. Codex sends
+`thread/settings/update { threadId, model?, effort? }` and confirms with the
+pushed `thread/settings/updated { threadId, threadSettings }` frame. OAR waits
+for that root push (bounded by `CODEX_SETTINGS_REPORT_MS`), checks
+`threadSettings.model` / `threadSettings.effort` against the requested
 configuration, and records the notification frame with its `model` /
 `effort` events before answering the configure request. A native RPC error or
 a mismatched report answers `rejected`: `runtime_refused`; a missing push
-within the bound answers `rejected`: `error`. `effort: null` is accepted when
-codex reports `effort: null` (or omits it).
+within the bound answers `rejected`: `error`. `effort: null` is rejected
+`unsupported` because Codex treats `null` as omitted and cannot clear a
+thread's explicit effort override. When every requested field already matches
+the session's confirmed non-null root `model` / `effort` and Codex replies
+without a push, OAR answers `accepted` at once. A process exit or disposal
+while awaiting the push settles as `runtime_exited` or `disposed`.
 
 Evidence: [Codex runtime page](../runtimes/codex.md#live-configuration),
 [unit](../../tests/codex/codex-configure.test.ts) and the

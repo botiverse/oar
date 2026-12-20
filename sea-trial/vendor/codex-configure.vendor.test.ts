@@ -26,10 +26,16 @@ describe.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex Session.configur
       const effort = await session.configure?.({ effort: "high" });
       expect(effort).toMatchObject({ kind: "accepted" });
       expect(session.effort().value).toBe("high");
+      const clear = await session.configure?.({ effort: null });
+      expect(clear).toMatchObject({ kind: "rejected", code: "unsupported" });
+      expect(session.effort().value).toBe("high");
       const modelAndEffort = await session.configure?.({ model: "gpt-5.1", effort: "low" });
       expect(modelAndEffort).toMatchObject({ kind: "accepted" });
       expect(session.model().value).toBe("gpt-5.1");
       expect(session.effort().value).toBe("low");
+      expect(await session.configure?.({ model: "gpt-5.1", effort: "low" })).toMatchObject({ kind: "accepted" });
+      expect(await session.configure?.({ model: "gpt-5.1" })).toMatchObject({ kind: "accepted" });
+      expect([session.model().value, session.effort().value]).toEqual(["gpt-5.1", "low"]);
       expect(await promptAndWait(session, "hello", { timeoutMs: 30_000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
     } finally {
       await session?.dispose();

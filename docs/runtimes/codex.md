@@ -1257,17 +1257,24 @@ survival through automatic compaction is under
 
 ### Live configuration
 
-`Session.configure({ model?, effort? })` is present on Codex sessions. It
-sends one `thread/settings/update { threadId, ... }` while the session is idle
-without a turn, queued input, goal, compaction or another configure, waits for
-the root `thread/settings/updated` push, and answers `accepted` only when its
+`Session.configure({ model?, effort? })` is present on Codex `>= 0.133.0`
+sessions; older or unreported versions omit the member. It sends one
+`thread/settings/update { threadId, ... }` while the session is idle without a
+turn, queued input, goal, compaction or another configure, waits for the root
+`thread/settings/updated` push, and answers `accepted` only when its
 `threadSettings.model` / `effort` confirm the requested values. The push is
 recorded as a frame with the ordinary `model` / `effort` events before the
-configure response; `effort: null` clears effort when Codex reports `null`.
-An RPC error or mismatched report answers `rejected` (`runtime_refused`); a
-missing push within `CODEX_SETTINGS_REPORT_MS` answers `rejected` (`error`).
-A busy session answers `rejected` (`busy`) without sending the update
-([contract](../spec/configure.md),
+configure response. `effort: null` is rejected `unsupported`: Codex treats
+`null` as omitted and cannot clear a thread's explicit effort override. A
+request whose fields already match the session's confirmed non-null root
+model and effort is accepted when Codex replies without a push. An RPC error
+or mismatched report answers `rejected` (`runtime_refused`); a missing push
+within `CODEX_SETTINGS_REPORT_MS` answers `rejected` (`error`), unless the
+app-server exited or the session was disposed, which settles as
+`runtime_exited` / `disposed`. A busy session answers `rejected` (`busy`)
+without sending the update; prompt, queue and compaction are refused `busy`
+while a configure is in flight, and a held ephemeral queue drains once it
+finishes ([contract](../spec/configure.md),
 [unit](../../tests/codex/codex-configure.test.ts),
 [vendor](../../sea-trial/vendor/codex-configure.vendor.test.ts)).
 

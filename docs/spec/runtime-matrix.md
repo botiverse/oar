@@ -242,9 +242,9 @@ recorded. Evidence: [probe](../../experiments/user-questions-2026-11-25.md),
 
 ## Session controls
 
-`prompt`, `queue` and `abort` are on every session. `steer`, `withdraw` and `stopTask`
-are members a session may lack: a control the runtime cannot do is an
-absent member, never a request that is always rejected
+`prompt`, `queue` and `abort` are on every session. `steer`, `withdraw`,
+`stopTask` and `configure` are members a session may lack: a control the
+runtime cannot do is an absent member, never a request that is always rejected
 ([record stream](record-stream.md#the-rules)). Where `queue.durable` is
 false, the adapter holds queued input in this process; a synchronous observer
 of a `prompt` request that reentrantly calls `queue` places the queued entry
@@ -272,6 +272,12 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 | antigravity (CLI ACP) | yes | yes | no |
 | opencode v1 (ACP) | yes: a plain prompt RPC mid-turn, which joins the running loop at its next step; both prompts are answered at idle | yes | no |
 | opencode v2 (ACP) | yes where `initialize` advertises `_meta.steering.supported` (2.2.7 and later): `_session/steering`, `injected` is accepted into the running turn, `promptRequired` is `no_active_turn` ([mapping](../runtimes/opencode.md#v2-session-behavior); verified natively on 2.3.0, including that abort keeps an accepted steer and slash commands steer as text). Otherwise absent: concurrent native prompts are refused; `steerOrQueue` and `deliver` use the host queue | yes | no |
+
+`configure` is present only where a runtime exposes a verified between-turn
+setter: currently Codex `>= 0.133.0`
+([mapping](../runtimes/codex.md#live-configuration),
+[contract](configure.md)). It is absent on older or unreported Codex versions
+and on every other runtime.
 
 For ACP runtimes with `steer` (Grok, Devin, Antigravity, OpenCode v1 and v2), OAR
 rechecks the original active turn after startup waits and at SDK dispatch.
