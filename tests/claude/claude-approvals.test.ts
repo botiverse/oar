@@ -22,6 +22,9 @@ const requestWith = (id: string, options: { readonly tool?: string; readonly inp
   } };
 };
 const request = (id: string, tool = "Bash") => requestWith(id, { tool });
+const requestWithoutInput = (id: string) => ({ type: "control_request", request_id: id, request: {
+  subtype: "can_use_tool", tool_name: "Bash", tool_use_id: `tool-${id}`,
+} });
 const reply = (id: string, body: unknown) => ({ type: "control_response", response: { subtype: "success", request_id: id, response: body } });
 const writtenReplies = (child: FakeLineProcess): unknown[] => child.written.map(line => asRecord(parseJson(line))).filter(message => message?.type === "control_response");
 const appEvents = (session: Session): string[] => session.records().flatMap(record => eventsOf(record)).map(event => event.kind).filter(kind => kind.startsWith("app_"));
@@ -85,12 +88,17 @@ test("Claude approval projection keeps the native option kinds and excludes AskU
   } finally { await session.dispose(); }
 });
 
-test("Claude allow normalizes a non-object input for updatedInput", async () => {
+test("Claude allow normalizes missing and non-object input for updatedInput", async () => {
   const { session, child } = await open("host");
   try {
     child.emit(`${JSON.stringify(requestWith("scalar", { input: "not an object" }))}\n`);
+    child.emit(`${JSON.stringify(requestWithoutInput("missing"))}\n`);
     await expect(session.answerApproval?.("scalar", { kind: "allow_once" })).resolves.toMatchObject({ kind: "answered" });
-    expect(writtenReplies(child)).toEqual([reply("scalar", { behavior: "allow", updatedInput: {} })]);
+    await expect(session.answerApproval?.("missing", { kind: "allow_once" })).resolves.toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toEqual([
+      reply("scalar", { behavior: "allow", updatedInput: {} }),
+      reply("missing", { behavior: "allow", updatedInput: {} }),
+    ]);
   } finally { await session.dispose(); }
 });
 
