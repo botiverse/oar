@@ -10,6 +10,19 @@ import { checkSessionName, refuseSessionOptions } from "../../shared/session-opt
 import { uuidv7 } from "./uuidv7.js";
 
 export type MuseOpenMethod = "session/start" | "session/resume" | "session/fork";
+export type MuseApprovalMode = "allowAll" | "promptUnmatched" | "denyUnmatched";
+
+/** Map OAR's host policy to the closed MSP ApprovalMode enum. */
+export function museApprovalMode(options: SessionOptions): MuseApprovalMode | undefined {
+  if (options.approvals === "host") { return "promptUnmatched"; }
+  if (options.approvals === "decline") { return "denyUnmatched"; }
+  return options.nativePermissions === "inherit" ? undefined : "allowAll";
+}
+
+/** Explicit approval policies must use the human review profile. */
+function musePermissionProfile(options: SessionOptions): ":ask-me" | undefined {
+  return options.approvals === undefined ? undefined : ":ask-me";
+}
 
 export const museRefusedSessionOptions: RefusedSessionOptions = {
   resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
@@ -26,7 +39,6 @@ export const museRefusedSessionOptions: RefusedSessionOptions = {
   sessionLogUpload: "This adapter has no verified switch to stop vendor log upload separate from model requests; OAR never mutates Contributor mode",
   ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
   maxTokens: "Muse Code MSP exposes no per-session output token cap",
-  approvals: "Muse Code approvals are not yet exposed through Session.answerApproval",
 };
 
 /** Build MSP `SessionConfig.mcpServers` from OAR `McpServer[]`. */
@@ -53,7 +65,7 @@ export function museMcpServersConfig(servers: readonly McpServer[]): JsonRecord 
 /** Build `muse serve` CLI arguments for a session without touching Contributor mode. */
 export function museServeArgs(options: SessionOptions): string[] {
   const args: string[] = [];
-  if (options.nativePermissions !== "inherit") {
+  if (options.nativePermissions !== "inherit" && options.approvals === undefined) {
     args.push("--disable-sandbox", "--trust-workspace");
   }
   if (options.userQuestions !== "host") {
@@ -103,7 +115,16 @@ export function museSessionOpen(options: SessionOptions): {
   refuseSessionOptions(museRefusedSessionOptions, options);
   checkSessionName(options);
   const config = buildSessionConfig(options);
-  const approvalParams = options.nativePermissions === "inherit" ? {} : { approvalMode: "allowAll" };
+  // `approvals` is the explicit host policy. It must take precedence over a
+  // saved/native permission mode so that the request can reach OAR. Omission
+  // preserves the existing unattended allow-all default and `inherit` keeps
+  // the vendor's saved policy.
+  const approvalMode = museApprovalMode(options);
+  const permissionProfile = musePermissionProfile(options);
+  const approvalParams = approvalMode === undefined ? {} : {
+    approvalMode,
+    ...(permissionProfile === undefined ? {} : { permissionProfile }),
+  };
   const roots = workspaceRoots(options);
   const root = path.resolve(options.cwd);
 
@@ -143,6 +164,7 @@ export function museSessionOpen(options: SessionOptions): {
       excludeItems: true,
       ...(roots === undefined ? {} : { workspaceRoot: root, workspaceRoots: roots }),
       ...(options.model === undefined ? {} : { modelId: options.model }),
+      ...approvalParams,
       ...(config === undefined ? {} : { config }),
     },
   };
@@ -154,6 +176,7 @@ export interface MuseOpenReadback {
   readonly needsModelSet: boolean;
   readonly needsEffortSet: boolean;
   readonly needsApprovalSet: boolean;
+  readonly needsPermissionProfileSet: boolean;
 }
 
 /** Inspect the `session/start`, `session/resume`, or `session/fork` reply against requested model and effort. */
@@ -178,7 +201,13 @@ export function museOpenReadback(
   // MSP SessionStartParams/Session carry no reasoningEffort field; apply standing effort post-open.
   const needsEffortSet = options.effort !== undefined;
   const approvalRecord = asRecord(session?.approvalMode);
-  const needsApprovalSet = isForkOrResume && options.nativePermissions !== "inherit" && approvalRecord?.mode !== "allowAll";
+  const requestedApprovalMode = museApprovalMode(options);
+  const needsApprovalSet = isForkOrResume && requestedApprovalMode !== undefined && approvalRecord?.mode !== requestedApprovalMode;
+  const permissionState = asRecord(session?.permissionState);
+  const requestedPermissionProfile = musePermissionProfile(options);
+  const needsPermissionProfileSet = method === "session/fork"
+    && requestedPermissionProfile !== undefined
+    && permissionState?.profileId !== requestedPermissionProfile;
 
   if (!needsModelSet && options.model !== undefined && actualModel !== options.model) {
     return {
@@ -190,7 +219,8 @@ export function museOpenReadback(
       needsModelSet: false,
       needsEffortSet: false,
       needsApprovalSet: false,
+      needsPermissionProfileSet: false,
     };
   }
-  return { events, refusal: null, needsModelSet, needsEffortSet, needsApprovalSet };
+  return { events, refusal: null, needsModelSet, needsEffortSet, needsApprovalSet, needsPermissionProfileSet };
 }
