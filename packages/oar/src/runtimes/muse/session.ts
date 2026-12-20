@@ -169,12 +169,14 @@ export const museSession: StartSession = withSessionCredentials(async (installat
           if (value === turnId) { state.queuedTurnIds.delete(key); }
         }
       }
-      if (isRoot && method === "turn/completed") {
-        approvals.clear();
-        abortFallback.clear();
-        state.active = null;
-        state.spontaneous = false;
-        state.museTurnId = null;
+      if (method === "turn/completed") {
+        approvals.clear(targetSessionId);
+        if (isRoot) {
+          abortFallback.clear();
+          state.active = null;
+          state.spontaneous = false;
+          state.museTurnId = null;
+        }
       }
       if (isRoot && method === "userInput/requested") {
         userInputHandler.onRequested(params);

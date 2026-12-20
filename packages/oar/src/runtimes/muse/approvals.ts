@@ -90,6 +90,13 @@ function approvalCommand(sessionId: string, params: JsonRecord, selection: Choic
 
 interface HeldApproval { readonly params: JsonRecord; busy: boolean; commandId: string | undefined; }
 
+function approvalSessionId(params: JsonRecord, rootSessionId: string): string {
+  const origin = asRecord(params.subagentOrigin);
+  return typeof origin?.childSessionId === "string" && origin.childSessionId.trim() !== ""
+    ? origin.childSessionId
+    : (typeof params.sessionId === "string" && params.sessionId.trim() !== "" ? params.sessionId : rootSessionId);
+}
+
 export interface MuseApprovalHostResult {
   readonly kind: "answered" | "rejected";
   readonly native?: JsonRecord;
@@ -107,7 +114,7 @@ export interface MuseApprovals {
   readonly hold: (requestId: string, params: JsonRecord) => boolean;
   readonly answerHost: (requestId: string, decision: ApprovalDecision) => Promise<MuseApprovalHostResult>;
   readonly resolved: (params: JsonRecord | string) => readonly string[];
-  readonly clear: () => void;
+  readonly clear: (sessionId?: string) => void;
 }
 
 /**
@@ -124,7 +131,7 @@ export function createMuseApprovals(
   options: MuseApprovalsOptions = {},
 ): MuseApprovals {
   const pending = new Map<string, HeldApproval>();
-  const autoPending = new Map<string, () => void>();
+  const autoPending = new Map<string, { readonly release: () => void; readonly sessionId: string }>();
   const resolved = new Set<string>();
   const cancel = (requestId: string, held: HeldApproval, notify = true): void => {
     pending.delete(requestId);
@@ -158,8 +165,8 @@ export function createMuseApprovals(
     const release = arm();
     const approvalId = typeof params.approvalId === "string" ? params.approvalId : undefined;
     if (approvalId !== undefined) {
-      autoPending.get(approvalId)?.();
-      autoPending.set(approvalId, release);
+      autoPending.get(approvalId)?.release();
+      autoPending.set(approvalId, { release, sessionId: approvalSessionId(params, sessionId) });
     }
     const decide = async (): Promise<void> => {
       let reply: JsonRecord | null = null;
@@ -168,7 +175,7 @@ export function createMuseApprovals(
       } catch {
         // A refused decision leaves this stage waiting for another answer.
       }
-      if (approvalId !== undefined && autoPending.get(approvalId) !== release) { return; }
+      if (approvalId !== undefined && autoPending.get(approvalId)?.release !== release) { return; }
       if (approvalId !== undefined) { autoPending.delete(approvalId); }
       if (reply?.status !== "accepted") {
         release();
@@ -242,7 +249,7 @@ export function createMuseApprovals(
       const release = autoPending.get(approvalId);
       if (release !== undefined) {
         autoPending.delete(approvalId);
-        release();
+        release.release();
       }
       const cancelled: string[] = [];
       for (const [requestId, held] of pending) {
@@ -253,12 +260,14 @@ export function createMuseApprovals(
       }
       return cancelled;
     },
-    clear() {
-      for (const [approvalId, release] of autoPending) {
+    clear(scopeSessionId) {
+      for (const [approvalId, held] of autoPending) {
+        if (scopeSessionId !== undefined && held.sessionId !== scopeSessionId) { continue; }
         autoPending.delete(approvalId);
-        release();
+        held.release();
       }
       for (const [requestId, held] of pending) {
+        if (scopeSessionId !== undefined && approvalSessionId(held.params, sessionId) !== scopeSessionId) { continue; }
         cancel(requestId, held);
       }
     },
