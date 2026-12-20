@@ -26,6 +26,9 @@ pub use readback::context_breakdown;
 fn payload(answer: &Value) -> &Value {
     &answer["response"]["response"]
 }
+fn claude_callbacks(o: &SessionOptions) -> bool {
+    o.user_questions.is_some() || o.approvals.is_some()
+}
 fn options(runtime: &str, o: &SessionOptions, daemon: Option<String>) -> WireOptions {
     let mut opts = WireOptions::new(Codec::Stream);
     opts.stream_session = daemon;

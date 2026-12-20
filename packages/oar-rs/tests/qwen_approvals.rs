@@ -71,6 +71,8 @@ impl Peer {
             policy.is_none()
         );
         assert!(!args.contains(&json!("--permission-prompt-tool")));
+        assert!(!args.contains(&json!("EnterPlanMode")));
+        assert!(!args.contains(&json!("ExitPlanMode")));
         (peer, s)
     }
 

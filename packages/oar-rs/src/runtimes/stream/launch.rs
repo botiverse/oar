@@ -123,7 +123,7 @@ fn claude_options(o: &SessionOptions, p: &mut Prepared) -> Result<()> {
             json!(format!("file:{}", tmp.path().display()));
         p.requests = Some(tmp);
     }
-    let host = o.user_questions.is_some() || o.approvals.is_some();
+    let host = claude_callbacks(o);
     let mut mode = false;
     for (index, a) in o.launch_args.iter().enumerate() {
         let arg = a.split('=').next().unwrap_or_default();
@@ -504,7 +504,7 @@ pub(super) fn prepare(
         ])
     }
     let mut tools = o.disallowed_tools.clone();
-    if o.user_questions.is_some() {
+    if runtime == "claude" && claude_callbacks(o) {
         for name in ["EnterPlanMode", "ExitPlanMode"] {
             if !tools.iter().any(|n| n == name) {
                 tools.push(name.into())

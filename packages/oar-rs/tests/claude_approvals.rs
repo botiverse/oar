@@ -71,6 +71,15 @@ impl Peer {
             args.windows(2)
                 .any(|pair| pair == [json!("--permission-prompt-tool"), json!("stdio")])
         );
+        assert!(
+            args.windows(3).any(|group| group
+                == [
+                    json!("--disallowed-tools"),
+                    json!("EnterPlanMode"),
+                    json!("ExitPlanMode")
+                ]),
+            "Claude stdio callbacks must disable interactive plan tools: {args:?}"
+        );
         assert!(!args.contains(&json!("--dangerously-skip-permissions")));
         s
     }
