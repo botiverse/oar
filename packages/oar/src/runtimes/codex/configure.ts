@@ -1,4 +1,5 @@
 import type { SessionConfiguration } from "../../contracts/configure.js";
+import type { RawEvent } from "../../contracts/records.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 
 /** `thread/settings/update` arrived in codex 0.133.0 (rpc-control.ts). */
@@ -41,6 +42,23 @@ export function configureRequest(configuration: SessionConfiguration): { readonl
 function words(value: unknown): string {
   if (typeof value === "string" && value.length > 0) { return value; }
   return value === undefined || value === null ? "absent" : JSON.stringify(value);
+}
+
+/** The latest model and effort reported for this session's root agent. */
+export function configureCurrent(records: readonly RawEvent[], sessionId: string): { readonly model: string | null; readonly effort: string | null } {
+  let model: string | null = null;
+  let effort: string | null = null;
+  for (const record of records) {
+    if (record.sessionId !== sessionId || record.kind !== "frame" || record.agentPath.length > 0) { continue; }
+    for (const event of record.body.events) {
+      if (event.kind === "model") {
+        model = event.model;
+      } else if (event.kind === "effort") {
+        effort = event.effort;
+      }
+    }
+  }
+  return { model, effort };
 }
 
 /**

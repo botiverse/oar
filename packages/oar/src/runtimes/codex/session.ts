@@ -24,10 +24,9 @@ import { foldCodexNotification, initialCodexProjection, type CodexProjectionStat
 import { prepareCodexOpenParams } from "./open-config.js";
 import { missingDirectoryError, nameThread, openThread, rpcControl, updateThreadEffort, type RpcControlPlan } from "./rpc-control.js";
 import { codexControlRefusal, codexVersion } from "./refusal.js";
-import { modelOf, effortOf } from "../../observe/usage.js";
 import { semverAtLeast } from "../../shared/semver.js";
 import { codexServerRequests } from "./runtime-requests.js";
-import { CODEX_CONFIGURE_SINCE, configureAlreadyConfirmed, configureConfirmation, configureRequest } from "./configure.js";
+import { CODEX_CONFIGURE_SINCE, configureAlreadyConfirmed, configureConfirmation, configureCurrent, configureRequest } from "./configure.js";
 import { codexApprovalTurnClosed, codexApprovalWithdrawn, createCodexApprovals } from "./approvals.js";
 import { createUserQuestions } from "../../shared/user-questions.js";
 import { CODEX_QUESTION_CONFIG, codexQuestionWithdrawn, codexUserQuestionRefusal, createCodexSecretQuestions } from "./user-questions.js";
@@ -228,10 +227,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
             return codexControlRefusal(message, native ?? undefined);
           }
           // Codex suppresses the push when the thread already runs the requested selection.
-          if (answered.pushed === null && configureAlreadyConfirmed(configuration, {
-            model: modelOf(kernel.records(), kernel.sessionId).value,
-            effort: effortOf(kernel.records(), kernel.sessionId).value,
-          })) {
+          if (answered.pushed === null && configureAlreadyConfirmed(configuration, configureCurrent(kernel.records(), kernel.sessionId))) {
             return { kind: "accepted", native: reply };
           }
           const confirmed = await reported;
