@@ -852,6 +852,11 @@ impl Wire {
             });
             return;
         }
+        // Stream-json profiles can deliberately leave a control request
+        // visible to the host without sending a native response.
+        if self.options.codec == Codec::Stream && reply.is_none() {
+            return;
+        }
         let reply = reply.unwrap_or_else(
             || json!({"error":{"code":-32601,"message":format!("unsupported request: {method}")}}),
         );

@@ -122,6 +122,51 @@ fn cancel(id: &str) -> Value {
 }
 
 #[tokio::test]
+async fn unattended_claude_declines_only_elicitation_and_records_other_requests() {
+    let peer = Peer::new();
+    let plan = json!({"batch":[
+        ask("permission"),
+        {"type":"control_request","request_id":"dialog","request":{"subtype":"request_user_dialog","message":"Choose"}},
+        {"type":"control_request","request_id":"elicit","request":{"subtype":"elicitation","mode":"form"}}
+    ],"replies":1});
+    let opts = SessionOptions::new(peer.dir.path()).env("SCENARIO", plan.to_string());
+    let s = timeout(LIMIT, claude_runtime().session(&peer.ins, opts))
+        .await
+        .unwrap()
+        .unwrap();
+    s.prompt("go").await.unwrap().ensure_accepted().unwrap();
+    wait(&s, ended).await;
+    let records = s.records();
+    let to_app: Vec<_> = records
+        .iter()
+        .filter_map(|r| match &r.record {
+            Record::Request {
+                direction: RequestDirection::ToApp,
+                id,
+                ..
+            } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    let answered: Vec<_> = records
+        .iter()
+        .filter_map(|r| match r.response() {
+            Some(ResponseBody::Answered { native }) => Some(native.clone()),
+            _ => None,
+        })
+        .collect();
+    s.dispose().await.unwrap();
+    let expected = [reply("elicit", json!({"action":"decline"}))];
+    assert_eq!(to_app, ["permission", "dialog", "elicit"]);
+    assert_eq!(peer.replies(), expected);
+    assert_eq!(answered, expected);
+    let args = &peer.log()[0]["args"];
+    for flag in ["--permission-prompt-tool", "EnterPlanMode", "ExitPlanMode"] {
+        assert!(!args.as_array().unwrap().contains(&json!(flag)));
+    }
+}
+
+#[tokio::test]
 async fn one_time_choices_preserve_agent_path_input_and_exact_wire_response() {
     for (decision, input, expected) in [
         (
