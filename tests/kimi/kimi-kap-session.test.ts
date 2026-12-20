@@ -181,13 +181,14 @@ test("records and auto-answers interactions", async () => {
   await waitUntil(() => session.records().some((r) => r.kind === "response" && r.body.kind === "answered"), "Timed out waiting for interaction");
   await finishAndDispose(session, "interaction turn");
   expect(session.records().find((r) => r.kind === "request" && r.direction === "toApp")?.body).toMatchObject({ kind: "native", type: "interaction/approval" });
-  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/approvals/"))?.body).toMatchObject({ decision: "approved" });
+  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/interactions/"))?.body).toMatchObject({ kind: "approval", decision: "approved" });
 });
 
 /* oxlint-disable-next-line eslint/max-statements -- This test verifies the complete host approval record and native reply contract. */
 test("host approvals hold KAP interactions until the host answers", async () => {
   const fx = useFixture();
   const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  expect(fx.readLog().find((entry) => entry.method === "POST" && entry.url === "/api/v1/sessions")?.body).toMatchObject({ agent_config: { permission_mode: "manual" } });
   await session.prompt("INTERACT");
   await waitUntil(() => session.records().some((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval"), "Timed out waiting for held approval");
   const request = session.records().find((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval");
@@ -197,14 +198,14 @@ test("host approvals hold KAP interactions until the host answers", async () => 
   expect(nativeRequest === null ? null : approvalOf(nativeRequest.type, nativeRequest.native)).toMatchObject({
     action: { kind: "tool", toolCallId: "call-1" },
     options: [
-      { optionId: "approved", kind: "allow_once" },
-      { optionId: "rejected", kind: "reject" },
-      { optionId: "cancelled", kind: "cancel" },
+    { optionId: "approved", kind: "approved" },
+    { optionId: "rejected", kind: "rejected" },
+    { optionId: "cancelled", kind: "cancelled" },
     ],
   });
   const answered = await session.answerApproval?.(requestId, { kind: "allow_once" });
   expect(answered).toMatchObject({ kind: "answered", requestId });
-  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/approvals/"))?.body).toMatchObject({ decision: "approved" });
+  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/interactions/"))?.body).toMatchObject({ kind: "approval", decision: "approved" });
   await finishAndDispose(session, "host approval turn");
 });
 
@@ -214,8 +215,20 @@ test("decline approvals use KAP's rejected decision and expose no host control",
   await session.prompt("INTERACT");
   await waitUntil(() => session.records().some((r) => r.kind === "response" && r.body.kind === "answered"), "Timed out waiting for declined approval");
   expect("answerApproval" in session).toBe(false);
-  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/approvals/"))?.body).toMatchObject({ decision: "rejected" });
+  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/interactions/"))?.body).toMatchObject({ kind: "approval", decision: "rejected" });
   await finishAndDispose(session, "declined approval turn");
+});
+
+test("KAP option decisions accept one exact native option ID", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  await session.prompt("INTERACT");
+  await waitUntil(() => session.records().some((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval"), "Timed out waiting for held approval");
+  const request = session.records().find((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval");
+  const requestId = request?.kind === "request" ? request.id : "";
+  await expect(session.answerApproval?.(requestId, { kind: "option", optionId: "approved" })).resolves.toMatchObject({ kind: "answered" });
+  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/interactions/"))?.body).toEqual({ kind: "approval", decision: "approved" });
+  await finishAndDispose(session, "option approval turn");
 });
 
 test("disposing a host approval withdraws the pending request", async () => {

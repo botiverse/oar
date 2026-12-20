@@ -28,25 +28,30 @@ function claudeApproval(record: JsonRecord): ApprovalPrompt | null {
 
 /** Kimi KAP sends a pending interaction over WebSocket and accepts one native decision. */
 function kimiKapApproval(record: JsonRecord): ApprovalPrompt | null {
+  const request = asRecord(record.request);
   const tool = asRecord(record.tool_call) ?? asRecord(record.toolCall);
   const toolCallId = text(record.tool_call_id) ?? text(record.toolCallId) ?? text(tool?.id) ?? text(tool?.tool_call_id);
-  const toolName = text(record.tool_name) ?? text(record.toolName) ?? text(tool?.name) ?? text(tool?.tool_name);
-  const title = text(record.title) ?? text(record.description) ?? toolName ?? toolCallId;
-  const input = record.input ?? record.arguments ?? record.tool_input ?? tool?.input ?? tool?.arguments;
+  const requestToolCallId = text(request?.tool_call_id);
+  const requestToolName = text(request?.tool_name);
+  const requestAction = text(request?.action);
+  const toolName = requestToolName ?? text(record.tool_name) ?? text(record.toolName) ?? text(tool?.name) ?? text(tool?.tool_name);
+  const resolvedToolCallId = toolCallId ?? requestToolCallId;
+  const title = requestAction ?? text(record.title) ?? text(record.description) ?? toolName ?? resolvedToolCallId;
+  const input = request?.tool_input_display ?? record.input ?? record.arguments ?? record.tool_input ?? tool?.input ?? tool?.arguments;
   return {
     action: {
       ...(title === undefined ? {} : { title }),
       kind: "tool",
-      ...(toolCallId === undefined ? {} : { toolCallId }),
+      ...(resolvedToolCallId === undefined ? {} : { toolCallId: resolvedToolCallId }),
       ...(toolName === undefined ? {} : { toolName }),
       ...(input === undefined ? {} : { input }),
     },
     // KAP's approval protocol has no persistent grant choice. Keep the
-    // host-facing vocabulary one-shot and map it to its three native outcomes.
+    // Keep KAP's native option vocabulary. There is no persistent grant choice.
     options: [
-      { optionId: "approved", kind: "allow_once", label: "Allow once" },
-      { optionId: "rejected", kind: "reject", label: "Reject" },
-      { optionId: "cancelled", kind: "cancel", label: "Cancel" },
+      { optionId: "approved", kind: "approved" },
+      { optionId: "rejected", kind: "rejected" },
+      { optionId: "cancelled", kind: "cancelled" },
     ],
   };
 }

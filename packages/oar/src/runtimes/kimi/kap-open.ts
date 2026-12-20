@@ -86,7 +86,9 @@ export async function openKapTransport(
       // Explicit OAR approval policies must leave Kimi's permission gate
       // enabled. Omitted approvals preserve the historical unattended yolo
       // behavior used by this transport.
-      permission_mode: options.approvals === undefined ? "yolo" : "default",
+      // KAP calls the approval-gated mode `manual`. ACP exposes the same
+      // policy as `default`, but KAP rejects that identifier at session open.
+      permission_mode: options.approvals === undefined ? "yolo" : "manual",
       ...(options.model === undefined ? {} : { model: options.model }),
       ...(options.effort === undefined ? {} : { thinking: options.effort }),
     };

@@ -20,7 +20,6 @@ import {
   asString,
   type KapEndedTurnRef,
   type KapPendingInteraction,
-  type KapProjectionOptions,
   type KapProjectionState,
   type KapTurnRef,
 } from "./kap-projection-state.js";
@@ -168,9 +167,7 @@ export function projectInteractionEvent(
   state: KapProjectionState,
   agentId: string,
   rawFrame: JsonRecord,
-  options: KapProjectionOptions,
-  events: RuntimeEventBody[],
-): { readonly skipFrame?: true; readonly pendingInteraction?: KapPendingInteraction; readonly endedInteractionId?: string } {
+): { readonly skipFrame?: true; readonly pendingInteraction?: KapPendingInteraction; readonly endedInteractionId?: string; readonly endedInteractionOutcome?: string } {
   const interactionId = asString(rawFrame.interaction_id);
   if (interactionId === undefined) { return {}; }
   const status = asString(rawFrame.status);
@@ -191,10 +188,7 @@ export function projectInteractionEvent(
   }
   if (status === "ended") {
     const outcome = asString(rawFrame.outcome);
-    if ((outcome === "cancelled" || outcome === "canceled") && options.pendingToAppInteractions?.has(interactionId) === true) {
-      events.push({ kind: "app_request_cancelled", requestId: interactionId });
-    }
-    return { endedInteractionId: interactionId };
+    return { endedInteractionId: interactionId, ...(outcome === undefined ? {} : { endedInteractionOutcome: outcome }) };
   }
   return {};
 }

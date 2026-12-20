@@ -187,7 +187,7 @@ export function projectKapFrame(
     return { at, body: { type, native: rawFrame, events: [] }, ...(subscribeAgents.length > 0 ? { subscribeAgents } : {}) };
   }
   if (type === "interaction") {
-    const outcome = projectInteractionEvent(state, agentId, rawFrame, options, events);
+    const outcome = projectInteractionEvent(state, agentId, rawFrame);
     return { at, body: { type, native: rawFrame, events }, ...outcome };
   }
   if (type === "turns") {

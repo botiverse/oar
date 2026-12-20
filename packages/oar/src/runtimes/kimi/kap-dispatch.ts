@@ -139,7 +139,14 @@ export function processWsFrame(
     scheduleDrainHeld(state);
   }
   if (projected.endedInteractionId !== undefined) {
-    approvals?.withdraw(projected.endedInteractionId);
+    const wasPendingToApp = pendingToApp.has(projected.endedInteractionId);
+    const cancelled = approvals?.withdraw(projected.endedInteractionId, projected.endedInteractionOutcome) ?? false;
+    if (cancelled && wasPendingToApp) {
+      body = {
+        ...body,
+        events: [...body.events, { kind: "app_request_cancelled" as const, requestId: projected.endedInteractionId }],
+      };
+    }
     pendingToApp.delete(projected.endedInteractionId);
   }
   if (projected.pendingInteraction !== undefined) {

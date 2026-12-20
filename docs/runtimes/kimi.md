@@ -700,16 +700,23 @@ still run; OAR has no generic client-tool callback.
 
 OAR keeps the historical yolo mode when `approvals` is omitted. For explicit
 approval policies, ACP selects Kimi's `default` mode and KAP sends
-`permission_mode: "default"` at session creation. `approvals: "host"` keeps a
-KAP `interaction/approval` pending until `Session.answerApproval` maps
-`allow_once`, `reject`, or `cancel` to KAP's `approved`, `rejected`, or
-`cancelled` decision at `POST /sessions/{id}/approvals/{approval_id}`. KAP
-does not expose a persistent grant through this adapter. `approvals: "decline"`
-sends `rejected` immediately. Older KAP builds that only expose the generic
-interaction route remain compatible through a 404 fallback. Questions keep
-the existing automatic dismissal policy, and ACP terminal requests remain
-host-managed by the terminal implementation. The request and answer records
-retain the native body for observation.
+`permission_mode: "manual"` at session creation. KAP reads the initial
+`agent.permission_mode` snapshot back and refuses the session unless it is
+`manual`, so a user or project `default_permission_mode` cannot silently
+disable host approvals. `approvals: "host"` keeps a KAP
+`interaction/approval` pending until `Session.answerApproval` maps
+`allow_once`, `reject`, `cancel`, or one exact native option ID to KAP's
+`approved`, `rejected`, or `cancelled` decision at
+`POST /sessions/{id}/interactions/{interaction_id}` with
+`{ kind: "approval", decision }`. KAP does not expose a persistent grant
+through this adapter. `approvals: "decline"` sends `rejected` immediately.
+Questions keep the existing automatic dismissal policy, and ACP terminal
+requests remain host-managed by the terminal implementation. The request and
+answer records retain the native body for observation. The KAP approval
+regression is [kimi-approvals.vendor.test.ts](../../sea-trial/vendor/kimi-approvals.vendor.test.ts).
+Kimi's built-in read-only and in-worktree policies, plus explicit user or
+project `[[permission.rules]]`, are evaluated before this fallback approval
+prompt.
 
 ### Session MCP servers
 
