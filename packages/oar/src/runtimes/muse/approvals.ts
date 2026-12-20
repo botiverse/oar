@@ -9,9 +9,10 @@ import { uuidv7 } from "./uuidv7.js";
 /** Only use an unambiguous offered ID. Policy amendments can write lasting rules. */
 function choiceOf(params: JsonRecord, inherit: boolean): string | undefined {
   const offered = new Map<string, unknown>();
-  for (const { choiceId, decision } of asRecordList(params.availableChoices)) {
+  for (const { choiceId, decision, scope } of asRecordList(params.availableChoices)) {
     if (typeof choiceId === "string" && choiceId.trim() !== "") {
-      offered.set(choiceId, offered.has(choiceId) ? undefined : decision);
+      const candidate = inherit && scope !== undefined && scope !== "once" ? undefined : decision;
+      offered.set(choiceId, offered.has(choiceId) ? undefined : candidate);
     }
   }
   const preferred = inherit ? ["denied", "abort"] : ["approved", "approvedForSession", "denied", "abort"];
@@ -140,7 +141,6 @@ export function createMuseApprovals(
   options: MuseApprovalsOptions = {},
 ): MuseApprovals {
   const pending = new Map<string, HeldApproval>();
-  const answered = new Map<string, HeldApproval>();
   const autoPending = new Map<string, { readonly release: () => void; readonly sessionId: string }>();
   const resolved = new Set<string>();
   const cancel = (requestId: string, held: HeldApproval, notify = true): void => {
@@ -210,17 +210,6 @@ export function createMuseApprovals(
       await Promise.resolve();
       const held = pending.get(requestId);
       if (held === undefined) {
-        const completed = answered.get(requestId);
-        if (completed !== undefined) {
-          answered.delete(requestId);
-          const native = completed.answered?.native;
-          const response = completed.answered?.response;
-          return {
-            kind: "answered",
-            ...(native === undefined ? {} : { native }),
-            ...(response === undefined ? {} : { response }),
-          };
-        }
         return resolved.has(requestId)
           ? { kind: "rejected", code: "already_resolved", reason: "the approval was already answered or withdrawn" }
           : { kind: "rejected", code: "unknown_request", reason: "no approval with this request id waits for an answer" };
@@ -248,12 +237,10 @@ export function createMuseApprovals(
         resolved.add(requestId);
         const response = options.answered?.(requestId, command);
         held.answered = { native: command, response };
-        answered.set(requestId, held);
       };
       try {
         const reply = await client.request(command.method, command.params, onSettled);
         if (held.answered !== undefined) {
-          answered.delete(requestId);
           return {
             kind: "answered",
             native: held.answered.native,
@@ -265,6 +252,7 @@ export function createMuseApprovals(
         }
         if (reply.status !== "accepted") {
           held.busy = false;
+          held.commandId = undefined;
           return { kind: "rejected", code: "error", reason: "Muse refused the approval decision" };
         }
         pending.delete(requestId);
@@ -273,6 +261,10 @@ export function createMuseApprovals(
         return { kind: "answered", native: command, ...(response === undefined ? {} : { response }) };
       } catch (error) {
         held.busy = false;
+        held.commandId = undefined;
+        if (pending.get(requestId) !== held) {
+          return { kind: "rejected", code: "already_resolved", reason: "the approval was already answered or withdrawn" };
+        }
         return { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
       }
     },

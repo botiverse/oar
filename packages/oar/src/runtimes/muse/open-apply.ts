@@ -42,18 +42,26 @@ export async function applyMuseOpenSettings(
   if (readback.needsApprovalSet) {
     const mode = museApprovalMode(options);
     if (mode === undefined) { throw new Error("Muse approval mode was requested without a mode"); }
-    await client.request("session/setApprovalMode", {
+    const reply = await client.request("session/setApprovalMode", {
       commandId: uuidv7(),
       sessionId,
       mode,
     });
+    if (reply.status !== "accepted") {
+      const reported = typeof reply.status === "string" ? reply.status : "(none)";
+      throw new Error(`muse session/setApprovalMode returned status ${reported}, not accepted for ${mode}`);
+    }
   }
   if (readback.needsPermissionProfileSet) {
-    await client.request("session/setPermissionProfile", {
+    const reply = await client.request("session/setPermissionProfile", {
       commandId: uuidv7(),
       sessionId,
       profileId: ":ask-me",
     });
+    if (reply.status !== "accepted") {
+      const reported = typeof reply.status === "string" ? reply.status : "(none)";
+      throw new Error(`muse session/setPermissionProfile returned status ${reported}, not accepted for :ask-me`);
+    }
   }
   if (readback.needsModelSet && options.model !== undefined) {
     try {
