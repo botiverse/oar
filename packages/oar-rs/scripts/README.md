@@ -19,11 +19,11 @@ node scripts/reference-usage.mjs
 cargo test --locked --test public_api --test catalog --test views --test codex_replay --test acp_replay --test stream_replay --test pi_replay --test usage
 ```
 
-Use the TypeScript reference at `82dde9bf` to reproduce the API map, capability catalog, stream-json replay and comparisons for host approvals and live Codex settings. This leaves the working tree's TypeScript source untouched.
+Use the TypeScript reference at `5b2abec5` to reproduce the API map, capability catalog, stream-json replay and comparisons for host approvals and live Codex settings. This leaves the working tree's TypeScript source untouched.
 
 ```sh
 mkdir -p .work/reference/source
-git -C ../.. archive 82dde9bf:packages/oar src assets package.json | tar -xf - -C .work/reference/source
+git -C ../.. archive 5b2abec5:packages/oar src assets package.json | tar -xf - -C .work/reference/source
 export OAR_REFERENCE_SOURCE=.work/reference/source
 node scripts/reference-build.mjs
 node scripts/catalog.mjs

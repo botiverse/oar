@@ -167,4 +167,4 @@ OAR_CODEX_SANDBOX=read-only oar run codex "解释这个项目的构建流程" --
 - [Rust SDK 指南](docs/guide.zh-CN.md) · [示例](examples) · [TypeScript 与 Rust API 对照表](API.md)
 - [记录流](../../docs/spec/record-stream.md) · [运行时能力表](../../docs/spec/runtime-matrix.md) · [上游设计](../../docs/design/README.md)
 
-Rust 包与命令行跟随 [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4)，另含上游截至 [`82dde9bf`](https://github.com/botiverse/oar/commit/82dde9bfbe4e6833085e49cfcde9e8f3e387084f) 的部分更新。[Apache-2.0](LICENSE) · [版权说明](NOTICE)
+Rust 包与命令行跟随 [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4)，另含上游截至 [`5b2abec5`](https://github.com/botiverse/oar/commit/5b2abec5bc226c8660e2b4a377a5a51922b688a2) 的部分更新。[Apache-2.0](LICENSE) · [版权说明](NOTICE)

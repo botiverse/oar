@@ -6,7 +6,7 @@ Third-party brand asset attributions bundled in packages/oar/assets/brands/
 are documented in packages/oar/assets/brands/NOTICE.md.
 
 OAR for Rust
-Adapted from botiverse/oar 0.155.4, commit f682de81904b09f5585627ff525ac58e1a600998.
+Adapted from botiverse/oar 0.155.4, commit 5b2abec5bc226c8660e2b4a377a5a51922b688a2.
 The implementation, examples, and tests in Rust are new or translated and
 modified for Rust. Brand attributions are in assets/upstream/brands/NOTICE.md.
 The context overflow predicate in src/runtimes/pi/failure.rs is adapted from

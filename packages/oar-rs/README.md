@@ -167,4 +167,4 @@ Run `cargo test --locked --manifest-path packages/oar-rs/Cargo.toml --test stand
 - [Rust SDK guide](docs/guide.md) · [Examples](examples) · [TypeScript to Rust API map](API.md)
 - [Record stream](../../docs/spec/record-stream.md) · [Runtime matrix](../../docs/spec/runtime-matrix.md) · [Upstream design](../../docs/design/README.md)
 
-The crate and CLI follow [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4), with selected updates through [`82dde9bf`](https://github.com/botiverse/oar/commit/82dde9bfbe4e6833085e49cfcde9e8f3e387084f). [Apache-2.0](LICENSE) · [Notices](NOTICE)
+The crate and CLI follow [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4), with selected updates through [`5b2abec5`](https://github.com/botiverse/oar/commit/5b2abec5bc226c8660e2b4a377a5a51922b688a2). [Apache-2.0](LICENSE) · [Notices](NOTICE)

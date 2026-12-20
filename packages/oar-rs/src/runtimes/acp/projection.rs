@@ -297,6 +297,20 @@ fn opencode_ledger_supported(agent_info: &Value) -> bool {
         .captures(key(agent_info, "version").trim())
         .is_some_and(|c| version_at_least(Some(&c[1]), "2.0.22"))
 }
+// Unified Grok queues remote-turn-<turn> but completes a shell wake as
+// task-completed-<task>#<turn>. The opaque task id may itself contain '#'.
+fn grok_turn_matches(running: &str, ended: &str) -> bool {
+    if running == ended {
+        return true;
+    }
+    let Some((task, turn)) = ended
+        .strip_prefix("task-completed-")
+        .and_then(|id| id.rsplit_once('#'))
+    else {
+        return false;
+    };
+    !task.is_empty() && !turn.is_empty() && running.strip_prefix("remote-turn-") == Some(turn)
+}
 #[derive(Default)]
 pub(super) struct Active {
     pub pending: HashMap<String, (i64, Option<String>, bool)>,
@@ -388,8 +402,12 @@ impl Active {
             } else if self.last_ended.as_ref() == Some(&id) {
                 return;
             }
-            self.last_ended = Some(id.clone());
-            if self.spontaneous.as_ref() == Some(&id) {
+            let finished = self
+                .spontaneous
+                .as_deref()
+                .is_some_and(|running| grok_turn_matches(running, &id));
+            self.last_ended = Some(id);
+            if finished {
                 self.spontaneous = None;
                 if self.deferred {
                     self.deferred = false;
@@ -939,5 +957,74 @@ impl Projector for AcpProjection {
             p.at.session_id = Some(source)
         }
         ev
+    }
+}
+
+#[cfg(test)]
+mod grok_turns {
+    use super::*;
+
+    #[test]
+    fn task_completion_needs_both_ids_and_the_exact_remote_turn() {
+        for (running, ended) in [
+            ("remote-turn-123", "task-completed-call#0123"),
+            ("remote-turn-123", "task-completed-call#123#other"),
+            ("remote-turn-123", "task-completed-#123"),
+            ("remote-turn-123", "task-completed-call"),
+            ("remote-turn-123", "other#123"),
+            ("remote-turn-", "task-completed-call#"),
+            ("subagent-completed-123", "task-completed-call#123"),
+        ] {
+            assert!(!grok_turn_matches(running, ended), "{running} / {ended}");
+        }
+    }
+
+    #[test]
+    fn an_empty_queue_does_not_end_a_wake_and_a_repeated_completion_only_counts_once() {
+        let mut state = Active::default();
+        let mut events = vec![];
+        let queue = "_x.ai/queue/changed";
+        state.native(
+            queue,
+            &json!({"runningPromptId":"remote-turn-123"}),
+            &mut events,
+        );
+        state.native(queue, &json!({"runningPromptId":null}), &mut events);
+        assert!(state.live());
+        let done = json!({"update":{"sessionUpdate":"turn_completed",
+            "prompt_id":"task-completed-job#sub#123","stop_reason":"cancelled"}});
+        for _ in 0..2 {
+            state.native("_x.ai/session_notification", &done, &mut events);
+        }
+        assert!(!state.live());
+        assert_eq!(
+            events,
+            [
+                E::TurnActive { input_id: None },
+                E::end(TurnOutcome::Aborted)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_wake_completed_during_a_prompt_does_not_outlive_it() {
+        let mut state = Active::default();
+        state.start("prompt".into(), 1, None, false);
+        let mut events = vec![];
+        state.native(
+            "_x.ai/queue/changed",
+            &json!({"runningPromptId":"remote-turn-123"}),
+            &mut events,
+        );
+        state.native(
+            "_x.ai/session_notification",
+            &json!({"update":{
+                "sessionUpdate":"turn_completed","prompt_id":"task-completed-call#123"
+            }}),
+            &mut events,
+        );
+        assert!(events.is_empty());
+        assert!(state.pending.contains_key("prompt"));
+        assert!(!state.deferred && state.spontaneous.is_none());
     }
 }

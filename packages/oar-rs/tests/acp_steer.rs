@@ -260,3 +260,45 @@ async fn grok_can_abort_a_buffered_interjection_and_a_native_wake() {
     assert_eq!(s.status().value.kind, StatusKind::Idle);
     s.dispose().await.unwrap();
 }
+#[tokio::test]
+async fn grok_accepts_the_next_prompt_after_a_remote_wake_finishes_under_its_task_id() {
+    let (_dir, s) = open(true).await;
+    prompt(&s, "remote-wake").await;
+    until(&s, |s| texts(s).iter().any(|t| t == "woke")).await;
+    assert_eq!(
+        s.prompt("not yet").await.unwrap().code,
+        Some(RejectionCode::Busy)
+    );
+    let before = frames(&s, "_x.ai/queue/changed").len();
+    assert!(s.steer("finish the wake").await.unwrap().accepted());
+    until(&s, |s| frames(s, "_x.ai/queue/changed").len() > before).await;
+    assert_eq!(ends(&s), vec![TurnOutcome::completed(); 2]);
+    assert_eq!(s.status().value.kind, StatusKind::Idle);
+    // This peer has no compact implementation. A native refusal proves the
+    // request reached Grok instead of being blocked by a stale active turn.
+    let compact = s
+        .compact(CompactionOptions {
+            timeout: Some(Duration::from_secs(4)),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            compact,
+            CompactionOutcome::Rejected {
+                code: RejectionCode::RuntimeRefused,
+                ..
+            }
+        ),
+        "{compact:?}"
+    );
+    let next = prompt(&s, "next").await;
+    assert!(
+        matches!(&next, PromptRun::Ended { outcome, text, .. }
+            if outcome.is_completed() && text == "echo:next"),
+        "{next:?}"
+    );
+    assert_eq!(ends(&s).len(), 3);
+    s.dispose().await.unwrap();
+}

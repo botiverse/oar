@@ -10,7 +10,7 @@ use serde_with::skip_serializing_none;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 pub const UPSTREAM_VERSION: &str = "0.155.4";
-pub const UPSTREAM_COMMIT: &str = "f682de81904b09f5585627ff525ac58e1a600998";
+pub const UPSTREAM_COMMIT: &str = "5b2abec5bc226c8660e2b4a377a5a51922b688a2";
 pub const SUGGESTED_VERSIONS_URL: &str = "https://raw.githubusercontent.com/botiverse/oar/main/packages/oar/assets/suggested-versions.json";
 #[skip_serializing_none]
 #[derive(Debug, Clone, Serialize, Deserialize)]
