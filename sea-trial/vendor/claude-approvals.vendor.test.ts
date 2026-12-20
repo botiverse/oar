@@ -32,7 +32,7 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("Claude host approvals
       await expect.poll(() => session?.records().some(record => record.kind === "request" && record.direction === "toApp"), { timeout: 30_000 }).toBe(true);
       const request = session.records().find((record): record is Extract<RawEvent, { kind: "request" }> => record.kind === "request" && record.direction === "toApp");
       expect(request?.kind === "request" && request.body.kind === "native" ? approvalOf(request.body.type, request.body.native) : null).toMatchObject({
-        action: { toolName: "Bash" }, options: [{ optionId: "allow", kind: "allow_once" }, { optionId: "deny", kind: "reject_once" }],
+        action: { toolName: "Bash" }, options: [{ optionId: "allow", kind: "allow" }, { optionId: "deny", kind: "deny" }],
       });
       expect(await session.answerApproval?.(request?.id ?? "", { kind: "allow_once" })).toMatchObject({ kind: "answered" });
       expect(await awaitTurnEnd(session, prompt.request.seq)).toMatchObject({ kind: "completed" });
