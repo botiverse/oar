@@ -6,6 +6,7 @@ import { spawnLineProcess } from "../../shared/executable/index.js";
 import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
 import { inventoryOk, inventoryRead, named, nativeRows, skillScope, textField, unsupportedInventory, workspaceScope, type NativeInventoryRequest } from "../../shared/inventory.js";
 import { claudeEnv } from "./environment.js";
+import { coalesceQuery, queryFlightKey } from "../../shared/query-flight.js";
 import { skillFileDeclaration, type SkillFileDeclaration } from "./skill-file.js";
 
 const CLAUDE_SKILL_SOURCES = { "built-in": "builtin", userSettings: "user", projectSettings: "project", localSettings: "project", policySettings: "managed", plugin: "other", flagSettings: "other", memoryStore: "other", syncedSkills: "other" } as const;
@@ -182,13 +183,17 @@ export function projectClaudeTools(servers: readonly JsonRecord[]): ToolEntry[] 
 class UnsupportedControlError extends Error {
   override name = "UnsupportedControlError";
 }
-function reader<T>(read: (request: NativeInventoryRequest, scope: InventoryScope, initialized: JsonRecord) => Promise<InventoryResult<T>> | InventoryResult<T>): InventoryReader<T> {
+function reader<T>(name: string, read: (request: NativeInventoryRequest, scope: InventoryScope, initialized: JsonRecord) => Promise<InventoryResult<T>> | InventoryResult<T>): InventoryReader<T> {
   return async (installation, options = {}) => {
     if (installation.via !== "executable") {
       return unsupportedInventory("installation_unsupported", "Claude inventory requires an executable");
     }
     const scope = workspaceScope(options);
-    const answer = await inventoryRead(async (_signal, own) => {
+    const timeoutMs = options.timeoutMs ?? 15_000;
+    const answer = await coalesceQuery(
+      queryFlightKey({ purpose: `claude.inventory.${name}`, command: installation.command, version: installation.version, cwd: scope.cwd, timeoutMs, env: claudeEnv(options.env) }),
+      // oxlint-disable-next-line typescript/require-await -- The shared in-flight promise is returned directly.
+      async () => inventoryRead(async (_signal, own) => {
       const child = own(spawnLineProcess(installation.command, [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
       ], { cwd: scope.cwd, env: claudeEnv(options.env), killTree: true, shutdown: "stdin" }));
@@ -240,7 +245,8 @@ function reader<T>(read: (request: NativeInventoryRequest, scope: InventoryScope
         }
         throw error;
       }
-    }, options.timeoutMs);
+    }, options.timeoutMs),
+    );
     return answer;
   };
 }
@@ -269,18 +275,18 @@ async function claudeSkillFiles(context: JsonRecord, initialized: JsonRecord): P
   return new Map(entries.filter((entry): entry is [string, SkillFileDeclaration] => entry !== null));
 }
 
-export const claudeSkills = reader(async (request, scope, initialized) => {
+export const claudeSkills = reader("skills", async (request, scope, initialized) => {
   const payload = await request("get_context_usage", { detail: "summary" });
   const catalog = projectClaudeSkillCatalog(payload, initialized, await claudeSkillFiles(payload, initialized));
   return inventoryOk(scope, "discovered", catalog.items, catalog.partial);
 });
-export const claudeCommands = reader((_request, scope, initialized) =>
+export const claudeCommands = reader("commands", (_request, scope, initialized) =>
   inventoryOk(scope, "discovered", projectClaudeCommands(initialized)));
-export const claudeMcpServers = reader(async (request, scope) => {
+export const claudeMcpServers = reader("mcpServers", async (request, scope) => {
   const servers = await readServers(request);
   return inventoryOk(scope, "discovered", projectClaudeServers(servers), partial(servers));
 });
-export const claudeTools = reader(async (request, scope) => {
+export const claudeTools = reader("tools", async (request, scope) => {
   const servers = await readServers(request);
   return inventoryOk(scope, "mcp-only", projectClaudeTools(servers), partial(servers));
 });

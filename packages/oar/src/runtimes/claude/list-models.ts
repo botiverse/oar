@@ -7,6 +7,7 @@ import { spawnLineProcess } from "../../shared/executable/index.js";
 import { asRecord, asRecordList, parseJson, type JsonRecord } from "../../shared/json.js";
 import { listingCwd } from "../../shared/listing-cwd.js";
 import { claudeEnv } from "./environment.js";
+import { coalesceQuery, queryFlightKey } from "../../shared/query-flight.js";
 
 type ReadOutcome =
   | { readonly kind: "ok"; readonly payload: unknown }
@@ -133,7 +134,14 @@ export const claudeListModels: ModelLister = async (installation, options = {}) 
   if (installation.via !== "executable") {
     return { kind: "unsupported", reason: "claude model listing requires the claude executable" };
   }
-  const outcome = await readOutcome(installation.command, listingCwd(options), options.timeoutMs ?? 15_000, options.env);
+  const command = installation.command;
+  const cwd = listingCwd(options);
+  const timeoutMs = options.timeoutMs ?? 15_000;
+  const outcome = await coalesceQuery(
+    queryFlightKey({ purpose: "claude.listModels", command, version: installation.version, cwd, timeoutMs, env: claudeEnv(options.env) }),
+    // oxlint-disable-next-line typescript/require-await -- The shared in-flight promise is returned directly.
+    async () => readOutcome(command, cwd, timeoutMs, options.env),
+  );
   if (outcome.kind === "ok") {
     return { kind: "ok", models: projectClaudeModels(outcome.payload) };
   }

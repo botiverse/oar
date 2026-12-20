@@ -1631,6 +1631,16 @@ than eliminating POSIX refresh losses. A host that runs many sessions or polls
 those queries still meets the upstream 2000 ms bound more often than one
 person at a terminal.
 
+OAR coalesces concurrent identical short-lived claude queries — `listModels`,
+`accountUsage`, each inventory reader for the same catalog kind, and
+`authStatus` — into one in-flight process when the command, version, cwd,
+timeout and effective environment match. The result is not cached: once the
+shared promise settles, the next call starts a new process, so callers still
+re-query fresh state as their contracts require. This reduces concurrent
+short-lived refreshes from host polling but does not eliminate the upstream
+single-use refresh race itself.
+([coalescing tests](../../tests/claude-query-flight.test.ts)).
+
 claude's own way around it is a long-lived token: `claude setup-token` (a
 browser sign-in, like `auth login`) prints an OAuth token valid for a year,
 and a claude with it in `CLAUDE_CODE_OAUTH_TOKEN` authenticates with it and

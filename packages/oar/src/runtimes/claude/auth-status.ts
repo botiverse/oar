@@ -5,6 +5,7 @@ import { runExecutable } from "../../shared/executable/index.js";
 import { asRecord, parseJson } from "../../shared/json.js";
 import { claudeAccountProfile, rememberedClaudeAccount } from "./last-account.js";
 import { claudeEnv } from "./environment.js";
+import { coalesceQuery, queryFlightKey } from "../../shared/query-flight.js";
 
 const STATUS_TIMEOUT_MS = 20_000;
 const STATUS_SOURCE = "claude auth status --json";
@@ -87,15 +88,22 @@ export async function readClaudeAuthStatus(
   return { status, ...(apiKeySource === undefined ? {} : { apiKeySource }) };
 }
 
+// oxlint-disable-next-line typescript/require-await -- The shared in-flight promise is returned directly.
 export async function claudeAuthStatus(
   installation: AvailableInstallation,
   options: AuthStatusOptions = {},
 ): Promise<AuthStatus> {
-  const result = await withQueryDeadline<AuthStatus>("Claude auth status", options.timeoutMs ?? STATUS_TIMEOUT_MS, async (signal) => {
+  const timeoutMs = options.timeoutMs ?? STATUS_TIMEOUT_MS;
+  return coalesceQuery(
+    installation.via === "executable"
+      ? queryFlightKey({ purpose: "claude.authStatus", command: installation.command, version: installation.version, timeoutMs, env: claudeEnv(options.env) })
+      : null,
+    // oxlint-disable-next-line typescript/require-await -- The shared in-flight promise is returned directly.
+    async () => withQueryDeadline<AuthStatus>("Claude auth status", timeoutMs, async (signal) => {
     const { status } = await readClaudeAuthStatus(installation, { ...options, signal });
     if (status.kind !== "logged_out") { return status; }
     const lastAccount = await rememberedClaudeAccount(claudeEnv(options.env));
     return lastAccount === undefined ? status : { ...status, lastAccount };
-  }, { kind: "unknown", source: STATUS_SOURCE, detail: "Claude auth status timed out" });
-  return result;
+  }, { kind: "unknown", source: STATUS_SOURCE, detail: "Claude auth status timed out" }),
+  );
 }
