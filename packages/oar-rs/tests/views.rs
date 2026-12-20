@@ -133,6 +133,13 @@ fn actions_and_recovery() {
         notice_tone(&ViewNotice::Exited { code: None }),
         NoticeTone::Warning
     );
+    assert_eq!(
+        notice_text(&ViewNotice::ControlRejected {
+            action: ControlAction::Configure,
+            reason: "native refusal".into(),
+        }),
+        "Configure rejected: native refusal"
+    );
 }
 #[test]
 fn preserving_saved_form_values_and_resolving_secrets() {

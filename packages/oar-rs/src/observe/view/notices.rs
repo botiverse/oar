@@ -89,6 +89,7 @@ pub fn action_label(action: ControlAction) -> &'static str {
         Abort => "Abort",
         StopTask => "Stop task",
         Compact => "Compact",
+        Configure => "Configure",
         Dispose => "Dispose",
         GoalSet => "Set goal",
         GoalRead => "Read goal",

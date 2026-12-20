@@ -112,6 +112,7 @@ async fn main() -> Result<()> {
 
 - **跟踪对话**　`events` 提供带序号和代理路径的事件，`raw_events` 保留原生记录。保存 `session.id()` 后，可以在支持恢复的运行时继续对话。
 - **控制回合**　`deliver` 可以插话或排队，`withdraw` 撤回排队输入，`abort` 中断当前任务。界面可通过 `session.features()` 确认哪些操作可用。
+- **切换模型**　在 Codex 0.133.0 及以上版本中，可以在两轮对话之间用 [`session.configure`](docs/guide.zh-CN.md#在回合之间切换-codex-设置) 更换模型和推理强度，保留当前会话。
 - **接入工具**　通过 `serve_mcp_tools` 提供应用内的工具，或用 `agents::create_subagents` 将工作交给其他助手。详见 [SDK 指南](docs/guide.zh-CN.md#会话)。
 - **回放记录**　[离线示例](examples/offline.rs) 用脚本模拟一轮对话，保存记录，再从中还原回复。无需安装任何助手，也无需登录或提供模型密钥。
 
@@ -166,4 +167,4 @@ OAR_CODEX_SANDBOX=read-only oar run codex "解释这个项目的构建流程" --
 - [Rust SDK 指南](docs/guide.zh-CN.md) · [示例](examples) · [TypeScript 与 Rust API 对照表](API.md)
 - [记录流](../../docs/spec/record-stream.md) · [运行时能力表](../../docs/spec/runtime-matrix.md) · [上游设计](../../docs/design/README.md)
 
-Rust 包与命令行跟随 [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4)，另含上游截至 [`53740bad`](https://github.com/botiverse/oar/commit/53740badc1d402f097977d866f51a6c22dcb518e) 的部分更新。[Apache-2.0](LICENSE) · [版权说明](NOTICE)
+Rust 包与命令行跟随 [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4)，另含上游截至 [`82dde9bf`](https://github.com/botiverse/oar/commit/82dde9bfbe4e6833085e49cfcde9e8f3e387084f) 的部分更新。[Apache-2.0](LICENSE) · [版权说明](NOTICE)

@@ -385,6 +385,14 @@ impl Redactor {
                         }
                     }
                 }
+                RequestBody::Configure { configuration } => {
+                    if let Some(model) = &mut configuration.model {
+                        self.clean(model);
+                    }
+                    if let Some(Some(effort)) = &mut configuration.effort {
+                        self.clean(effort);
+                    }
+                }
                 RequestBody::GoalSet { options } => {
                     self.clean(&mut options.objective);
                     if let Some(status) = &mut options.status {

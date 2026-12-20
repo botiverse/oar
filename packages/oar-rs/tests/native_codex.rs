@@ -189,6 +189,74 @@ async fn native_codex_two_offline_turns_resume_and_replay() {
     server.abort();
 }
 
+#[tokio::test]
+#[ignore = "set OAR_TEST_CODEX_BIN for an installed native Codex app-server"]
+async fn native_codex_configure_changes_the_next_request_on_the_same_thread() {
+    use tokio::time::{Duration, timeout};
+    let dir = tempfile::tempdir().unwrap();
+    let (base, calls, server) = provider(dir.path()).await;
+    let opts = native::isolated_options(&codex_command(dir.path(), &base)).model("gpt-5.4");
+    let session = timeout(Duration::from_secs(40), codex_runtime().open(opts))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(session.features().configure);
+    let id = session.id().to_owned();
+    let change = SessionConfiguration::new();
+    session
+        .configure(change.clone().effort("high"))
+        .await
+        .unwrap()
+        .ensure_accepted()
+        .unwrap();
+    assert_eq!(
+        session
+            .configure(change.clone().clear_effort())
+            .await
+            .unwrap()
+            .code,
+        Some(RejectionCode::Unsupported)
+    );
+    assert_eq!(session.effort().value.as_deref(), Some("high"));
+    for i in 1..=2 {
+        if i == 2 {
+            let model = change.clone().model("gpt-5.1");
+            let both = model.clone().effort("low");
+            for settings in [both.clone(), both, model] {
+                let result = timeout(Duration::from_secs(6), session.configure(settings))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                result.ensure_accepted().unwrap();
+            }
+            assert_eq!(session.model().value.as_deref(), Some("gpt-5.1"));
+            assert_eq!(session.effort().value.as_deref(), Some("low"));
+        }
+        let turn = timeout(
+            Duration::from_secs(30),
+            session.prompt_and_wait(format!("turn {i}")),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(
+            turn.outcome().is_some_and(TurnOutcome::is_completed),
+            "{turn:?}"
+        );
+        assert_eq!(turn.text(), format!("offline reply {i}"));
+        assert_eq!(session.id(), id);
+    }
+    session.dispose().await.unwrap();
+    server.abort();
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["model"], "gpt-5.4");
+    assert_eq!(calls[0]["reasoning"]["effort"], "high");
+    assert_eq!(calls[1]["model"], "gpt-5.1");
+    assert_eq!(calls[1]["reasoning"]["effort"], "low");
+    assert!(calls[1]["input"].to_string().contains("offline reply 1"));
+}
+
 fn codex_command(dir: &Path, base: &str) -> tokio::process::Command {
     let mut command = native::isolated_command(dir, "OAR_TEST_CODEX_BIN", "OAR_CODEX_BIN");
     command

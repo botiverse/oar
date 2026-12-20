@@ -9,6 +9,21 @@
 - `Runtime::session_capabilities` 根据具体安装版本给出能力声明。并非每个运行时都能插话、分叉、压缩、处理图片、查询配额或接受人工回答。
 - 结束后执行 `session.dispose().await`。`oar-voyage/3` 记录会过滤已知敏感字段，但还可能包含源代码、图片、输入和工具输出，请妥善保管。
 
+## 在回合之间切换 Codex 设置
+
+Codex app-server 0.133.0 及以上版本支持在同一会话中切换模型和推理强度。等当前回合结束后，用 `session.features().configure` 检查当前版本是否支持。
+
+```rust
+if session.features().configure {
+    let change = oar::SessionConfiguration::new().model("gpt-5.1").effort("low");
+    session.configure(change).await?.ensure_accepted()?;
+}
+```
+
+可以只设置其中一项，另一项保持不变。Codex 无法清除会话已设置的推理强度，`clear_effort()` 会返回 `unsupported`。回合进行中、输入已排队、目标处于活动状态、正在压缩、队列因中断暂停或上次设置尚未完成时，会返回 `busy`。临时会话在等待确认期间可以接收排队输入，设置请求得到响应后再发送。
+
+`session.model()` 和 `session.effort()` 只根据原生事件更新。根线程回报的值与请求不符时返回 `runtime_refused`，变更在 10 秒内未获确认则返回 `error`。如果所有请求值都与已确认的设置相同，Codex 可以省略通知。
+
 ## 工具审批
 
 每次新建、恢复或分叉会话时，均可设置 `SessionOptions::approvals`。`Some(ApprovalPolicy::Host)` 由宿主处理权限请求，`Some(ApprovalPolicy::Decline)` 自动拒绝需要审批的操作。省略时沿用原有策略。除下表所列运行时外，其他内置运行时会在启动前拒绝显式审批配置。

@@ -112,6 +112,7 @@ async fn main() -> Result<()> {
 
 - **Follow a conversation.** `events` gives you typed events with a sequence number and agent path. `raw_events` includes native records. Save `session.id()` to resume where supported.
 - **Control a turn.** Use `deliver` to steer or queue, `withdraw` to remove pending input and `abort` to interrupt. Check `session.features()` before showing a control.
+- **Change models between turns.** With Codex 0.133.0+, [`session.configure`](docs/guide.md#change-codex-settings-between-turns) can set the model and reasoning effort together on the current thread.
 - **Connect tools.** Serve your own tools with `serve_mcp_tools` and delegate work with `agents::create_subagents`. See the [SDK guide](docs/guide.md#working-with-sessions).
 - **Replay a run.** [The offline example](examples/offline.rs) records a scripted conversation and reconstructs the reply. It needs no agent, model key or login.
 
@@ -166,4 +167,4 @@ Run `cargo test --locked --manifest-path packages/oar-rs/Cargo.toml --test stand
 - [Rust SDK guide](docs/guide.md) · [Examples](examples) · [TypeScript to Rust API map](API.md)
 - [Record stream](../../docs/spec/record-stream.md) · [Runtime matrix](../../docs/spec/runtime-matrix.md) · [Upstream design](../../docs/design/README.md)
 
-The crate and CLI follow [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4), with selected updates through [`53740bad`](https://github.com/botiverse/oar/commit/53740badc1d402f097977d866f51a6c22dcb518e). [Apache-2.0](LICENSE) · [Notices](NOTICE)
+The crate and CLI follow [OAR v0.155.4](https://github.com/botiverse/oar/releases/tag/v0.155.4), with selected updates through [`82dde9bf`](https://github.com/botiverse/oar/commit/82dde9bfbe4e6833085e49cfcde9e8f3e387084f). [Apache-2.0](LICENSE) · [Notices](NOTICE)

@@ -38,7 +38,7 @@ kinds! {
     pub enum ResumeCwdReason { NotListed, OtherCwd, CwdUnreported, ListingUnavailable }
     pub enum CredentialProblem { Missing, Rejected }
     pub enum RejectionCode { Aborted,Busy,NoActiveTurn,NotQueued,Unsupported,RuntimeExited,SessionReleased,Disposed,RuntimeRefused,SessionNotFound,Error }
-    pub enum ControlAction {Prompt,Steer,Queue,Withdraw,StopTask,Abort,Dispose,Compact,GoalSet,GoalRead,GoalClear}
+    pub enum ControlAction {Prompt,Steer,Queue,Withdraw,StopTask,Abort,Dispose,Compact,Configure,GoalSet,GoalRead,GoalClear}
     pub enum PlacementRequest {Auto,Shared,Isolated}
     pub enum SessionPlacement {Shared,Isolated,InProcess}
     pub enum AttributionTier { None,Opaque,Attributed,Nested }
@@ -529,6 +529,34 @@ impl From<String> for Input {
         Self::new(s)
     }
 }
+/// Changes to apply together between turns. Omitted fields keep their current values.
+#[skip_serializing_none]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionConfiguration {
+    #[serde(default, deserialize_with = "present")]
+    pub model: Option<String>,
+    /// None keeps the current effort. Some(None) requests an explicit reset.
+    #[serde(default, deserialize_with = "present")]
+    pub effort: Option<Option<String>>,
+}
+impl SessionConfiguration {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn model(mut self, model: impl Into<String>) -> Self {
+        self.model = Some(model.into());
+        self
+    }
+    pub fn effort(mut self, effort: impl Into<String>) -> Self {
+        self.effort = Some(Some(effort.into()));
+        self
+    }
+    pub fn clear_effort(mut self) -> Self {
+        self.effort = Some(None);
+        self
+    }
+}
+
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -547,6 +575,9 @@ pub enum RequestBody {
     GoalClear,
     Compact {
         settled_by: Option<SettledBy>,
+    },
+    Configure {
+        configuration: SessionConfiguration,
     },
     Prompt(Input),
     Steer(Input),
@@ -578,6 +609,7 @@ impl RequestBody {
             Self::Abort => A::Abort,
             Self::Dispose => A::Dispose,
             Self::Compact { .. } => A::Compact,
+            Self::Configure { .. } => A::Configure,
             Self::GoalSet { .. } => A::GoalSet,
             Self::GoalRead => A::GoalRead,
             Self::GoalClear => A::GoalClear,

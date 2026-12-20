@@ -7,7 +7,7 @@ use tokio::sync::oneshot;
 #[derive(Clone)]
 pub struct CodexNativeSession {
     wire: Weak<Wire>,
-    kernel: SessionKernel,
+    pub(super) kernel: SessionKernel,
 }
 
 /// Returns None for other runtimes.

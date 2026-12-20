@@ -679,7 +679,7 @@ impl Session {
                 .compaction_by_response
                 .then_some(SettledBy::NativeResponse),
         };
-        let (request, before, blocked) = self.0.kernel.begin(body.clone());
+        let (request, before, blocked) = self.0.kernel.begin_session(body.clone(), self.features());
         let request_id = request.request_id().unwrap_or_default().to_owned();
         let blocked = blocked.or_else(|| {
             options

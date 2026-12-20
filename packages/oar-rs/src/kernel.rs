@@ -246,6 +246,7 @@ struct State {
     // A failed close can be retried, but controls must stay blocked between attempts.
     disposed: bool,
     pending_dispose: Option<String>,
+    configuring: Option<String>,
     placement: Option<SessionPlacement>,
 }
 impl State {
@@ -271,10 +272,13 @@ impl State {
     }
     fn commit(&mut self, id: &str, r: &RecordRef, ready: &mut Vec<Arc<Listener>>) {
         if r.is_root(id) {
-            if let Record::Response { request_id, .. } = &r.record
-                && self.pending_dispose.as_ref() == Some(request_id)
-            {
-                self.pending_dispose = None;
+            if let Record::Response { request_id, .. } = &r.record {
+                if self.pending_dispose.as_ref() == Some(request_id) {
+                    self.pending_dispose = None;
+                }
+                if self.configuring.as_ref() == Some(request_id) {
+                    self.configuring = None;
+                }
             }
             match &r.record {
                 Record::Response {
@@ -625,10 +629,29 @@ impl SessionKernel {
     /// Atomically capture the pre-request status. Busy checks must use this
     /// snapshot since publishing a prompt provisionally starts a turn.
     pub fn begin(&self, body: RequestBody) -> (RecordRef, AgentStatus, Option<ResponseBody>) {
+        self.begin_session(body, SessionFeatures::default())
+    }
+    pub(crate) fn begin_session(
+        &self,
+        body: RequestBody,
+        features: SessionFeatures,
+    ) -> (RecordRef, AgentStatus, Option<ResponseBody>) {
         let mut state = self.0.state.lock();
         let mut ready = vec![];
         let before = state.status.value();
+        // Reserve a setting change in log order, before a reentrant listener
+        // can submit another control. Adapter-held input may still be queued.
+        let configure = features.configure && matches!(body, RequestBody::Configure { .. });
         let refused = state.blocked().or_else(|| {
+            if configure && (before.busy() || state.status.has_queued_input() || state.configuring.is_some()) {
+                return Some(ResponseBody::rejected(RejectionCode::Busy, "configure requires an idle session"));
+            }
+            if state.configuring.is_some()
+                && (matches!(body, RequestBody::Prompt(_) | RequestBody::Compact { .. })
+                    || features.native_queue && matches!(body, RequestBody::Queue(_)))
+            {
+                return Some(ResponseBody::rejected(RejectionCode::Busy, "configuration is pending"));
+            }
             if body.input().is_some_and(Input::is_empty) {
                 return Some(ResponseBody::rejected(
                     RejectionCode::Unsupported,
@@ -656,6 +679,9 @@ impl SessionKernel {
             RecordAt::default(),
             &mut ready,
         );
+        if configure && refused.is_none() {
+            state.configuring = request.request_id().map(str::to_owned);
+        }
         drop(state);
         for l in ready {
             l.drain()
@@ -746,7 +772,8 @@ impl SessionKernel {
 }
 impl SessionKernel {
     pub(crate) fn native_busy(&self) -> bool {
-        self.0.state.lock().status.native_busy()
+        let state = self.0.state.lock();
+        state.configuring.is_some() || state.status.native_busy()
     }
 }
 

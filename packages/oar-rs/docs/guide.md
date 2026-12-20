@@ -17,6 +17,21 @@ Use a trusted working directory. Codex defaults to `approvalPolicy = "never"` an
 - `agents::create_subagents` manages child sessions, concurrency, depth, followups, reports and shutdown. `serve_mcp_tools` exposes scoped host tools over loopback HTTP. `agents::serve_subagent_mcp` serves the delegation tools over stdio.
 - `RuntimeBackend`, `SessionAdapter` and `define_runtime` support application-defined runtimes. `scripted_runtime` supplies a deterministic test harness.
 
+### Change Codex settings between turns
+
+Codex app-server 0.133.0 and later can change the model and reasoning effort on an open thread. Wait for the current turn to end and check the live session before offering this control.
+
+```rust
+if session.features().configure {
+    let change = oar::SessionConfiguration::new().model("gpt-5.1").effort("low");
+    session.configure(change).await?.ensure_accepted()?;
+}
+```
+
+Omit either field to keep its current value. Codex cannot clear a thread's effort override, so `clear_effort()` returns `unsupported`. A running turn, queued input, active goal, manual compaction, paused queue or another change returns `busy`. While a change is pending, an ephemeral session can hold new queued input until the response is recorded.
+
+Only native events update `session.model()` and `session.effort()`. A different selection reported by the root thread returns `runtime_refused`. An unconfirmed change returns `error` after the 10-second report window. Codex can skip the notification when the selected values already match.
+
 ### Tool approvals
 
 Set `SessionOptions::approvals` on every open, resume or fork. `Some(ApprovalPolicy::Host)` asks your application to handle permission requests. `Some(ApprovalPolicy::Decline)` refuses gated operations automatically. Omitting the policy preserves the adapter's existing behavior. Other built-ins reject an explicit policy before starting the agent.

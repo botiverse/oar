@@ -6,6 +6,7 @@ const mode=process.env.OAR_TEST_MODE??'';
 const log=m=>appendFileSync('wire.jsonl',JSON.stringify(m)+'\n');
 const send=m=>process.stdout.write(JSON.stringify(m)+'\n');
 let threadId='root',turnId='',n=0,goal=null,queued=[];
+let releaseSettings,settings;
 const note=(method,params={})=>send({method,params:{threadId,...params}});
 const item=(type,extra={},kind='completed')=>note('item/'+kind,{turnId,item:{type,...extra}});
 const begin=()=>{turnId='t'+(++n);note('turn/started',{turn:{id:turnId}})};
@@ -32,6 +33,7 @@ for await(const line of createInterface({input:process.stdin})){
   const p=m.params??{},ok=(result={})=>send({id:m.id,result}),err=(code,message,data)=>send({id:m.id,error:{code,message,data}});
   switch(m.method){
     case 'initialize':
+      if(mode==='unreported'){ok();break}
       ok({userAgent:'codex/'+(mode==='old'?'0.120.0':'0.174.0')+' (fixture)'});
       break;
     case 'initialized': break;
@@ -50,16 +52,32 @@ for await(const line of createInterface({input:process.stdin})){
       threadId=m.method==='thread/fork'?'forked':p.threadId??threadId;
       if(mode==='early')note('mcpServer/startupStatus/updated',{name:'x',status:'starting'});
       writeFileSync('session.jsonl','');
+      settings={model:mode==='other-model'?'other':p.model??'initial',effort:p.config?.model_reasoning_effort??'low'};
       ok({thread:{id:threadId,name:mode==='named'?'existing':'',ephemeral:p.ephemeral===true,path:process.cwd()+'/session.jsonl'},
         serviceTier:mode==='other-tier'?'flex':mode==='tier-default'?null:p.serviceTier??null,
-        model:mode==='other-model'?'other':p.model??'initial',
-        reasoningEffort:p.config?.model_reasoning_effort??'low',runtimeWorkspaceRoots:mode==='no-roots'?[]:p.runtimeWorkspaceRoots});
+        model:settings.model,reasoningEffort:settings.effort,runtimeWorkspaceRoots:mode==='no-roots'?[]:p.runtimeWorkspaceRoots});
       if(mode==='early')note('mcpServer/startupStatus/updated',{name:'x',status:'ready'});
       break;
-    case 'thread/settings/update':
+    case 'thread/settings/update': {
       note('thread/settings/updated',{threadId:'foreign',threadSettings:{effort:'bad'}});
-      note('thread/settings/updated',{threadSettings:{effort:mode==='bad-effort'?'low':p.effort}});
-      ok();break;
+      if(mode==='settings-error'){err(-32600,'thread not loaded');break}
+      if(mode==='settings-exit'){ok();process.stdout.write('',()=>process.exit(17));break}
+      if(mode==='settings-silent'){ok();break}
+      if(p.model!==undefined)settings.model=p.model;
+      if(p.effort!==undefined)settings.effort=p.effort;
+      if(mode==='bad-effort')settings.effort='low';
+      if(mode==='bad-model')settings.model='other';
+      if(mode==='missing-effort')delete settings.effort;
+      const push=()=>note('thread/settings/updated',{threadSettings:settings});
+      if(mode==='settings-defer'){
+        ok();
+        releaseSettings=push;
+        note('settings/pending');
+      }else if(mode==='settings-late'){ok();push()}
+      else {push();ok()}
+      break;
+    }
+    case 'oar/test/releaseSettings':releaseSettings();ok();break;
     case 'thread/name/set':ok();break;
     case 'thread/goal/set':goal={...p,status:p.status??'active',tokensUsed:1};ok({goal:mode==='empty-goal'?null:goal});break;
     case 'thread/goal/get':ok({goal});break;

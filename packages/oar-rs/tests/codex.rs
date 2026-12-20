@@ -1,5 +1,7 @@
 #![cfg(unix)]
 mod common;
+#[path = "codex/configure.rs"]
+mod configure;
 use oar::*;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -358,6 +360,7 @@ async fn goals_require_valid_confirmation_and_block_compaction() {
     assert!(s.goal_set(goal.clone()).await.unwrap().accepted());
     assert!(s.goal_read().await.unwrap().accepted());
     assert_eq!(peer.params("thread/goal/set")["tokenBudget"], 100);
+    configure::busy(&s).await;
     assert!(matches!(
         s.compact(compact_options()).await.unwrap(),
         CompactionOutcome::Rejected {
@@ -389,6 +392,7 @@ async fn manual_compaction_waits_for_matching_item_and_final_turn() {
         let interrupt = async {
             if mode == "pause" {
                 frame(&s, "item/started").await;
+                configure::busy(&s).await;
                 assert_eq!(
                     s.queue("later").await.unwrap().code,
                     Some(RejectionCode::Busy)
@@ -427,6 +431,7 @@ async fn ephemeral_uses_withdrawable_adapter_queue_and_has_no_native_file() {
             .unwrap()
             .accepted()
     );
+    configure::busy(&s).await;
     assert!(s.withdraw(id).await.unwrap().accepted());
     assert!(s.abort().await.unwrap().accepted());
     assert!(

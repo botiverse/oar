@@ -58,6 +58,7 @@ pub struct SessionFeatures {
     pub native_withdraw: bool,
     pub stop_task: bool,
     pub compact: bool,
+    pub configure: bool,
     pub compact_while_running: bool,
     pub compaction_by_response: bool,
     pub goals: bool,
@@ -132,6 +133,11 @@ pub trait SessionAdapter: std::any::Any + Send + Sync + 'static {
     /// parent ended while its successor is still waiting for admission.
     fn pending_native_work(&self) -> bool {
         false
+    }
+    /// Reject invalid live settings before checking whether the session is idle.
+    /// This check must not send anything to the runtime.
+    fn configuration_refusal(&self, _change: &SessionConfiguration) -> Option<String> {
+        None
     }
     /// Durable adapters may recognize an already accepted id during a running turn.
     async fn duplicate_prompt(&self, _input: &Input) -> Result<Option<ResponseBody>> {
@@ -408,6 +414,24 @@ impl Session {
     pub async fn abort(&self) -> Result<ControlOutcome> {
         self.control(RequestBody::Abort).await
     }
+    /// Change the model or reasoning effort of an idle session in one operation.
+    /// Check `features().configure` first. A successful change is confirmed by
+    /// the runtime. Codex 0.133.0+ supports changes but cannot clear effort.
+    ///
+    /// ```
+    /// use oar::{Result, Session, SessionConfiguration};
+    ///
+    /// async fn select_model(session: &Session) -> Result<()> {
+    ///     if session.features().configure {
+    ///         let change = SessionConfiguration::new().model("gpt-5.1").effort("low");
+    ///         session.configure(change).await?.ensure_accepted()?;
+    ///     }
+    ///     Ok(())
+    /// }
+    /// ```
+    pub async fn configure(&self, configuration: SessionConfiguration) -> Result<ControlOutcome> {
+        self.control(RequestBody::Configure { configuration }).await
+    }
     pub async fn goal_set(&self, options: GoalSetOptions) -> Result<ControlOutcome> {
         self.control(RequestBody::GoalSet { options }).await
     }
@@ -445,7 +469,20 @@ impl Session {
     async fn issue(&self, body: RequestBody, loaded: Option<&[LoadedImage]>) -> ControlOutcome {
         let k = &self.0.kernel;
         k.sync_exit().await;
-        let (request, before, blocked) = k.begin(body.clone());
+        let features = self.features();
+        if features.configure
+            && let RequestBody::Configure { configuration } = &body
+            && let Some(reason) = self.0.driver.configuration_refusal(configuration)
+        {
+            // Record the invalid request without reserving the idle boundary.
+            // Kernel reachability still takes precedence over validation.
+            return k
+                .control(body, |_| async {
+                    Ok(ResponseBody::rejected(RejectionCode::Unsupported, reason))
+                })
+                .await;
+        }
+        let (request, before, blocked) = k.begin_session(body.clone(), features);
         self.resolve_control(request, before, blocked, body, loaded)
             .await
     }
@@ -550,6 +587,7 @@ impl Session {
             {
                 return unsupported();
             }
+            RequestBody::Configure { .. } if !features.configure => return unsupported(),
             RequestBody::Compact { .. } if !features.compact => return unsupported(),
             RequestBody::Compact { .. } if busy && !features.compact_while_running => {
                 return Ok(ResponseBody::rejected(RejectionCode::Busy, "busy"));

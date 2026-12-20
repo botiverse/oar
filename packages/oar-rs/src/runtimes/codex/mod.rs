@@ -6,6 +6,7 @@ use parking_lot::Mutex;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 pub(super) mod approvals;
 mod cleanup;
+mod configure;
 #[path = "failure.rs"]
 mod diagnostic;
 mod history;
@@ -244,7 +245,8 @@ fn open_error(method: &str, o: &SessionOptions, e: wire::NativeError) -> Error {
         }
         if message.starts_with("Invalid request: unknown variant") {
             if method == "thread/settings/update" && message.contains(method) {
-                return outdated("resumed effort", "0.133.0").with_diagnostic(method, e.native);
+                return outdated("resumed effort", configure::SINCE)
+                    .with_diagnostic(method, e.native);
             }
             if matches!(o.service_tier.as_deref(), Some("priority" | "default"))
                 && message.contains("fast")
@@ -479,34 +481,22 @@ async fn finish_open(
                 "Codex did not confirm requested reasoning effort",
             ));
         }
-        // Register before the RPC: settings may be pushed before its reply.
-        let mut reports = kernel.raw_events(None)?;
+        let report = configure::SettingsReport::watch(&kernel)?;
         wire.call(
             "thread/settings/update",
             json!({"threadId":id,"effort":effort}),
         )
         .await
         .map_err(|e| open_error("thread/settings/update", &o, e))?;
-        let confirmed = tokio::time::timeout(Duration::from_secs(10), async {
-            while let Some(r) = reports.recv().await {
-                if !r.is_root(&id) {
-                    continue;
-                }
-                if let Record::Frame { body } = &r.record
-                    && body.ty == "thread/settings/updated"
-                {
-                    let config = &body.native["threadSettings"];
-                    return config["reasoningEffort"]
-                        .as_str()
-                        .or_else(|| config["effort"].as_str())
-                        == Some(effort.as_str());
-                }
-            }
-            false
-        })
-        .await
-        .map_err(|_| Error::timeout("Codex thread/settings/updated"))?;
-        if !confirmed {
+        let settings = report
+            .wait()
+            .await
+            .ok_or_else(|| Error::timeout("Codex thread/settings/updated"))?;
+        if settings["reasoningEffort"]
+            .as_str()
+            .or_else(|| settings["effort"].as_str())
+            != Some(effort.as_str())
+        {
             return Err(Error::unsupported(
                 "effort",
                 "Codex did not confirm requested reasoning effort",
@@ -535,6 +525,7 @@ async fn finish_open(
     let (realtime, subscription) = CodexRealtimeSession::attach(&wire, &kernel)?;
     let driver = Driver {
         id,
+        can_configure: version_at_least(version, configure::SINCE),
         native: CodexNativeSession::attach(&wire, &kernel),
         wire,
         live,
@@ -557,6 +548,7 @@ async fn finish_open(
     ))
 }
 struct Driver {
+    can_configure: bool,
     tracker: Option<Arc<cleanup::Tracker>>,
     abort: abort::AbortFallback,
     realtime: CodexRealtimeSession,
@@ -576,6 +568,7 @@ impl SessionAdapter for Driver {
             native_queue: self.options.ephemeral != Some(true),
             stop_task: true,
             compact: true,
+            configure: self.can_configure,
             goals: self.options.goals == Some(true),
             user_questions: self.options.user_questions.is_some(),
             approvals: self.wire.host_approvals(),
@@ -583,6 +576,9 @@ impl SessionAdapter for Driver {
             native_session_file: self.file.is_some(),
             ..Default::default()
         }
+    }
+    fn configuration_refusal(&self, change: &SessionConfiguration) -> Option<String> {
+        configure::validate(change)
     }
     fn pending_native_work(&self) -> bool {
         self.live.lock().compact.is_some()
@@ -641,6 +637,9 @@ impl SessionAdapter for Driver {
         body: &RequestBody,
         _: &[LoadedImage],
     ) -> Result<ResponseBody> {
+        if let RequestBody::Configure { configuration } = body {
+            return self.configure(configuration).await;
+        }
         if self.live.lock().compact.is_some()
             && matches!(
                 body,

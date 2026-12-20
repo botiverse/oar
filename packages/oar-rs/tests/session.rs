@@ -286,16 +286,17 @@ async fn queued_images_and_concurrent_ordering() {
     s.dispose().await.unwrap();
 }
 
-struct DeferredCompact {
+struct DeferredControl {
     kernel: SessionKernel,
     ready: std::sync::Arc<tokio::sync::Notify>,
     release: std::sync::Arc<tokio::sync::Notify>,
 }
 #[async_trait::async_trait]
-impl SessionAdapter for DeferredCompact {
+impl SessionAdapter for DeferredControl {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             compact: true,
+            configure: true,
             ..Default::default()
         }
     }
@@ -305,9 +306,18 @@ impl SessionAdapter for DeferredCompact {
         body: &RequestBody,
         _: &[LoadedImage],
     ) -> Result<ResponseBody> {
-        assert!(matches!(body, RequestBody::Compact { .. }));
+        if matches!(body, RequestBody::Prompt(_)) {
+            return Ok(ResponseBody::accepted());
+        }
         self.ready.notify_one();
         self.release.notified().await;
+        if matches!(body, RequestBody::Configure { .. }) {
+            return Ok(ResponseBody::rejected(
+                RejectionCode::RuntimeRefused,
+                "not available",
+            ));
+        }
+        assert!(matches!(body, RequestBody::Compact { .. }));
         self.kernel.frame(FrameBody::new(
             "start",
             json!({}),
@@ -336,7 +346,7 @@ fn deferred() -> (
     std::sync::Arc<tokio::sync::Notify>,
 ) {
     let k = create_session_kernel(Default::default()).unwrap();
-    let driver = DeferredCompact {
+    let driver = DeferredControl {
         kernel: k.clone(),
         ready: Default::default(),
         release: Default::default(),
@@ -348,6 +358,61 @@ fn deferred() -> (
         release,
     )
 }
+#[tokio::test]
+async fn dropping_a_configure_caller_preserves_the_reservation_until_the_recorded_reply() {
+    let (s, ready, release) = deferred();
+    let mut records = s.raw_events(None).unwrap();
+    let owner = s.clone();
+    let waiting = tokio::spawn(async move {
+        owner
+            .configure(SessionConfiguration::new().model("new"))
+            .await
+    });
+    timeout(DEATH, ready.notified()).await.unwrap();
+    waiting.abort();
+    assert!(waiting.await.unwrap_err().is_cancelled());
+    let request = records.recv().await.unwrap();
+    assert!(matches!(
+        request.request(),
+        Some(RequestBody::Configure { .. })
+    ));
+    let queued = s.queue("after").await.unwrap();
+    queued.ensure_accepted().unwrap();
+    assert_eq!(
+        s.configure(SessionConfiguration::new().effort("low"))
+            .await
+            .unwrap()
+            .code,
+        Some(RejectionCode::Busy)
+    );
+    release.notify_one();
+    timeout(DEATH, async {
+        let mut rejected = false;
+        while let Some(r) = records.recv().await {
+            if r.request_id() == request.request_id() {
+                assert!(!rejected);
+                assert!(matches!(
+                    r.response(),
+                    Some(ResponseBody::Rejected {
+                        code: RejectionCode::RuntimeRefused,
+                        ..
+                    })
+                ));
+                rejected = true;
+            }
+            if let Some(RequestBody::Prompt(input)) = r.request() {
+                assert!(rejected);
+                assert_eq!(input.input, "after");
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(s.model().value, None);
+    s.dispose().await.unwrap();
+}
+
 #[tokio::test]
 async fn timeout_includes_native_admission_and_does_not_release_the_gate() {
     let (s, _ready, release) = deferred();
@@ -449,6 +514,7 @@ impl SessionAdapter for BoundaryAdapter {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             steer: true,
+            configure: true,
             ..Default::default()
         }
     }
@@ -461,6 +527,31 @@ impl SessionAdapter for BoundaryAdapter {
         Ok(ResponseBody::accepted())
     }
 }
+#[tokio::test]
+async fn pending_queue_admission_blocks_configuration_before_a_turn_exists() {
+    let k = SessionKernel::new("root");
+    let session = seal_session(k.clone(), SessionCapabilities::default(), BoundaryAdapter);
+    let change = SessionConfiguration::new().effort("medium");
+    let (queue, _, _) = k.begin(RequestBody::Queue(Input::new("pending")));
+    assert!(!session.status().value.busy());
+    assert_eq!(
+        session.configure(change.clone()).await.unwrap().code,
+        Some(RejectionCode::Busy)
+    );
+    k.finish(
+        queue,
+        ResponseBody::rejected(RejectionCode::Unsupported, "image"),
+    );
+    session
+        .configure(change)
+        .await
+        .unwrap()
+        .ensure_accepted()
+        .unwrap();
+    assert_eq!(session.effort().value, None);
+    session.dispose().await.unwrap();
+}
+
 #[tokio::test]
 async fn controls_do_not_cross_a_reentrant_turn_boundary() {
     let k = SessionKernel::new("root");

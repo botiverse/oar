@@ -1,6 +1,6 @@
 // Optional end-to-end oracle for tests/reference_views.rs. Each line contains
 // one record stream and the results of observing it with this checkout's TS.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 const base = resolve(process.env.OAR_REFERENCE_DIR || '.work/reference', 'git/dist/observe');
@@ -58,6 +58,20 @@ const frame = (events, type = 'test', rest = {}) => ({kind:'frame', body:{type,n
 const prompt = (id, rest = {}) => request(id, 'prompt', { input:'hello', inputId:id, ...rest });
 const completed = frame([{kind:'turn_ended', outcome:{kind:'completed'}}]);
 const start = [prompt('a'), reply('a')];
+if (existsSync(resolve(base, '../runtimes/codex/configure.js'))) {
+  const configure = request('cfg', 'configure', {configuration:{model:'next',effort:'high'}});
+  stream('configure-confirmed', [
+    ...start, completed, configure,
+    frame([{kind:'model',model:'child'}], 'thread/settings/updated', {sessionId:'other'}),
+    frame([{kind:'model',model:'next'}, {kind:'effort',effort:'high'}], 'thread/settings/updated'),
+    reply('cfg', 'accepted', {native:{}}), prompt('b'), reply('b'), completed,
+  ]);
+  stream('configure-busy', [...start, configure, reply('cfg','rejected',{code:'busy',reason:'busy'}), completed]);
+  stream('configure-clear', [
+    request('clear','configure',{configuration:{effort:null}}),
+    reply('clear','rejected',{code:'unsupported',reason:'cannot clear effort'}),
+  ]);
+}
 // Approval prompts are open-ended. Compare both the projection and the
 // visible pending request before and after native settlement.
 for (const [i, toolCall] of [

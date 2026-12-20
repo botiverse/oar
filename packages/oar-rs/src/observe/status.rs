@@ -793,6 +793,10 @@ pub fn status_of<R: AsRef<RawEvent>>(
     state.query()
 }
 impl StatusState {
+    // Include admissions still loading images or waiting for a native reply.
+    pub(crate) fn has_queued_input(&self) -> bool {
+        !self.held.is_empty()
+    }
     pub(crate) fn native_busy(&self) -> bool {
         self.core.busy() || self.admission.as_ref().is_some_and(|a| a.native)
     }
