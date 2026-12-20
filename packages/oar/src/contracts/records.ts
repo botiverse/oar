@@ -1,9 +1,11 @@
+/* oxlint-disable eslint/max-lines -- The record and event unions share one module. */
 import type { FileChange, ToolCallProgress, ToolOutputPart } from "./tool-output.js";
 import type { GoalSetOptions, GoalSnapshot } from "./goal.js";
 import type { InputImage, InputOrigin, InputReference, UserMessage } from "./input.js";
 import type { PlacementRequest, SessionCleanup, SessionPlacement, SessionRelease } from "./placement.js";
 import type { ContextUsage } from "./context-usage.js";
 import type { FailureClass } from "./failure.js";
+import type { SessionConfiguration } from "./configure.js";
 import type { TaskEventBody } from "./tasks.js";
 import type { TurnOutcome } from "./turn-outcome.js";
 
@@ -197,7 +199,7 @@ export type RuntimeEventBody =
   | { readonly kind: "app_request_cancelled"; readonly requestId: string };
 
 /** The toRuntime control actions a Session issues. */
-export type ControlAction = "prompt" | "steer" | "queue" | "withdraw" | "stop_task" | "abort" | "dispose" | "compact" | "goal_set" | "goal_read" | "goal_clear";
+export type ControlAction = "prompt" | "steer" | "queue" | "withdraw" | "stop_task" | "abort" | "dispose" | "compact" | "goal_set" | "goal_read" | "goal_clear" | "configure";
 
 /**
  * Event kinds read off request and response records, so a consumer of
@@ -247,6 +249,8 @@ export type RequestBody =
   /** Take back the held input `inputId` (an earlier queue request's) before it is sent. The queue request and its response are never changed. */
   | { readonly kind: "withdraw"; readonly inputId: string }
   | { readonly kind: "stop_task"; readonly taskId: string }
+  /** Change model / effort between turns. Accepted only where the runtime confirms the effective selection. */
+  | { readonly kind: "configure"; readonly configuration: SessionConfiguration }
   | { readonly kind: "abort" }
   | { readonly kind: "dispose" }
   /** A runtime→app request, verbatim; `type` is the runtime's method/subtype. */

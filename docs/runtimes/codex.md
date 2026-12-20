@@ -69,7 +69,7 @@ ends the turn. The adapter declares `capabilities: { queue: { durable: true
 | Items and notifications | One frame per notification, nothing dropped: `item/agentMessage/delta` → `text_delta` (`messageId` = `itemId`, native `phase` when reported); a completed-only `agentMessage` also supplies text ([message projection](#message-text-and-mcp-names)); `rawResponseItem/completed` reasoning → `reasoning`; `userMessage` items → `user_message`; `commandExecution` / `fileChange` / `mcpToolCall` / `webSearch` / `sleep` / `collabAgentToolCall` items → `tool_call_started` / `tool_call_ended` with the item type as `tool` and the item id as `callId` ([outcomes](#tool-call-outcome-reporting); a `sleep` is the model waiting, its input `{durationMs}` the wait it asked for, which a steer can end early, and `classifyTool` reads it as a `wait`; a `fileChange`'s input is its `changes` array, see [file changes](#tools-permissions-and-client-callbacks)); `item/commandExecution/outputDelta` → `tool_call_progress` (`callId` = `itemId`, `outputDelta` = the chunk, appended to the current preview) [env 0.154.0 schema]; `contextCompaction` items → `compaction_started` / `compaction_ended`; `item/completed` for `subAgentActivity` (`started`, `completed`, `interrupted`) items → task events; `thread/tokenUsage/updated` → `usage`; `thread/settings/updated` → `model` / `effort` / `service_tier`; everything else is a frame with no events. |
 | Reconnects | `error` with `willRetry: true` → `retry`, with the native message and details as `reason`. `attempt` is OAR's count within that thread's turn: native states it only in display text (`Reconnecting... 1/5`), so `maxAttempts` is absent. These appear in the notification stream and not on stderr on 0.163.0 and 0.167.0; a 503 that codex retried below this level announced nothing ([probe](../../experiments/codex-native-signals/README.md)). An `error` without `willRetry` carries detail into the failed `turn_ended` only. |
 | Control replies | The `turn/start`, `turn/steer`, `turn/interrupt` and `thread/queue/add` replies are the `accepted` / `rejected` responses to prompt / steer / abort / queue, with the reply as `native` (so the queue submission id is retained). A `thread/goal/*` reply is its own frame; the [goal control](#native-goals) response only accepts or rejects. Each response is recorded as the reply line is read, before notifications codex wrote after it. |
-| Effective configuration | `model()`, `effort()` and `serviceTier()` fold the `model` / `effort` / `service_tier` events of the open reply and of `thread/settings/updated` ([models](#models-instructions-and-context)). Most native configuration has no public mutator. |
+| Effective configuration | `model()`, `effort()` and `serviceTier()` fold the `model` / `effort` / `service_tier` events of the open reply and of `thread/settings/updated` ([models](#models-instructions-and-context)). `Session.configure` changes model and/or effort between turns through `thread/settings/update` ([live configuration](#live-configuration)). |
 | Server requests | Recorded as `toApp` request records (method and params verbatim, the server's own id), then answered at once: an open request would hang the turn. The exceptions are `item/tool/requestUserInput` under `SessionOptions.userQuestions: "host"` ([user questions](#user-questions)) and `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` and `item/permissions/requestApproval` under `SessionOptions.approvals: "host"` ([approvals](#approvals)), which wait for `Session.answerQuestion` / `Session.answerApproval`. Decisions get their native refusal (`decline`, `denied`, an empty grant or answer set, `success: false`; [table](../../packages/oar/src/runtimes/codex/runtime-requests.ts)); any other method gets JSON-RPC `-32601`. The reply is the `answered` response record, so `events()` reads `app_request` then `app_answered`; the `serverRequest/resolved {threadId, requestId}` that follows has no event; for a question or approval not yet answered it is `app_request_cancelled`. Through OAR (`approvalPolicy: never`) requests are rare: codex declines MCP elicitations itself and `request_user_input` is unavailable in Default mode. Driving 0.160.1 app-server directly, a `requestUserInput` (plan mode) and an MCP tool approval (`mcpServer/elicitation/request` under `on-request`) cut by `turn/interrupt` were each followed by `serverRequest/resolved` right after the interrupted `turn/completed`. |
 | Native children | Notifications of another thread are child-session records (`sessionId` = that thread id, a `graph()` node); a collaboration item naming `receiverThreadIds` / `agentThreadId` emits `session_linked` on that frame for the `tool_call` edge from the sender thread; without such an item no edge is fabricated ([children](#observation-children-and-history)). |
 | Process and observation lifetime | The Session owns its process; `dispose` is a request answered by the observed `exited` response (also recorded, pointing at no request, when the app-server dies on its own). The retained log backs the cursor for this process's lifetime. See the [record-stream spec](../spec/record-stream.md#placement-and-release) for resume. |
@@ -1096,8 +1096,8 @@ failed, `invalid_request`: "[ReasoningEffortParam] [reasoning.effort]
 are: 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', and 'max'.").
 
 OAR sets effort on the thread because Codex can start a queued turn
-without a per-turn `turn/start {effort}` ([env] 0.155.1). Live changes on
-a running thread are **not exposed** ([native surfaces](live-configure.md)).
+without a per-turn `turn/start {effort}` ([env] 0.155.1). Between-turn live
+changes use `Session.configure` ([live configuration](#live-configuration)).
 [Open request and read-back][oar-open], [unit test](../../tests/codex/codex-session-effort.test.ts).
 
 **Instructions:** `systemPrompt` maps to `baseInstructions` (replaces codex's
@@ -1254,6 +1254,29 @@ tracks [env 0.154.0 schema; not yet reached live]. Native manual compaction
 (`thread/compact/start`) is [`compact()`](#manual-compaction); instruction
 survival through automatic compaction is under
 [instructions](#models-instructions-and-context).
+
+### Live configuration
+
+`Session.configure({ model?, effort? })` is present on Codex `>= 0.133.0`
+sessions; older or unreported versions omit the member. It sends one
+`thread/settings/update { threadId, ... }` while the session is idle without a
+turn, queued input, goal, compaction or another configure, waits for the root
+`thread/settings/updated` push, and answers `accepted` only when its
+`threadSettings.model` / `effort` confirm the requested values. The push is
+recorded as a frame with the ordinary `model` / `effort` events before the
+configure response. `effort: null` is rejected `unsupported`: Codex treats
+`null` as omitted and cannot clear a thread's explicit effort override. A
+request whose fields already match the session's confirmed non-null root
+model and effort is accepted when Codex replies without a push. An RPC error
+or mismatched report answers `rejected` (`runtime_refused`); a missing push
+within `CODEX_SETTINGS_REPORT_MS` answers `rejected` (`error`), unless the
+app-server exited or the session was disposed, which settles as
+`runtime_exited` / `disposed`. A busy session answers `rejected` (`busy`)
+without sending the update; prompt, queue and compaction are refused `busy`
+while a configure is in flight, and a held ephemeral queue drains once it
+finishes ([contract](../spec/configure.md),
+[unit](../../tests/codex/codex-configure.test.ts),
+[vendor](../../sea-trial/vendor/codex-configure.vendor.test.ts)).
 
 ### Tools, permissions, and client callbacks
 

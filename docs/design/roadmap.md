@@ -133,13 +133,20 @@ and `SessionView.effort`. Regression: per-adapter unit tests, sea-trial
 `session.effort-listed-levels-apply-across-resume`, and
 `effort.vendor.test.ts` on the aimock backends.
 
-**Next:** a `Session.configure` control over the native live setters
-surveyed in [live-configure](../runtimes/live-configure.md) (claude, codex,
+**Shipped for Codex:** `Session.configure({ model?, effort? })` changes a
+running Codex `>= 0.133.0` session's model and/or effort between turns through
+`thread/settings/update`, recording the request and answering from the
+runtime's `thread/settings/updated` read-back
+([contract](../spec/configure.md),
+[runtime](../runtimes/codex.md#live-configuration)).
+
+**Next:** the same `Session.configure` control over the remaining native live
+setters surveyed in [live-configure](../runtimes/live-configure.md) (claude,
 grok, kimi and pi; cursor's SDK types a model per send, not yet probed, and
-antigravity is unprobed), which
-would record the request, answer with the runtime's acknowledgement, and let
-the `model` and `effort` events carry the effect. Today a host switches by
-disposing at a turn boundary and resuming with new options.
+antigravity is unprobed), which would record the request, answer with the
+runtime's acknowledgement, and let the `model` and `effort` events carry the
+effect. Today a host on those runtimes switches by disposing at a turn
+boundary and resuming with new options.
 
 **Gate:** a host whose restart cost is measured (hook reruns, MCP startup,
 lost prompt cache), an idle or between-turn ordering rule that does not
