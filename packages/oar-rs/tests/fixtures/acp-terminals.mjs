@@ -3,7 +3,7 @@
 import {createInterface} from 'node:readline';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {existsSync,writeFileSync} from 'node:fs';
+import {existsSync,renameSync,writeFileSync} from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 if (process.argv[2] === 'orphan-worker') {
   const child = spawn('/bin/sleep',['12'],{detached:true,stdio:'ignore'});
@@ -17,6 +17,12 @@ if (process.argv[2] === 'orphan-worker') {
 const send = body => process.stdout.write(JSON.stringify({jsonrpc:'2.0',...body})+'\n');
 const pending = new Map();
 const sessions = new Map();
+// The host reads a marker as soon as it exists. Publish only complete JSON.
+function publish(name, value) {
+  const tmp = name + '.tmp';
+  writeFileSync(tmp, JSON.stringify(value));
+  renameSync(tmp, name);
+}
 let seq=0;
 let unblock;
 const cancel = new Promise(resolve=>{unblock=resolve});
@@ -61,7 +67,7 @@ async function handle({method,id,params,result,error}){
       detached:true,stdio:['ignore','ignore','ignore','ipc']
     });
     const [pid]=await once(worker,'message');
-    writeFileSync('descendants.json',JSON.stringify([worker.pid,pid]));
+    publish('descendants.json', [worker.pid,pid]);
     await cancel;
     const exited=once(worker,'exit');
     worker.send('stop');
@@ -91,7 +97,7 @@ async function handle({method,id,params,result,error}){
     await start('child','nested');
     writeFileSync('ready','');
     await cancel;
-    writeFileSync('before.json',JSON.stringify(await inspect()));
+    publish('before.json', await inspect());
     while(!existsSync('release'))await delay(5);
     if(action==='exit')process.exit(1);
     if(action==='late'){
