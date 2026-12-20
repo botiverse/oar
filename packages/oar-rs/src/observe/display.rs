@@ -265,6 +265,7 @@ pub fn app_request_kind(ty: &str, body: Option<&Value>) -> AppRequestKind {
     match ty {
         "can_use_tool"
         | "approval"
+        | MUSE_APPROVAL
         | "session/request_permission"
         | "item/commandExecution/requestApproval"
         | "item/fileChange/requestApproval"
@@ -308,7 +309,17 @@ pub fn app_request_text(ty: &str, body: &Value) -> Option<String> {
             let s = questions(body);
             return (!s.is_empty()).then_some(s);
         }
-        "item/commandExecution/requestApproval" => key(body, "command"),
+        "item/commandExecution/requestApproval" => {
+            nonblank(&body["command"]).unwrap_or_else(|| key(body, "reason"))
+        }
+        "item/fileChange/requestApproval" => {
+            nonblank(&body["reason"]).unwrap_or_else(|| key(body, "grantRoot"))
+        }
+        "item/permissions/requestApproval" => key(body, "reason"),
+        MUSE_APPROVAL => {
+            return approval_subject_text(&body["subject"])
+                .or_else(|| nonblank(&body["toolName"]).map(str::to_owned));
+        }
         "session/request_permission" => key(&body["toolCall"], "title"),
         _ => return None,
     };

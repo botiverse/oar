@@ -134,3 +134,79 @@ async fn only_codebuddy_admits_approvals_and_other_runtimes_refuse_before_launch
     ));
     s.dispose().await.unwrap();
 }
+#[test]
+fn codex_prompts_preserve_the_offered_vocabulary_and_requested_profile() {
+    let command = "item/commandExecution/requestApproval";
+    let body = json!({"command":" ", "reason":"read", "itemId":"id",
+        "availableDecisions":["accept", {"acceptWithExecpolicyAmendment":{}}, "accept", " ", "custom"]});
+    assert_eq!(app_request_text(command, &body).as_deref(), Some("read"));
+    assert_eq!(
+        json!(approval_of(command, &body)),
+        json!({
+            "action":{"title":"read","kind":"command","toolCallId":"id","input":body},
+            "options":[{"optionId":"accept","kind":"accept"},{"optionId":"custom","kind":"custom"}]
+        })
+    );
+    let file = "item/fileChange/requestApproval";
+    let body = json!({"grantRoot":"/work","availableDecisions":[]});
+    assert_eq!(app_request_text(file, &body).as_deref(), Some("/work"));
+    let prompt = approval_of(file, &body).unwrap();
+    assert_eq!(
+        prompt
+            .options
+            .iter()
+            .map(|o| o.kind.as_str())
+            .collect::<Vec<_>>(),
+        ["accept", "acceptForSession", "decline", "cancel"]
+    );
+    let perms = "item/permissions/requestApproval";
+    assert_eq!(
+        json!(approval_of(
+            perms,
+            &json!({"itemId":"req","permissions":{"network":true}})
+        )),
+        json!({"action":{"kind":"permissions","toolCallId":"req","title":"req","input":{"network":true}},"options":[]})
+    );
+    assert!(approval_of("execCommandApproval", &body).is_none());
+    assert!(approval_of(command, &json!([])).is_none());
+}
+
+#[test]
+fn muse_subjects_choices_and_absent_or_null_arguments_survive_projection() {
+    let ty = "approval/request";
+    assert_eq!(app_request_kind(ty, None), AppRequestKind::Approval);
+    for (subject, title) in [
+        (json!({"kind":"shell","command":"echo ok"}), "echo ok"),
+        (
+            json!({"kind":"fileAccess","access":"read","path":"/tmp/file"}),
+            "read /tmp/file",
+        ),
+        (
+            json!({"kind":"network","protocol":"https","host":"local","port":443}),
+            "https://local:443",
+        ),
+        (
+            json!({"kind":"network","host":"local","port":9007199254740992_u64}),
+            "local",
+        ),
+        (json!({"kind":"network","host":"local","port":1.1}), "local"),
+        (json!({"kind":"unixSocket","path":"/sock"}), "/sock"),
+        (json!({"kind":"process","target":"worker"}), "worker"),
+        (json!({"itemId":"fallback"}), "fallback"),
+        (Value::Null, "run"),
+    ] {
+        let body = json!({"subject":subject,"toolName":"run","itemId":"id","rawArgs":null,
+            "availableChoices":[{"choiceId":"choice","label":"Once","decision":"approved"},{"choiceId":"","decision":"denied"}]});
+        let prompt = approval_of(ty, &body).unwrap();
+        assert_eq!(prompt.action.title.as_deref(), Some(title));
+        assert_eq!(app_request_text(ty, &body).as_deref(), Some(title));
+        assert_eq!(prompt.action.tool_call_id.as_deref(), Some("id"));
+        assert_eq!(prompt.action.input, Some(Value::Null));
+        assert_eq!(
+            json!(prompt.options),
+            json!([{"optionId":"choice","kind":"approved","label":"Once"}])
+        );
+    }
+    assert_eq!(approval_of(ty, &json!({})).unwrap().action.input, None);
+    assert!(approval_of(ty, &Value::Null).is_none());
+}

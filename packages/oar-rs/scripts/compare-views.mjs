@@ -38,6 +38,8 @@ function inspect(name, records, id = records[0]?.sessionId ?? 'root') {
   if (typeof oar.approvalOf === 'function') {
     expected.approvals = records.filter(r => r.kind === 'request' && r.direction === 'toApp' && r.body.kind === 'native')
       .map(r => oar.approvalOf(r.body.type, r.body.native));
+    expected.hostRequests = records.filter(r => r.kind === 'request' && r.direction === 'toApp' && r.body.kind === 'native')
+      .map(({body}) => [oar.appRequestKind(body.type, body.native), oar.appRequestText(body.type, body.native)]);
   }
   process.stdout.write(JSON.stringify({ name, records, id, expected }) + '\n');
 }
@@ -188,4 +190,43 @@ for (const [i, prior] of [
     [prompt('next'),frame([{kind:'input_handled',requestId:'next'},...side]),completed],
     [frame([{kind:'compaction_started',trigger:'manual',compactionId:'a'}]),frame([{kind:'compaction_ended',outcome:'completed',compactionId:'a'}]),exit],
   ].entries()) stream('overlap-' + i + '-' + j,[...prior,...follow]);
+}
+// MSP exposes choices by requirement. Codex also offers structured policy
+// amendments that are preserved in input but cannot be selected by string ID.
+const approvals = [
+  ['item/commandExecution/requestApproval', {command: 'cat file', itemId:'cmd', kind: 'exec',
+    availableDecisions: ['accept', { amendment: {} }, 'cancel', 'accept', ' ', 'custom']}],
+  ['item/commandExecution/requestApproval', {command:'  ', reason:'Read', itemId:'r'}],
+  ['item/commandExecution/requestApproval', {itemId:'cmd', availableDecisions:[]}],
+  ['item/fileChange/requestApproval', {grantRoot:'/project', availableDecisions:[]}],
+  ['item/fileChange/requestApproval', {reason:'Write a file', itemId:'file'}],
+  ['item/permissions/requestApproval', {reason:'Fetch', permissions: {network: {enabled:true}}}],
+  ['item/permissions/requestApproval', {itemId:'fallback', permissions:null}],
+  ['approval/request', {itemId:'item'}],
+  ...[
+    {kind:'shell', command:'ls'},
+    {kind:'fileAccess', access:'read', path:'/project'},
+    {kind:'network', protocol:'https', host:'example.test', port:443},
+    {kind:'network', port:'80'},
+    {kind:'network', port:9007199254740992, host:'local'},
+    {kind:'network', port:1.5},
+    {kind:'unixSocket', path:'/tmp/socket'},
+    {kind:'process', target:'pid'},
+    {kind:'other', toolName:'new'},
+    {path:'path without kind'},
+    null,
+  ].map(subject => ['approval/request', {subject, itemId:'item', toolName:'Tool', rawArgs:null, toolCallId:'call',
+    availableChoices:[{choiceId:'yes', decision:'approved', label:'Allow'}, {choiceId:'custom', decision:'new'},
+      {choiceId:' ', decision:'denied'}, {choiceId:'blank', decision:' '}, 7]}]),
+];
+for (const [i, [type, native]] of approvals.entries()) {
+  const ask = { kind: 'request', direction: 'toApp', id: 'ask', body: { kind: 'native', type, native } };
+  const muse = type === 'approval/request';
+  const cancel = frame([{kind:'app_request_cancelled',requestId:'ask'}], muse ? 'approval/resolved' : 'serverRequest/resolved');
+  const answer = reply('ask', 'answered', { native: muse
+    ? {method:'approval/decide',params:{choiceId:'yes'}}
+    : {result:type.startsWith('item/permissions/') ? {permissions:{},scope:'turn'} : {decision:'decline'}} });
+  stream('native-approval-held-' + i, [...start, ask]);
+  stream('native-approval-answered-' + i, [...start, ask, answer, completed]);
+  stream('native-approval-withdrawn-' + i, [...start, ask, cancel, completed]);
 }

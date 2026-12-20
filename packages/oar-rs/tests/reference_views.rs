@@ -104,6 +104,20 @@ fn inspect(records: &[RawEvent], id: &str) -> Value {
             _ => None,
         })
         .collect();
+    let host_requests: Vec<_> = records
+        .iter()
+        .filter_map(|r| match &r.record {
+            Record::Request {
+                direction: RequestDirection::ToApp,
+                body: RequestBody::Native { ty, native },
+                ..
+            } => Some((
+                app_request_kind(ty, Some(native)),
+                app_request_text(ty, native),
+            )),
+            _ => None,
+        })
+        .collect();
     let mut view = json!(view_of(records, "test", None));
     for k in [
         "statusState",
@@ -115,7 +129,7 @@ fn inspect(records: &[RawEvent], id: &str) -> Value {
         view.as_object_mut().unwrap().remove(k);
     }
     json!({
-        "approvals":approvals,"statuses":statuses, "changes":changes, "turns":turns, "view":view, "inputs":conversation.inputs.into_values().collect::<Vec<_>>(),
+        "approvals":approvals, "hostRequests":host_requests,"statuses":statuses, "changes":changes, "turns":turns, "view":view, "inputs":conversation.inputs.into_values().collect::<Vec<_>>(),
         "tasks":tasks_of(records,root),"graph":graph_of(records),"usage":usage_of(records,root),
         "model":model_of(records,root),"effort":effort_of(records,root),"serviceTier":service_tier_of(records,root),
         "context":context_usage_of(records,root),"mcp":mcp_startup_of(records,id),
@@ -153,7 +167,7 @@ fn compare_observers_with_this_checkout() {
         }
     }
     eprintln!("{} streams and {total} records", data.lines().count());
-    assert!(data.lines().count() >= 456);
+    assert!(data.lines().count() >= 513);
     for (problem, traces) in &issues {
         eprintln!(
             "{problem} in {} stream(s), e.g. {}",
