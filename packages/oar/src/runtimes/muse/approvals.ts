@@ -253,6 +253,7 @@ export function createMuseApprovals(
       try {
         const reply = await client.request(command.method, command.params, onSettled);
         if (held.answered !== undefined) {
+          answered.delete(requestId);
           return {
             kind: "answered",
             native: held.answered.native,

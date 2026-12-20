@@ -216,7 +216,8 @@ test("Muse reject falls back to one-time abort and sends feedback only when acce
     availableChoices: [{ decision: "abort", choiceId: "abort", scope: "once", acceptsFeedback: true }],
   });
   expect(await handler.answerHost("r-abort", { kind: "reject", reason: "unsafe" })).toMatchObject({ kind: "answered" });
-  expect(client.request).toHaveBeenLastCalledWith("approval/decide", expect.objectContaining({ choiceId: "abort", feedback: "unsafe" }));
+  expect(request.mock.lastCall?.[0]).toBe("approval/decide");
+  expect(request.mock.lastCall?.[1]).toMatchObject({ choiceId: "abort", feedback: "unsafe" });
   handler.hold("r-no-feedback", {
     ...pendingApproval,
     availableChoices: [{ decision: "abort", choiceId: "abort-2", scope: "once" }],
