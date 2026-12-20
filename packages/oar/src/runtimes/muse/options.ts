@@ -179,6 +179,24 @@ export interface MuseOpenReadback {
   readonly needsPermissionProfileSet: boolean;
 }
 
+function approvalStartRefusal(
+  method: MuseOpenMethod,
+  options: SessionOptions,
+  reportedMode: string | undefined,
+  reportedProfile: string | undefined,
+): string | null {
+  if (method !== "session/start" || options.approvals === undefined) { return null; }
+  const requestedMode = museApprovalMode(options);
+  if (reportedMode !== undefined && reportedMode !== requestedMode) {
+    return `muse session/start reported approvalMode ${reportedMode}, not requested ${String(requestedMode)}`;
+  }
+  const requestedProfile = musePermissionProfile(options);
+  if (reportedProfile !== undefined && reportedProfile !== requestedProfile) {
+    return `muse session/start reported permissionProfile ${reportedProfile}, not requested ${String(requestedProfile)}`;
+  }
+  return null;
+}
+
 /** Inspect the `session/start`, `session/resume`, or `session/fork` reply against requested model and effort. */
 export function museOpenReadback(
   method: MuseOpenMethod,
@@ -202,12 +220,27 @@ export function museOpenReadback(
   const needsEffortSet = options.effort !== undefined;
   const approvalRecord = asRecord(session?.approvalMode);
   const requestedApprovalMode = museApprovalMode(options);
-  const needsApprovalSet = isForkOrResume && requestedApprovalMode !== undefined && approvalRecord?.mode !== requestedApprovalMode;
+  const reportedApprovalMode = typeof approvalRecord?.mode === "string" ? approvalRecord.mode : undefined;
+  const needsApprovalSet = isForkOrResume && requestedApprovalMode !== undefined && reportedApprovalMode !== requestedApprovalMode;
   const permissionState = asRecord(session?.permissionState);
   const requestedPermissionProfile = musePermissionProfile(options);
-  const needsPermissionProfileSet = method === "session/fork"
-    && requestedPermissionProfile !== undefined
-    && permissionState?.profileId !== requestedPermissionProfile;
+  const reportedPermissionProfile = typeof permissionState?.profileId === "string" ? permissionState.profileId : undefined;
+  const needsPermissionProfileSet = requestedPermissionProfile !== undefined && (
+    method === "session/fork"
+      ? reportedPermissionProfile !== requestedPermissionProfile
+      : method === "session/resume" && reportedPermissionProfile !== undefined && reportedPermissionProfile !== requestedPermissionProfile
+  );
+  const approvalRefusal = approvalStartRefusal(method, options, reportedApprovalMode, reportedPermissionProfile);
+  if (approvalRefusal !== null) {
+    return {
+      events,
+      refusal: approvalRefusal,
+      needsModelSet: false,
+      needsEffortSet: false,
+      needsApprovalSet: false,
+      needsPermissionProfileSet: false,
+    };
+  }
 
   if (!needsModelSet && options.model !== undefined && actualModel !== options.model) {
     return {
