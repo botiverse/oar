@@ -3,7 +3,8 @@
 `Session.configure?(configuration)` changes a running session's model and/or
 reasoning effort between turns without restarting its process. The member is
 present only where the runtime exposes a verified live setter; its absence is
-the capability (currently Codex app-server and Kimi ACP fallback).
+the capability. Current mappings cover Codex app-server, Kimi ACP fallback and
+Claude stream-json on Claude Code `>= 2.1.284`.
 
 ## Configuration
 
@@ -80,3 +81,27 @@ wait in the host queue and drain after `configure` settles.
 Evidence: [Kimi runtime page](../runtimes/kimi.md#models-instructions-and-context),
 [unit](../../tests/acp/acp-kimi-configure.test.ts) and the
 [real ACP regression](../../sea-trial/vendor/kimi-configure.vendor.test.ts).
+
+## Claude stream-json mapping
+
+`Session.configure` is present on Claude stream-json sessions on Claude Code
+`>= 2.1.284`; older or unreported versions omit the member. A model change
+sends `set_model { model }`, and an effort change sends
+`apply_flag_settings { settings: { effortLevel } }`. Claude acknowledges both
+with `success` even when it ignores or clamps a value, so OAR always follows
+the control with `get_settings` and uses only `response.applied` as the
+authoritative model and effort read-back. The private settings payload is
+redacted before it enters the record stream. A model-only change can report an
+explicit cleared effort when the selected model takes none. `effort: null` is
+rejected `unsupported` because Claude has no verified live clear operation.
+Combined model and effort changes restore the previous model and flag-setting
+effort on a failed native read-back when possible. Effort-only changes also
+restore the previous setting after a clamped or ignored acknowledgement. A
+transport timeout or write failure returns `error` without starting more
+rollback requests. Adapter-held queue input remains held while the controls
+and read-back settle, then drains after the configure response.
+
+Evidence: [Claude runtime page](../runtimes/claude.md#models-instructions-and-context),
+[unit](../../tests/claude/claude-configure.test.ts) and the
+[real CLI regression](../../sea-trial/vendor/claude-configure.vendor.test.ts),
+and the [control-channel probe](../../experiments/claude-live-configure-settings.md).

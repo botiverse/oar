@@ -1,20 +1,22 @@
 /* oxlint-disable import/max-dependencies -- The adapter composes launch, readback and answering mechanisms. */
 import { openClaudeModelRequests } from "./model-requests.js";
 import { claudeCompaction, CLAUDE_COMPACTION_BUSY } from "./compaction.js";
-import type { StartSession } from "../../contracts/session.js";
+import type { ResponseBody, StartSession } from "../../contracts/session.js";
 import { withSessionCredentials } from "../../shared/session-credentials.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import type { JsonRecord } from "../../shared/json.js";
 import { streamJsonSession } from "../../shared/stream-json/session.js";
 import { claudeOpenSettings } from "./open-settings.js";
+import { CLAUDE_CONFIGURE_SINCE, validateClaudeLiveConfigure } from "./live-configure.js";
 import { redactedClaudeEffortReport } from "./effort.js";
 import { claudePermissionDenial, claudeQuestionReply, claudeUserQuestionRefusal } from "./user-questions.js";
 import { closeLineProcess } from "../../shared/executable/close.js";
 import { claudeContextBreakdownReader } from "./context-breakdown.js";
 import { launchClaude } from "./launch.js";
-import { claudeProjectionProfile, claudeUsageBaselined, initialClaudeProjection, resumedClaudeProjection } from "./projection.js";
+import { claudeProjectionProfile, claudeUsageBaselined, initialClaudeProjection, resumedClaudeProjection, type ClaudeProjectionState } from "./projection.js";
 import { claudeApprovalRefusal } from "./options.js";
 import { createStreamJsonApprovals } from "../../shared/stream-json/approvals.js";
+import { semverAtLeast } from "../../shared/semver.js";
 
 /** Decline unattended MCP elicitations as Claude's Agent SDK does when no handler is set; leave other control requests unanswered. */
 export function claudeAppRequestResponse(type: string, requestId: string): {
@@ -28,6 +30,7 @@ export function claudeAppRequestResponse(type: string, requestId: string): {
 
 /** Claude owns launch flags, private account/settings readbacks and usage baselines. */
 export const claudeSession: StartSession = withSessionCredentials(async (installation, options, credentials) => {
+  const liveConfigureSupported = installation.via === "executable" && semverAtLeast(installation.version, CLAUDE_CONFIGURE_SINCE);
   if (installation.via !== "executable") {
     throw new Error("The claude session adapter needs an executable installation");
   }
@@ -40,13 +43,14 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
   const readback = claudeOpenSettings(child);
   const contextBreakdown = claudeContextBreakdownReader(child);
   const compaction = claudeCompaction(child);
-  const session = await streamJsonSession(child, sessionId, credentials, {
+  const session = await streamJsonSession<ClaudeProjectionState>(child, sessionId, credentials, {
     projection: claudeProjectionProfile,
     initial: options.resume === undefined ? initialClaudeProjection : resumedClaudeProjection,
     capabilities: { queue: { durable: false }, attribution: "attributed", images: true },
     steer: true,
     stopTask: (taskId) => ({ subtype: "stop_task", task_id: taskId }),
     compaction: { busyReason: CLAUDE_COMPACTION_BUSY, create: compaction.create },
+    ...(liveConfigureSupported ? { configureBusyReason: "Claude configure requires an idle session without an active turn, queued input, compaction or another configure in progress" } : {}),
     cancelQueuedCapability: "interrupt_cancel_queued_v1",
     consume: (message) => {
       requests?.observe(message);
@@ -64,8 +68,15 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
       const effortReport = settingsAnswer === null ? null : redactedClaudeEffortReport(settingsAnswer);
       if (effortReport !== null) { projection.report(effortReport); }
     },
+    ...(liveConfigureSupported ? {
+      validateConfigure: validateClaudeLiveConfigure,
+      configure: async ({ configuration, report }): Promise<ResponseBody> => {
+        const result = await readback.configure(configuration, report);
+        return result;
+      },
+    } : {}),
     exited: (code) => { readback.exited(code); contextBreakdown.exited(); compaction.close(); },
-    disposing: () => { requests?.close(); contextBreakdown.exited(); compaction.close(); },
+    disposing: () => { readback.disposing(); requests?.close(); contextBreakdown.exited(); compaction.close(); },
     contextBreakdown: contextBreakdown.read,
     ...(options.approvals === "host" ? { createApprovals: createStreamJsonApprovals("Claude") } : {}),
     close: async (active) => { if (active) { child.kill(); await child.exited; } else { await closeLineProcess(child); } },

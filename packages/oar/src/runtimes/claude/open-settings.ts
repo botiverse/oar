@@ -5,18 +5,19 @@ import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { SessionNotFoundError } from "../../contracts/session-not-found-error.js";
 import { sessionCredentialRedactor } from "../../shared/credential-redactor.js";
 import { randomUUID } from "node:crypto";
-import type { SessionOptions } from "../../contracts/session.js";
+import type { FrameBody, ResponseBody, SessionConfiguration, SessionOptions } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 
 import { nativeErrorCause } from "../../shared/native-error.js";
 import type { ClaudeProcess } from "./launch.js";
 import { CLAUDE_EFFORT_READBACK_MS, claudeControlResponseId, claudeEffortRefusal, claudeSettingsRequest } from "./effort.js";
+import { claudeLiveConfigure, ClaudeLiveControlError } from "./live-configure.js";
 import { claudeServiceTierRefusal } from "./service-tier.js";
 import { claudeUsageBaseline, type ClaudeUsageBaseline } from "./token-usage.js";
 import { claudeForkIdRefusal, claudeStatusRequest } from "./fork-identity.js";
 import { ClaudeOpenDeadline, claudeOpenLimits, type ClaudeOpenLimits } from "./open-deadline.js";
 
-type Method = "get_settings" | "initialize" | "get_usage" | "get_status";
+type Method = "get_settings" | "initialize" | "get_usage" | "get_status" | "set_model" | "apply_flag_settings";
 type Option = "effort" | "serviceTier" | "resume" | "modelRequests" | "mcpServers";
 
 function failedInitialization(message: JsonRecord): boolean {
@@ -71,6 +72,8 @@ interface OpenSettings {
   exited(code: number | null): void;
   /** Runs the open-time readbacks and returns the confirmed `get_settings` answer when one ran. */
   confirm(options: SessionOptions, capture?: ClaudeModelRequests): Promise<JsonRecord | null>;
+  configure(configuration: SessionConfiguration, report: (body: FrameBody) => void): Promise<ResponseBody>;
+  disposing(): void;
   /**
    * A resume's token baseline: claude's `get_usage` `session.model_usage`,
    * the running total the resumed process continues (token-usage.ts). Never
@@ -98,7 +101,7 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
   const deadline = new ClaudeOpenDeadline(limits);
   let pending: Pending | null = null;
   const privateIds = new Set<string>();
-  const lifetime: { exited: boolean; code: number | null; failure: JsonRecord | null } = { exited: false, code: null, failure: null };
+  const lifetime: { exited: boolean; disposing: boolean; code: number | null; failure: JsonRecord | null } = { exited: false, disposing: false, code: null, failure: null };
   let opening = true;
   const exitError = (method: Method): Error => new Error(`claude exited (code ${String(lifetime.code)}) before answering ${method}`);
   const confirm = async (method: Method, option: Option, options: SessionOptions, capture?: ClaudeModelRequests): Promise<JsonRecord | null> => {
@@ -147,6 +150,26 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
       pending = null;
     }
   };
+  const control = async (method: Extract<Method, "get_settings" | "set_model" | "apply_flag_settings">, request: JsonRecord): Promise<JsonRecord | Error> => {
+    const { promise, resolve } = Promise.withResolvers<JsonRecord | Error>();
+    const id = `oar-configure-${randomUUID()}`;
+    pending = { id, method, settle: resolve };
+    privateIds.add(id);
+    const timer = setTimeout(() => { resolve(new ClaudeLiveControlError("error", `claude did not answer ${method} within ${String(limits.readbackMs)} ms`)); }, limits.readbackMs);
+    try {
+      if (lifetime.disposing) { resolve(new ClaudeLiveControlError("disposed", `session disposed while waiting for ${method}`)); }
+      else if (lifetime.exited) { resolve(new ClaudeLiveControlError("runtime_exited", exitError(method).message)); }
+      else {
+        try { child.write(`${JSON.stringify({ type: "control_request", request_id: id, request })}\n`); }
+        catch (error) { resolve(new ClaudeLiveControlError("error", error instanceof Error ? error.message : String(error))); }
+      }
+      return await promise;
+    } finally {
+      clearTimeout(timer);
+      privateIds.delete(id);
+      pending = null;
+    }
+  };
   return {
     consume(message) {
       if (opening) { deadline.consume(message); }
@@ -156,12 +179,18 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
       }
       const id = claudeControlResponseId(message);
       if (pending !== null && id === pending.id) { pending.settle(message); }
-      return id !== null && privateIds.has(id);
+      const privateResponse = id !== null && (privateIds.has(id) || id.startsWith("oar-configure-"));
+      if (id !== null && id.startsWith("oar-configure-")) { privateIds.delete(id); }
+      return privateResponse;
     },
     exited(code) {
       lifetime.exited = true;
       lifetime.code = code;
-      if (pending !== null) { pending.settle(exitError(pending.method)); }
+      if (pending !== null) { pending.settle(lifetime.disposing ? new ClaudeLiveControlError("disposed", `session disposed while waiting for ${pending.method}`) : new ClaudeLiveControlError("runtime_exited", exitError(pending.method).message)); }
+    },
+    disposing() {
+      lifetime.disposing = true;
+      if (pending !== null) { pending.settle(new ClaudeLiveControlError("disposed", `session disposed while waiting for ${pending.method}`)); }
     },
     async confirmSessionId(expected, options) {
       const { redact } = sessionCredentialRedactor(options);
@@ -223,6 +252,10 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
         opening = false;
         lifetime.failure = null;
       }
+    },
+    configure: async (configuration, report) => {
+      const result = await claudeLiveConfigure(configuration, control, report);
+      return result;
     },
   };
 }

@@ -116,3 +116,34 @@ export function redactedClaudeEffortReport(answer: JsonRecord): {
     events: [{ kind: "effort", effort }],
   };
 }
+
+/** Redacted live-configuration read-back, retaining only the applied model and effort facts. */
+export function redactedClaudeSettingsReport(answer: JsonRecord): {
+  readonly type: "control_response";
+  readonly native: JsonRecord;
+  readonly events: readonly ({ readonly kind: "model"; readonly model: string } | { readonly kind: "effort"; readonly effort: string | null })[];
+} | null {
+  const envelope = asRecord(answer.response);
+  if (envelope?.subtype !== "success") { return null; }
+  const payload = asRecord(envelope.response);
+  const applied = asRecord(payload?.applied);
+  if (payload === null || applied === null) { return null; }
+  const model = typeof applied.model === "string" && applied.model.length > 0 ? applied.model : null;
+  const effort = applied.effort === null || (typeof applied.effort === "string" && applied.effort.length > 0) ? applied.effort : undefined;
+  if (model === null && effort === undefined) { return null; }
+  const redactedApplied = {
+    ...(model === null ? {} : { model }),
+    ...(effort === undefined ? {} : { effort }),
+  };
+  const redacted = Object.fromEntries(
+    Object.keys(payload).map((key) => [key, key === "applied" ? redactedApplied : "[redacted]"]),
+  );
+  return {
+    type: "control_response",
+    native: { ...answer, response: { ...envelope, response: redacted } },
+    events: [
+      ...(model === null ? [] : [{ kind: "model" as const, model }]),
+      ...(effort === undefined ? [] : [{ kind: "effort" as const, effort }]),
+    ],
+  };
+}
