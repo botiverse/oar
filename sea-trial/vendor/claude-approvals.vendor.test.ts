@@ -36,7 +36,10 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("Claude host approvals
       });
       expect(await session.answerApproval?.(request?.id ?? "", { kind: "allow_once" })).toMatchObject({ kind: "answered" });
       expect(await awaitTurnEnd(session, prompt.request.seq)).toMatchObject({ kind: "completed" });
-      expect(await access(marker).then(() => true, () => false), JSON.stringify(session.records().slice(-8))).toBe(true);
+      const records = session.records();
+      const toolResults = records.filter(record => record.kind === "frame"
+        && (record.body.events.some(event => event.kind === "tool_call_ended") || JSON.stringify(record.body.native).includes("tool_result")));
+      expect(await access(marker).then(() => true, () => false), JSON.stringify({ toolResults, tail: records.slice(-8) })).toBe(true);
     } finally {
       await session?.dispose();
       await provider.stop();

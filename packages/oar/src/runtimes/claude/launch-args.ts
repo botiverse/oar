@@ -79,6 +79,15 @@ export function refuseQuestionLaunchArgs(launchArgs: readonly string[] | undefin
   }
 }
 
+const CLAUDE_APPROVAL_REFUSED_FLAGS = new Set([
+  "--permission-mode",
+  "--permission-prompts",
+  "--dangerously-skip-permissions",
+  "--allow-dangerously-skip-permissions",
+  "--allowed-tools",
+  "--settings",
+]);
+
 /** Select the native mode for host approvals or questions. Omission preserves OAR's default bypass. */
 export function claudePermissionArgs(launchArgs: readonly string[] | undefined, userQuestions?: "host", approvals?: "host" | "decline"): readonly string[] {
   const args = launchArgs ?? [];
@@ -97,7 +106,7 @@ export function claudePermissionArgs(launchArgs: readonly string[] | undefined, 
     }
   }
   if (approvals !== undefined) {
-    if (args.some((arg) => ["--permission-mode", "--permission-prompts", "--dangerously-skip-permissions"].includes(arg.split("=", 1)[0] ?? ""))) {
+    if (args.some((arg) => CLAUDE_APPROVAL_REFUSED_FLAGS.has(normalizeLaunchFlag(arg, true)))) {
       throw new UnsupportedOptionError("approvals", "Claude approvals own the permission mode and cannot be combined with permission launchArgs");
     }
     // `dontAsk` makes Claude fail `AskUserQuestion` locally. Keep the
