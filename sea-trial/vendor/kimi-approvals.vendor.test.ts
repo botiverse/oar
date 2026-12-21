@@ -58,7 +58,16 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-aimock")("Kimi SessionOptions.app
       const second = await promptTurn(session, "REJECT_KIMI");
       await expect.poll(() => pendingApproval(session?.records() ?? []), { timeout: 30_000 }).toBeDefined();
       const pendingReject = pendingApproval(session.records());
-      expect(await session.answerApproval?.(pendingReject?.id ?? "", { kind: "reject" })).toMatchObject({ kind: "answered" });
+      const rejectAnswer = await session.answerApproval?.(pendingReject?.id ?? "", { kind: "reject" });
+      if (rejectAnswer?.kind !== "answered") {
+        console.error("Kimi host reject diagnostic", JSON.stringify({
+          requestId: pendingReject?.id,
+          answer: rejectAnswer,
+          pendingRequests: viewOf(session.records()).pendingRequests,
+          tail: session.records().slice(-12),
+        }));
+      }
+      expect(rejectAnswer).toMatchObject({ kind: "answered" });
       await expect(awaitTurnEnd(session, second.request.seq)).resolves.toMatchObject({ kind: "completed" });
       expect(existsSync(markerReject)).toBe(false);
       expect(viewOf(session.records()).pendingRequests).toEqual([]);
