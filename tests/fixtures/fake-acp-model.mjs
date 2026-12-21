@@ -77,6 +77,7 @@ function pushedModel(currentValue) {
  * answer itself is empty (kimi-code). Anything else: accepted with an empty
  * answer while the fixture keeps running EFFECTIVE_MODEL.
  */
+// oxlint-disable-next-line eslint/max-statements -- Native response variants stay together for the wire fixture.
 export function setModelResponse(modelId, mode) {
   if (modelId === "grok-meta") {
     return { response: { _meta: { model: "grok-applied" } } };
@@ -90,6 +91,10 @@ export function setModelResponse(modelId, mode) {
   if (mode === "kimi-live") {
     selectedAgyModel = modelId;
     return { pushedUpdate: { sessionUpdate: "config_option_update", configOptions: [modelOption(modelId), effortOption("medium", mode, modelId)] }, response: {} };
+  }
+  if (mode === "no-thought-level") {
+    selectedAgyModel = modelId;
+    return { pushedUpdate: { sessionUpdate: "config_option_update", configOptions: [modelOption(modelId)] }, response: {} };
   }
   return { response: {} };
 }
@@ -167,10 +172,13 @@ export function answerConfigRequest(message, wire, mode) {
     else { process.exit(17); }
     return;
   }
-  if (outcome.pushedUpdate !== undefined) {
+  if (outcome.pushedUpdate !== undefined && process.env.FAKE_ACP_OMIT_KIMI_PUSH !== "1") {
     wire.update(outcome.pushedUpdate);
   }
   wire.result(message.id, outcome.response);
+  if (process.env.FAKE_ACP_CONFIG_EXIT_AFTER_REPLY === "1") {
+    setTimeout(() => { process.exit(17); }, 20);
+  }
   publishDelayedConfig(message, wire, outcome);
 }
 

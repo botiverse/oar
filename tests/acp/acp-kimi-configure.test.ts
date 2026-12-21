@@ -9,8 +9,8 @@ import { acpSession } from "../../packages/oar/src/shared/acp/session.js";
 const fixture = fileURLToPath(new URL("../fixtures/fake-acp-agent.mjs", import.meta.url));
 const installation = { kind: "available", via: "executable", command: process.execPath } as const;
 
-async function startKimi(mode = "kimi-live"): Promise<Session> {
-  return acpSession({ ...kimiAcpProfile, args: [fixture, mode] })(installation, { cwd: process.cwd() });
+async function startKimi(mode = "kimi-live", env?: Record<string, string>): Promise<Session> {
+  return acpSession({ ...kimiAcpProfile, args: [fixture, mode] })(installation, { cwd: process.cwd(), ...(env === undefined ? {} : { env }) });
 }
 
 test("Kimi ACP exposes live configure only after model and thinking readback", async () => {
@@ -47,9 +47,12 @@ test("Kimi ACP refuses configure while a turn or held input is pending", async (
   await queued.dispose();
 });
 
-test("Kimi ACP leaves configure absent when the open response has no effort selector", async () => {
+test("Kimi ACP keeps model configure available when the open response has no effort selector", async () => {
   const session = await startKimi("no-thought-level");
-  expect("configure" in session).toBe(false);
+  expect(typeof session.configure).toBe("function");
+  expect(await session.configure?.({ model: "requested-y" })).toMatchObject({ kind: "accepted" });
+  expect(session.model().value).toBe("requested-y");
+  expect(await session.configure?.({ effort: "high" })).toMatchObject({ kind: "rejected", code: "runtime_refused" });
   await session.dispose();
 });
 
@@ -58,5 +61,38 @@ test("Kimi ACP turns a native configuration refusal into runtime_refused", async
   const result = await session.configure?.({ effort: "bogus" });
   expect(result).toMatchObject({ kind: "rejected", code: "runtime_refused" });
   await session.dispose();
+});
+
+test("Kimi ACP rolls back a model when a combined effort change is refused", async () => {
+  const session = await startKimi();
+  const result = await session.configure?.({ model: "requested-y", effort: "bogus" });
+  expect(result).toMatchObject({ kind: "rejected", code: "runtime_refused" });
+  expect(session.model().value).toBe("fixture-model-x");
+  expect(session.effort().value).toBe("medium");
+  const modelUpdates = session.records().filter(record => record.kind === "frame" && record.body.type === "config_option_update" && record.body.events.some(event => event.kind === "model"));
+  expect(modelUpdates).toHaveLength(3);
+  await session.dispose();
+});
+
+test("Kimi ACP validates configure before busy gating", async () => {
+  const session = await startKimi();
+  await session.prompt("hold");
+  expect(await session.configure?.({})).toMatchObject({ kind: "rejected", code: "unsupported" });
+  expect(await session.configure?.({ effort: null })).toMatchObject({ kind: "rejected", code: "unsupported" });
+  await session.dispose();
+});
+
+test("Kimi ACP maps process exit while configure is awaiting readback", async () => {
+  const session = await startKimi("kimi-live", { FAKE_ACP_OMIT_KIMI_PUSH: "1", FAKE_ACP_CONFIG_EXIT_AFTER_REPLY: "1" });
+  const result = await session.configure?.({ model: "requested-y" });
+  expect(result).toMatchObject({ kind: "rejected", code: "runtime_exited" });
+});
+
+test("Kimi ACP maps dispose while configure is awaiting readback", async () => {
+  const session = await startKimi("kimi-live", { FAKE_ACP_OMIT_KIMI_PUSH: "1" });
+  const pending = session.configure?.({ model: "requested-y" });
+  await expect.poll(() => session.records().some(record => record.kind === "request" && record.body.kind === "configure")).toBe(true);
+  await session.dispose();
+  expect(await pending).toMatchObject({ kind: "rejected", code: "disposed" });
 });
 

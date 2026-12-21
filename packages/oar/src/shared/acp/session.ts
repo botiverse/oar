@@ -117,8 +117,18 @@ export function finishAcpSession(
   const ownership = shared;
   let configuring = false;
   let compaction: ReturnType<typeof manualCompaction> | null = null;
+  const currentConfig = (): JsonRecord => {
+    for (const record of kernel.records().toReversed()) {
+      if (record.kind !== "frame" || record.sessionId !== opened.sessionId || record.agentPath.length > 0) { continue; }
+      const native = asRecord(record.body.native);
+      if (native?.configOptions !== undefined) { return native; }
+      const update = asRecord(native?.update);
+      if (update?.configOptions !== undefined) { return update; }
+    }
+    return opened.response;
+  };
   const promptUsage = (response: JsonRecord): RuntimeEventBody | null => tokenUsage.prompt(response, opened.initialized);
-  const turns = createAcpTurns({ operationBusy: () => compaction?.busy() === true, onTurnClose: () => { approvals?.clear(); }, kernel, runtime, profile, usageGate, capabilities, promptMeta: profile.promptMeta?.(options), promptUsage,
+  const turns = createAcpTurns({ operationBusy: () => compaction?.busy() === true || configuring, onTurnClose: () => { approvals?.clear(); }, kernel, runtime, profile, usageGate, capabilities, promptMeta: profile.promptMeta?.(options), promptUsage,
     ...(nativeTurns === undefined ? {} : { native: { promptParams: (inputId: string | undefined): JsonRecord => ({ _meta: nativeTurns.name(inputId) }), afterClose: nativeTurns.afterOarTurn } }),
     ...(ownership === undefined ? {} : { fallback: async (request: RequestRecord): Promise<void> => { ownership.stopRequests(); await lifecycle?.abortFallback(request); } }),
   });
@@ -236,6 +246,8 @@ export function finishAcpSession(
     ? {}
     : {
       configure: (configuration: SessionConfiguration): Promise<ControlResult> => control({ kind: "configure", configuration }, async (): Promise<ResponseBody> => {
+        const validation = profile.validateLiveConfigure?.(configuration);
+        if (validation !== undefined && validation !== null) { return validation; }
         if (turns.active() !== null || turns.queued() || compaction?.busy() === true || configuring) {
           return { kind: "rejected", code: "busy", reason: "ACP configure requires an idle session without an active turn, queued input, compaction or another configure in progress" };
         }
@@ -260,9 +272,19 @@ export function finishAcpSession(
               clearTimeout(timer);
             }
           };
-          return await liveConfigure({ configuration, sessionId: opened.sessionId, initialized: opened.initialized, response: opened.response, request, confirmOption });
+          try {
+            return await liveConfigure({ configuration, sessionId: opened.sessionId, initialized: opened.initialized, response: opened.response, currentConfig, request, confirmOption });
+          } catch (error) {
+            const beforeExit = kernel.unreachable();
+            if (beforeExit !== null) { return beforeExit; }
+            if (runtime.closed || (error instanceof Error && error.message === "ACP connection closed")) { await runtime.exited; }
+            const unavailable = kernel.unreachable();
+            if (unavailable !== null) { return unavailable; }
+            throw error;
+          }
         } finally {
           configuring = false;
+          queueMicrotask(() => { turns.drain(); });
         }
       }),
     };

@@ -30,6 +30,8 @@ export interface AcpLiveConfigureContext {
   readonly sessionId: string;
   readonly initialized: JsonRecord;
   readonly response: JsonRecord;
+  /** Latest native config snapshot observed for this session, including the opening response. */
+  readonly currentConfig: () => JsonRecord;
   /** Issue a bounded native request and record its response in the session stream. */
   readonly request: (method: string, params: JsonRecord) => Promise<JsonRecord>;
   /** Confirm a config option from the native response or a config_option_update push. */
@@ -119,6 +121,8 @@ export interface AcpSessionProfile extends AcpDerivedSessionHooks, AcpSteerReque
   }) => Promise<void>;
   /** Native between-turn model/effort control, exposed only when the profile can prove support at open. */
   readonly liveConfigure?: (context: AcpLiveConfigureContext) => Promise<Extract<ResponseBody, { readonly kind: "accepted" | "rejected" }>>;
+  /** Validate without touching the native session. Called before the busy gate. */
+  readonly validateLiveConfigure?: (configuration: SessionConfiguration) => Extract<ResponseBody, { readonly kind: "accepted" | "rejected" }> | null;
   /** Runtime-specific evidence gate for the live control. */
   readonly liveConfigureSupported?: (opened: OpenedAcpSession) => boolean;
   /** Return prompt-level extension fields for the runtime's native steer; absent when the runtime cannot steer, and then the session has no `steer`. Exclusive with `steerRequest` (steer-request.ts). */
