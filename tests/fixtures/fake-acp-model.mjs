@@ -4,6 +4,8 @@
 // when the requested model is not allowed; kimi keeps its own current id).
 // Reported in both upstream spellings: kimi's configOptions row and grok's
 // models.currentModelId.
+import { existsSync } from "node:fs";
+
 const EFFECTIVE_MODEL = "fixture-model-x";
 const MODEL_IDS = JSON.parse(process.env.FAKE_ACP_AGY_MODEL_MENU ?? '["fixture-model-x","requested-y"]');
 const EFFORT_MENUS = JSON.parse(process.env.FAKE_ACP_AGY_EFFORT_MENUS ?? "{}");
@@ -173,6 +175,18 @@ export function answerConfigRequest(message, wire, mode) {
     return;
   }
   if (outcome.pushedUpdate !== undefined && process.env.FAKE_ACP_OMIT_KIMI_PUSH !== "1") {
+    const releaseFile = process.env.FAKE_ACP_RELEASE_PUSH_FILE;
+    if (releaseFile !== undefined && releaseFile !== "") {
+      wire.result(message.id, outcome.response);
+      const timer = setInterval(() => {
+        if (existsSync(releaseFile) === true) {
+          clearInterval(timer);
+          wire.update(outcome.pushedUpdate);
+        }
+      }, 10);
+      timer.unref();
+      return;
+    }
     wire.update(outcome.pushedUpdate);
   }
   wire.result(message.id, outcome.response);
