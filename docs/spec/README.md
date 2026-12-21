@@ -42,6 +42,7 @@ usage *derivation* (cumulative/epoch/boundary views are consumer business).
 | [acp-shared-connection.md](acp-shared-connection.md) | Internal ACP pooled connection ownership, explicit routing, bounded cleanup and lifetime credential redaction; runtime admission remains separate, and no native runtime is admitted in the current release |
 | [manual-compaction.md](manual-compaction.md) | Native compaction controls, completion evidence, busy state and observation deadlines |
 | [goals.md](goals.md) | Native goal controls, session opt-in, observed snapshots and continuation boundaries |
+| [configure.md](configure.md) | Live between-turn model and effort changes (`Session.configure`), refusal boundaries and native read-back |
 | [record-stream.md](record-stream.md) | Why one stream with three record kinds? What exactly is an event, a request, a response? What does an event body carry? |
 | [attribution.md](attribution.md) | How do records self-attribute? Why is attribution a field, not a channel? How is usage exposed? |
 | [session-graph-and-cursor.md](session-graph-and-cursor.md) | What goes in the session graph, and how does resumable reading work? |
@@ -67,7 +68,7 @@ follow the TypeScript contracts.
 ## What the contract covers
 
 Implemented by every adapter (claude, codex, pi, pi-durable, bottega, grok, kimi,
-opencode, cursor, antigravity, qwen, qoder, codebuddy, dsh, factory, devin), pinned by the shared
+muse, opencode, cursor, antigravity, qwen, qoder, codebuddy, dsh, factory, devin), pinned by the shared
 behavior suite (`sea-trial/cases/session.ts`, which CI runs on the mock, the
 claude, codex, pi (SDK and RPC), pi-durable, bottega, qwen, kimi, grok, opencode (v1 and v2),
 codebuddy, dsh, factory and antigravity (pinned `agy`) aimock backends and the native
@@ -88,21 +89,29 @@ runtime page states which live checks are verified:
   native queue/start evidence can establish that input's actual start;
   the end is the runtime's own completion event;
 - the consumer face: `events()` delivers every reading as a flat `Event`
-  (an event body plus the record's envelope): native user messages, text,
-  reasoning, tool call start / progress / end, turn end, usage, model,
-  effort, compaction start / end, retry and tasks as the runtime says them,
+  (an event body plus the record's envelope): native user messages,
+  `turn_active`, `input_queued`, `input_handled`, `input_dropped`,
+  `session_linked`, `mcp_server_startup`, `goal_changed`, text, reasoning,
+  tool call start / input / progress / end, turn end, usage, model, effort,
+  `service_tier`, compaction start / end, retry, tasks and
+  `app_request_cancelled` as the runtime says them,
   plus `turn_started`, `input_withdrawn`, `control_rejected`, `app_request`,
   `app_answered`, `released` and `exited` read off request/response records; a
   pure projection (`eventsOf`) over the stream, never a second source of truth;
 - control as records: prompt / steer / queue / withdraw / abort / dispose
-  requests (and `compact`, `stop_task` and goal controls where a session has
+  requests (and `compact`, `stop_task`, `configure` and goal controls where a session has
   them) answered `accepted` / `rejected` (a rejection carries a typed `code` beside
   its prose `reason`); the `Session` returns those records read, as a
-  `ControlOutcome`; runtime→app requests recorded `toApp` and oar's
-  automatic answer as `answered`; the process exit as `exited`;
+  `ControlOutcome`; runtime->app requests recorded `toApp` and their reply
+  (oar's automatic reply, including `"decline"` / `nativePermissions: "inherit"`
+  denials, or the host's `Session.answerApproval` / `Session.answerQuestion`
+  reply) recorded as `answered`; the process exit as `exited`;
 - queries as folds: `model()`, `effort()`, `serviceTier()`, `usage()`,
-  `contextUsage()` and `status()` project over `records()` and return `{ value, seq }`, where
-  `seq` is the last record the fold consumed (or `-1` before any record);
+  `contextUsage()`, `status()`, `graph()` and `placement` fold incrementally
+  over every emitted record in the stream (preserving folded state when
+  `SessionOptions.retainedRecords` evicts older records from `records()`), and
+  the query methods return `{ value, seq }`, where `seq` is the last record the
+  fold consumed (or `-1` before any record);
   an active turn or accepted prompt waiting for its native start can reject a
   new prompt as `busy`. Pending prompt evidence survives unrelated turns;
   after their end, its visible phase returns to `running/waiting_model`;
@@ -127,7 +136,12 @@ runtime page states which live checks are verified:
 - external compaction as a new session whose first prompt carries the
   summary input; nothing links the new session to the prior one, and no
   session-graph edge is created
-  ([session-graph-and-cursor.md](session-graph-and-cursor.md)).
+  ([session-graph-and-cursor.md](session-graph-and-cursor.md));
+- optional session-independent `Runtime.dictation` (`sources`, `transcribe` in
+  [`contracts/dictation.ts`](../../packages/oar/src/contracts/dictation.ts),
+  implemented on DSH and supported from `0.3.0-rc.2`,
+  [DSH dictation](../runtimes/dsh.md#standalone-dictation)), returning a draft
+  transcript without opening a session.
 
 ## Open decisions
 

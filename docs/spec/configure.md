@@ -1,0 +1,82 @@
+# Live configuration
+
+`Session.configure?(configuration)` changes a running session's model and/or
+reasoning effort between turns without restarting its process. The member is
+present only where the runtime exposes a verified live setter; its absence is
+the capability (currently Codex app-server and Kimi ACP fallback).
+
+## Configuration
+
+```ts
+interface SessionConfiguration {
+  readonly model?: string;
+  readonly effort?: string | null;
+}
+```
+
+- Given fields apply together in one configure call; omitted fields stay
+  unchanged. `effort: null` asks the runtime to clear effort for a model that
+  takes none; a runtime that cannot clear an explicit effort override rejects
+  it `unsupported`.
+- A blank `model` or non-null `effort`, a value containing a NUL character, or
+  a configuration with neither field is rejected `unsupported` before anything
+  is sent.
+- The call is refused `busy` while a turn is active, queued input is pending,
+  an active goal is held, or a native compaction or another configure is in
+  progress. A change never mutates an input admitted before it; callers
+  re-apply settings after the boundary they want.
+- The call records a `configure` request (its `configuration` verbatim) and a
+  response: `accepted` or `rejected` with a typed `code` and prose `reason`.
+  Reachability refusals (`runtime_exited`, `disposed`, `session_released`)
+  come from the session kernel like every control.
+- The effect is never the request echoed: only the runtime's own `model` /
+  `effort` events change `Session.model()` and `Session.effort()`, and an
+  accepted response requires the runtime to confirm the selection it ran.
+
+## Codex mapping
+
+On Codex, `Session.configure` is present on `>= 0.133.0`; older or
+unreported versions omit the member. Codex sends
+`thread/settings/update { threadId, model?, effort? }` and confirms with the
+pushed `thread/settings/updated { threadId, threadSettings }` frame. OAR waits
+for that root push (bounded by `CODEX_SETTINGS_REPORT_MS`), checks
+`threadSettings.model` / `threadSettings.effort` against the requested
+configuration, and records the notification frame with its `model` /
+`effort` events before answering the configure request. A native RPC error or
+a mismatched report answers `rejected`: `runtime_refused`; a missing push
+within the bound answers `rejected`: `error`. `effort: null` is rejected
+`unsupported` because Codex treats `null` as omitted and cannot clear a
+thread's explicit effort override. When every requested field already matches
+the session's confirmed non-null root `model` / `effort` and Codex replies
+without a push, OAR answers `accepted` at once. A process exit or disposal
+while awaiting the push settles as `runtime_exited` or `disposed`. Persistent
+Codex threads reject `queue` as `busy` while `configure` is in flight;
+`ephemeral: true` Codex sessions hold `queue` inputs in the adapter queue and
+drain them after `configure` settles.
+
+Evidence: [Codex runtime page](../runtimes/codex.md#live-configuration),
+[unit](../../tests/codex/codex-configure.test.ts) and the
+[real app-server regression](../../sea-trial/vendor/codex-configure.vendor.test.ts).
+
+## Kimi ACP mapping
+
+`Session.configure` is present on Kimi's ACP fallback whenever the opening
+response reports a `model` `configOptions` selector (`id: "model"`). KAP uses
+a separate transport and omits `configure` in this release. A model change
+sends `session/set_model { sessionId, modelId }` and waits for the matching
+`config_option_update` push (or response read-back). An effort change checks
+that the active (or newly switched) model's `configOptions` expose `thinking`
+(`category: "thought_level"`) and offer the requested value before sending
+`session/set_config_option { sessionId, configId: "thinking", value }` and
+waiting for `config_option_update` or response read-back; a model with no
+`thinking` selector or an unoffered value rejects `runtime_refused`. When a
+combined `{ model, effort }` call changes the model and then fails its effort
+step, OAR restores the previous confirmed model (and previous effort when
+supported) before answering `rejected`: `runtime_refused`. `effort: null` is
+rejected `unsupported` because Kimi ACP exposes no verified cleared-effort
+value. Adapter-held `queue` inputs submitted while `configure` is in flight
+wait in the host queue and drain after `configure` settles.
+
+Evidence: [Kimi runtime page](../runtimes/kimi.md#models-instructions-and-context),
+[unit](../../tests/acp/acp-kimi-configure.test.ts) and the
+[real ACP regression](../../sea-trial/vendor/kimi-configure.vendor.test.ts).

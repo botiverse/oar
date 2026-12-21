@@ -4,9 +4,10 @@ import { manualCompaction } from "../../shared/manual-compaction.js";
 import { codexCompaction, codexCompactionBusy } from "./compaction.js";
 import { appendCleanupFailure } from "../../shared/executable/process-cleanup.js";
 import { codexGoalControl, confirmCodexGoals } from "./goal.js";
-/* oxlint-disable import/max-dependencies -- The adapter composes protocol, input and process-lifetime mechanisms. */
+/* oxlint-disable import/max-dependencies, eslint/max-lines -- The adapter composes protocol, input and process-lifetime mechanisms. */
 import { randomUUID } from "node:crypto";
 import type { ControlResult, InputOptions, PromptOptions, RequestRecord, ResponseBody, Session, StartSession } from "../../contracts/session.js";
+import type { SessionConfiguration } from "../../contracts/configure.js";
 import { createAbortFallback } from "../../shared/abort-fallback.js";
 import { acceptCodexSteer, codexUserInput, codexQueueRefusal } from "./input-delivery.js";
 import { inputImagesRefusal } from "../../shared/input-images.js";
@@ -23,7 +24,11 @@ import { foldCodexNotification, initialCodexProjection, type CodexProjectionStat
 import { prepareCodexOpenParams } from "./open-config.js";
 import { missingDirectoryError, nameThread, openThread, rpcControl, updateThreadEffort, type RpcControlPlan } from "./rpc-control.js";
 import { codexControlRefusal, codexVersion } from "./refusal.js";
+import { semverAtLeast } from "../../shared/semver.js";
 import { codexServerRequests } from "./runtime-requests.js";
+import { CODEX_CONFIGURE_SINCE, configureAlreadyConfirmed, configureConfirmation, configureCurrent, configureRequest } from "./configure.js";
+import { projectionsForKernel } from "../../shared/session-projections.js";
+import { codexApprovalTurnClosed, codexApprovalWithdrawn, createCodexApprovals } from "./approvals.js";
 import { createUserQuestions } from "../../shared/user-questions.js";
 import { CODEX_QUESTION_CONFIG, codexQuestionWithdrawn, codexUserQuestionRefusal, createCodexSecretQuestions } from "./user-questions.js";
 import { codexTurnProcesses, refuseSharedTurnProcesses } from "./turn-processes.js";
@@ -82,23 +87,30 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       projection: initialCodexProjection(threadId, openMethod),
     };
     const questions = options.userQuestions === "host" ? createUserQuestions(kernel) : undefined;
+    const approvals = options.approvals === "host" ? createCodexApprovals(kernel) : undefined;
     const secretQuestions = options.userQuestions === "host" ? createCodexSecretQuestions(credentials.add) : undefined;
     const tasks = codexTaskControl(kernel, client, () => state.projection.subagents);
     const realtime = createCodexRealtime(client, threadId, credentials.redactValue);
     const nativeBusy = (): boolean => state.active !== null || state.spontaneous;
     let ephemeralQueue: CodexEphemeralQueue | null = null;
     let compactOperation: ReturnType<typeof codexCompaction> | null = null;
+    let configuring = false;
+    // Persistent threads queue natively and may hold an active goal; ephemeral threads use the adapter queue.
+    const idleBusy = options.ephemeral === true
+      ? (): boolean => nativeBusy() || ephemeralQueue?.hasHeld() === true
+      : codexCompactionBusy(kernel, nativeBusy);
     const compaction = manualCompaction(kernel, {
-      busy: options.ephemeral === true ? (): boolean => nativeBusy() || ephemeralQueue?.hasHeld() === true : codexCompactionBusy(kernel, nativeBusy),
-      busyReason: "Codex manual compaction requires an idle session without an active goal or queued input",
+      busy: (): boolean => idleBusy() || configuring,
+      busyReason: "Codex manual compaction requires an idle session without an active goal, queued input or another configure",
       create: () => { compactOperation = codexCompaction(client, threadId); return compactOperation; },
       ...(options.ephemeral === true ? { released: (): void => { queueMicrotask(() => { ephemeralQueue?.drain(); }); } } : {}),
     });
-    const busy = (): boolean => nativeBusy() || compaction.busy();
+    const activityBusy = (): boolean => nativeBusy() || compaction.busy();
+    const busy = (): boolean => activityBusy() || configuring;
     const abortFallback = createAbortFallback(() => { client.kill(); });
     const turnProcesses = codexTurnProcesses(options, kernel, client);
-    // A resume's effort update in flight: codex's thread/settings/updated answers it.
-    let settingsWaiter: ((params: JsonRecord) => void) | null = null;
+    // A resume or configure waiting for codex's thread/settings/updated answer.
+    let settingsWaiter: ((params: JsonRecord | null) => void) | null = null;
     recordOpen = (): void => { kernel.frame({ type: openMethod, native: started, events: readback.events }); };
     // Drive the pure projection fold, applying its commands to the kernel; the
     // fold owns event translation, attribution and graph links; this owns the
@@ -109,7 +121,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       if (isRoot && method === "turn/started") {
         state.queuePausedAfterInterrupt = false;
         const startedTurn = asRecord(params.turn)?.id;
-        if (!busy()) {
+        if (!activityBusy()) {
           // A turn we did not prompt (a drained queue submission): adopt it.
           state.spontaneous = true;
         }
@@ -127,7 +139,11 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       const scrubbedParams = secretQuestions === undefined ? params : secretQuestions.scrubNotification(method, params);
       const { state: nextProjection, commands } = foldCodexNotification(state.projection, method, scrubbedParams);
       state.projection = nextProjection;
-      const withdrawn = codexQuestionWithdrawn(questions, method, scrubbedParams);
+      const withdrawn = [
+        ...codexQuestionWithdrawn(questions, method, scrubbedParams),
+        ...codexApprovalWithdrawn(approvals, method, scrubbedParams),
+        ...codexApprovalTurnClosed(approvals, method, scrubbedParams),
+      ];
       const links = newSessionLinks(kernel, commands.flatMap((command) => command.kind === "link" ? [command.edge] : []));
       for (const command of commands) {
         switch (command.kind) {
@@ -147,15 +163,19 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       if (isRoot && method === "thread/settings/updated") { settingsWaiter?.(params); }
       if (isRoot && method.startsWith("thread/realtime/")) { realtime.observe(method, scrubbedParams); }
     };
-    const onServerRequest = codexServerRequests(kernel, client, questions, secretQuestions);
+    const onServerRequest = codexServerRequests(kernel, client, questions, secretQuestions, approvals);
     // Registering flushes held frames in wire order around the open mark.
     client.handle({ onNotification, onServerRequest });
     client.onExit((code, reason) => {
       ephemeralQueue?.clear();
+      approvals?.clear();
       abortFallback.clear(); secretQuestions?.clear(); turnProcesses.exited(); realtime.exited(reason);
       // The exit is an outcome only oar observes: it answers our dispose when we caused it, and stands alone on crash.
       kernel.processExited(code, reason);
       state.active = null; state.spontaneous = false; state.codexTurnId = null;
+      const waiter = settingsWaiter;
+      settingsWaiter = null;
+      waiter?.(null);
     });
     if (readback.resumeEffort !== null) {
       // The resumed thread runs another level: set it on the loaded thread and
@@ -176,6 +196,73 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     await nameThread(client, threadId, codexThreadName(openMethod, options, started), (native) => { kernel.frame({ type: "thread/name/set/error", native, events: [] }); });
     /** Turn a plan builder into a Session control member. */
     const via = <Args extends unknown[]>(plan: (...args: Args) => RpcControlPlan) => async (...args: Args): Promise<ControlResult> => { const result = await rpcControl(kernel, client, plan(...args)); return result; };
+    const configureControl = async (configuration: SessionConfiguration): Promise<ControlResult> => {
+      const prepared = configureRequest(configuration);
+      const preBlocked = kernel.unreachable()
+        ?? ("refusal" in prepared ? { kind: "rejected", code: "unsupported", reason: prepared.refusal } as const : null)
+        ?? (busy() || idleBusy() || state.queuePausedAfterInterrupt
+          ? { kind: "rejected", code: "busy", reason: "Codex configure requires an idle session without a turn, queued input, goal, compaction or another configure in progress" } as const
+          : null);
+      if (preBlocked === null) { configuring = true; }
+      const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+      const postBlocked = preBlocked ?? kernel.unreachable();
+      if (postBlocked !== null || "refusal" in prepared) {
+        if (preBlocked === null) { configuring = false; }
+        const refusal = postBlocked ?? { kind: "rejected", code: "unsupported", reason: "refusal" in prepared ? prepared.refusal : "unsupported" };
+        return { request: issued, response: kernel.respond(issued.id, refusal) };
+      }
+      const { promise: reported, resolve } = Promise.withResolvers<JsonRecord | null>();
+      const answered: { pushed: JsonRecord | null } = { pushed: null };
+      const receive = (params: JsonRecord | null): void => {
+        if (params !== null) { answered.pushed = params; }
+        resolve(params);
+      };
+      settingsWaiter = receive;
+      const timer = setTimeout(() => { resolve(null); }, CODEX_SETTINGS_REPORT_MS);
+      const settleDecision = async (): Promise<ResponseBody> => {
+        let reply: JsonRecord = {};
+        try {
+          reply = await client.request("thread/settings/update", prepared.params(threadId));
+        } catch (error) {
+          const unavailable = kernel.unreachable();
+          if (unavailable !== null) { return unavailable; }
+          const message = error instanceof Error ? error.message : String(error);
+          const cause = asRecord(error instanceof Error ? error.cause : undefined);
+          const native = cause?.method === "thread/settings/update" ? asRecord(cause.native) : null;
+          return codexControlRefusal(message, native ?? undefined);
+        }
+        // Codex suppresses the push when the thread already runs the requested selection.
+        const kernelProjections = projectionsForKernel(kernel);
+        const currentSelection = kernelProjections === undefined
+          ? configureCurrent(kernel.records(), kernel.sessionId)
+          : { model: kernelProjections.model().value, effort: kernelProjections.effort().value };
+        if (answered.pushed === null && configureAlreadyConfirmed(configuration, currentSelection)) {
+          return { kind: "accepted", native: reply };
+        }
+        const confirmed = await reported;
+        if (confirmed === null) {
+          return kernel.unreachable() ?? { kind: "rejected", code: "error", reason: `codex reported no thread/settings/updated within ${String(CODEX_SETTINGS_REPORT_MS)} ms, so configure cannot be confirmed` };
+        }
+        const mismatch = configureConfirmation(configuration, confirmed);
+        return mismatch === null ? { kind: "accepted", native: reply } : { kind: "rejected", code: "runtime_refused", reason: mismatch };
+      };
+      try {
+        const decided = await settleDecision();
+        clearTimeout(timer);
+        if (settingsWaiter === receive) { settingsWaiter = null; }
+        configuring = false;
+        const response = kernel.respond(issued.id, decided);
+        ephemeralQueue?.drain();
+        return { request: issued, response };
+      } catch (error) {
+        clearTimeout(timer);
+        if (settingsWaiter === receive) { settingsWaiter = null; }
+        configuring = false;
+        const response = kernel.respond(issued.id, { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) });
+        ephemeralQueue?.drain();
+        return { request: issued, response };
+      }
+    };
     const capabilities = { queue: { durable: options.ephemeral !== true }, attribution: "nested", images: true } as const;
     const failPrompt = (decision: ResponseBody, internal?: { readonly allowHeld?: boolean; readonly wireInputId?: string | undefined }): ResponseBody => {
       const request = state.active;
@@ -226,7 +313,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     };
     const queuePlan = (input: string, inputOptions?: InputOptions): RpcControlPlan => ({
       body: { kind: "queue", input, ...inputOptions },
-      gate: () => codexQueueRefusal({ compacting: compaction.busy(), interrupted: state.queuePausedAfterInterrupt, hasSchema: options.outputSchema !== undefined, images: inputOptions?.images }),
+      gate: () => codexQueueRefusal({ compacting: compaction.busy(), configuring, interrupted: state.queuePausedAfterInterrupt, hasSchema: options.outputSchema !== undefined, images: inputOptions?.images }),
       method: "thread/queue/add",
       params: () => ({ threadId, input: codexUserInput(input, inputOptions?.images), clientUserMessageId: inputOptions?.inputId ?? randomUUID() }),
       onReply: (reply) => ({ kind: "accepted", native: reply }),
@@ -270,7 +357,9 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       ...(ephemeralQueue === null ? {} : { withdraw: ephemeralQueue.withdraw }),
       abort: via(turnProcesses.aborting(abortPlan)),
       stopTask: tasks.stop,
+      ...(version !== null && semverAtLeast(version, CODEX_CONFIGURE_SINCE) ? { configure: configureControl } : {}),
       ...(questions === undefined ? {} : { answerQuestion: questions.answer }),
+      ...(approvals === undefined ? {} : { answerApproval: approvals.answer }),
       rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),
       records: () => kernel.records(),
       graph: () => kernel.graph(),
@@ -278,6 +367,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       dispose: async () => {
         await kernel.dispose(async () => {
           ephemeralQueue?.clear();
+          approvals?.clear();
           const realtimeActive = realtime.active();
           realtime.exited("session disposed");
           // Idle app-server exits on stdin EOF; active turns or realtime calls stop immediately so codex releases sqlite locks.

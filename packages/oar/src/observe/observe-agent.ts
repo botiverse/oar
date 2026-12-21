@@ -1,4 +1,5 @@
 import type { Session } from "../contracts/session.js";
+import { projectionsForRecords } from "../shared/session-projections.js";
 import { initialStatus, reduceStatus, stallOf, statusValue, type AgentStatus } from "./agent-status.js";
 
 /**
@@ -32,7 +33,8 @@ export interface AgentObserver {
 export function observeAgent(session: Session, options: ObserveAgentOptions): AgentObserver {
   const now = options.now ?? ((): number => Date.now());
   const listeners = new Set<(view: AgentView) => void>();
-  let status = initialStatus;
+  const checkpoint = projectionsForRecords(session.records(), session.id)?.statusCheckpoint();
+  let status = checkpoint?.state ?? initialStatus;
   let lastStalled = false;
 
   const view = (): AgentView => ({ status: statusValue(status), stall: stallOf(status, now(), options.stallAfterMs) });
@@ -54,7 +56,7 @@ export function observeAgent(session: Session, options: ObserveAgentOptions): Ag
     if (!replaying) {
       push();
     }
-  }, { sessionId: session.id, afterSeq: -1 });
+  }, { sessionId: session.id, afterSeq: checkpoint?.seq ?? -1 });
   replaying = false;
   lastStalled = view().stall !== null;
   const ticker = setInterval(() => {

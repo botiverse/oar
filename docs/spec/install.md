@@ -36,9 +36,12 @@ installer behaved when run.
   installer exited with. An installer that puts the binary where the probe
   does not look is a probe to fix, so the probes also look where the
   installers put them (claude's `~/.local/bin`, codex's `~/.local/bin`, grok's
-  `~/.grok/bin`, kimi's `~/.kimi-code/bin`, opencode's `~/.opencode/bin`,
-  antigravity's `~/.local/bin/agy`, factory's `~/.local/bin/droid`, devin's
-  `~/.local/bin/devin`, standalone `pi`'s `~/.local/bin/pi`, `<agentDir>/bin`, and `<agentDir>/install`),
+  `~/.grok/bin`, kimi's `~/.kimi-code/bin`, muse's `$MUSE_INSTALL_DIR/muse`,
+  `~/.local/bin/muse`, and Windows `%LOCALAPPDATA%\Programs\muse`, opencode's
+  `~/.opencode/bin`, qwen's `$QWEN_INSTALL_BIN_DIR/qwen` / `~/.local/bin/qwen`,
+  qoder's `~/.local/bin/qodercli`, antigravity's `~/.local/bin/agy`, factory's
+  `~/.local/bin/droid`, devin's `~/.local/bin/devin`, standalone `pi`'s
+  `~/.local/bin/pi`, `<agentDir>/bin`, and `<agentDir>/install`),
   which a GUI or service process's PATH can miss. The npm-packaged runtimes
   (Bottega, CodeBuddy, DSH, standalone `pi`, and community Dim and MiniMax Code)
   also check OAR's user-space managed npm directory (`<oarData>/npm`) and query
@@ -92,7 +95,7 @@ the memory too. Not remembered: version-manager shims (a `shims` directory,
 Volta's `bin` directory, or a resolved `volta-shim`, `mise`, `rtx` or `asdf`
 binary), whose file stays the same while the tool behind it changes; a
 `not_found` result; a failed readiness check or a missing version; and probes
-with a custom version reader (devin, antigravity). Two cases can report a
+with a custom version reader (devin, antigravity, muse's `readMuseVersion`). Two cases can report a
 stale version: a launcher that is neither recognized nor rewritten on upgrade
 (an `OAR_*_BIN` pointing at a wrapper script, an editable `pip install -e`)
 until the host restarts or calls `install()`/`upgrade()`; and kimi's staged
@@ -191,7 +194,7 @@ reason carries neither.
 | requires_gui | The vendor installs the runtime only from inside an app. No built-in runtime returns it. |
 | missing_tool | A required program (`curl`, `bash`, `sh`, or `npm`/`node (<range>)` when user-space Node bootstrapping is unavailable, for example without `tar`/PowerShell or on musl Linux) is not on PATH; `detail` names it. `steps` and `source` carry the vendor's command, for the person to run once the tool is installed. |
 | location_unknown | OAR cannot determine where the installer would write. `detail` gives the failure category without native output; `steps` and `source` carry the vendor's command, for the person to run after checking the installer's location configuration. This does not establish missing tools or insufficient rights. |
-| configuration | An existing executable or pinned location needs manual adjustment before the installer can provide a usable runtime (antigravity: an existing `agy` OAR cannot use, which the installer would not replace, or an `OAR_ANTIGRAVITY_BIN` override naming a missing or unusable CLI; devin: a regular file at `~/.local/bin/devin`, which its installer refuses to overwrite, an existing `devin` OAR cannot use, or an `OAR_DEVIN_BIN` override naming a missing or unusable CLI). No installer or download starts; `detail` explains what to update or correct. |
+| configuration | An existing executable or pinned location needs manual adjustment before the installer can provide a usable runtime (antigravity: an existing `agy` OAR cannot use, which the installer would not replace, or an `OAR_ANTIGRAVITY_BIN` override naming a missing or unusable CLI; devin: a regular file at `~/.local/bin/devin`, which its installer refuses to overwrite, an existing `devin` OAR cannot use, or an `OAR_DEVIN_BIN` override naming a missing or unusable CLI; muse: an existing `muse` OAR cannot use that the installer would not replace, or an `OAR_MUSE_BIN` override naming a missing or unusable CLI; standalone `pi`: an existing `unsupported` installation such as `dependency_missing` or a copy npm would not replace). No installer or download starts; `detail` explains what to update or correct. |
 | bundled | Nothing to install: the runtime comes with the package that carries it. No built-in runtime returns it, since bundled ones have no `install` at all. |
 | line_required | The runtime has `installLines` and no `line` was given; `detail` lists them. |
 | unknown_line | `line` is not one of the runtime's `installLines`. |
@@ -234,5 +237,5 @@ Grok links itself into `~/.local/bin` or `/usr/local/bin` when one is on
 PATH and writable; kimi renames an older Python `kimi-cli` it finds first on
 PATH to `kimi-legacy`.
 
-With an `OAR_<RUNTIME>_BIN` variable set to a non-empty value, the probe looks only there, so an
+With an `OAR_<RUNTIME>_BIN` variable set to a non-empty value, the probe looks only there: for `antigravity`, `devin` and `muse`, an override naming a missing or unusable CLI returns `unsupported` (`reason: "configuration"`) before running any installer; on other runtimes, an
 install elsewhere ends `failed`.

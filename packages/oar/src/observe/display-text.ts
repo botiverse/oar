@@ -40,6 +40,7 @@ function actionLabel(action: ControlAction): string {
     case "goal_set": return "Set goal";
     case "goal_read": return "Read goal";
     case "goal_clear": return "Clear goal";
+    case "configure": return "Configure";
     default: return unreachable(action);
   }
 }

@@ -70,7 +70,7 @@ subject of [foundations.md](foundations.md).
     tell you this; only conformance tests against real behavior pin it down
     (see [`../../experiments/README.md`](../../experiments/README.md)).
 13. **Cancellation and steering.** Abort, steer and queue differ per
-    runtime: claude, codex, pi, pi-durable, antigravity, factory, morph, dsh
+    runtime: claude, codex, muse, pi, pi-durable, antigravity, factory, morph, dsh
     (when its bridge exposes `steer`), opencode v1 (and v2 when `_meta.steering`
     is advertised) and grok (`_x.ai/interject`) absorb a steer at a step
     boundary; cursor moves foreground shell commands to background or queues

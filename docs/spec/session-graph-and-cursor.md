@@ -6,7 +6,7 @@
 
 ## The session graph holds true sessions only
 
-Derived sessions (grok, codex, OpenCode v2 and DSH children) form
+Derived sessions (grok, codex, OpenCode v2, DSH and Muse children) form
 parent/child structure; without an explicit graph, consumers cannot answer
 "where did sess-B come from".
 
@@ -32,6 +32,11 @@ information is not stored twice.
   names the same child.
 - dsh: the parent's durable `subagent/catalog` names the child session
   (`childId`) ([DSH mapping](../runtimes/dsh.md)).
+- muse (MSP): notifications for other session ids (or
+  `subagentOrigin.childSessionId`) are child-session records; `item/started`,
+  `item/updated` or `item/completed` (`kind: "subagent"`) naming
+  `childSessionId` (or `subagentOrigin.childSessionId`) adds the parent-to-child
+  `tool_call` edge ([MSP mapping](../runtimes/muse.md)).
 - claude: `parent_tool_use_id` is agent parent/child and produces no new
   session; carried by `agentPath`, not in the graph. [sym]
 - cursor: a subagent's updates arrive inside the parent's `task` call and
@@ -66,7 +71,8 @@ fold a child node's records into the root
 The native frame establishing a pair carries
 `session_linked { parent, child, via: "tool_call" }` in its events. Codex
 collaboration items, ACP lineage notifications, OpenCode v2 child
-attribution and DSH `subagent/catalog` use this same event; the original native payload stays on that
+attribution, DSH `subagent/catalog` and Muse `subagent` items /
+`subagentOrigin.childSessionId` use this same event; the original native payload stays on that
 frame. Each edge is emitted once per stream, on the first frame naming
 that parent/child pair. Later frames retain their native payload and other
 events but do not repeat the edge. A resume opens a fresh stream, so its
@@ -82,9 +88,9 @@ alone establishes only a node; it never implies that the root spawned it.
 Repeated links, self-links, and links that would create a cycle add no edge.
 When folding raw records incrementally, seed the view with
 `initialSessionView(session.id)`. A child can have an empty agent path.
-`observeSessionView` knows the root from the open session. For a complete
-offline stream, `viewOf` checks opening records, prompts and recorded lineage.
-For cross-session slices, pass the host’s root ID; `viewOf` accepts it as its third argument. A supplied root stays authoritative. Without it, the first envelope gives a provisional root that later opening, prompt or lineage evidence can correct.
+The internal `observeSessionView` helper knows the root from the open session. For a complete
+offline stream, the internal `viewOf` helper checks opening records, prompts and recorded lineage.
+For cross-session slices, pass the host's root ID; the internal `viewOf` helper accepts it as its third argument. A supplied root stays authoritative. Without it, the first envelope gives a provisional root that later opening, prompt or lineage evidence can correct.
 
 An empty log has an empty graph. `Session.graph()` retains the result of
 this same fold, updated as each record is appended, so querying it does not
@@ -122,9 +128,13 @@ it for positioning.
 **Semantics: sequence determinism within a stream.** The total order of a
 stream is uniquely determined by `seq`; identity and positioning rest on
 `seq` alone, and `receivedAt` is observation metadata. While the adapter
-process lives, a cursor continues in memory without loss or duplication; with
-[`retainedBytes`](record-stream.md#bounding-retained-records), frames replayed
-past the limit arrive marked `elided`. After the process dies, the replay source is the host's own persisted log of
+process lives, a cursor within the retained window continues in memory without
+loss or duplication; with
+[`retainedBytes` and `retainedRecords`](record-stream.md#bounding-retained-records),
+frames replayed past `retainedBytes` arrive marked `elided`, and a cursor whose
+`afterSeq` predates `retainedRecords` eviction replays from the earliest
+retained record (`records()[0]?.seq`, where `first.seq > cursor.afterSeq + 1`
+marks the dropped prefix). After the process dies, the replay source is the host's own persisted log of
 those records, never the runtime's history: native storage is not isomorphic
 to the wire and cannot reproduce it, so a rebuild from it is not implemented
 and was refused as a readback
@@ -152,7 +162,7 @@ interface Cursor { sessionId: string; afterSeq: number; }
 // throws. Pinned by sea-trial `session.cursor-replays-without-loss-or-duplication`.
 ```
 
-With no cursor, `observeConversation` and `observeSessionView` fold the
+With no cursor, the internal `observeConversation` and `observeSessionView` helpers fold the
 retained records and immediately deliver the current state once. An empty log
 produces its first state when the first record arrives. Both observers then
 deliver one state per new record. An explicit cursor delivers a state for
@@ -162,9 +172,11 @@ A cursor has no per-agent filter: for a single-agent view, resume the whole
 stream and filter client-side by `agentPath`
 ([decision](../design/decisions.md#a-per-agent-cursor-filter-2026-09-03)).
 
-**Scope of the cursor.** The kernel retains every record for the lifetime
-of the adapter process, so a reconnecting subscriber misses nothing and
-repeats nothing. `SessionOptions.resume` opens a fresh stream at `seq` 0 on
+**Scope of the cursor.** Without `retainedRecords`, the kernel retains every
+record for the lifetime of the adapter process, so a reconnecting subscriber
+misses nothing and repeats nothing; with `retainedRecords`, in-memory cursor
+replay covers the retained suffix (plus any pinned root `exited` or `released`
+response). `SessionOptions.resume` opens a fresh stream at `seq` 0 on
 the runtime-native conversation; each [runtime page](../runtimes/README.md)
 records what its native replay surface offers.
 

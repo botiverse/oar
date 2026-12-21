@@ -58,7 +58,7 @@ stays pure, replayable from a recorded log, and testable without a DOM.
 | `tool_call_started` / `input_delta` / `input` / `progress` / `ended` | one tool part per lane and call id, settled where its start landed even after the turn ended; an end without a start still renders. Input or an end that arrives before its start leaves a placeholder (`tool: "?"`) that the start names in place, keeping what it gathered (DSH streams a call's arguments before its durable `tool/call`), so a call never renders twice; a complete start input replaces the fragments. `tool_call_input_delta` appends raw text to `input` and sets `inputPartial: true`; no partial JSON parsing. `tool_call_input` replaces the whole input and removes the flag, leaving its result state alone. An interrupted call may retain partial input. The end copies `content`, `fileChanges` and `exitCode` as the runtime reported them (absent when it reported none, never derived from `result` or output; a non-zero code leaves `result` alone). `startedAt` / `endedAt` are the `receivedAt` of the start and end records (epoch ms): when OAR observed them, not a time the runtime reported, and only those it saw (a running call has no `endedAt`; an end without a start has no `startedAt`), as `tasksOf` does |
 | `turn_ended` of the root agent in the root session | seals the turn segment and stamps its outcome and `forkAnchor` (the turn's `SessionOptions.fork.through`); unresolved root tools in this turn become `ended`. A child agent's or session's end is a notice and never closes the root turn |
 | `compaction_started` / `ended`, `retry` | notice parts in the current turn or outside-turn activity |
-| `app_request` / `app_answered` / `app_request_cancelled` | a `pendingRequests` entry and an actionable part carrying the native body, then settled: answered, or `cancelled` when the runtime withdrew it; the exit empties `pendingRequests`. `appRequestKind(type, body)` tells an approval, a question and a call the adapter serves itself apart (`unknown` otherwise); `appRequestText(type, body)` gives the words of the ask. With `SessionOptions.userQuestions: "host"` a question stays pending: draw it from `userQuestionOf(type, body)` and settle it with `session.answerQuestion(requestId, answer)`, offered only where that member exists |
+| `app_request` / `app_answered` / `app_request_cancelled` | a `pendingRequests` entry and an actionable part carrying the native body, then settled: answered, or `cancelled` when the runtime withdrew it; the exit empties `pendingRequests`. `appRequestKind(type, body)` tells an approval, a question and a call the adapter serves itself apart (`unknown` otherwise); `appRequestText(type, body)` gives the words of the ask. With `SessionOptions.userQuestions: "host"` a question stays pending: draw it from `userQuestionOf(type, body)` and settle it with `session.answerQuestion(requestId, answer)`, offered only where that member exists. With `SessionOptions.approvals: "host"` an approval stays pending: draw it from `approvalOf(type, body)` and settle it with `session.answerApproval(requestId, decision)`, offered only where that member exists (`"decline"` denies permission-gated actions without saving a grant and omits `answerApproval`) |
 | `control_rejected` | a rejected prompt removes its empty turn; a rejected steer, queue or abort adds a notice, as does a refused withdraw of an input the view never held |
 | root `exited` | `exited` set and a notice; the record fold closes the running turn as `aborted` after its accepted abort or dispose request, otherwise `failed: runtime_exited`. Flat events alone lack stop acceptance, so do not assign a turn outcome. Both paths mark unresolved root tools, including outside-turn activity, `ended`. Child exits are lane notices only |
 | `user_message` | folds into the input's observations, never a second bubble. The first echo of a waiting steer or queue moves it from `pendingInputs` into `messages` there and seals the open segment: the input sits where the runtime took it, so replies to earlier input come before it. An unechoed input stays pending; neither a turn end nor text matching places it |
@@ -105,8 +105,9 @@ held by OAR can be withdrawn, edited or sent now (Commands).
 | edit a queued input | `withdraw`, then `queue` with the same `inputId` | only after an accepted withdraw; the input waits again from its new request |
 | send a queued input now | `withdraw`, then `deliver` with the same `inputId` and `{ when: "interrupt", maxWaitMs }` | only after an accepted withdraw; prompts when idle or steers when available. Without steer, takes all held inputs back, interrupts at a bounded root-tool boundary and sends one merged prompt. Retain every id in `undeliveredInputIds` returned on failure; choosing to interrupt is host policy |
 | cancel | `abort` | acceptance says the stop was taken over; the outcome arrives at `turn_ended` or process exit |
-| answer an agent question | `answerQuestion(requestId, answer)` | with `SessionOptions.userQuestions: "host"`, present only when the runtime supports it (Claude `>= 2.1.274`, Codex `>= 0.107.0`); `appRequestKind(type, body)` separates questions from approvals |
-| answer a runtime approval | open, see below | |
+| answer an agent question | `answerQuestion(requestId, answer)` | with `SessionOptions.userQuestions: "host"`, present only when the runtime supports it (Claude `>= 2.1.274`, Codex `>= 0.107.0`, Muse Code); `appRequestKind(type, body)` separates questions from approvals |
+| answer a runtime approval | `answerApproval(requestId, decision)` | with `SessionOptions.approvals: "host"`, present only when the runtime supports it ([matrix](../spec/runtime-matrix.md#host-approvals)); `approvalOf(type, body)` reads the prompt and native options |
+| change model or effort between turns | `configure({ model?, effort? })` | while idle between turns, present only where verified ([contract](../spec/configure.md)) |
 | dispose | `dispose` | lifecycle, not a chat command |
 
 ## What this position refuses
@@ -127,25 +128,12 @@ held by OAR can be withdrawn, edited or sent now (Commands).
 
 ## Open questions
 
-1. **Answering runtime approval requests.** `Session.answerQuestion` handles
-   agent questions when opened with `SessionOptions.userQuestions: "host"`,
-   while `Session` still has no general approval `answer(requestId)`.
-   Answering depends on the adapter: some automatically allow permission
-   requests; Claude normally starts with permission bypass, automatically
-   declines unattended MCP `elicitation` requests with `{ action: "decline" }`,
-   and records any other incoming `toApp` request (such as `can_use_tool`)
-   without answering it. Hosts can explicitly select
-   noninteractive native modes for Claude; remaining approvals are denied
-   locally, not presented as unanswered host requests. A UI that wants human
-   approval needs explicit request ownership, an answer call and an opt-out
-   wherever an adapter currently answers automatically. See the
-   [Claude permission investigation](../../experiments/claude-permissions/README.md).
-2. **Long-lived streams over HTTP.** `AssistantTransport` assumes a command
+1. **Long-lived streams over HTTP.** `AssistantTransport` assumes a command
    opens a run whose stream then closes, while OAR sessions stream
    continuously (queued input runs later, runtimes start turns on their own).
    In-process and IPC clients are unaffected; an HTTP shape waits on
    `oar serve` ([roadmap](roadmap.md) item 5).
-3. **Display under weak attribution.** With the `opaque` or `none` tier the
+2. **Display under weak attribution.** With the `opaque` or `none` tier the
    view shows one lane. That is correct by construction; richness degrades
    with the tier instead of being uniform.
 

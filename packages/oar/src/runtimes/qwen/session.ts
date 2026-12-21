@@ -2,17 +2,20 @@
 import { appendCleanupFailure, cleanupFailureReason } from "../../shared/executable/process-cleanup.js";
 import { randomUUID } from "node:crypto";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
-import type { McpServer, RuntimeEventBody, StartSession } from "../../contracts/session.js";
+import type { McpServer, RuntimeEventBody, SessionOptions, StartSession } from "../../contracts/session.js";
 import { withSessionCredentials } from "../../shared/session-credentials.js";
 import { checkMcpServerNames, isHttpMcpServer } from "../../shared/mcp-servers.js";
 import { semverBelow } from "../../shared/semver.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { streamJsonSession } from "../../shared/stream-json/session.js";
+import { refuseSessionOptions } from "../../shared/session-options.js";
 import { closeLineProcess } from "../../shared/executable/close.js";
 import { qwenContextReadback } from "./context-usage.js";
 import { launchQwen } from "./launch.js";
-import { qwenControl, qwenPermissionResponse } from "./control.js";
+import { qwenControl, qwenPermissionDenial, qwenPermissionResponse } from "./control.js";
+import { qwenApprovalRefusal, qwenNativeMemoryRefusal, qwenRefusedSessionOptions } from "./options.js";
 import { initialQwenProjection, qwenProjectionProfile } from "./projection.js";
+import { createStreamJsonApprovals } from "../../shared/stream-json/approvals.js";
 
 /** Qwen's initialize is the in-memory SDK configuration channel, not its persistent mcp add command. */
 export function qwenMcpConfig(servers: readonly McpServer[]): JsonRecord {
@@ -32,8 +35,15 @@ export function qwenEffort(answer: JsonRecord, requested?: string): readonly Run
   return status?.applied === true && status.override === null && typeof status.effort === "string" ? [{ kind: "effort", effort: status.effort }] : [];
 }
 
+function qwenAppRequestResponse(approvals: SessionOptions["approvals"]): ((type: string, requestId: string, request: JsonRecord) => JsonRecord | null) | undefined {
+  if (approvals === "decline") { return (type, requestId) => type === "can_use_tool" ? qwenPermissionDenial(requestId) : null; }
+  if (approvals === undefined) { return (type, requestId, request) => type === "can_use_tool" ? qwenPermissionResponse(requestId, request) : null; }
+  return undefined;
+}
+
 export const qwenSession: StartSession = withSessionCredentials(async (installation, options, credentials) => {
   if (installation.via !== "executable") { throw new Error("The Qwen session adapter needs an executable installation"); }
+  refuseSessionOptions({ ...qwenRefusedSessionOptions, ...qwenNativeMemoryRefusal(installation.version), ...qwenApprovalRefusal(installation.version) }, options);
   const sessionId = options.resume ?? randomUUID();
   const servers = options.mcpServers ?? [];
   const mcpServers = qwenMcpConfig(servers);
@@ -43,6 +53,7 @@ export const qwenSession: StartSession = withSessionCredentials(async (installat
   const child = await launchQwen(installation.command, sessionId, options, installation.version);
   const control = qwenControl(child, undefined, credentials.redact);
   const context = qwenContextReadback(child);
+  const appRequestResponse = qwenAppRequestResponse(options.approvals);
   let canReadContext = false;
   try {
     return await streamJsonSession(child, sessionId, credentials, {
@@ -56,6 +67,7 @@ export const qwenSession: StartSession = withSessionCredentials(async (installat
         message: { role: "user", content: [{ type: "text", text }] } })}\n`,
       consume: (message) => control.consume(message) || context.consume(message),
       beforeRootResult: (kernel, state): Promise<void> | void => canReadContext && !state.abortRequested ? context.query(kernel) : undefined,
+      ...(options.approvals === "host" ? { createApprovals: createStreamJsonApprovals("Qwen") } : {}),
       open: async (projection) => {
         // FIRST stdin frame must be initialize; a user frame first disables the control dispatcher.
         const answer = await control.request({ subtype: "initialize", mcpServers, ...(options.effort === undefined ? {} : { effort: options.effort }) }).catch((error: unknown) => {
@@ -69,7 +81,7 @@ export const qwenSession: StartSession = withSessionCredentials(async (installat
         projection.report({ type: "control_response", native: answer, events });
       },
       exited: () => { control.end(); context.end(); }, disposing: () => { control.end(); context.end("disposed"); },
-      appRequestResponse: (type, id, request) => type === "can_use_tool" ? qwenPermissionResponse(id, request) : null,
+      ...(appRequestResponse === undefined ? {} : { appRequestResponse }),
       close: async (active) => { if (active) { child.kill(); await child.exited; } else { await closeLineProcess(child); } },
     });
   } catch (error) { await closeLineProcess(child); throw appendCleanupFailure(error, cleanupFailureReason(child.diagnostics().cleanup)); }

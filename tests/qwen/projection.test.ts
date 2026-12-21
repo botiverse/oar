@@ -53,6 +53,15 @@ test("MCP HTTP uses httpUrl; launch arguments cannot change OAR's protocol or id
   }
 });
 
+test("explicit Qwen approvals reject launch arguments that bypass native confirmation", () => {
+  for (const approvals of ["host", "decline"] as const) {
+    for (const flag of ["--allowed-tools", "--allowed-tools=mcp__echo__echo", "--allowedTools=mcp__echo__echo"]) {
+      expect(() => { checkQwenLaunchArgs([flag], approvals); }).toThrow(/launchArgs/u);
+    }
+  }
+  expect(() => { checkQwenLaunchArgs(["--allowed-tools=mcp__echo__echo"]); }).not.toThrow();
+});
+
 
 test("runtime tool-result and reminder frames preserve native data without inventing host input", () => {
   const tool = { type: "tool_result", tool_use_id: "native-echo", is_error: false, content: "echo:native-probe via=stdio token=none" };

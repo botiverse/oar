@@ -1,4 +1,5 @@
-/* oxlint-disable import/max-dependencies -- The session adapter composes MSP transport, projection, controls, and lifetime. */
+/* oxlint-disable import/max-dependencies, max-lines -- The session adapter composes MSP transport, projection, controls, and lifetime. */
+import type { ApprovalDecision, AnswerApprovalOutcome } from "../../contracts/approvals.js";
 import type {
   ControlResult,
   InputImage,
@@ -117,15 +118,52 @@ export const museSession: StartSession = withSessionCredentials(async (installat
     });
     const busy = (): boolean => nativeBusy() || compaction.busy();
     const abortFallback = createAbortFallback(() => { client.kill(); });
-    const approvals = createMuseApprovals(client, sessionId, options.nativePermissions === "inherit", () => abortFallback.arm());
+    const approvals = createMuseApprovals(client, sessionId, options.nativePermissions === "inherit" || options.approvals === "decline", () => abortFallback.arm(), {
+      host: options.approvals === "host",
+      answered: (requestId, native, requestParams) => {
+        const origin = asRecord(requestParams.subagentOrigin);
+        const childSessionId = typeof origin?.childSessionId === "string" && origin.childSessionId.trim() !== ""
+          && origin.childSessionId !== sessionId ? origin.childSessionId : undefined;
+        return kernel.respond(requestId, { kind: "answered", native }, childSessionId === undefined ? undefined : { sessionId: childSessionId });
+      },
+      cancelled: (requestId, native) => {
+        const origin = asRecord(native.subagentOrigin);
+        const childSessionId = typeof origin?.childSessionId === "string" && origin.childSessionId.trim() !== ""
+          && origin.childSessionId !== sessionId ? origin.childSessionId : undefined;
+        const links = childSessionId === undefined ? [] : newSessionLinks(kernel, [{ parent: sessionId, child: childSessionId, via: "tool_call" }]);
+        kernel.frame({ type: "oar/approval_withdrawn", native, events: [{ kind: "app_request_cancelled", requestId }, ...links] }, childSessionId === undefined ? undefined : { sessionId: childSessionId });
+      },
+    });
+
+    const answerApproval = async (requestId: string, decision: ApprovalDecision): Promise<AnswerApprovalOutcome> => {
+      const unreachable = kernel.unreachable();
+      if (unreachable !== null) {
+        approvals.clear();
+        return { kind: "rejected", requestId, code: unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", reason: unreachable.reason };
+      }
+      const result = await approvals.answerHost(requestId, decision);
+      if (result.kind === "rejected") {
+        const blocked = kernel.unreachable();
+        const code = blocked?.code === "disposed"
+          ? "disposed"
+          : (blocked?.code === "runtime_exited" ? "runtime_exited" : (result.code ?? "error"));
+        return { kind: "rejected", requestId, code, reason: blocked?.reason ?? result.reason ?? "Muse refused the approval decision" };
+      }
+      const response = result.response ?? kernel.respond(requestId, { kind: "answered", native: result.native });
+      return { kind: "answered", requestId, seq: response.seq, response };
+    };
 
     recordOpen = (): void => {
       kernel.frame({ type: openMethod, native: started, events: readback.events });
     };
 
     const onNotification = (method: string, params: JsonRecord): void => {
-      const targetSessionId = typeof params.sessionId === "string" ? params.sessionId : sessionId;
+      const origin = asRecord(params.subagentOrigin);
+      const childSessionId = typeof origin?.childSessionId === "string" && origin.childSessionId.trim() !== ""
+        && origin.childSessionId !== sessionId ? origin.childSessionId : undefined;
+      const targetSessionId = childSessionId ?? (typeof params.sessionId === "string" ? params.sessionId : sessionId);
       const isRoot = targetSessionId === sessionId;
+      const cancelledApprovalRequests = method === "approval/resolved" ? approvals.resolved(params) : [];
 
       if (isRoot && (method === "turn/started" || method === "turn/unqueued")) {
         const turnId = typeof params.turnId === "string" ? params.turnId : null;
@@ -137,15 +175,14 @@ export const museSession: StartSession = withSessionCredentials(async (installat
           if (value === turnId) { state.queuedTurnIds.delete(key); }
         }
       }
-      if (isRoot && method === "approval/resolved" && typeof params.approvalId === "string") {
-        approvals.resolved(params.approvalId);
-      }
-      if (isRoot && method === "turn/completed") {
-        approvals.clear();
-        abortFallback.clear();
-        state.active = null;
-        state.spontaneous = false;
-        state.museTurnId = null;
+      if (method === "turn/completed") {
+        approvals.clear(targetSessionId);
+        if (isRoot) {
+          abortFallback.clear();
+          state.active = null;
+          state.spontaneous = false;
+          state.museTurnId = null;
+        }
       }
       if (isRoot && method === "userInput/requested") {
         userInputHandler.onRequested(params);
@@ -156,11 +193,17 @@ export const museSession: StartSession = withSessionCredentials(async (installat
 
       const { state: nextProjection, commands } = foldMuseNotification(state.projection, method, params);
       state.projection = nextProjection;
-      const links = newSessionLinks(kernel, commands.flatMap((command) => command.kind === "link" ? [command.edge] : []));
+      const links = newSessionLinks(kernel, [
+        ...commands.flatMap((command) => command.kind === "link" ? [command.edge] : []),
+        ...(childSessionId === undefined ? [] : [{ parent: sessionId, child: childSessionId, via: "tool_call" as const }]),
+      ]);
       for (const command of commands) {
         if (command.kind === "frame") {
-          kernel.frame({ ...command.body, events: [...command.body.events, ...links] }, {
-            ...(command.sessionId === undefined ? {} : { sessionId: command.sessionId }),
+          const cancellationEvents = method === "approval/resolved"
+            ? cancelledApprovalRequests.map((requestId) => ({ kind: "app_request_cancelled" as const, requestId }))
+            : [];
+          kernel.frame({ ...command.body, events: [...command.body.events, ...links, ...cancellationEvents] }, {
+            ...(targetSessionId === sessionId ? {} : { sessionId: targetSessionId }),
             ...(command.spanId === undefined ? {} : { spanId: command.spanId }),
           });
         }
@@ -170,7 +213,7 @@ export const museSession: StartSession = withSessionCredentials(async (installat
     client.handle({
       onNotification,
       onServerRequest: (id, method, params) => {
-        handleMuseServerRequest(kernel, client, approvals.answer, userInputHandler, id, method, params);
+        handleMuseServerRequest(kernel, client, approvals, userInputHandler, id, method, params);
       },
     });
     client.onExit((code, reason) => {
@@ -274,12 +317,14 @@ export const museSession: StartSession = withSessionCredentials(async (installat
       abort: via(() => museAbortPlan(sessionId, () => busy() && state.museTurnId !== null, (accept) => abortFallback.arm(accept))),
       stopTask: via((taskId: string) => museStopTaskPlan(sessionId, taskId)),
       ...(questions === undefined ? {} : { answerQuestion: questions.answer }),
+      ...(options.approvals === "host" ? { answerApproval } : {}),
       rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),
       records: () => kernel.records(),
       graph: () => kernel.graph(),
       resources: client.resources,
       dispose: async () => {
         await kernel.dispose(async () => {
+          approvals.clear();
           if (!busy()) {
             await leaveMuseSessionBounded(client, sessionId);
             await client.close();

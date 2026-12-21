@@ -47,6 +47,22 @@ output to the child. Selecting `reject_once` closed the tool call as
 `failed`. The root prompt returned `end_turn` in both cases.
 [Native permission forwarding change](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.16).
 
+`SessionOptions.approvals` remains refused. [env] On Linux x64 with agy 1.6.1
+and a local Gemini provider (2026-12-20), omitting
+`--dangerously-skip-permissions` under the default `request-review` preset
+emitted `session/request_permission` (`allow` / `deny`) for `run_command`;
+selecting `allow`, `deny` or ACP `cancelled` all ended the root prompt with
+`end_turn`, and `session/cancel` aborted the pending request. However, when
+`<gemini-directory>/antigravity-cli/settings.json` set `"toolPermission":
+"always-proceed"` (the CLI's Turbo preset, stored in the same profile directory
+as native login and saved conversations), `agy acp --process-per-session`
+executed `run_command` with no `session/request_permission` while `session/new`
+still reported `modes.currentModeId: "default"`. Top-level `agy --settings ...
+acp --process-per-session` was accepted by the outer flag parser without error
+but ignored by ACP session workers. `approvals` stays refused until `agy acp`
+provides a per-session non-bypass switch or an authoritative ACP readback of
+the effective `toolPermission` policy.
+
 ## High-level mapping to OAR
 
 OAR exposes an ordered record stream per Session. ACP messages are retained
@@ -449,8 +465,14 @@ query runs first. Old, prerelease or unreadable versions return
 `version_unsupported` with `requiredVersion` and, when known,
 `installedVersion`; authentication remains `unknown`, not logged out.
 [The result fields](../spec/orientation.md#adapter-version-requirements)
-let a host offer an upgrade without parsing the explanation. Inventories
-remain unsupported on this interface and start no query process.
+let a host offer an upgrade without parsing the explanation.
+`antigravityRuntime.skills()` is supported through a local file reader on
+stable Linux and macOS `>= 1.5.10` (starting no query process) and falls back
+to guarded CLI query subprocesses (`agy models` plus `agy --output-format json
+--print=/skills`, enforcing the `1.5.0` floor) on Windows and older, prerelease
+or versionless installations
+([independent skill discovery](#independent-skill-discovery)); `commands()`,
+`mcpServers()` and `tools()` remain unsupported and start no query process.
 
 `listModels()` initializes ACP and opens one temporary session without a prompt.
 It selects every canonical model from `configOptions.model.options` through

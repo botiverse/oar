@@ -5,8 +5,9 @@ increments, not a promise to add every feature listed.
 
 ## Shipped foundation
 
-- A provider-independent runtime registry with installation, model, account
-  usage, native inventory, update check and session entry points.
+- A provider-independent runtime registry with installation (including multi-stage
+  user-space Node.js 24 LTS bootstrap and live `InstallOptions.onProgress` reporting),
+  model, account usage, native inventory, dictation, update check and session entry points.
 - One lossless, attributed, resumable record stream with explicit, typed
   controls (`prompt`, `steer`, `queue`, `withdraw`, `abort`, `deliver`,
   `dispose`), input identity and origin, images, and task events for runtime
@@ -36,7 +37,8 @@ increments, not a promise to add every feature listed.
   `createDimRuntime`, `createBubRuntime`, `createMiniMaxCodeRuntime`, `createFxRuntime`,
   `createVibeRuntime`, `createOiRuntime`, `createOmpRuntime`),
   optional Pi SDK and Bottega CLI packages in `@botiverse/oar`, one package entry per
-  built-in runtime (`@botiverse/oar/runtimes/<id>`) so a host loads only what it uses,
+  built-in runtime (`@botiverse/oar/runtimes/<id>`, with driver-native thread and session
+  inspection on Codex and OpenCode) so a host loads only what it uses,
   and a clean-install check of the published packages.
 - Placement as a declared runtime choice ([system](system.md#placement)):
   `Runtime.execution`, Pi through its own RPC process
@@ -61,9 +63,12 @@ increments, not a promise to add every feature listed.
   interactive UI with `Runtime.inspectLimitResets`),
   ending an aborted turn's processes (`endTurnProcessesOnAbort`), measured
   resume timing (`Runtime.resumedSessionOptions`), bounded retention by
-  eliding old frame content (`retainedBytes`), attributed latest model
+  eliding old frame content (`retainedBytes`) and capping retained record
+  count with incremental projections (`retainedRecords`), attributed latest model
   request (`SessionOptions.modelRequests: "latest"`, `Session.lastModelRequest`),
   host question answering (`SessionOptions.userQuestions: "host"`, `Session.answerQuestion`),
+  host-managed approvals (`SessionOptions.approvals: "host" | "decline"`, `Session.answerApproval`, `approvalOf`),
+  between-turn live configuration (`Session.configure`),
   suggested minimum versions (`@botiverse/oar/suggested-versions`),
   native persisted file location (`Session.nativeSessionFile`), and one-shot
   forked questions (`Runtime.sideQuestion`)
@@ -133,13 +138,29 @@ and `SessionView.effort`. Regression: per-adapter unit tests, sea-trial
 `session.effort-listed-levels-apply-across-resume`, and
 `effort.vendor.test.ts` on the aimock backends.
 
-**Next:** a `Session.configure` control over the native live setters
-surveyed in [live-configure](../runtimes/live-configure.md) (claude, codex,
-grok, kimi and pi; cursor's SDK types a model per send, not yet probed, and
-antigravity is unprobed), which
-would record the request, answer with the runtime's acknowledgement, and let
-the `model` and `effort` events carry the effect. Today a host switches by
-disposing at a turn boundary and resuming with new options.
+**Shipped for Codex:** `Session.configure({ model?, effort? })` changes a
+running Codex `>= 0.133.0` session's model and/or effort between turns through
+`thread/settings/update`, recording the request and answering from the
+runtime's `thread/settings/updated` read-back
+([contract](../spec/configure.md),
+[runtime](../runtimes/codex.md#live-configuration)).
+
+**Shipped for Kimi ACP fallback:** `Session.configure({ model?, effort? })`
+uses Kimi's `session/set_model` and `session/set_config_option` (`thinking`)
+whenever the opening response reports the `model` selector, checking the
+active or switched model's `thinking` selector before applying effort and
+rolling back combined `{ model, effort }` changes on refusal
+([contract](../spec/configure.md#kimi-acp-mapping),
+[runtime](../runtimes/kimi.md#models-instructions-and-context)). KAP remains a
+separate transport and is not covered by this slice.
+
+**Next:** the same `Session.configure` control over the remaining native live
+setters surveyed in [live-configure](../runtimes/live-configure.md) (claude,
+grok, kimi (KAP) and pi; cursor's SDK types a model per send, not yet probed,
+and antigravity is unprobed), which would record the request, answer with the
+runtime's acknowledgement, and let the `model` and `effort` events carry the
+effect. Today a host on those runtimes switches by disposing at a turn
+boundary and resuming with new options.
 
 **Gate:** a host whose restart cost is measured (hook reruns, MCP startup,
 lost prompt cache), an idle or between-turn ordering rule that does not

@@ -7,9 +7,10 @@ import type {
 } from "../../contracts/session.js";
 import { carriesRefusal, emptyInputRefusal } from "../../shared/control-input.js";
 import type { LoadedImage } from "../../shared/input-images.js";
-import type { JsonRecord } from "../../shared/json.js";
+import { asRecord, type JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { MspClient } from "./msp-client.js";
+import type { MuseApprovals } from "./approvals.js";
 import type { MuseUserInputHandler } from "./user-questions.js";
 import { uuidv7 } from "./uuidv7.js";
 
@@ -30,7 +31,7 @@ export async function mspRpcControl(
   client: Pick<MspClient, "request">,
   plan: MuseRpcPlan,
 ): Promise<ControlResult> {
-  const blocked = kernel.unreachable() ?? carriesRefusal(plan.body, kernel.records(), kernel.sessionId, []);
+  const blocked = kernel.unreachable() ?? carriesRefusal(plan.body, () => kernel.records(), kernel.sessionId, []);
   const request = kernel.request("toRuntime", plan.body);
   const refused = blocked ?? kernel.unreachable() ?? emptyInputRefusal(plan.body) ?? plan.gate(request);
   if (refused !== null) {
@@ -97,7 +98,7 @@ export function fireMspRequest(client: Pick<MspClient, "request">, method: strin
 export function handleMuseServerRequest(
   kernel: SessionKernel,
   client: MspClient,
-  answerApproval: (params: JsonRecord) => JsonRecord,
+  approvals: MuseApprovals,
   userInputHandler: MuseUserInputHandler,
   id: string,
   method: string,
@@ -108,15 +109,24 @@ export function handleMuseServerRequest(
     userInputHandler.onRequested(params, "userInput/request");
     return;
   }
-  const request = kernel.request("toApp", { kind: "native", type: method, native: params });
+  const origin = asRecord(params.subagentOrigin);
+  const childSessionId = typeof origin?.childSessionId === "string"
+    && origin.childSessionId.trim() !== ""
+    && origin.childSessionId !== kernel.sessionId
+    ? origin.childSessionId
+    : undefined;
+  const at = childSessionId === undefined ? undefined : { sessionId: childSessionId };
+  const request = kernel.request("toApp", { kind: "native", type: method, native: params }, at);
   if (method === "approval/request") {
     // This receipt only acknowledges presentation. The decision is a separate command.
     client.respond(id, { result: {} });
-    kernel.respond(request.id, { kind: "answered", native: answerApproval(params) });
+    if (!approvals.hold(request.id, params)) {
+      kernel.respond(request.id, { kind: "answered", native: approvals.answer(params) }, at);
+    }
     return;
   }
   client.respond(id, { error: { code: -32_601, message: `OAR does not handle server request ${method}` } });
-  kernel.respond(request.id, { kind: "answered", native: { declined: true } });
+  kernel.respond(request.id, { kind: "answered", native: { declined: true } }, at);
 }
 
 /** Build the `withdraw` (`turn/unqueue`) RPC plan. */

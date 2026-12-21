@@ -66,7 +66,9 @@ export function createAcpNativeTurnTracker(profile: AcpNativeTurns | undefined):
     if (key === undefined ? lastEnded === promptId : endedReports.has(key)) { return []; }
     if (key !== undefined) { endedReports.add(key); }
     lastEnded = promptId;
-    if (own !== promptId) { return oarTurnOpen() ? [] : [{ kind: "turn_ended", outcome }]; }
+    if (own === null || (own !== promptId && profile.isEndAlias?.(own, promptId) !== true)) {
+      return oarTurnOpen() ? [] : [{ kind: "turn_ended", outcome }];
+    }
     own = null;
     if (deferred) { deferred = false; return []; }
     const turn = adopted;

@@ -17,6 +17,7 @@ const profile: StreamJsonSessionProfile<ClaudeProjectionState> = {
   exited: () => {},
   disposing: () => {},
 };
+const denyReply = (id: string) => ({ type: "control_response", response: { subtype: "success", request_id: id, response: { behavior: "deny", message: "no" } } });
 async function open(child: FakeLineProcess, overrides: Partial<typeof profile> = {}) {
   const session = await withSessionCredentials(async (_installation, _options, credentials) =>
     streamJsonSession(child, "session", credentials, { ...profile, ...overrides }))({ kind: "available", via: "executable", command: "fixture", version: "1" }, { cwd: "/work" });
@@ -75,6 +76,28 @@ test("an absent permission policy preserves Claude's record-only behavior", asyn
     expect(child.written).toEqual([]);
     expect(session.records().filter((record) => record.kind === "request").map((record) => record.body.kind)).toEqual(["open", "native"]);
     expect(session.records().filter((record) => record.kind === "response").map((record) => record.body)).toEqual([{ kind: "opened", placement: "isolated" }]);
+  } finally { await session.dispose(); }
+});
+
+// oxlint-disable-next-line eslint/max-statements -- keeps the race and view assertions together.
+test("a late control_cancel_request does not cancel an already answered app request", async () => {
+  const child = fakeLineProcess();
+  const session = await open(child, {
+    appRequestResponse: (type, id) => type === "can_use_tool" ? denyReply(id) : null,
+  });
+  try {
+    await session.prompt("run");
+    child.emit(`${JSON.stringify({ type: "control_request", request_id: "permission", request: { subtype: "can_use_tool", input: { command: "echo ok" } } })}\n`);
+    child.emit(`${JSON.stringify({ type: "control_cancel_request", request_id: "permission" })}\n`);
+    expect(child.written.at(-1)).toBe(`${JSON.stringify(denyReply("permission"))}\n`);
+    expect(session.records().flatMap((record) => eventsOf(record)).filter((event) => event.kind.startsWith("app_"))).toMatchObject([
+      { kind: "app_request", requestId: "permission" },
+      { kind: "app_answered", requestId: "permission" },
+    ]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+    const requestPart = viewOf(session.records()).messages.flatMap((message) => message.kind === "turn" ? message.sections.flatMap((section) => section.parts) : []).find((candidate) => candidate.kind === "app_request");
+    expect(requestPart).toMatchObject({ kind: "app_request", requestId: "permission", answered: true });
+    expect(requestPart).not.toHaveProperty("cancelled");
   } finally { await session.dispose(); }
 });
 

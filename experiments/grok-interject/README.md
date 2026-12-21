@@ -57,3 +57,27 @@ The live counterpart through OAR is
 1.0.77 with the 17 applicable behavior cases and the other Grok vendor tests.
 Case B through OAR is covered by the fixture tests only: OAR rejects a steer
 when no turn runs, and the late-drain window cannot be hit reliably live.
+
+## Unified Grok background shell wake
+
+Reproduced on macOS arm64 with Grok 2.0.21 (public 1.0.112, unified).
+[The probe](remote-wake.ts) uses a real Grok process with an isolated
+home and a local scripted provider. Run it from the repository root with
+`grok` on PATH.
+
+```sh
+pnpm tsx experiments/grok-interject/remote-wake.ts
+```
+
+The first prompt runs a short background Shell command. These are the
+relevant fields in order, with the same turn UUID replaced by `T`.
+
+| Notification | Selected fields |
+| --- | --- |
+| `_x.ai/task_completed` | `will_wake: true` |
+| `_x.ai/queue/changed` | `runningPromptId: "remote-turn-T"` |
+| `_x.ai/session_notification` | `sessionUpdate: "turn_completed"`, `prompt_id: "task-completed-bg-bash-call#T"` |
+| `_x.ai/queue/changed` | `entries: []`, no running id |
+
+On `82dde9bf`, the status was idle but the next prompt was rejected.
+Matching the turn UUID on completion allowed the next prompt to complete.

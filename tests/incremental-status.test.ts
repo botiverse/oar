@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { RawEvent, RequestBody, ResponseBody, RuntimeEventBody } from "../packages/oar/src/contracts/records.js";
 import type { Session } from "../packages/oar/src/contracts/session.js";
-import { statusOf, usageOf } from "../packages/oar/src/observe/index.js";
+import { statusOf } from "../packages/oar/src/observe/index.js";
+import { contextUsageOf, effortOf, modelOf, serviceTierOf, usageOf } from "../packages/oar/src/observe/usage.js";
 import { createStatusFold } from "../packages/oar/src/observe/status-fold.js";
 import { createSessionKernel, type SessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 import { sealSession } from "../packages/oar/src/shared/seal-session.js";
@@ -46,7 +47,11 @@ function randomEvent(next: () => number): RuntimeEventBody {
     half ? { kind: "compaction_started", trigger: "manual" } : { kind: "compaction_started" },
     { kind: "compaction_ended", outcome: "completed", ...(half ? { trigger: "auto" } : {}) },
     { kind: "retry", attempt: 1 },
-    { kind: "usage", usage: { total: { input: 3, output: 2 } } },
+    { kind: "usage", usage: { total: { input: 3, output: 2 }, tokens: { input: 2, output: 1 }, ...(half ? { context: { tokens: 120, contextWindow: 1000, percent: 12 } } : {}) } },
+    { kind: "model", model: pick(next, ["m-alpha", "m-beta"]) },
+    { kind: "effort", effort: half ? pick(next, ["low", "high"]) : null },
+    { kind: "service_tier", serviceTier: pick(next, ["default", "fast"]) },
+    { kind: "session_linked", parent: "s", child: "child", via: "tool_call" },
   ];
   return pick(next, events);
 }
@@ -69,11 +74,11 @@ function step(kernel: SessionKernel, next: () => number, { pending, receivedAt }
   const at = { receivedAt, ...(next() < 0.1 ? { agentPath: ["toolu_task"] } : {}), ...(next() < 0.05 ? { sessionId: "child" } : {}) };
   const answered = roll >= 0.12 && roll < 0.22 ? pending.splice(Math.floor(next() * pending.length), 1).at(0) : undefined;
   if (roll < 0.12) {
-    pending.push(kernel.request("toRuntime", randomRequest(next)).id);
+    pending.push(kernel.request("toRuntime", randomRequest(next), { id: `req_${String(receivedAt)}`, receivedAt }).id);
   } else if (answered !== undefined) {
-    kernel.respond(answered, next() < 0.7 ? { kind: "accepted" } : { kind: "rejected", code: "busy", reason: "busy" });
+    kernel.respond(answered, next() < 0.7 ? { kind: "accepted" } : { kind: "rejected", code: "busy", reason: "busy" }, { receivedAt });
   } else if (roll < 0.225) {
-    kernel.respond("", ending(next));
+    kernel.respond("", ending(next), { receivedAt });
   } else {
     const events = Array.from({ length: Math.floor(next() * 3) }, () => randomEvent(next));
     kernel.frame({ type: "fixture", native: { big }, events }, at);
@@ -179,6 +184,56 @@ test("a sealed session's status() equals statusOf while the log grows and is tri
     kernel.frame({ type: "x", native: { big }, events }, { receivedAt: index });
     expect(session.status()).toEqual(statusOf(kernel.records(), "s"));
   }
+});
+
+function assertProjectionsMatch(bounded: Session, unbounded: Session): void {
+  const full = unbounded.records();
+  const graph = unbounded.graph();
+  expect([bounded.placement, bounded.status(), bounded.model(), bounded.effort(), bounded.serviceTier(), bounded.contextUsage(), bounded.usage(), bounded.graph()])
+    .toEqual([unbounded.placement, statusOf(full, "s"), modelOf(full, "s"), effortOf(full, "s"), serviceTierOf(full, "s"), contextUsageOf(full, "s"), usageOf(full, "s", graph), graph]);
+}
+
+function seedOpenedDriver(seed: number, retainedBytes?: number, retainedRecords?: number): { readonly next: () => number; readonly kernel: SessionKernel; readonly session: Session; readonly pending: string[] } {
+  const kernel = createSessionKernel("s", undefined, retainedBytes, retainedRecords);
+  kernel.opened({ requested: "auto", placement: "isolated" });
+  kernel.frame({ type: "init", native: { big }, events: [{ kind: "model", model: "init-m" }, { kind: "effort", effort: "medium" }, { kind: "service_tier", serviceTier: "fast" }] }, { receivedAt: 0 });
+  return { next: rng(seed), kernel, session: sealedOver(kernel), pending: [] };
+}
+
+function verifySeedParity(seed: number, retainedBytes: number | undefined, retainedRecords: number): void {
+  const unbounded = seedOpenedDriver(seed);
+  const bounded = seedOpenedDriver(seed, retainedBytes, retainedRecords);
+  const trimmedFold = createStatusFold("s");
+  for (let index = 1; index <= 300; index += 1) {
+    step(unbounded.kernel, unbounded.next, { pending: unbounded.pending, receivedAt: index });
+    step(bounded.kernel, bounded.next, { pending: bounded.pending, receivedAt: index });
+    assertProjectionsMatch(bounded.session, unbounded.session);
+    expect(trimmedFold(bounded.kernel.records())).toEqual(statusOf(unbounded.kernel.records(), "s"));
+  }
+}
+
+test.each([1, 2, 3, 4, 5, 6, 7, 8])("all session projections and createStatusFold match unbounded folds under retainedRecords eviction (seed %s)", (seed) => {
+  for (const [retainedBytes, retainedRecords] of [[undefined, 1], [1, 3], [2000, 16]] as const) {
+    verifySeedParity(seed, retainedBytes, retainedRecords);
+  }
+});
+
+test("createStatusFold keeps its running checkpoint when front-trimmed records advance past the previous consumed prefix", () => {
+  const kernel = createSessionKernel("s", undefined, undefined, 3);
+  const fold = createStatusFold("s");
+  kernel.respond(kernel.request("toRuntime", { kind: "prompt", input: "long turn" }).id, { kind: "accepted" });
+  expect(fold(kernel.records()).value.kind).toBe("running");
+
+  // Append more than retainedRecords text frames without calling fold in between;
+  // prompt/accepted are evicted, yet fold must keep its running checkpoint rather than resetting to idle.
+  for (let index = 0; index < 8; index += 1) {
+    kernel.frame({ type: "delta", native: null, events: [{ kind: "text_delta", text: "chunk" }] }, { receivedAt: 10 + index });
+  }
+  expect(kernel.records()[0]?.seq).toBeGreaterThan(2);
+  expect(fold(kernel.records()).value).toMatchObject({ kind: "running", phase: "responding" });
+
+  kernel.frame({ type: "done", native: null, events: [{ kind: "turn_ended", outcome: { kind: "completed" } }] }, { receivedAt: 30 });
+  expect(fold(kernel.records()).value).toMatchObject({ kind: "idle", lastTurnOutcome: { kind: "completed" } });
 });
 
 function taskCall(toolId: string, parent: string | null): JsonRecord {

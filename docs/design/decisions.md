@@ -12,6 +12,84 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## Bounded record count and incremental projections (2026-12-21)
+
+**Reopened:** [bounded retention by eliding content](#bounded-retention-by-eliding-content-2026-11-05)
+refused dropping whole records until measurements showed that elided record
+shells still exhausted memory under a real `retainedBytes` limit. A heap
+snapshot of a Raft Computer daemon running OAR on Node 24 for 7.4 days with
+`retainedBytes` set to 4 MiB per session ([#1685](https://github.com/botiverse/oar/issues/1685))
+measured 661 MB of an 802 MB heap held in `kernel.records` across eight
+sessions (1.29M records), with one 6.3-day session holding 1,087,143 records
+(550 MB, growing by roughly 180k frames or 87 MB per day) because each elided
+frame shell still retained ~496 B across its envelope, `agentPath`, `body.type`,
+and projected `events`. Meanwhile `model()`, `effort()`, `serviceTier()`,
+`usage()`, and `contextUsage()` in `sealSession` replayed the full array on
+every call.
+
+**Accepted:** `SessionOptions.retainedRecords` caps how many records the
+process keeps in `records()` and for cursor replay (positive safe integer;
+omitted retains every record). Live `rawEvents` and `events` observers still
+receive every record complete before either `retainedRecords` eviction or
+`retainedBytes` payload elision runs. When old records are dropped from the
+front, the latest root `exited` or `released` response is kept at the head of
+`records()` if post-terminal records would otherwise push it out, and byte
+accounting for `retainedBytes` releases evicted frames so remaining frames stay
+un-elided when within budget. `SessionKernel` folds `placement`, `status()`,
+`model()`, `effort()`, `serviceTier()`, `usage()` (including child session
+totals reported before `session_linked`), `contextUsage()`, `graph()`, and
+unsettled or withdrawn `carries` ownership incrementally as each record enters
+the stream, in O(1) query time and bounded memory, and `createStatusFold`
+continues across front-trimmed arrays without restarting from `initialStatus`
+([bounding retained records](../spec/record-stream.md#bounding-retained-records)).
+
+**Refused:** silent default eviction when `retainedRecords` is omitted, or
+replacing old records with an untyped synthetic summary record. Hosts that read
+full in-memory logs or test assertions over complete `records()` keep lossless
+retention unless they opt into `retainedRecords`, and OAR never fabricates
+summary records on the stream.
+
+## No classifier provenance flags on FailedTurn (2026-12-20)
+
+**Considered:** adding an optional `fromText?: true` marker to `FailedTurn`
+when `shared/acp/failure.ts` infers a non-`unknown` `FailureClass` through the
+`classifyFailure` prose fallback after the runtime's `AcpFailureReader` returns
+`null` ([#1669](https://github.com/botiverse/oar/pull/1669)), so a host can
+distinguish a vendor-coded error (such as OpenCode `provider.rate-limit`) from
+one matched on error wording alone before switching models.
+
+**Refused:** `FailedTurn` (`contracts/failure.ts`) is OAR's runtime-agnostic
+consumption contract: adapters map each runtime's signals so hosts react once
+to `failure` and `failureAdvice(failure)` without branching on adapter
+internals ([failure evidence](../spec/runtime-matrix.md#failure-evidence)).
+Exposing an ACP-fallback provenance flag creates an asymmetric, misleading
+cross-runtime signal: non-ACP adapters that also classify from prose (`pi`,
+`pi-durable`, `cursor`, `factory`, and `isContextOverflowMessage` /
+`anthropicLimitText` on `claude` and `pi`), as well as ACP profile hooks that
+classify from prose outside `acpFailureOutcome`'s fallback branch (`grok`
+spontaneous turns in `grok/native-turns.ts`, `antigravity/quota.ts`, and
+`devin/session.ts`), all omit the marker, whereas verified ACP `-32603` prompt
+errors whose `data` carries no mapped category (OpenCode `1.x` `429` rate
+limits, `401`, `400` billing, `500` and `529` overloads; OpenCode `2.x` `500`
+and `529` overloads under `errorName: "APIError"` plus `400` billing and
+context-overflow errors under `provider.invalid-request`) forward genuine
+provider failures through error text and receive `fromText: true`. A host
+treating
+`fromText` as lower confidence would refuse to fail over on real OpenCode `1.x`
+`429`s or `2.x` `529` overloads while failing over on prose-matched errors from
+non-ACP runtimes or ACP profile hooks. Meanwhile, the accompanying `Frame`
+(`type: "session/prompt/error"`, `record.body.native`, after credential
+redaction) already preserves the JSON-RPC error (`code`, `message`, `data`)
+without loss. When a prose pattern misclassifies a non-rate-limit or
+non-provider error, the defect belongs in `classifyFailure` or the runtime's
+`failureOutcome` reader (keeping ambiguous wording at `"unknown"`), not in a
+qualifier flag alongside an untrusted class.
+
+**What would reopen it:** cross-runtime evidence of a distinct host retry or
+failover action that cannot be expressed by an accurate `FailureClass` (fixing
+false-positive prose patterns to `"unknown"`) and applies uniformly across
+every runtime adapter rather than exposing a single transport's fallback branch.
+
 ## Multi-stage runtime installation and progress observations (2026-12-18)
 
 **Considered:** keeping `installPlan()` and `install()` as a single vendor
@@ -423,7 +501,9 @@ while the remaining record shell is small. Lossless production is kept because
 observers receive everything first, and elision is explicit.
 
 **What would reopen it:** measurements showing the record shell or text still
-exhausts memory under a real limit.
+exhausts memory under a real limit (reopened 2026-12-21 by a 7.4-day,
+1.09M-record heap snapshot; see
+[bounded record count and incremental projections](#bounded-record-count-and-incremental-projections-2026-12-21)).
 
 ## Native manual compaction with attributable completion (2026-11-02)
 
@@ -554,6 +634,14 @@ native cancellation, turn closure, process exit or disposal. A late answer
 reports `already_resolved`, `runtime_exited` or `disposed` according to the
 stream's reachability. Unverified runtimes declare `approvals` in
 `refusedSessionOptions` before launch.
+
+The verified runtime set now also includes Claude Code's and Qwen Code's
+stream-json `can_use_tool` callbacks. Claude and Qwen have only one-time
+`allow` and `deny` behaviors, so `cancel` remains unsupported there and the
+adapters never synthesize a persistent choice. The real Claude 2.1.346 and
+Qwen 0.26.5 regressions cover their respective default-mode host paths and
+decline paths. Qwen keeps its existing yolo launch when the option is omitted,
+and only Qwen 0.26.0 or later declares the host approval options supported.
 
 The cheapest regression is the fake ACP request test covering pending,
 allow-once, reject, cancel, turn-end withdrawal, ambiguous options and

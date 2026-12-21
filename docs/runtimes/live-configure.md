@@ -3,17 +3,26 @@
 Local probes, 2026-09-29: claude 2.1.284, codex-cli 0.155.1, grok 1.0.41,
 kimi 2.0.0, pi SDK 0.84.2. Reproduction:
 [experiments/effort-channels.ts](../../experiments/effort-channels.ts). These
-are native facts for a later `Session.configure` design; nothing here is
-implemented.
+are native facts for `Session.configure({ model?, effort? })`, which OAR ships
+for Codex (`>= 0.133.0`,
+[`packages/oar/src/runtimes/codex/configure.ts`](../../packages/oar/src/runtimes/codex/configure.ts))
+and Kimi's ACP fallback (when opening `configOptions` includes `model`,
+[`packages/oar/src/runtimes/kimi/session.ts`](../../packages/oar/src/runtimes/kimi/session.ts)
+and [`packages/oar/src/shared/acp/session.ts`](../../packages/oar/src/shared/acp/session.ts);
+see [configure](../spec/configure.md),
+[codex](codex.md#live-configuration) and
+[kimi](kimi.md#models-instructions-and-context)).
 
 **The question.** Which native surface changes the model and/or reasoning
 effort of a *running* session between turns without restarting the runtime
-process, and how would that meet each adapter's queue? OAR applies both at
-open only (`SessionOptions.model` / `effort`, read back against the runtime's
-own report). A host switching mid-conversation disposes the Session at a turn
-boundary and resumes the native id with new options: a process restart and a
-new handshake, where claude also re-runs its SessionStart hooks and every
-runtime starts its MCP servers again.
+process, and how does that meet each adapter's queue? Where `Session.configure`
+is implemented (Codex `>= 0.133.0` and Kimi's ACP fallback), a host can change
+either setting between turns in place; on the other surveyed runtimes (and Kimi
+KAP), OAR still applies both at open only (`SessionOptions.model` / `effort`,
+read back against the runtime's own report), so a host switching
+mid-conversation disposes the Session at a turn boundary and resumes the native
+id with new options: a process restart and a new handshake, where claude also
+re-runs its SessionStart hooks and every runtime starts its MCP servers again.
 
 ## What each runtime offers
 
@@ -117,7 +126,7 @@ This is native protocol evidence of a causal-ordering hazard for
 submission, so a later update can retroactively mutate an input admitted
 earlier. A portable control must refuse configuration while a turn or queued
 input is pending, or define an explicit idle / between-turn boundary that
-prevents this mutation. OAR still does not expose the public control.
+prevents this mutation ([configure](../spec/configure.md)).
 
 ## What a `Session.configure` would have to settle
 
@@ -151,8 +160,9 @@ prevents this mutation. OAR still does not expose the public control.
   session file recorded, and an explicit level on resume is not recorded;
   claude restores none; a resumed cursor agent restores no model, so OAR
   reopens it with its latest run's selection (`Agent.listRuns`,
-  [model.ts](../../packages/oar/src/runtimes/cursor/model.ts)). A configure would change the running session; what the
+  [model.ts](../../packages/oar/src/runtimes/cursor/model.ts)). A configure changes the running session; what the
   next resume restores remains each runtime's rule and belongs in its page.
   `Runtime.resumedSessionOptions` declares that rule, in this release for the
-  system prompt options only, not for `model` or `effort`
+  system prompt options (`systemPrompt`, `appendSystemPrompt`), `effort` on
+  Bottega, and `maxTokens` on DSH
   ([resumed session options](../spec/runtime-matrix.md#resumed-session-options)).

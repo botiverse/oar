@@ -4,19 +4,19 @@ import { sessionEnvironment } from "../../shared/environment.js";
 import { spawnLineProcess, type LineProcess } from "../../shared/executable/index.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { prepareQwenNativeMemory } from "./native-memory.js";
-import { checkQwenLaunchArgs, qwenNativeMemoryRefusal, qwenRefusedSessionOptions } from "./options.js";
+import { checkQwenLaunchArgs, qwenApprovalRefusal, qwenNativeMemoryRefusal, qwenRefusedSessionOptions } from "./options.js";
 
 /** Qwen 0.26.0's own SDK channel; credentials and MCP configuration never enter argv. */
 export async function launchQwen(command: string, sessionId: string, options: SessionOptions, version?: string): Promise<LineProcess & { readonly nativeMemory?: "on" | "off" }> {
-  refuseSessionOptions({ ...qwenRefusedSessionOptions, ...qwenNativeMemoryRefusal(version) }, options);
-  checkQwenLaunchArgs(options.launchArgs);
+  refuseSessionOptions({ ...qwenRefusedSessionOptions, ...qwenNativeMemoryRefusal(version), ...qwenApprovalRefusal(version) }, options);
+  checkQwenLaunchArgs(options.launchArgs, options.approvals);
   const directories = resolvedAdditionalDirectories(options);
   const memory = await prepareQwenNativeMemory(options, sessionEnvironment(options.env), version);
   let child: LineProcess | undefined = undefined;
   try {
     child = spawnLineProcess(command, [
       "--input-format", "stream-json", "--output-format", "stream-json", "--channel=SDK",
-      "--include-partial-messages", "--approval-mode", "yolo",
+      "--include-partial-messages", "--approval-mode", options.approvals === undefined ? "yolo" : "default",
       options.resume === undefined ? `--session-id=${sessionId}` : `--resume=${sessionId}`,
       ...(options.model === undefined ? [] : ["--model", options.model]),
       ...(options.systemPrompt === undefined ? [] : ["--system-prompt", options.systemPrompt]),

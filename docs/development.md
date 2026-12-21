@@ -158,16 +158,19 @@ runtimes may legitimately differ.
   `mock`, `mock-shared`, `mock-isolated`, every aimock backend except
   `antigravity-aimock`, and Qoder native replay. Run it before pushing a
   change to shared runtime machinery.
-  It runs at most `max(1, min(4, floor(availableParallelism() / 2)))`
-  backends at once, leaving room for native CLIs' own threads and children,
-  and every selected backend runs even after another fails. The bound is
+  By default it runs at most `max(1, min(4, floor(availableParallelism() / 2)))`
+  backends at once (`--concurrency <n>` or `OAR_TEST_BATCH_CONCURRENCY`
+  overrides that cap), leaving room for native CLIs' own threads and children,
+  and every selected backend runs even after another fails unless `--fail-fast`
+  (`OAR_TEST_FAIL_FAST=1`, reset by `--no-fail-fast`) stops launching new
+  backends after the first failure while active ones finish. The default bound is
   local only (CI runs backends on separate VMs) and changes no product or
   individual test deadline ([local overload evidence](../experiments/codebuddy-probe-cost/README.md)).
   Pin local native binaries to the CI versions before comparing results (for
   example, `OAR_CODEBUDDY_BIN=/absolute/path/to/2.191.3/codebuddy`): an old
   installation found on PATH is not evidence about the pinned version.
 - `OAR_TEST=<real id>` (`antigravity`, `bottega`, `claude`, `codebuddy`, `codex`, `cursor`, `devin`, `dsh`,
-  `factory`, `grok`, `kimi`, `opencode`, `pi`, `qoder`, `qwen`): your local installation and login. The final word when
+  `factory`, `grok`, `kimi`, `muse`, `opencode`, `pi`, `qoder`, `qwen`): your local installation and login. The final word when
   vendor reality is in doubt; it costs quota, so never run it by default.
 
 ### Long runs: does it hold up under real use?

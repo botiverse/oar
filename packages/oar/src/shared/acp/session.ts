@@ -15,6 +15,7 @@ import type {
   SessionOptions,
   StartSession,
 } from "../../contracts/session.js";
+import type { SessionConfiguration } from "../../contracts/configure.js";
 import { manualCompaction, type CompactionOperation } from "../manual-compaction.js";
 import { processSessionLifecycle } from "../process-session.js";
 import type { ProcessLease, PooledProcess } from "../process-pool.js";
@@ -28,17 +29,18 @@ import {
   type AcpSessionProfile,
   type OpenedAcpSession,
 } from "./profile.js";
-import type { JsonRecord } from "../json.js";
+import { asRecord, type JsonRecord } from "../json.js";
 import { acpLaunchArgs } from "./launch-args.js";
-import { startAcpProcess, type AcpProcess } from "./process.js";
-import { AcpError, acpProcessExitedError } from "./errors.js";
+import { startAcpProcess, withAcpDeadline, type AcpProcess } from "./process.js";
+import { AcpError, acpProcessExitedError, acpRequestTimeoutError } from "./errors.js";
 import { createAcpTurns, type ActiveTurn } from "./turns.js";
 import { acpTakesImages } from "./prompt.js";
 import { createAcpSessionState, type AcpSessionState } from "./session-state.js";
 import { acpTurnTerminals } from "./turn-terminals.js";
 import { sendAcpSteerRequest } from "./steer-request.js";
+import type { WaitForConfirmation } from "./config-updates.js";
 
-export type { AcpSessionProfile } from "./profile.js";
+export type { AcpLiveConfigureContext, AcpSessionProfile } from "./profile.js";
 export { createAcpSessionState, type AcpSessionState } from "./session-state.js";
 
 /*
@@ -107,15 +109,26 @@ export function finishAcpSession(
   sessionState: AcpSessionState,
   shared?: SharedAcpSessionOwnership,
 ): Session {
-  const { terminalHost, recorder, usageGate, tokenUsage, nativeTurns } = sessionState;
+  const { terminalHost, recorder, usageGate, tokenUsage, nativeTurns, configUpdates } = sessionState;
   const kernel = credentials.kernel(opened.sessionId, shared?.redact);
   const approvals = options.approvals === "host" ? sessionState.approvalState.bind(kernel) : undefined;
 
   const capabilities = { ...profile.capabilities, images: profile.capabilities.images ?? acpTakesImages(opened.initialized) };
   const ownership = shared;
+  const disposed = new AbortController();
+  let configuring = false;
   let compaction: ReturnType<typeof manualCompaction> | null = null;
+  let latestConfig: JsonRecord = opened.response;
+  kernel.rawEvents((record) => {
+    if (record.kind !== "frame" || record.sessionId !== opened.sessionId || record.agentPath.length > 0) { return; }
+    const native = asRecord(record.body.native);
+    if (native?.configOptions !== undefined) { latestConfig = native; return; }
+    const update = asRecord(native?.update);
+    if (update?.configOptions !== undefined) { latestConfig = update; }
+  });
+  const currentConfig = (): JsonRecord => latestConfig;
   const promptUsage = (response: JsonRecord): RuntimeEventBody | null => tokenUsage.prompt(response, opened.initialized);
-  const turns = createAcpTurns({ operationBusy: () => compaction?.busy() === true, onTurnClose: () => { approvals?.clear(); }, kernel, runtime, profile, usageGate, capabilities, promptMeta: profile.promptMeta?.(options), promptUsage,
+  const turns = createAcpTurns({ operationBusy: () => compaction?.busy() === true || configuring, onTurnClose: () => { approvals?.clear(); }, kernel, runtime, profile, usageGate, capabilities, promptMeta: profile.promptMeta?.(options), promptUsage,
     ...(nativeTurns === undefined ? {} : { native: { promptParams: (inputId: string | undefined): JsonRecord => ({ _meta: nativeTurns.name(inputId) }), afterClose: nativeTurns.afterOarTurn } }),
     ...(ownership === undefined ? {} : { fallback: async (request: RequestRecord): Promise<void> => { ownership.stopRequests(); await lifecycle?.abortFallback(request); } }),
   });
@@ -130,7 +143,7 @@ export function finishAcpSession(
   const createCompaction = profile.compaction;
   if (createCompaction !== undefined) {
     compaction = manualCompaction(kernel, {
-      busy: () => turns.active() !== null || turns.queued() || turns.pendingCancellation() !== null,
+      busy: () => turns.active() !== null || turns.queued() || turns.pendingCancellation() !== null || configuring,
       busyReason: "Wait for native input and cancellation to finish before compacting",
       settledBy: "native_response",
       released: () => { queueMicrotask(() => { turns.drain(); }); },
@@ -228,6 +241,86 @@ export function finishAcpSession(
       ? (async (): Promise<ResponseBody> => { await runtime.exited; return kernel.unreachable() ?? decide(request); })()
       : kernel.unreachable() ?? decide(request)));
 
+  const configureBusy: ResponseBody = {
+    kind: "rejected",
+    code: "busy",
+    reason: "ACP configure requires an idle session without an active turn, queued input, compaction or another configure in progress",
+  };
+  const liveConfigure = profile.liveConfigureSupported?.(opened) === false ? undefined : profile.liveConfigure;
+  const configure = liveConfigure === undefined
+    ? {}
+    : {
+      configure: async (configuration: SessionConfiguration): Promise<ControlResult> => {
+        const admit = (): { readonly refused: ResponseBody | null; readonly claimed: boolean } => {
+          const blocked = kernel.unreachable();
+          if (blocked !== null) { return { refused: blocked, claimed: false }; }
+          const validation = profile.validateLiveConfigure?.(configuration);
+          if (validation !== undefined && validation !== null) { return { refused: validation, claimed: false }; }
+          if (turns.active() !== null || turns.queued() || compaction?.busy() === true || configuring) {
+            return { refused: configureBusy, claimed: false };
+          }
+          configuring = true;
+          return { refused: null, claimed: true };
+        };
+        const openConfigure = async (): Promise<{ readonly issued: RequestRecord; readonly refused: ResponseBody | null; readonly claimed: boolean }> => {
+          if (ownership === undefined && !(runtime.closed && kernel.unreachable() === null)) {
+            // Reserve before publishing so synchronous request observers see configuring busy.
+            const admission = admit();
+            const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+            if (admission.claimed && kernel.unreachable() !== null) {
+              configuring = false;
+              return { issued, refused: kernel.unreachable(), claimed: false };
+            }
+            return { issued, ...admission };
+          }
+          const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+          const admission = await serial(async () => {
+            if (runtime.closed && kernel.unreachable() === null) { await runtime.exited; }
+            return admit();
+          });
+          return { issued, ...admission };
+        };
+        const openedConfigure = await openConfigure();
+        if (!openedConfigure.claimed) {
+          return { request: openedConfigure.issued, response: kernel.respond(openedConfigure.issued.id, openedConfigure.refused ?? configureBusy) };
+        }
+        const runConfigure = async (): Promise<ResponseBody> => {
+          try {
+            const request = async (method: string, params: JsonRecord): Promise<JsonRecord> => {
+              const response = asRecord(await withAcpDeadline(
+                runtime,
+                method,
+                profile.requestTimeoutMs ?? 15_000,
+                requestOptions => runtime.connection.agent.request(method, params, requestOptions),
+              )) ?? {};
+              recorder.step(method, response);
+              return response;
+            };
+            const confirmOption = async <T>(configId: string, value: string, run: (wait: WaitForConfirmation) => Promise<T>): Promise<T> => {
+              const deadline = new AbortController();
+              const timer = setTimeout(() => { deadline.abort(acpRequestTimeoutError(`session/configure ${configId}`, profile.requestTimeoutMs ?? 15_000)); }, profile.requestTimeoutMs ?? 15_000);
+              try {
+                return await configUpdates.confirm(opened.sessionId, configId, value, wait => run(signal => wait(AbortSignal.any([signal, runtime.connection.signal, deadline.signal, disposed.signal]))));
+              } finally {
+                clearTimeout(timer);
+              }
+            };
+            return await liveConfigure({ configuration, sessionId: opened.sessionId, initialized: opened.initialized, response: opened.response, currentConfig, request, confirmOption });
+          } catch (error) {
+            const beforeExit = kernel.unreachable();
+            if (beforeExit !== null) { return beforeExit; }
+            if (runtime.closed || (error instanceof Error && error.message === "ACP connection closed")) { await runtime.exited; }
+            return kernel.unreachable() ?? { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
+          }
+        };
+        const decided = await runConfigure();
+        configuring = false;
+        const response = kernel.respond(openedConfigure.issued.id, decided);
+        turns.drain();
+        return { request: openedConfigure.issued, response };
+      },
+    };
+
   // A profile without a native steer cannot inject, so the session has no `steer`;
   // neither does one whose connection did not advertise its steer request.
   const steerParams = profile.steerParamsAdvertised?.(opened.initialized) === false ? undefined : profile.steerParams;
@@ -258,7 +351,7 @@ export function finishAcpSession(
       },
     }),
     prompt: (input, inputOptions?: InputOptions): Promise<ControlResult> => control({ kind: "prompt", input, ...inputOptions }, (request): ResponseBody =>
-      (turns.active() === null && !turns.queued() && compaction?.busy() !== true ? turns.begin(request, input, inputOptions?.images) : { kind: "rejected", code: "busy", reason: "busy" })),
+      (turns.active() === null && !turns.queued() && compaction?.busy() !== true && !configuring ? turns.begin(request, input, inputOptions?.images) : { kind: "rejected", code: "busy", reason: "busy" })),
     ...steer,
     ...(compaction === null ? {} : { compact: compaction.compact }),
     queue: (input, inputOptions?: InputOptions): Promise<ControlResult> => heldControl({ kind: "queue", input, ...inputOptions }, (request) => turns.hold(input, inputOptions?.images, inputOptions?.inputId, request)),
@@ -274,11 +367,13 @@ export function finishAcpSession(
         return answer;
       })();
     }),
+    ...configure,
     rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),
     records: () => kernel.records(),
     graph: () => kernel.graph(),
     resources: ownership?.lease.resources ?? runtime.resources,
     dispose: async (): Promise<void> => {
+      disposed.abort(acpProcessExitedError(runtime.exitCode));
       if (lifecycle !== undefined && ownership !== undefined) {
         await lifecycle.dispose(async run => {
           await serial(async () => {

@@ -220,8 +220,11 @@ latencies of 0, 250, 1500 and 5000 ms, three samples each. Grok keeps the
 Its permission and terminal requests wait for proven association for at
 most 1000 ms from ingress, independently of any pending `session/new`.
 Expiry diagnoses the request and returns ACP invalid params without
-calling another root's handler. Owned permissions use the same fixed allow
-policy as isolated Grok; shared placement adds no approval mode.
+calling another root's handler. Experimental shared Grok sessions support
+`SessionOptions.approvals: "host" | "decline"` just like isolated Grok,
+pooling separately by `grokAcpArgs(options)` (`--permission-mode default` for
+`"host"`, `--permission-mode dontAsk` for `"decline"`, or `--always-approve`
+when omitted) and attaching `Session.answerApproval` under `"host"`.
 
 The manual native lifecycle control asserts that ancestry preceded the first
 child frame or arrived within that window, that the child is projected only

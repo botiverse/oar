@@ -112,6 +112,7 @@ adapter-held queue, including the exceptions below:
 | Cursor | The returned run's native terminal result, after the bounded stream drain |
 | DSH | The matching `compact` command answer or error. Completion also requires matching start and end markers |
 | Kimi (KAP) | Matching WS `compaction_ended` (`trigger` undefined or `manual`) |
+| Muse Code | Matching root `item/completed` (`kind: "compaction"`, non-`auto` trigger, matching `commandId` when reported), or `session/compact` rejection / `status: "noop"` |
 
 DSH, Factory, Grok, OpenCode and Qoder compact requests carry
 `settledBy: "native_response"`; their terminal frames carry the exact
@@ -121,7 +122,7 @@ Kimi KAP, which calls `POST /sessions/{id}:compact` and settles on WS
 `compaction_ended`) use the
 terminal records above. With no adapter-held input, a synchronous observer
 of the release record can submit another prompt when status is idle. ACP, Pi
-SDK/RPC, Bottega, Claude, Kimi (KAP), Qoder, Qwen, Cursor and Factory held inputs instead keep status at
+SDK/RPC, Bottega, Claude, `ephemeral: true` Codex, Kimi (KAP), Qoder, Qwen, Cursor and Factory held inputs instead keep status at
 `running / waiting_model` until their dispatch or withdrawal. The accepted
 `queued: "adapter"` response and carrying prompt request expose this
 reservation in the stream, including the interval before native start or
@@ -150,9 +151,9 @@ native input identities without inference; see the
 [identity projection](record-stream.md).
 
 While compaction remains unresolved, a new `prompt`, `steer`, or `compact`
-returns `rejected` / `busy`. Claude, Pi, Grok, Kimi (KAP), Factory, Qoder, Cursor and OpenCode v2
-retain `queue()` input in the OAR queue and drain it after native completion; Codex and DSH refuse new
-queue input `busy` because its native queue could start another turn during
+returns `rejected` / `busy`. Claude, Pi, Grok, Kimi (KAP), Factory, Qoder, Cursor, OpenCode v2 and `ephemeral: true` Codex
+retain `queue()` input in the OAR queue and drain it after native completion; persistent Codex, DSH and Muse Code refuse new
+queue input `busy` because their native queue could start another turn during
 compaction. A submitted but not yet started input also prevents compact.
 `abort()` uses the native cancellation control once it has a target. Factory cannot interrupt its compact RPC and returns `busy`. Cursor
 accepts an early cancellation and applies it when the SDK supplies the run.

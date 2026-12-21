@@ -22,7 +22,7 @@ import { withSessionCredentials, type SessionCredentials } from "../../shared/se
 import { dshCompaction } from "./compaction.js";
 import { DshCommandError, dshControl, isDshExitedError, type DshControl } from "./control.js";
 import { dshEnvironment, launchDsh } from "./launch.js";
-import { isBackgroundShellJob } from "./jobs.js";
+import { createBackgroundShellJobTracker, isBackgroundShellJob } from "./jobs.js";
 import { dshGoalControl } from "./goal.js";
 import { dshMcpConfigs } from "./mcp.js";
 import { dshAgentOptions, dshDirectoryRefusal, dshMaxTokensRefusal, dshRefusedSessionOptions, dshSessionLogUploadRefusal, dshSupportsNativeSessionFile, type DshAgentOptions } from "./options.js";
@@ -102,6 +102,7 @@ async function open(command: string, options: SessionOptions, env: NodeJS.Proces
   const sessionId = options.resume ?? randomUUID();
   const agentOptions = dshAgentOptions(options);
   const kernel = credentials.kernel(sessionId);
+  const backgroundJobs = createBackgroundShellJobTracker(sessionId);
   let projection = initialDshProjection(sessionId);
   const { child, directory, profileLoaded } = await launchDsh(command, options.cwd, env, { disableSessionLogUpload: options.sessionLogUpload === "off" });
   const fallback = createAbortFallback(() => { child.kill(); });
@@ -127,6 +128,7 @@ async function open(command: string, options: SessionOptions, env: NodeJS.Proces
         })();
       }
     }
+    backgroundJobs.observe(frame.body.events, frame.sessionId ?? sessionId);
     kernel.frame(frame.body, frame.sessionId === undefined ? undefined : { sessionId: frame.sessionId });
   }, credentials.redact, profileLoaded);
   child.onExit((code, reason) => {
@@ -220,7 +222,7 @@ async function open(command: string, options: SessionOptions, env: NodeJS.Proces
     } : {}),
     ...(jobMethods?.get === true && jobMethods.kill === true && jobMethods.wait === true ? {
       stopTask: async (taskId) => kernel.control({ kind: "stop_task", taskId }, async () =>
-        isBackgroundShellJob(kernel.records(), sessionId, taskId) ? send("stopTask", { taskId })
+        (backgroundJobs.has(taskId) || isBackgroundShellJob(kernel.records(), sessionId, taskId)) ? send("stopTask", { taskId })
           : { kind: "rejected", code: "unsupported", reason: "DSH stops only this session's explicitly backgrounded shell jobs" }),
     } : {}),
     abort: async () => kernel.control({ kind: "abort" }, async () => {

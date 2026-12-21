@@ -202,7 +202,11 @@ for await (const line of createInterface({ input: process.stdin })) {
       ? "019a0000-0000-7000-8000-0000000000f0"
       : (typeof params.sessionId === "string" ? params.sessionId : "019a0000-0000-7000-8000-000000000001");
     const reportedModel = process.env.FAKE_MUSE_REPORTED_MODEL ?? params.modelId ?? "muse-code-1";
-    const mode = params.approvalMode ?? "ask";
+    const mode = params.approvalMode ?? "allowAll";
+    if (!["allowAll", "promptUnmatched", "onRequest", "denyUnmatched"].includes(mode)) {
+      fail(id, -32_602, `invalid approval mode ${mode}`, { kind: "invalidParams" });
+      continue;
+    }
     if (method === "session/start" && params.reasoningEffort !== undefined) {
       fail(id, -32_602, "unexpected reasoningEffort on session/start", { kind: "invalidParams" });
       continue;
@@ -223,7 +227,15 @@ for await (const line of createInterface({ input: process.stdin })) {
         },
       },
     });
-  } else if (method === "session/setApprovalMode" || method === "session/rename" || method === "session/leave") {
+  } else if (method === "session/setApprovalMode") {
+    if (!["allowAll", "promptUnmatched", "onRequest", "denyUnmatched"].includes(params.mode)) {
+      fail(id, -32_602, `invalid approval mode ${params.mode}`, { kind: "invalidParams" });
+      continue;
+    }
+    send({ id, result: { commandId: params.commandId, status: "accepted" } });
+  } else if (method === "session/setPermissionProfile") {
+    send({ id, result: { commandId: params.commandId, status: "accepted" } });
+  } else if (method === "session/rename" || method === "session/leave") {
     send({ id, result: { commandId: params.commandId, status: "accepted" } });
   } else if (method === "session/setReasoningEffort") {
     if (typeof params.reasoningEffort === "string") {
@@ -297,7 +309,13 @@ for await (const line of createInterface({ input: process.stdin })) {
       fail(id, -32_602, "invalid requirementId", { kind: "invalidParams" });
       continue;
     }
-    send({ id, result: { commandId: params.commandId, approvalId: params.approvalId, status: "accepted", choiceId: params.choiceId } });
+    notify("approval/resolved", {
+      sessionId,
+      approvalId: params.approvalId,
+      decidedByCommandId: params.commandId,
+      decision: params.choiceId,
+    });
+    send({ id, result: { commandId: params.commandId, approvalId: params.approvalId, status: "accepted", choiceId: params.choiceId, terminal: true } });
     finishTurn("completed");
   } else if (method === "userInput/answer") {
     send({ id, result: { ok: true } });
