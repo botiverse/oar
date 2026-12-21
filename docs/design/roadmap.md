@@ -142,14 +142,15 @@ runtime's `thread/settings/updated` read-back
 
 **Shipped for Kimi ACP fallback:** `Session.configure({ model?, effort? })`
 uses Kimi's `session/set_model` and `session/set_config_option` (`thinking`)
-only when the opening response reports both selectors. The control waits for
-the native `config_option_update` or an equivalent response read-back and is
-absent when that evidence is missing. KAP remains a separate transport and is
-not covered by this slice.
+when the opening response reports a model selector, with effort changes
+requiring a matching `thought_level` selector. The control waits for the
+native `config_option_update` or an equivalent response read-back and is
+absent when model evidence is missing. KAP remains a separate transport and is
+not covered by this slice. This ACP slice is part of [#1242](https://github.com/botiverse/oar/issues/1242).
 
 **Next:** the same `Session.configure` control over the remaining native live
 setters surveyed in [live-configure](../runtimes/live-configure.md) (claude,
-grok and pi; cursor's SDK types a model per send, not yet probed, and
+grok, kimi (KAP) and pi; cursor's SDK types a model per send, not yet probed, and
 antigravity is unprobed), which would record the request, answer with the
 runtime's acknowledgement, and let the `model` and `effort` events carry the
 effect. Today a host on those runtimes switches by disposing at a turn

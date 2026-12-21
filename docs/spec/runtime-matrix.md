@@ -277,11 +277,12 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 
 `configure` is present only where a runtime exposes a verified between-turn
 setter: Codex `>= 0.133.0`, and Kimi's ACP fallback when the opening response
-reports both the `model` and `thought_level` selectors
+reports the `model` selector. Effort changes additionally require the
+`thought_level` selector for the active or newly selected model
 ([mapping](../runtimes/codex.md#live-configuration),
 [Kimi mapping](../runtimes/kimi.md#models-instructions-and-context),
 [contract](configure.md)). It is absent on older or unreported Codex versions,
-on Kimi ACP sessions without both selectors, and on Kimi KAP in this release.
+on Kimi ACP sessions without a model selector, and on Kimi KAP in this release.
 
 For ACP runtimes with `steer` (Grok, Devin, Antigravity, OpenCode v1 and v2), OAR
 rechecks the original active turn after startup waits and at SDK dispatch.

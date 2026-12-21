@@ -594,21 +594,21 @@ refuses the open. An unknown value is refused `-32602 "Invalid params:
 Unknown thinking value: bogus"`, so the open rejects with that message.
 
 **Live configuration (mapped).** On the ACP fallback, `Session.configure`
-is present only when the opening response reports both the `model` and
-`thought_level` selectors. A model change uses `session/set_model`, and an
-effort change uses `session/set_config_option {configId: "thinking"}`. OAR
-waits for the matching `config_option_update` or a response read-back before
-accepting the control, records each native answer, and refuses the control
-while a turn or held input is pending. `effort: null` is refused because this
-ACP surface has no verified cleared-effort value. KAP uses a separate native
-control path and does not expose this member in this release.
+is present when the opening response reports a `model` selector. A model
+change uses `session/set_model`. An effort change additionally requires the
+active or newly selected model to report a `thought_level` selector, then uses
+`session/set_config_option {configId: "thinking"}`. OAR waits for the matching
+`config_option_update` or a response read-back before accepting the control,
+records each native answer, and refuses the control while a turn or held input
+is pending. `effort: null` is refused because this ACP surface has no verified
+cleared-effort value. KAP uses a separate native control path and does not
+expose this member in this release.
 The level persists with the session: a resume answers the level last set
 (live 2026-09-29: `low`), and a resume that asks for none keeps it
 (`high` after a `high` run). The native record is the agent's wire log
 (`~/.kimi-code/sessions/…/agents/main/wire.jsonl`): `config.update
 {thinkingEffort}`, then each `llm.request` carries `thinkingEffort` (live:
-`low` on the first turn, `high` after the resume). Live changes on a
-running session are absent ([native surfaces](live-configure.md)).
+`low` on the first turn, `high` after the resume).
 [ACP effort channel](../../packages/oar/src/shared/acp/effort.ts),
 [test](../../tests/acp/acp-session-effort.test.ts).
 
