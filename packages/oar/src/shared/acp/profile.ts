@@ -1,11 +1,13 @@
 /* oxlint-disable import/max-dependencies -- Session profiles and assembly wire the native control, projection and lifecycle helpers. */
 /* oxlint-disable typescript/promise-function-async -- Deadline callbacks deliberately return the SDK's native promises. */
+/* oxlint-disable eslint/max-lines -- ACP profile declarations and opening helpers share one protocol boundary. */
 import type { CompactionOperation } from "../manual-compaction.js";
 import type { SessionKernel } from "../session-kernel.js";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { methods } from "@agentclientprotocol/sdk";
-import type { ContextUsage, RawEvent, RuntimeEventBody, SessionCapabilities, SessionOptions, TokenTotals, TurnOutcome } from "../../contracts/session.js";
+import type { ContextUsage, RawEvent, ResponseBody, RuntimeEventBody, SessionCapabilities, SessionConfiguration, SessionOptions, TokenTotals, TurnOutcome } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../json.js";
+import type { WaitForConfirmation } from "./config-updates.js";
 import { openDeadline, type OpenSteps } from "./open-steps.js";
 import { initializeAcpConnection } from "./initialize.js";
 import type { AcpDerivedSessionHooks } from "./derived-sessions.js";
@@ -22,6 +24,19 @@ import { refuseResumeElsewhere, unknownResumeCwd } from "./resume-cwd.js";
 export { promptAcp } from "./prompt.js";
 export { createUsageUpdateGate, type UsageUpdateGate } from "./usage-wait.js";
 export { acpMcpOpenGuard } from "./mcp-servers.js";
+
+export interface AcpLiveConfigureContext {
+  readonly configuration: SessionConfiguration;
+  readonly sessionId: string;
+  readonly initialized: JsonRecord;
+  readonly response: JsonRecord;
+  /** Latest native config snapshot observed for this session, including the opening response. */
+  readonly currentConfig: () => JsonRecord;
+  /** Issue a bounded native request and record its response in the session stream. */
+  readonly request: (method: string, params: JsonRecord) => Promise<JsonRecord>;
+  /** Confirm a config option from the native response or a config_option_update push. */
+  readonly confirmOption: <T>(configId: string, value: string, run: (wait: WaitForConfirmation) => Promise<T>) => Promise<T>;
+}
 export interface AcpSessionProfile extends AcpDerivedSessionHooks, AcpSteerRequestHooks {
   /** Native compaction control, absent when the installed protocol cannot prove completion. */
   readonly compaction?: (kernel: SessionKernel, runtime: AcpProcess, promptUsage: (response: JsonRecord) => RuntimeEventBody | null) => CompactionOperation;
@@ -104,6 +119,12 @@ export interface AcpSessionProfile extends AcpDerivedSessionHooks, AcpSteerReque
     readonly response: JsonRecord;
     readonly options: SessionOptions;
   }) => Promise<void>;
+  /** Native between-turn model/effort control, exposed only when the profile can prove support at open. */
+  readonly liveConfigure?: (context: AcpLiveConfigureContext) => Promise<Extract<ResponseBody, { readonly kind: "accepted" | "rejected" }>>;
+  /** Validate without touching the native session. Called before the busy gate. */
+  readonly validateLiveConfigure?: (configuration: SessionConfiguration) => Extract<ResponseBody, { readonly kind: "accepted" | "rejected" }> | null;
+  /** Runtime-specific evidence gate for the live control. */
+  readonly liveConfigureSupported?: (opened: OpenedAcpSession) => boolean;
   /** Return prompt-level extension fields for the runtime's native steer; absent when the runtime cannot steer, and then the session has no `steer`. Exclusive with `steerRequest` (steer-request.ts). */
   readonly steerParams?: (input: string) => JsonRecord;
   /** Whether this connection's `initialize` answer advertises the steer `steerParams` sends; false leaves the session without `steer`. Absent: it always exists. */
