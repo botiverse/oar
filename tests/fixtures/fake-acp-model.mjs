@@ -172,14 +172,19 @@ export function answerConfigRequest(message, wire, mode) {
     else { process.exit(17); }
     return;
   }
-  if (outcome.pushedUpdate !== undefined && process.env.FAKE_ACP_OMIT_KIMI_PUSH !== "1") {
-    wire.update(outcome.pushedUpdate);
-  }
-  wire.result(message.id, outcome.response);
-  if (process.env.FAKE_ACP_CONFIG_EXIT_AFTER_REPLY === "1") {
-    setTimeout(() => { process.exit(17); }, 20);
-  }
-  publishDelayedConfig(message, wire, outcome);
+  const complete = () => {
+    if (outcome.pushedUpdate !== undefined && process.env.FAKE_ACP_OMIT_KIMI_PUSH !== "1") {
+      wire.update(outcome.pushedUpdate);
+    }
+    wire.result(message.id, outcome.response);
+    if (process.env.FAKE_ACP_CONFIG_EXIT_AFTER_REPLY === "1") {
+      setTimeout(() => { process.exit(17); }, 20);
+    }
+    publishDelayedConfig(message, wire, outcome);
+  };
+  const delay = Number(process.env.FAKE_ACP_CONFIG_DELAY_MS ?? "0");
+  if (Number.isFinite(delay) && delay > 0) { setTimeout(complete, delay); }
+  else { complete(); }
 }
 
 // oxlint-disable-next-line eslint/max-statements -- Notification variants intentionally share the same configured response.

@@ -47,6 +47,17 @@ test("Kimi ACP refuses configure while a turn or held input is pending", async (
   await queued.dispose();
 });
 
+test("Kimi ACP holds queue input during configure and drains it afterward", async () => {
+  const session = await startKimi("kimi-live", { FAKE_ACP_CONFIG_DELAY_MS: "100" });
+  const pending = session.configure?.({ model: "requested-y" });
+  await expect.poll(() => session.records().some(record => record.kind === "request" && record.body.kind === "configure")).toBe(true);
+  expect(await session.queue("after configure")).toMatchObject({ kind: "accepted", response: { body: { kind: "accepted", queued: "adapter" } } });
+  expect(session.records().some(record => record.kind === "request" && record.body.kind === "prompt" && record.body.input === "after configure")).toBe(false);
+  expect(await pending).toMatchObject({ kind: "accepted" });
+  await expect.poll(() => session.records().some(record => record.kind === "request" && record.body.kind === "prompt" && record.body.input === "after configure")).toBe(true);
+  await session.dispose();
+});
+
 test("Kimi ACP keeps model configure available when the open response has no effort selector", async () => {
   const session = await startKimi("no-thought-level");
   expect(typeof session.configure).toBe("function");

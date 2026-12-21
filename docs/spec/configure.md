@@ -3,7 +3,8 @@
 `Session.configure?(configuration)` changes a running session's model and/or
 reasoning effort between turns without restarting its process. The member is
 present only where the runtime exposes a verified live setter; its absence is
-the capability (currently Codex app-server).
+the capability. Current mappings cover Codex app-server and the Kimi ACP
+fallback.
 
 ## Configuration
 
@@ -24,7 +25,9 @@ interface SessionConfiguration {
 - The call is refused `busy` while a turn is active, queued input is pending,
   an active goal is held, or a native compaction or another configure is in
   progress. A change never mutates an input admitted before it; callers
-  re-apply settings after the boundary they want.
+  re-apply settings after the boundary they want. A queue admitted while a
+  configure is already in progress remains adapter-held and drains after the
+  configure settles.
 - The call records a `configure` request (its `configuration` verbatim) and a
   response: `accepted` or `rejected` with a typed `code` and prose `reason`.
   Reachability refusals (`runtime_exited`, `disposed`, `session_released`)
@@ -54,3 +57,17 @@ while awaiting the push settles as `runtime_exited` or `disposed`.
 Evidence: [Codex runtime page](../runtimes/codex.md#live-configuration),
 [unit](../../tests/codex/codex-configure.test.ts) and the
 [real app-server regression](../../sea-trial/vendor/codex-configure.vendor.test.ts).
+
+## Kimi ACP fallback mapping
+
+The member is present when the opening response reports a `model` selector.
+Kimi sends `session/set_model` for a model change. An effort change also
+requires a `thought_level` selector for the active or newly selected model,
+then sends `session/set_config_option { configId: "thinking", value }`.
+Each operation waits for a matching `config_option_update` or response
+read-back, and a refused combined change rolls the model back when possible.
+KAP uses a separate transport and does not expose this member in this release.
+
+Evidence: [Kimi runtime page](../runtimes/kimi.md#models-instructions-and-context),
+[unit](../../tests/acp/acp-kimi-configure.test.ts) and the
+[aimock regression](../../sea-trial/vendor/kimi-configure.vendor.test.ts).
