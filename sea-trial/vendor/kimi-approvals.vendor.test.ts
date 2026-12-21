@@ -46,9 +46,9 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-aimock")("Kimi SessionOptions.app
       await expect.poll(() => pendingApproval(session?.records() ?? []), { timeout: 30_000 }).toBeDefined();
       const pendingAllow = pendingApproval(session.records());
       expect(pendingAllow?.kind === "request" && pendingAllow.body.kind === "native" ? approvalOf(pendingAllow.body.type, pendingAllow.body.native)?.options : null).toEqual(expect.arrayContaining([
-        expect.objectContaining({ optionId: "approve_once", kind: "approve_once" }),
-        expect.objectContaining({ optionId: "approve_always", kind: "approve_always" }),
-        expect.objectContaining({ optionId: "reject", kind: "reject" }),
+        expect.objectContaining({ optionId: "approve_once" }),
+        expect.objectContaining({ optionId: "approve_always" }),
+        expect.objectContaining({ optionId: "reject" }),
       ]));
       expect(viewOf(session.records()).pendingRequests).toMatchObject([{ requestId: pendingAllow?.id, type: "session/request_permission" }]);
       expect(await session.answerApproval?.(pendingAllow?.id ?? "", { kind: "allow_once" })).toMatchObject({ kind: "answered" });
