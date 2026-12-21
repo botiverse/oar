@@ -119,8 +119,8 @@ session remains busy until native completion or session loss. See
 [manual compaction](https://github.com/botiverse/oar/blob/main/docs/spec/manual-compaction.md).
 `session.configure({ model?, effort? })` changes a running session's model
 and/or reasoning effort between turns while idle, confirmed by native readback
-(present on Codex `>= 0.133.0` and Kimi ACP fallback sessions when `model`
-`configOptions` is advertised; omitted elsewhere). See
+(present on Claude Code `>= 2.1.284`, Codex `>= 0.133.0` and Kimi ACP fallback
+sessions when `model` `configOptions` is advertised; omitted elsewhere). See
 [live configuration](https://github.com/botiverse/oar/blob/main/docs/spec/configure.md).
 Claude's and Kimi KAP's `turn_ended.inputId` and `inputIds`, and Bottega's
 `turn_ended.inputIds`, copy each runtime's independently reported input
