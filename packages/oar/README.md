@@ -51,9 +51,12 @@ and the runtime pages say which. It is a
 projection over the record stream, which `session.rawEvents()` and
 `session.records()` expose (`RawEvent`: `Frame` with the native payload
 verbatim, `RequestRecord`, `ResponseRecord`) for consumers who need the
-runtime's own frames. `SessionOptions.retainedBytes` bounds what the process
-retains: past it the oldest frames lose `native` and tool input and output and
-carry `elided: true`, while live observers still receive every record complete
+runtime's own frames. `SessionOptions.retainedBytes` and
+`SessionOptions.retainedRecords` bound what the process retains in memory:
+`retainedBytes` strips `native` and tool payloads from the oldest frames and
+marks them `elided: true`, and `retainedRecords` drops the oldest records while
+incremental session projections preserve folded state and live observers still
+receive every record complete
 ([bounding retained records](https://github.com/botiverse/oar/blob/main/docs/spec/record-stream.md#bounding-retained-records)).
 `tool_call_ended.exitCode` is the exit status a runtime
 reports for a command it ran, absent where it reports none (claude); see

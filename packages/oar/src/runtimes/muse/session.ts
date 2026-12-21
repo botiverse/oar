@@ -120,12 +120,11 @@ export const museSession: StartSession = withSessionCredentials(async (installat
     const abortFallback = createAbortFallback(() => { client.kill(); });
     const approvals = createMuseApprovals(client, sessionId, options.nativePermissions === "inherit" || options.approvals === "decline", () => abortFallback.arm(), {
       host: options.approvals === "host",
-      answered: (requestId, native) => {
-        const requestRecord = kernel.records().find(record => record.kind === "request" && record.id === requestId);
-        const responseAt = requestRecord?.kind === "request" && requestRecord.sessionId !== sessionId
-          ? { sessionId: requestRecord.sessionId }
-          : undefined;
-        return kernel.respond(requestId, { kind: "answered", native }, responseAt);
+      answered: (requestId, native, requestParams) => {
+        const origin = asRecord(requestParams.subagentOrigin);
+        const childSessionId = typeof origin?.childSessionId === "string" && origin.childSessionId.trim() !== ""
+          && origin.childSessionId !== sessionId ? origin.childSessionId : undefined;
+        return kernel.respond(requestId, { kind: "answered", native }, childSessionId === undefined ? undefined : { sessionId: childSessionId });
       },
       cancelled: (requestId, native) => {
         const origin = asRecord(native.subagentOrigin);

@@ -84,7 +84,7 @@ export function morphSessionWith(acquire: AcquireConsole): StartSession {
       throw error;
     });
 
-    const kernel = createSessionKernel(topicId);
+    const kernel = createSessionKernel(topicId, undefined, options.retainedBytes, options.retainedRecords);
     const held: Held[] = [];
     let dispatching = false;
     let submitting = 0;

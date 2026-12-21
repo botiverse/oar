@@ -1,39 +1,104 @@
-import { conversationOf, initialConversation, reduceConversation } from "./conversation.js";
+import { conversationOf, initialConversation, reduceConversation, type ConversationInput } from "./conversation.js";
 import { findCarriedInput } from "./input-carries.js";
 import type { InputHandled } from "./turns.js";
 import type { FailureClass, RawEvent, TurnOutcome } from "../contracts/session.js";
 
 /** Bind a live attempt at the cursor; a settled attempt cannot own a later retry. */
-export function inputRequestAt(records: readonly RawEvent[], afterSeq: number, sessionId?: string, inputId?: string): string | undefined {
+export function inputRequestAt(
+  records: readonly RawEvent[],
+  afterSeq: number,
+  sessionId?: string,
+  inputId?: string,
+  retainedInputs?: ReadonlyMap<string, ConversationInput>,
+): string | undefined {
   if (inputId === undefined) { return undefined; }
   const prefix = records.filter(record => record.seq <= afterSeq && record.agentPath.length === 0
     && (sessionId === undefined || record.sessionId === sessionId));
   const request = prefix.findLast(record => record.kind === "request" && record.direction === "toRuntime"
     && "input" in record.body && record.body.inputId === inputId);
-  if (request?.kind !== "request") { return undefined; }
-  if (request.seq === afterSeq) { return request.id; }
-  const input = [...conversationOf(prefix).inputs.values()].find(entry => entry.attempts.some(attempt => attempt.request.id === request.id));
-  return input?.disposition !== undefined || input?.state === "dropped" || input?.state === "withdrawn" || input?.state === "rejected"
-    ? undefined : request.id;
+  if (request?.kind === "request") {
+    if (request.seq === afterSeq) { return request.id; }
+    const input = [...conversationOf(prefix).inputs.values()].find(entry => entry.attempts.some(attempt => attempt.request.id === request.id));
+    return input?.disposition !== undefined || input?.state === "dropped" || input?.state === "withdrawn" || input?.state === "rejected"
+      ? undefined : request.id;
+  }
+  if (retainedInputs === undefined || sessionId === undefined) { return undefined; }
+  const seeded = findCarriedInput(retainedInputs, { sessionId, agentPath: [] }, inputId);
+  const attempt = seeded?.attempts.findLast(candidate => candidate.request.seq <= afterSeq && "input" in candidate.request.body);
+  if (attempt === undefined) { return undefined; }
+  if (attempt.request.seq === afterSeq) { return attempt.request.id; }
+  return seeded?.disposition !== undefined || seeded?.state === "dropped" || seeded?.state === "withdrawn" || seeded?.state === "rejected"
+    ? undefined : attempt.request.id;
+}
+
+export interface SeededInputWait {
+  readonly input: ConversationInput;
+  readonly throughSeq: number;
+  readonly neverSentDropSeq: number;
+}
+
+export function seededInputTerminalOutcome(seeded: SeededInputWait | undefined, afterSeq: number): TurnOutcome | null {
+  const seedInput = seeded?.input;
+  if (seedInput === undefined) { return null; }
+  const latest = seedInput.attempts.at(-1);
+  if (seedInput.state === "withdrawn" && latest?.request.body.kind === "withdraw" && latest.state === "accepted" && (latest.response?.seq ?? -1) > afterSeq) {
+    return { kind: "aborted" };
+  }
+  if (seedInput.state === "dropped" && seedInput.reason === "never_sent" && (seeded?.neverSentDropSeq ?? -1) > afterSeq) {
+    return droppedOutcome({ reason: "never_sent", message: "the session ended before the adapter sent this queued input" });
+  }
+  return null;
 }
 
 /** Per-attempt admission and adapter delivery facts, shared by retained/live waits. */
-export function inputWait(afterSeq: number, inputId?: string, boundRequest?: string): {
+// oxlint-disable-next-line max-params -- Seeded state is passed only when prefix eviction trimmed earlier records.
+export function inputWait(afterSeq: number, inputId?: string, boundRequest?: string, seeded?: SeededInputWait): {
   waiting(): boolean;
   read(record: RawEvent): TurnOutcome | InputHandled | null;
 } {
-  let waitingForInput = false;
-  let waitingForAdapter = false;
-  const nativeAdmissions = new Set<string>();
-  const attempts = new Set(boundRequest === undefined ? [] : [boundRequest]);
-  const withdrawals = new Set<string>();
-  const dispatches = new Set<string>();
+  const seedInput = seeded?.input;
+  const owner = seedInput?.attempts.findLast(attempt => attempt.state === "accepted");
+  const seededAdapterHold = seedInput !== undefined
+    && (seedInput.state === "accepted" || seedInput.state === "rejected" || inputHasPendingCarry(seedInput, inputId))
+    && owner?.request.body.kind === "queue"
+    && owner.response?.body.kind === "accepted"
+    && owner.response.body.queued === "adapter";
+  const seededNativeQueue = seedInput?.turn?.state === "queued"
+    && seedInput.state !== "dropped"
+    && seedInput.state !== "withdrawn"
+    && seedInput.state !== "rejected";
+  let waitingForAdapter = seededAdapterHold;
+  let waitingForInput = seededAdapterHold || seededNativeQueue;
+  const nativeAdmissions = new Set<string>(
+    seedInput?.attempts
+      .filter(attempt => attempt.state === "pending" && attempt.request.body.kind === "prompt" && attempt.request.body.admission === "native")
+      .map(attempt => attempt.request.id),
+  );
+  const carryAttemptIds = seedInput?.attempts
+    .filter(attempt => attempt.request.body.kind === "prompt" && inputId !== undefined && attempt.request.body.carries?.includes(inputId) === true)
+    .map(attempt => attempt.request.id) ?? [];
+  const attempts = new Set([
+    ...(boundRequest === undefined ? [] : [boundRequest]),
+    ...(seedInput?.attempts
+      .filter(attempt => "input" in attempt.request.body && attempt.request.seq >= afterSeq && attempt.request.body.inputId === inputId)
+      .map(attempt => attempt.request.id) ?? []),
+    ...carryAttemptIds,
+  ]);
+  const withdrawals = new Set<string>(
+    seedInput?.attempts
+      .filter(attempt => attempt.state === "pending" && attempt.request.body.kind === "withdraw")
+      .map(attempt => attempt.request.id),
+  );
+  const dispatches = new Set<string>(carryAttemptIds);
   let superseded = false;
-  let conversation = initialConversation();
+  let conversation = seeded === undefined
+    ? initialConversation()
+    : { ...initialConversation(), inputs: new Map([[seeded.input.id, seeded.input]]), cursors: new Map([["", seeded.throughSeq]]) };
   return {
     waiting: (): boolean => waitingForInput || nativeAdmissions.size > 0,
     read(record: RawEvent): TurnOutcome | InputHandled | null {
       if (inputId === undefined) { return null; }
+      if (seeded !== undefined && record.seq <= seeded.throughSeq) { return null; }
       const previousDrops = conversation.drops;
       conversation = reduceConversation(conversation, record);
       if (record.kind === "request" && record.direction === "toRuntime") {
@@ -96,6 +161,11 @@ export function inputWait(afterSeq: number, inputId?: string, boundRequest?: str
       return null;
     },
   };
+}
+
+function inputHasPendingCarry(input: ConversationInput, inputId: string | undefined): boolean {
+  return input.state === "pending" || (inputId !== undefined && input.attempts.some(attempt =>
+    attempt.state === "pending" && attempt.request.body.kind === "prompt" && attempt.request.body.carries?.includes(inputId) === true));
 }
 
 export function droppedOutcome(event: { readonly reason: string; readonly failure?: FailureClass; readonly message?: string }): TurnOutcome {

@@ -1,6 +1,7 @@
 import type { SessionOpenContext } from "../contracts/placement.js";
-import { carriesRefusal, emptyInputRefusal } from "./control-input.js";
-import { recordRetention } from "./record-retention.js";
+import { emptyInputRefusal } from "./control-input.js";
+import { createRetainedLog } from "./record-retention.js";
+import { createSessionProjections, registerKernelProjections, registerRecordsProjections } from "./session-projections.js";
 import { withSessionRecord } from "../observe/graph.js";
 import type {
   ControlResult,
@@ -118,10 +119,17 @@ function deliver(observer: RawEventObserver, record: RawEvent): void {
 }
 
 /** An optional session credential redactor runs before retention and observer delivery; native command inputs remain unchanged. */
-export function createSessionKernel(sessionId: string = globalThis.crypto.randomUUID(), redact?: <T extends RawEvent>(record: T) => T, retainedBytes?: number): SessionKernel {
-  const retain = retainedBytes === undefined ? undefined : recordRetention(retainedBytes);
+export function createSessionKernel(
+  sessionId: string = globalThis.crypto.randomUUID(),
+  redact?: <T extends RawEvent>(record: T) => T,
+  retainedBytes?: number,
+  retainedRecords?: number,
+): SessionKernel {
+  const projections = createSessionProjections(sessionId);
+  const log = createRetainedLog(sessionId, retainedBytes, retainedRecords, (records) => {
+    registerRecordsProjections(records, projections);
+  });
   const observers = new Set<RawEventObserver>();
-  const log: RawEvent[] = [];
   const notifications: RawEvent[] = [];
   let publishing = false;
   const publish = (record: RawEvent): void => {
@@ -137,7 +145,7 @@ export function createSessionKernel(sessionId: string = globalThis.crypto.random
       publishing = false;
     }
     // Only after every observer has the complete records.
-    retain?.(log, log.length);
+    log.retain();
   };
   const nodeIds = new Set([sessionId]);
   let graph: SessionGraph = { nodes: [{ id: sessionId }], edges: [] };
@@ -166,8 +174,9 @@ export function createSessionKernel(sessionId: string = globalThis.crypto.random
     });
     seq += 1;
     const retained = redact === undefined ? record : redact(record);
-    log.push(retained);
+    log.append(retained);
     graph = withSessionRecord(graph, retained, nodeIds);
+    projections.onRecord(retained);
     const root = record.sessionId === sessionId && record.agentPath.length === 0;
     if (root && record.kind === "response" && record.body.kind === "released") { released = true; }
     if (root && record.kind === "response" && record.body.kind === "exited") {
@@ -194,7 +203,7 @@ export function createSessionKernel(sessionId: string = globalThis.crypto.random
   const respond: SessionKernel["respond"] = (requestId, body, at) =>
     append((envelope) => ({ ...envelope, kind: "response", requestId, body }), at);
 
-  return {
+  const kernel: SessionKernel = {
     sessionId,
     opened(context) {
       if (opened) { throw new Error("Session placement was already recorded"); }
@@ -207,7 +216,7 @@ export function createSessionKernel(sessionId: string = globalThis.crypto.random
     request,
     respond,
     async control(body, decide, at) {
-      const blocked = unreachable() ?? carriesRefusal(body, log, at?.sessionId ?? sessionId, at?.agentPath ?? []);
+      const blocked = unreachable() ?? projections.carriesRefusal(body, at?.sessionId ?? sessionId, at?.agentPath ?? []);
       const issued = request("toRuntime", body, at);
       const decided = blocked ?? unreachable() ?? emptyInputRefusal(body) ?? await settle(decide, { ...issued, body });
       return { request: issued, response: respond(issued.id, decided, at) };
@@ -252,19 +261,17 @@ export function createSessionKernel(sessionId: string = globalThis.crypto.random
         if (cursor.sessionId !== sessionId) {
           throw new Error(`cursor belongs to session ${cursor.sessionId}, not ${sessionId}`);
         }
-        for (const record of log) {
-          if (record.seq > cursor.afterSeq) {
-            receive(record);
-          }
-        }
+        log.replayAfter(cursor.afterSeq, receive);
       }
       observers.add(receive);
       return () => {
         observers.delete(receive);
       };
     },
-    records: () => log,
+    records: () => log.records(),
     graph: () => graph,
     link: (edge) => ({ kind: "session_linked", parent: edge.parent, child: edge.child, via: edge.via }),
   };
+  registerKernelProjections(kernel, projections);
+  return kernel;
 }

@@ -118,16 +118,15 @@ export function finishAcpSession(
   const disposed = new AbortController();
   let configuring = false;
   let compaction: ReturnType<typeof manualCompaction> | null = null;
-  const currentConfig = (): JsonRecord => {
-    for (const record of kernel.records().toReversed()) {
-      if (record.kind !== "frame" || record.sessionId !== opened.sessionId || record.agentPath.length > 0) { continue; }
-      const native = asRecord(record.body.native);
-      if (native?.configOptions !== undefined) { return native; }
-      const update = asRecord(native?.update);
-      if (update?.configOptions !== undefined) { return update; }
-    }
-    return opened.response;
-  };
+  let latestConfig: JsonRecord = opened.response;
+  kernel.rawEvents((record) => {
+    if (record.kind !== "frame" || record.sessionId !== opened.sessionId || record.agentPath.length > 0) { return; }
+    const native = asRecord(record.body.native);
+    if (native?.configOptions !== undefined) { latestConfig = native; return; }
+    const update = asRecord(native?.update);
+    if (update?.configOptions !== undefined) { latestConfig = update; }
+  });
+  const currentConfig = (): JsonRecord => latestConfig;
   const promptUsage = (response: JsonRecord): RuntimeEventBody | null => tokenUsage.prompt(response, opened.initialized);
   const turns = createAcpTurns({ operationBusy: () => compaction?.busy() === true || configuring, onTurnClose: () => { approvals?.clear(); }, kernel, runtime, profile, usageGate, capabilities, promptMeta: profile.promptMeta?.(options), promptUsage,
     ...(nativeTurns === undefined ? {} : { native: { promptParams: (inputId: string | undefined): JsonRecord => ({ _meta: nativeTurns.name(inputId) }), afterClose: nativeTurns.afterOarTurn } }),

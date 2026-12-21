@@ -330,8 +330,9 @@ Host applications persist their OAR records to render a continuous transcript ac
 remain distinct artifacts.
 
 Reconstructing the native view requires the initial snapshot and every later
-view delta. With `retainedBytes` configured, record retention clears the oldest
-frame payloads first, so the large initial snapshot can disappear early.
+view delta. With `retainedBytes` or `retainedRecords` configured, record
+retention elides or drops the oldest frames first, so the initial snapshot can
+disappear early.
 Neither `records()` nor cursor replay can reconstruct the native view after
 that payload has been discarded. A cursor starting after the snapshot also
 lacks the starting view, even without a retention limit. Hosts that need native

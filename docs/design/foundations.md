@@ -90,11 +90,14 @@ Another runtime could persist every notification and provide a replay cursor;
 that capability would need its own evidence and mapping. A history pagination
 cursor alone does not establish this guarantee.
 
-The library currently retains records in memory for a Session instance;
-`retainedBytes` bounds that memory by marking the oldest frames `elided` and
-removing their native and tool payloads, never whole records, after live
-observers have received them complete
-([decision](decisions.md#bounded-retention-by-eliding-content-2026-11-05)). A host
+The library retains records in memory for a Session instance;
+`retainedBytes` bounds retained payload memory by marking the oldest frames
+`elided` and removing their native and tool payloads, and `retainedRecords`
+bounds the retained record count itself by dropping the oldest records (keeping
+the latest root `exited` or `released` response at the head while incremental
+session projections preserve folded state), both after live observers have
+received every record complete
+([decisions](decisions.md#bounded-record-count-and-incremental-projections-2026-12-21)). A host
 that needs replay after restart must persist records before delivering them,
 retain stream-instance identity when sequence numbers restart, and define its
 own durability policy. Native resume does not recover the host's lost log.

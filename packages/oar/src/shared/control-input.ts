@@ -1,6 +1,7 @@
 import { conversationOf } from "../observe/conversation.js";
 import { findCarriedInput, invalidCarriedInput } from "../observe/input-carries.js";
 import type { RawEvent, RequestBody, ResponseBody } from "../contracts/session.js";
+import { projectionsForRecords } from "./session-projections.js";
 
 /** Refuse an input with neither text nor images before contacting the runtime. Whitespace is left intact. */
 export function emptyInputRefusal(body: RequestBody): ResponseBody | null {
@@ -23,8 +24,18 @@ export function inputBytesRefusal(maxBytes: number | undefined, input: string): 
 }
 
 /** Validate before publishing the attempt, while the original ownership is still visible. */
-export function carriesRefusal(body: RequestBody, records: readonly RawEvent[], sessionId: string, agentPath: readonly string[]): ResponseBody | null {
+export function carriesRefusal(
+  body: RequestBody,
+  recordsSource: readonly RawEvent[] | (() => readonly RawEvent[]),
+  sessionId: string,
+  agentPath: readonly string[],
+): ResponseBody | null {
   if (body.kind !== "prompt" || (body.carries?.length ?? 0) === 0) { return null; }
+  const records = typeof recordsSource === "function" ? recordsSource() : recordsSource;
+  const retained = projectionsForRecords(records, sessionId);
+  if (retained !== undefined) {
+    return retained.carriesRefusal(body, sessionId, agentPath);
+  }
   const inputs = conversationOf(records).inputs;
   const invalid = invalidCarriedInput(body, (id) => findCarriedInput(inputs, { sessionId, agentPath }, id));
   return invalid === undefined ? null : { kind: "rejected", code: "unsupported", reason: `carries input ${invalid} is not a withdrawn or adapter-held input owned by this session and agent` };

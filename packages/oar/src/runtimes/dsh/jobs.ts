@@ -1,5 +1,42 @@
-import type { RawEvent, TaskEventBody } from "../../contracts/session.js";
+import type { RawEvent, RuntimeEventBody, TaskEventBody } from "../../contracts/session.js";
 import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
+
+export interface BackgroundShellJobTracker {
+  observe(events: readonly RuntimeEventBody[], recordSessionId: string, agentPathLength?: number): void;
+  has(taskId: string): boolean;
+}
+
+const MAX_TRACKED_BACKGROUND_CALLS = 256;
+const MAX_TRACKED_BACKGROUND_JOBS = 1024;
+
+/** Incremental background-shell job tracker so `stopTask` survives payload elision and record eviction. */
+export function createBackgroundShellJobTracker(sessionId: string): BackgroundShellJobTracker {
+  const backgroundCalls = new Map<string, string>();
+  const backgroundJobs = new Set<string>();
+  return {
+    observe(events, recordSessionId, agentPathLength = 0) {
+      if (recordSessionId !== sessionId || agentPathLength > 0) { return; }
+      for (const event of events) {
+        if (event.kind === "tool_call_started" && typeof event.input === "string" && asRecord(parseJson(event.input))?.run_in_background === true) {
+          backgroundCalls.set(event.callId, event.tool);
+          if (backgroundCalls.size > MAX_TRACKED_BACKGROUND_CALLS) {
+            const oldest = backgroundCalls.keys().next().value;
+            if (oldest !== undefined) { backgroundCalls.delete(oldest); }
+          }
+        } else if (event.kind === "task_started" && event.taskType === "shell" && event.toolCallId !== undefined && event.nativeType !== undefined
+          && backgroundCalls.get(event.toolCallId) === event.nativeType) {
+          backgroundCalls.delete(event.toolCallId);
+          backgroundJobs.add(event.taskId);
+          if (backgroundJobs.size > MAX_TRACKED_BACKGROUND_JOBS) {
+            const oldest = backgroundJobs.values().next().value;
+            if (oldest !== undefined) { backgroundJobs.delete(oldest); }
+          }
+        }
+      }
+    },
+    has: (taskId) => backgroundJobs.has(taskId),
+  };
+}
 
 /** Durable DSH job facts, without mistaking a completed tool call for a completed job. */
 export function dshJobEvents(type: string, data: JsonRecord, sessionId: string): readonly TaskEventBody[] {

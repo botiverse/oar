@@ -27,6 +27,7 @@ import { codexControlRefusal, codexVersion } from "./refusal.js";
 import { semverAtLeast } from "../../shared/semver.js";
 import { codexServerRequests } from "./runtime-requests.js";
 import { CODEX_CONFIGURE_SINCE, configureAlreadyConfirmed, configureConfirmation, configureCurrent, configureRequest } from "./configure.js";
+import { projectionsForKernel } from "../../shared/session-projections.js";
 import { codexApprovalTurnClosed, codexApprovalWithdrawn, createCodexApprovals } from "./approvals.js";
 import { createUserQuestions } from "../../shared/user-questions.js";
 import { CODEX_QUESTION_CONFIG, codexQuestionWithdrawn, codexUserQuestionRefusal, createCodexSecretQuestions } from "./user-questions.js";
@@ -231,7 +232,11 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
           return codexControlRefusal(message, native ?? undefined);
         }
         // Codex suppresses the push when the thread already runs the requested selection.
-        if (answered.pushed === null && configureAlreadyConfirmed(configuration, configureCurrent(kernel.records(), kernel.sessionId))) {
+        const kernelProjections = projectionsForKernel(kernel);
+        const currentSelection = kernelProjections === undefined
+          ? configureCurrent(kernel.records(), kernel.sessionId)
+          : { model: kernelProjections.model().value, effort: kernelProjections.effort().value };
+        if (answered.pushed === null && configureAlreadyConfirmed(configuration, currentSelection)) {
           return { kind: "accepted", native: reply };
         }
         const confirmed = await reported;

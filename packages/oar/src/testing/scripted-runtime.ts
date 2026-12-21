@@ -93,7 +93,7 @@ export function scriptedRuntime(options: ScriptedRuntimeOptions): Runtime {
     }
     if (sessionOptions.modelRequests !== undefined) { throw new UnsupportedOptionError("modelRequests", SCRIPTED_REQUEST_REFUSAL); }
     if (sessionOptions.fork !== undefined) { throw new UnsupportedOptionError("fork", SCRIPTED_FORK_REFUSAL); }
-    const kernel = createSessionKernel(sessionOptions.resume);
+    const kernel = createSessionKernel(sessionOptions.resume, undefined, sessionOptions.retainedBytes, sessionOptions.retainedRecords);
     kernel.opened(context ?? { requested: "auto", placement: "in_process" });
     const queued: { readonly request: { readonly seq: number }; readonly input: string; readonly inputId: string | undefined; readonly images: readonly InputImage[] }[] = [];
     const totals: { input: number; output: number } = { input: 0, output: 0 };
