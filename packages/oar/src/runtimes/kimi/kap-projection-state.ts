@@ -30,6 +30,7 @@ export interface KapProjectedFrame {
   readonly subscribeAgents?: readonly string[];
   readonly pendingInteraction?: KapPendingInteraction;
   readonly endedInteractionId?: string;
+  readonly endedInteractionOutcome?: string;
   readonly openedTurn?: KapTurnRef;
   readonly endedTurn?: KapEndedTurnRef;
   readonly rootUserPromptIds?: readonly string[];

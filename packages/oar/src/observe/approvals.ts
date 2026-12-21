@@ -26,6 +26,35 @@ function claudeApproval(record: JsonRecord): ApprovalPrompt | null {
   };
 }
 
+/** Kimi KAP sends a pending interaction over WebSocket and accepts one native decision. */
+function kimiKapApproval(record: JsonRecord): ApprovalPrompt | null {
+  const request = asRecord(record.request);
+  const tool = asRecord(record.tool_call) ?? asRecord(record.toolCall);
+  const toolCallId = text(record.tool_call_id) ?? text(record.toolCallId) ?? text(tool?.id) ?? text(tool?.tool_call_id);
+  const requestToolCallId = text(request?.tool_call_id);
+  const requestToolName = text(request?.tool_name);
+  const requestAction = text(request?.action);
+  const toolName = requestToolName ?? text(record.tool_name) ?? text(record.toolName) ?? text(tool?.name) ?? text(tool?.tool_name);
+  const resolvedToolCallId = toolCallId ?? requestToolCallId;
+  const title = requestAction ?? text(record.title) ?? text(record.description) ?? toolName ?? resolvedToolCallId;
+  const input = request?.tool_input_display ?? record.input ?? record.arguments ?? record.tool_input ?? tool?.input ?? tool?.arguments;
+  return {
+    action: {
+      ...(title === undefined ? {} : { title }),
+      kind: "tool",
+      ...(resolvedToolCallId === undefined ? {} : { toolCallId: resolvedToolCallId }),
+      ...(toolName === undefined ? {} : { toolName }),
+      ...(input === undefined ? {} : { input }),
+    },
+    // Keep KAP's native option vocabulary. There is no persistent grant choice.
+    options: [
+      { optionId: "approved", kind: "approved" },
+      { optionId: "rejected", kind: "rejected" },
+      { optionId: "cancelled", kind: "cancelled" },
+    ],
+  };
+}
+
 /** Project the closed MSP ApprovalSubject union into a useful host title. */
 export function approvalSubjectText(subject: unknown): string | undefined {
   const record = asRecord(subject);
@@ -110,13 +139,15 @@ function codexApproval(type: string, record: Record<string, unknown>): ApprovalP
 
 /**
  * Read a native approval request without changing its option vocabulary.
- * ACP's `session/request_permission`, Muse MSP's `approval/request` and
- * codex's app-server approval requests are supported shapes. Unknown request
+ * ACP's `session/request_permission`, Muse MSP's `approval/request`, Kimi
+ * KAP's `interaction/approval` and codex's app-server approval requests are
+ * supported shapes. Unknown request
  * types return null so hosts can preserve the native request body.
  */
 export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
   const record = asRecord(body);
   if (type === "can_use_tool") { return record === null ? null : claudeApproval(record); }
+  if (type === "interaction/approval") { return record === null ? null : kimiKapApproval(record); }
   if (type === "approval/request") {
     if (record === null) { return null; }
     const options: ApprovalOption[] = [];

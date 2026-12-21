@@ -170,7 +170,7 @@ export function projectInteractionEvent(
   rawFrame: JsonRecord,
   options: KapProjectionOptions,
   events: RuntimeEventBody[],
-): { readonly skipFrame?: true; readonly pendingInteraction?: KapPendingInteraction; readonly endedInteractionId?: string } {
+): { readonly skipFrame?: true; readonly pendingInteraction?: KapPendingInteraction; readonly endedInteractionId?: string; readonly endedInteractionOutcome?: string } {
   const interactionId = asString(rawFrame.interaction_id);
   if (interactionId === undefined) { return {}; }
   const status = asString(rawFrame.status);
@@ -194,7 +194,7 @@ export function projectInteractionEvent(
     if ((outcome === "cancelled" || outcome === "canceled") && options.pendingToAppInteractions?.has(interactionId) === true) {
       events.push({ kind: "app_request_cancelled", requestId: interactionId });
     }
-    return { endedInteractionId: interactionId };
+    return { endedInteractionId: interactionId, ...(outcome === undefined ? {} : { endedInteractionOutcome: outcome }) };
   }
   return {};
 }

@@ -9,6 +9,8 @@ import type { MspClient } from "../packages/oar/src/runtimes/muse/msp-client.js"
 import { handleMuseServerRequest } from "../packages/oar/src/runtimes/muse/rpc-control.js";
 import { createMuseUserInputHandler } from "../packages/oar/src/runtimes/muse/user-questions.js";
 import { createAcpApprovals } from "../packages/oar/src/shared/acp/approvals.js";
+import { createKapApprovalHandler } from "../packages/oar/src/runtimes/kimi/kap-approvals.js";
+import type { KapPendingInteraction } from "../packages/oar/src/runtimes/kimi/kap-projection-state.js";
 import type { JsonRecord } from "../packages/oar/src/shared/json.js";
 import { createSessionKernel, type SessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 import { streamJsonAppRequest } from "../packages/oar/src/shared/stream-json/permission.js";
@@ -147,6 +149,24 @@ test("ACP answerApproval succeeds when called synchronously from a rawEvents obs
   expect(probe.seen).toEqual(["request:acp-req-1", "response:acp-req-1"]);
   expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
   expect(await approvals.answer("acp-req-1", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+});
+
+/* oxlint-disable-next-line max-statements -- The synchronous observer regression keeps the full request/response assertions together. */
+test("Kimi KAP answerApproval succeeds when called synchronously from a rawEvents observer", async () => {
+  const kernel = createSessionKernel("kimi-kap-1");
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ code: 0, msg: "ok", data: { resolved: true } }));
+  try {
+    const approvals = createKapApprovalHandler(kernel, { origin: "http://127.0.0.1:1", token: "token" }, "kimi-kap-1", "host", new Set<string>());
+    const probe = attachSyncAnswer(kernel, async (id) => approvals.answer(id, { kind: "option", optionId: "approved" }));
+    const interaction: KapPendingInteraction = { interactionId: "interaction-1", kind: "approval", agentId: "main", native: { interaction_id: "interaction-1", kind: "approval" } };
+    approvals.receive(interaction, { agentPath: [] });
+    expect(await probe.outcome()).toMatchObject({ kind: "answered", requestId: "interaction-1" });
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:1/api/v1/sessions/kimi-kap-1/interactions/interaction-1", expect.objectContaining({ body: JSON.stringify({ kind: "approval", decision: "approved" }) }));
+    expect(probe.seen).toEqual(["request:interaction-1", "response:interaction-1"]);
+    expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
+  } finally {
+    fetchMock.mockRestore();
+  }
 });
 
 test("Claude stream-json answerApproval succeeds when called synchronously from a rawEvents observer", async () => {

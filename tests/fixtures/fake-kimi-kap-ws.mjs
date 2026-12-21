@@ -50,7 +50,7 @@ function sendUpgradeResponse(socket, key, bearer) {
 function sendSubscribeAgent({ socket, msg, opts, now }) {
   const [first] = [...opts.sessions.values()];
   const model = opts.scenario === "wrong_model" ? "wrong-model" : (first?.model ?? "default-model");
-  const agent = { type: "agent", session_id: msg.session_id, agent_id: "main", event_created_at: now, status: "idle", compacting: false, model, plan_mode: false, swarm_mode: false, tower_mode: false };
+  const agent = { type: "agent", session_id: msg.session_id, agent_id: "main", event_created_at: now, status: "idle", compacting: false, model, permission_mode: first?.permission_mode ?? "yolo", plan_mode: false, swarm_mode: false, tower_mode: false };
   if (opts.scenario !== "omit_effort") {
     agent.thinking = opts.scenario === "wrong_effort" ? "low" : (first?.thinking ?? "off");
   }

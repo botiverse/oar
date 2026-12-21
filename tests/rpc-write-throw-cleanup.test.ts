@@ -216,6 +216,7 @@ const NON_RPC_PENDING_STATE_MAPS: readonly string[] = [
   "runtimes/claude/model-requests.ts",
   "runtimes/codex/approvals.ts",
   "runtimes/codex/user-questions.ts",
+  "runtimes/kimi/kap-approvals.ts",
   "runtimes/muse/approvals.ts",
   "runtimes/muse/user-questions.ts",
   "shared/acp/approvals.ts",

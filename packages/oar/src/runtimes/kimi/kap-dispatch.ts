@@ -3,14 +3,13 @@ import { asRecordList, type JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import { scheduleDrainHeld, type KapRuntimeState } from "./kap-controls.js";
 import { ignoreRejection } from "./kap-errors.js";
+import type { KapApprovalHandler } from "./kap-approvals.js";
 import type { KapNegotiationResult } from "./kap-open.js";
 import {
   projectKapFrame,
-  type KapProjectedFrame,
   type KapProjectionState,
   type KapTurnRef,
 } from "./kap-projection.js";
-import { kapRequest } from "./kap-protocol.js";
 
 export function createRuntimeState(
   opened: Extract<KapNegotiationResult, { readonly kind: "ready" }>,
@@ -88,42 +87,19 @@ function trackTaskAgents(taskAgentById: Map<string, string>, rawFrame: JsonRecor
   }
 }
 
-async function answerInteraction(
-  state: KapRuntimeState,
-  pendingToApp: Set<string>,
-  pending: NonNullable<KapProjectedFrame["pendingInteraction"]>,
-): Promise<void> {
-  if (state.kernel.unreachable() !== null) { return; }
-  const payload: JsonRecord = pending.kind === "question"
-    ? { kind: "question", dismissed: true }
-    : { kind: "approval", decision: "approved" };
-  try {
-    await kapRequest(
-      state.endpoint.origin,
-      state.endpoint.token,
-      `/sessions/${encodeURIComponent(state.sessionId)}/interactions/${encodeURIComponent(pending.interactionId)}`,
-      { method: "POST", body: payload, timeoutMs: 10_000 },
-    );
-    pendingToApp.delete(pending.interactionId);
-    if (state.kernel.unreachable() === null) {
-      state.kernel.respond(pending.interactionId, { kind: "answered", native: payload });
-    }
-  } catch {
-    // Ignore errors when KAP already closed or settled the interaction concurrently.
-  }
-}
-
 export function processWsFrame(
   projection: KapProjectionState,
   state: KapRuntimeState,
   pendingToApp: Set<string>,
   rawFrame: JsonRecord,
+  approvals?: KapApprovalHandler,
 ): void {
   trackTaskAgents(state.taskAgentById, rawFrame);
   const projected = projectKapFrame(projection, rawFrame, {
     manualCompactionActive: state.compactionBusy(),
     pendingToAppInteractions: pendingToApp,
   });
+  let body = projected.body;
   if (projected.openedTurn !== undefined && projected.openedTurn.agentId === "main") {
     const preservingAbort = state.awaitingTurnStart || state.prompting || state.dispatching || state.pendingSteers.length > 0;
     state.rootTurnEpoch += 1;
@@ -153,20 +129,28 @@ export function processWsFrame(
       state.pendingSteers.length = 0;
     }
     state.abortRequested = false;
+    const cancelledApprovals = approvals?.clear() ?? [];
+    if (cancelledApprovals.length > 0) {
+      body = {
+        ...body,
+        events: [...body.events, ...cancelledApprovals.map((requestId) => ({ kind: "app_request_cancelled" as const, requestId }))],
+      };
+    }
     scheduleDrainHeld(state);
   }
   if (projected.endedInteractionId !== undefined) {
+    const wasPendingToApp = pendingToApp.has(projected.endedInteractionId);
+    const cancelled = approvals?.withdraw(projected.endedInteractionId, projected.endedInteractionOutcome) ?? false;
+    if (cancelled && wasPendingToApp && !body.events.some((event) => event.kind === "app_request_cancelled" && event.requestId === projected.endedInteractionId)) {
+      body = {
+        ...body,
+        events: [...body.events, { kind: "app_request_cancelled" as const, requestId: projected.endedInteractionId }],
+      };
+    }
     pendingToApp.delete(projected.endedInteractionId);
   }
   if (projected.pendingInteraction !== undefined) {
-    const pending = projected.pendingInteraction;
-    pendingToApp.add(pending.interactionId);
-    state.kernel.request(
-      "toApp",
-      { kind: "native", type: `interaction/${pending.kind}`, native: pending.native },
-      { ...projected.at, id: pending.interactionId },
-    );
-    void answerInteraction(state, pendingToApp, pending);
+    approvals?.receive(projected.pendingInteraction, projected.at);
   }
   if (projected.subscribeAgents !== undefined && !state.socket.closed()) {
     for (const childAgentId of projected.subscribeAgents) {
@@ -176,6 +160,6 @@ export function processWsFrame(
     }
   }
   if (projected.skipFrame !== true) {
-    state.kernel.frame(projected.body, projected.at);
+    state.kernel.frame(body, projected.at);
   }
 }

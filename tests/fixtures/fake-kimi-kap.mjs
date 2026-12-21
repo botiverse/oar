@@ -21,7 +21,11 @@ function runAcpStub() {
     if (req.method === "initialize") {
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: {} } })}\n`);
     } else if (req.method === "session/new") {
-      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { sessionId: "acp-fallback-session-1" } })}\n`);
+      const availableModes = scenario === "acp_missing_default" ? [{ id: "yolo" }] : [{ id: "default" }, { id: "yolo" }];
+      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { sessionId: "acp-fallback-session-1", modes: { availableModes } } })}\n`);
+    } else if (req.method === "session/set_mode") {
+      recordLog({ mode: "acp", method: req.method, params: req.params });
+      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: {} })}\n`);
     } else if (req.method === "session/prompt") {
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { stopReason: "end_turn" } })}\n`);
     }
@@ -56,7 +60,16 @@ function emitPromptTurn(ctx, promptId, texts) {
 
 function emitTurnCompletion({ wsHub, turnId, promptId, texts }) {
   if (texts.includes("INTERACT")) {
-    wsHub.broadcast({ type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "pending", tool_call_id: "call-1" });
+    wsHub.broadcast({
+      type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "pending", tool_call_id: "call-1",
+      request: { tool_name: "Bash", action: "Running: echo ok", tool_input_display: { kind: "command", command: "echo ok", cwd: process.cwd(), description: "Create marker" } },
+    });
+    if (texts.includes("INTERACT_TURN_END")) {
+      const now = new Date().toISOString();
+      setTimeout(() => {
+        wsHub.broadcast({ type: "turn.ended", session_id: "kap-sess-1", agent_id: "main", event_created_at: now, turn: { turn_id: turnId, ordinal: 0, kind: "agent", status: "ended", outcome: "completed", steps: [] } });
+      }, 15);
+    }
     return;
   }
   const now = new Date().toISOString();
@@ -76,13 +89,13 @@ function handleResumeSession(ctx, res) {
   const sid = decodeURIComponent(ctx.url.slice("/api/v1/sessions/".length, -":resume".length));
   if (scenario === "resume_in_use") { sendErr(res, 40_931, "Session is in use"); return; }
   if (scenario === "effort_rejected") { sendErr(res, 40_001, "Unsupported thinking level"); return; }
-  ctx.sessions.set(sid, { id: sid, cwd: process.cwd(), model: ctx.body.agent_config?.model ?? "default-model", thinking: ctx.body.agent_config?.thinking ?? "off" });
+  ctx.sessions.set(sid, { id: sid, cwd: process.cwd(), model: ctx.body.agent_config?.model ?? "default-model", thinking: ctx.body.agent_config?.thinking ?? "off", permission_mode: ctx.body.agent_config?.permission_mode ?? "yolo" });
   sendOk(res, { id: sid, cwd: process.cwd() });
 }
 
 function handlePostSession(ctx, res) {
   const id = "kap-sess-1";
-  ctx.sessions.set(id, { id, cwd: process.cwd(), model: ctx.body.agent_config?.model ?? "default-model", thinking: ctx.body.agent_config?.thinking ?? "off" });
+  ctx.sessions.set(id, { id, cwd: process.cwd(), model: ctx.body.agent_config?.model ?? "default-model", thinking: ctx.body.agent_config?.thinking ?? "off", permission_mode: ctx.body.agent_config?.permission_mode ?? "yolo" });
   sendOk(res, { id, cwd: process.cwd() });
 }
 
@@ -96,6 +109,13 @@ function handleCompact(wsHub, res) {
 }
 
 function handleInteraction(ctx, res) {
+  if ((ctx.body.kind === "approval" && !["approved", "rejected", "cancelled"].includes(ctx.body.decision)) || (ctx.body.kind !== "approval" && ctx.body.kind !== "question")) {
+    sendErr(res, 40_001, "Unsupported KAP approval decision");
+    return;
+  }
+  if (ctx.body.kind === "approval") {
+    ctx.wsHub.broadcast({ type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "ended", outcome: ctx.body.decision });
+  }
   sendOk(res, { resolved: true });
   setTimeout(() => {
     const now = new Date().toISOString();
