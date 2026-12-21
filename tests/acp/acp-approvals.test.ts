@@ -63,6 +63,21 @@ test("CodeBuddy maps omitted, host, and decline approvals to distinct permission
   expect(argsOf({ cwd: "/w" })).toEqual(["--acp", "--permission-mode", "bypassPermissions"]);
   expect(argsOf({ cwd: "/w", approvals: "host" })).toEqual(["--acp", "--permission-mode", "default"]);
   expect(argsOf({ cwd: "/w", approvals: "decline" })).toEqual(["--acp", "--permission-mode", "dontAsk"]);
+  for (const approvals of ["host", "decline"] as const) {
+    for (const launchArgs of [
+      ["--allowedTools", "Bash"],
+      ["--allowedTools=Bash"],
+      ["--allowed-tools", "Bash"],
+      ["--allowed-tools=Bash"],
+      ["--dangerously-skip-permissions"],
+      ["--allow-dangerously-skip-permissions"],
+      ["--settings", '{"permissions":{"allow":["Bash"]}}'],
+      ['--settings={"permissions":{"allow":["Bash"]}}'],
+    ]) {
+      expect(() => { codebuddyAcpProfile.validateOptions?.({ cwd: "/w", approvals, launchArgs }); }).toThrow(/launchArgs/u);
+    }
+  }
+  expect(() => { codebuddyAcpProfile.validateOptions?.({ cwd: "/w", launchArgs: ["--allowedTools", "Bash"] }); }).not.toThrow();
 });
 
 test("host approvals support allow_once, reject, cancel, and exact option decisions and reject duplicates", async () => {

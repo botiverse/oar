@@ -19,7 +19,7 @@ test("launchArgs join before stdio after the explicit approval mode", () => {
     .toEqual(["--permission-mode", "default", "agent", "--no-leader", "--flag", "value", "stdio"]);
 });
 
-test.each(["--always-approve", "--yolo"])("approvals refuse launchArgs %s before anything starts", async (flag) => {
+test.each(["--always-approve", "--always-approve=true", "--yolo", "--yolo=true", "--permission-mode", "--permission-mode=bypassPermissions"])("approvals refuse launchArgs %s before anything starts", async (flag) => {
   await expect(grokSession(unavailable, { cwd: "/", approvals: "host", launchArgs: [flag] }))
     .rejects.toMatchObject({ name: "UnsupportedOptionError", option: "launchArgs", message: "Grok approvals cannot be combined with launchArgs that auto-approve tool executions" });
 });
