@@ -52,12 +52,12 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
   let dispatching = false;
   const nativeBusy = (): boolean => !messages.settling() && (state.active !== null || state.projection.nativeTurnActive);
   const compaction = streamJsonCompaction(kernel, profile, state, drainHeld, () => dispatching || heldQueue.length > 0 || configuring);
-  const busy = (): boolean => dispatching || messages.settling() || nativeBusy() || compaction?.busy() === true || configuring;
   let canCancelQueued = false;
   const abortFallback = createAbortFallback(() => { child.kill(); });
   const pendingInterrupts = new Map<string, () => void>();
   let turnRevision = 0;
   let observingCancellation: { readonly revision: number; readonly result: Promise<CancellationObservation> } | null = null;
+  const busy = (): boolean => dispatching || messages.settling() || nativeBusy() || compaction?.busy() === true || configuring;
   let cancellation: CancellationObservation | null = null;
   const waitForCancellation = async (): Promise<void> => {
     try { await observingCancellation?.result; } catch { /* The abort reports observation failure; later input still proceeds. */ }
@@ -210,13 +210,17 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     ? {}
     : {
       configure: async (configuration: SessionConfiguration): Promise<ControlResult> => {
-        const request = kernel.request("toRuntime", { kind: "configure", configuration });
         const validation = profile.validateConfigure?.(configuration) ?? null;
-        const refused = kernel.unreachable() ?? validation ?? (busy() || heldQueue.length > 0
-          ? { kind: "rejected" as const, code: "busy" as const, reason: "Claude configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }
+        const preBlocked = kernel.unreachable() ?? validation ?? (busy() || state.projection.unstartedInputs.size > 0 || observingCancellation !== null || heldQueue.length > 0
+          ? { kind: "rejected" as const, code: "busy" as const, reason: profile.configureBusyReason ?? "stream-json configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }
           : null);
-        if (refused !== null) { return { request, response: kernel.respond(request.id, refused) }; }
-        configuring = true;
+        if (preBlocked === null) { configuring = true; }
+        const request = kernel.request("toRuntime", { kind: "configure", configuration });
+        const refused = preBlocked ?? kernel.unreachable();
+        if (refused !== null) {
+          configuring = false;
+          return { request, response: kernel.respond(request.id, refused) };
+        }
         let decided: ResponseBody = { kind: "rejected", code: "error", reason: "configure did not settle" };
         try {
           const configured = await configureProfile({ configuration, kernel, child, current: () => state.projection, report: body => { kernel.frame(body); } });
@@ -260,7 +264,6 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
       steer: async (input: string, inputOptions?: InputOptions): Promise<ControlResult> => {
         if (observingCancellation !== null) { await waitForCancellation(); }
         return kernel.control({ kind: "steer", input, ...inputOptions }, () => {
-          if (configuring) { return { kind: "rejected", code: "busy", reason: "configure is still in progress" }; }
           if (compaction?.busy() === true) { return { kind: "rejected", code: "busy", reason: "Manual compaction is still in progress" }; }
           if (!nativeBusy()) { return { kind: "rejected", code: "no_active_turn", reason: "not_steerable: no active turn" }; }
           return withInputImages(capabilities, inputOptions?.images, (images) => {

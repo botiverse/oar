@@ -130,9 +130,10 @@ carried `reasoning.effort: "high"` and completed normally.
 This is native protocol evidence of a causal-ordering hazard for
 `Session.configure`: `thread/queue/add` does not snapshot settings for the
 submission, so a later update can retroactively mutate an input admitted
-earlier. A portable control must refuse configuration while a turn or queued
-input is pending, or define an explicit idle / between-turn boundary that
-prevents this mutation ([configure](../spec/configure.md)).
+earlier. OAR's Codex adapter refuses configuration while a turn or queued input
+is pending. Claude's adapter uses the same idle boundary and holds adapter
+queue input until the configure read-back settles
+([configure](../spec/configure.md)).
 
 ## What a `Session.configure` would have to settle
 

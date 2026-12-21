@@ -88,4 +88,6 @@ export interface StreamJsonSessionProfile<S extends StreamJsonProjectionState> {
   readonly configure?: (context: StreamJsonConfigureContext<S>) => Promise<ResponseBody>;
   /** Validate a configure request before the shared busy gate. */
   readonly validateConfigure?: (configuration: SessionConfiguration) => ResponseBody | null;
+  /** Busy refusal prose for the optional configure control. */
+  readonly configureBusyReason?: string;
 }

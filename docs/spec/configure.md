@@ -4,7 +4,7 @@
 reasoning effort between turns without restarting its process. The member is
 present only where the runtime exposes a verified live setter; its absence is
 the capability. Current mappings cover Codex app-server, Kimi ACP fallback and
-Claude stream-json.
+Claude stream-json on Claude Code `>= 2.1.284`.
 
 ## Configuration
 
@@ -84,7 +84,8 @@ Evidence: [Kimi runtime page](../runtimes/kimi.md#models-instructions-and-contex
 
 ## Claude stream-json mapping
 
-`Session.configure` is present on Claude stream-json sessions. A model change
+`Session.configure` is present on Claude stream-json sessions on Claude Code
+`>= 2.1.284`; older or unreported versions omit the member. A model change
 sends `set_model { model }`, and an effort change sends
 `apply_flag_settings { settings: { effortLevel } }`. Claude acknowledges both
 with `success` even when it ignores or clamps a value, so OAR always follows
@@ -93,9 +94,12 @@ authoritative model and effort read-back. The private settings payload is
 redacted before it enters the record stream. A model-only change can report an
 explicit cleared effort when the selected model takes none. `effort: null` is
 rejected `unsupported` because Claude has no verified live clear operation.
-Combined model and effort changes restore the previous model on a failed
-read-back when possible. Adapter-held queue input remains held while the
-controls and read-back settle, then drains after the configure response.
+Combined model and effort changes restore the previous model and flag-setting
+effort on a failed native read-back when possible. Effort-only changes also
+restore the previous setting after a clamped or ignored acknowledgement. A
+transport timeout or write failure returns `error` without starting more
+rollback requests. Adapter-held queue input remains held while the controls
+and read-back settle, then drains after the configure response.
 
 Evidence: [Claude runtime page](../runtimes/claude.md#models-instructions-and-context),
 [unit](../../tests/claude/claude-configure.test.ts) and the
