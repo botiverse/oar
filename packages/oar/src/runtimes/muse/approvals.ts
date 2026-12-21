@@ -116,7 +116,7 @@ export interface MuseApprovalHostResult {
 interface MuseApprovalsOptions {
   readonly host?: boolean;
   readonly cancelled?: (requestId: string, native: JsonRecord) => void;
-  readonly answered?: (requestId: string, native: JsonRecord) => ResponseRecord;
+  readonly answered?: (requestId: string, native: JsonRecord, requestParams: JsonRecord) => ResponseRecord;
 }
 
 export interface MuseApprovals {
@@ -235,7 +235,7 @@ export function createMuseApprovals(
         if (outcome.kind !== "result" || outcome.result.status !== "accepted" || pending.get(requestId) !== held) { return; }
         pending.delete(requestId);
         resolved.add(requestId);
-        const response = options.answered?.(requestId, command);
+        const response = options.answered?.(requestId, command, held.params);
         held.answered = { native: command, response };
       };
       try {
@@ -257,7 +257,7 @@ export function createMuseApprovals(
         }
         pending.delete(requestId);
         resolved.add(requestId);
-        const response = options.answered?.(requestId, command);
+        const response = options.answered?.(requestId, command, held.params);
         return { kind: "answered", native: command, ...(response === undefined ? {} : { response }) };
       } catch (error) {
         held.busy = false;

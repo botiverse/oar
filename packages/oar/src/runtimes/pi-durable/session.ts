@@ -57,7 +57,7 @@ async function withdraw(harness: Harness, conversation: Conversation, pendingQue
 
 export async function piDurableSession(harness: Harness, models: DurableModels, options: SessionOptions, context?: SessionOpenContext): Promise<Session> {
   const conversation = await openConversation(harness, models, options);
-  const kernel = createSessionKernel(String(conversation.id), undefined, options.retainedBytes);
+  const kernel = createSessionKernel(String(conversation.id), undefined, options.retainedBytes, options.retainedRecords);
   kernel.opened(context ?? { requested: "auto", placement: "in_process" });
   const pending: ({ readonly call: WatchCall<ConversationView> } | { readonly end: WatchEnd })[] = [];
   let draining: Promise<void> | undefined = undefined;

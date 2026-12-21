@@ -14,6 +14,7 @@ import { createStatusFold } from "../observe/status-fold.js";
 import { createTextCoalescer, eventsReader } from "../observe/events.js";
 import { contextUsageOf, effortOf, modelOf, serviceTierOf, usageOf } from "../observe/usage.js";
 import { deliverInto } from "./deliver.js";
+import { projectionsForRecords } from "./session-projections.js";
 
 const identify = (options: InputOptions = {}): InputOptions => {
   const inputId = options.inputId ?? globalThis.crypto.randomUUID();
@@ -99,10 +100,11 @@ export function sealSession(adapterSession: AdapterSession): Session {
       : { landed: "rejected", code: queued.code, reason: queued.reason, ...(queued.failure === undefined ? {} : { failure: queued.failure }), result: queued };
   };
   const adapterGoal = adapterSession.goal;
+  const kernelProjections = projectionsForRecords(adapterSession.records(), adapterSession.id);
   const status = createStatusFold(adapterSession.id);
   const sealed: Session = {
     ...adapterFace,
-    placement: sessionPlacement(adapterSession),
+    placement: kernelProjections === undefined ? sessionPlacement(adapterSession) : kernelProjections.placement(),
     ...(adapterGoal === undefined ? {} : { goal: {
       set: async (options) => controlOutcomeOf(await adapterGoal.set(options)),
       read: async () => controlOutcomeOf(await adapterGoal.read()),
@@ -132,14 +134,14 @@ export function sealSession(adapterSession: AdapterSession): Session {
         throw error;
       }
     },
-    model: () => modelOf(adapterSession.records(), adapterSession.id),
-    effort: () => effortOf(adapterSession.records(), adapterSession.id),
-    serviceTier: () => serviceTierOf(adapterSession.records(), adapterSession.id),
-    usage: () => usageOf(adapterSession.records(), adapterSession.id, adapterSession.graph()),
-    contextUsage: () => contextUsageOf(adapterSession.records(), adapterSession.id),
+    model: () => kernelProjections === undefined ? modelOf(adapterSession.records(), adapterSession.id) : kernelProjections.model(),
+    effort: () => kernelProjections === undefined ? effortOf(adapterSession.records(), adapterSession.id) : kernelProjections.effort(),
+    serviceTier: () => kernelProjections === undefined ? serviceTierOf(adapterSession.records(), adapterSession.id) : kernelProjections.serviceTier(),
+    usage: () => kernelProjections === undefined ? usageOf(adapterSession.records(), adapterSession.id, adapterSession.graph()) : kernelProjections.usage(adapterSession.graph()),
+    contextUsage: () => kernelProjections === undefined ? contextUsageOf(adapterSession.records(), adapterSession.id) : kernelProjections.contextUsage(),
     // Called on every delivery decision and turn end: folding from seq 0 each
     // time made a long session's status O(records) per call (#208).
-    status: () => status(adapterSession.records()),
+    status: () => kernelProjections === undefined ? status(adapterSession.records()) : kernelProjections.status(),
     steerOrQueue,
     deliver: async (input, options = {}) => {
       const result = await deliverInto(sealed, input, { ...options, inputId: identify(options).inputId ?? "" });

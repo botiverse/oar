@@ -5,15 +5,15 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import type { Session } from "../../packages/oar/src/contracts/session.js";
+import type { Session, SessionOptions } from "../../packages/oar/src/contracts/session.js";
 import { kimiAcpProfile } from "../../packages/oar/src/runtimes/kimi/session.js";
 import { acpSession } from "../../packages/oar/src/shared/acp/session.js";
 
 const fixture = fileURLToPath(new URL("../fixtures/fake-acp-agent.mjs", import.meta.url));
 const installation = { kind: "available", via: "executable", command: process.execPath } as const;
 
-async function startKimi(mode = "kimi-live", env?: Record<string, string>): Promise<Session> {
-  return acpSession({ ...kimiAcpProfile, args: [fixture, mode] })(installation, { cwd: process.cwd(), ...(env === undefined ? {} : { env }) });
+async function startKimi(mode = "kimi-live", env?: Record<string, string>, extra?: Partial<SessionOptions>): Promise<Session> {
+  return acpSession({ ...kimiAcpProfile, args: [fixture, mode] })(installation, { cwd: process.cwd(), ...(env === undefined ? {} : { env }), ...extra });
 }
 
 test("Kimi ACP exposes live configure from model readback and orders updates before response", async () => {
@@ -131,5 +131,19 @@ test("Kimi ACP holds adapter-queued input while configure is in flight and drain
     await session.dispose();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("Kimi ACP retains latest configOptions across retainedBytes elision and retainedRecords eviction", async () => {
+  const session = await startKimi("kimi-live", undefined, { retainedBytes: 1, retainedRecords: 1 });
+  expect(await session.configure?.({ model: "requested-y", effort: "high" })).toMatchObject({ kind: "accepted" });
+  expect(await session.prompt("hello")).toMatchObject({ kind: "accepted" });
+  await expect.poll(() => session.status().value.kind).toBe("idle");
+  expect(session.records()).toHaveLength(1);
+  // Rolling back a failed combined update reads the prior model ("requested-y") from currentConfig(),
+  // even though opened.response had "fixture-model-x" and all earlier frames were elided and evicted.
+  expect(await session.configure?.({ model: "fixture-model-x", effort: "bogus" })).toMatchObject({ kind: "rejected", code: "runtime_refused" });
+  expect(session.model().value).toBe("requested-y");
+  expect(session.effort().value).toBe("high");
+  await session.dispose();
 });
 

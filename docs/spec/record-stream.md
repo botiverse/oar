@@ -991,31 +991,52 @@ ordered sequences.
 
 ## Bounding retained records
 
-`SessionOptions.retainedBytes` bounds what the process keeps for `records()`,
-the query folds and cursor replay. Omitted, it keeps everything; a value that is
-not a positive safe integer is refused with `UnsupportedOptionError` on
-`retainedBytes`. Past the limit,
-the oldest frames lose `native` (now `null`) and their events' tool input and
-output, and carry `elided: true`. Events read from them, and the session view's
-tool parts built from them, carry `elided: true` too. The limit counts the UTF-8
-bytes of each frame's `native` and tool payloads.
+`SessionOptions.retainedBytes` and `SessionOptions.retainedRecords` bound what
+the process keeps in `records()` and for cursor replay. Omitted, each keeps
+everything; any value that is not a positive safe integer is refused at open
+with `UnsupportedOptionError` naming `retainedBytes` or `retainedRecords`. Both
+limits run only after every live `rawEvents` and `events` observer has received
+the new records complete, so live delivery stays lossless and a host wanting
+durable full history persists records as they arrive (`openVoyage` or its own
+log). Pi Durable's raw view needs its initial `snapshot` frame and every later
+delta, so a host rebuilding that view persists live records from seq 0
+([Pi Durable](../runtimes/pi-durable.md#records-snapshots-and-limits)).
 
-- Every observer receives each record complete before anything is elided. A host
-  wanting the full history persists it (`openVoyage` or its own log). Pi
-  Durable's raw view needs its initial `snapshot` frame and every later delta,
-  and the large snapshot is among the first payloads elided, so a host
-  rebuilding that view persists live records from seq 0
-  ([Pi Durable](../runtimes/pi-durable.md#records-snapshots-and-limits)).
-- Records stay: `seq` stays dense, and frame `type`, event kinds, call ids,
-  results, exit codes, usage, model and text remain, so `status()`, `usage()` and
-  the model and effort queries do not change. Tool detail in a view does, which
-  `elided` marks. Requests and responses are never elided.
-- A cursor replay across trimmed frames receives them with `elided: true`: a host
-  can tell the user that part is gone. It is never silently skipped.
-- The record count and text are not bounded. A newest frame above the limit is
-  kept whole.
+- **`retainedBytes` (payload elision)**: counts the UTF-8 bytes of each retained
+  frame's `native` and tool payloads. Past the limit, the oldest retained frames
+  lose `native` (now `null`) and their events' tool input and output, and carry
+  `elided: true`. Events read from them, and the session view's tool parts built
+  from them, carry `elided: true` too. Requests, responses, and a single newest
+  frame above the byte limit are never elided. Without `retainedRecords`, every
+  record shell and text delta stay in `records()`.
+- **`retainedRecords` (front eviction)**: caps how many records remain in
+  `records()`. Past the cap, the oldest records are dropped from the front in
+  amortized O(1). If post-terminal records (such as `cleanup`, a post-exit
+  `dispose`, or late frames after `released`) would push the latest root
+  `exited` or `released` response past the window, that terminal response is
+  retained at `records()[0]` (within the cap when `retainedRecords >= 2`, or
+  beside the newest record when `retainedRecords === 1`). When combined with
+  `retainedBytes`, evicted frames release their payload byte accounting first so
+  frames remaining inside the window stay whole whenever their own payloads fit
+  `retainedBytes`.
+- **Projections and controls survive eviction**: `SessionKernel` folds
+  `placement`, `status()`, `model()`, `effort()`, `serviceTier()`, `usage()`
+  (including child session totals that arrived before `session_linked`),
+  `contextUsage()`, `graph()`, and unsettled or withdrawn `carries` ownership
+  incrementally on every record before retention runs. Their answers and `seq`
+  match an unbounded stream over any number of turns, and `awaitIdle` and
+  `deliver(..., { when: "interrupt" })` continue from that live state.
+  `createStatusFold` likewise preserves its checkpoint across front-trimmed
+  `records()` views rather than restarting from `initialStatus`.
+- **Cursor replay across trimmed logs**: a cursor replay across elided frames
+  receives them marked `elided: true`. When `retainedRecords` has dropped
+  records after `cursor.afterSeq`, `rawEvents(observer, cursor)` and
+  `events(observer, { cursor })` replay every retained record with
+  `seq > cursor.afterSeq` (starting at `records()[0]?.seq`) and then continue
+  live; a caller detects the gap by comparing the first delivered `seq` against
+  `cursor.afterSeq + 1`.
 
-[Why content rather than records](../design/decisions.md#bounded-retention-by-eliding-content-2026-11-05).
+[Why payload elision and bounded record counts](../design/decisions.md#bounded-record-count-and-incremental-projections-2026-12-21).
 
 ## Withdrawing held input
 

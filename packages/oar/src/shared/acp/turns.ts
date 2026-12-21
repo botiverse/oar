@@ -28,6 +28,8 @@ export interface ActiveTurn {
   readonly pending: Set<number>;
   /** Replies received before the SDK notification flush and final record publication. */
   readonly answered: Set<number>;
+  readonly turnRecords: RawEvent[];
+  priorToolRecord?: RawEvent | undefined;
   abortRequested: boolean;
   abortInFlight: Promise<ResponseBody> | null;
   fallback: NodeJS.Timeout | null;
@@ -78,15 +80,30 @@ export function createAcpTurns(deps: {
   let spawned = false;
   // oxlint-disable-next-line promise/prefer-await-to-then, promise/always-return -- Drain once the child comes up without delaying queue admission.
   void runtime.spawned.then(() => { spawned = true; drainHeld(); }, () => {});
+  const MAX_ACTIVE_TURN_RECORDS = 64;
+  const needsTurnEvidence = profile.promptOutcome !== undefined || profile.failureOutcome !== undefined;
+  let active: ActiveTurn | null = null;
   kernel.rawEvents((record) => {
+    if (needsTurnEvidence && active !== null && record.seq > active.since && record.sessionId === rootId && record.agentPath.length === 0) {
+      active.turnRecords.push(record);
+      if (active.turnRecords.length > MAX_ACTIVE_TURN_RECORDS) {
+        const shifted = active.turnRecords.shift();
+        if (shifted?.kind === "frame" && (shifted.body.type === "tool_call" || shifted.body.type === "tool_call_update")) {
+          active.priorToolRecord = shifted;
+        } else if (shifted?.kind === "frame" && shifted.body.type === "session/prompt") {
+          active.priorToolRecord = undefined;
+        }
+      }
+    }
     if (record.kind !== "response" || record.body.kind !== "accepted" || record.body.queued !== "adapter") { return; }
     const entry = held.find(value => value.request.id === record.requestId);
     if (entry !== undefined) { entry.accepted = true; queueMicrotask(drainHeld); }
   });
-  let active: ActiveTurn | null = null;
   let nextRequest = 0;
   let observingCancellation: Promise<CancellationObservation> | null = null;
   const closeTurn = (state: ActiveTurn): readonly RuntimeEventBody[] => {
+    state.turnRecords.length = 0;
+    state.priorToolRecord = undefined;
     deps.onTurnClose?.();
     state.cancellation?.complete();
     if (state.fallback !== null) {
@@ -149,8 +166,11 @@ export function createAcpTurns(deps: {
         // at that end includes this turn's usage.
         await usageGate.settleAfterPrompt(profile, state.abortRequested);
         const usage = promptUsage(result);
-        const rootTurnRecords = (): readonly RawEvent[] => kernel.records().filter(record =>
-          record.seq > state.since && record.sessionId === rootId && record.agentPath.length === 0);
+        const capturedTurnRecords = (): readonly RawEvent[] =>
+          state.priorToolRecord === undefined ? state.turnRecords : [state.priorToolRecord, ...state.turnRecords];
+        const rootTurnRecords = (): readonly RawEvent[] => needsTurnEvidence
+          ? capturedTurnRecords()
+          : kernel.records().filter(record => record.seq > state.since && record.sessionId === rootId && record.agentPath.length === 0);
         finishRequest(state, requestNumber, {
           type: methods.agent.session.prompt,
           native: result,
@@ -171,7 +191,8 @@ export function createAcpTurns(deps: {
           return;
         }
         const receivedAt = Date.now();
-        const turnFrames = kernel.records().flatMap((record) => (record.kind === "frame" && record.seq > state.since ? [record.body] : []));
+        const sourceRecords = needsTurnEvidence ? state.turnRecords : kernel.records();
+        const turnFrames = sourceRecords.flatMap((record) => (record.kind === "frame" && record.seq > state.since ? [record.body] : []));
         const outcome = state.abortRequested ? { kind: "aborted" as const } : acpFailureOutcome(error, turnFrames, profile.failureOutcome, receivedAt);
         const refused = steered !== undefined && (profile.isSteerRefusal?.(error) === true || profile.steerOutcomeIsLatest !== true
           || [...state.pending].some(number => number < requestNumber && !state.answered.has(number)));
@@ -201,6 +222,7 @@ export function createAcpTurns(deps: {
       outcomes: new Map(),
       pending: new Set(),
       answered: new Set(),
+      turnRecords: [],
       abortRequested: false,
       abortInFlight: null,
       fallback: null,

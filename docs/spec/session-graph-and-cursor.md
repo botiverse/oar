@@ -122,9 +122,13 @@ it for positioning.
 **Semantics: sequence determinism within a stream.** The total order of a
 stream is uniquely determined by `seq`; identity and positioning rest on
 `seq` alone, and `receivedAt` is observation metadata. While the adapter
-process lives, a cursor continues in memory without loss or duplication; with
-[`retainedBytes`](record-stream.md#bounding-retained-records), frames replayed
-past the limit arrive marked `elided`. After the process dies, the replay source is the host's own persisted log of
+process lives, a cursor within the retained window continues in memory without
+loss or duplication; with
+[`retainedBytes` and `retainedRecords`](record-stream.md#bounding-retained-records),
+frames replayed past `retainedBytes` arrive marked `elided`, and a cursor whose
+`afterSeq` predates `retainedRecords` eviction replays from the earliest
+retained record (`records()[0]?.seq`, where `first.seq > cursor.afterSeq + 1`
+marks the dropped prefix). After the process dies, the replay source is the host's own persisted log of
 those records, never the runtime's history: native storage is not isomorphic
 to the wire and cannot reproduce it, so a rebuild from it is not implemented
 and was refused as a readback
@@ -162,9 +166,11 @@ A cursor has no per-agent filter: for a single-agent view, resume the whole
 stream and filter client-side by `agentPath`
 ([decision](../design/decisions.md#a-per-agent-cursor-filter-2026-09-03)).
 
-**Scope of the cursor.** The kernel retains every record for the lifetime
-of the adapter process, so a reconnecting subscriber misses nothing and
-repeats nothing. `SessionOptions.resume` opens a fresh stream at `seq` 0 on
+**Scope of the cursor.** Without `retainedRecords`, the kernel retains every
+record for the lifetime of the adapter process, so a reconnecting subscriber
+misses nothing and repeats nothing; with `retainedRecords`, in-memory cursor
+replay covers the retained suffix (plus any pinned root `exited` or `released`
+response). `SessionOptions.resume` opens a fresh stream at `seq` 0 on
 the runtime-native conversation; each [runtime page](../runtimes/README.md)
 records what its native replay surface offers.
 

@@ -61,7 +61,8 @@ increments, not a promise to add every feature listed.
   interactive UI with `Runtime.inspectLimitResets`),
   ending an aborted turn's processes (`endTurnProcessesOnAbort`), measured
   resume timing (`Runtime.resumedSessionOptions`), bounded retention by
-  eliding old frame content (`retainedBytes`), attributed latest model
+  eliding old frame content (`retainedBytes`) and capping retained record
+  count with incremental projections (`retainedRecords`), attributed latest model
   request (`SessionOptions.modelRequests: "latest"`, `Session.lastModelRequest`),
   host question answering (`SessionOptions.userQuestions: "host"`, `Session.answerQuestion`),
   suggested minimum versions (`@botiverse/oar/suggested-versions`),

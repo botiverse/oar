@@ -35,11 +35,26 @@ function cleanupQueue(kernel: SessionKernel, cleanup: (request: RequestRecord) =
 export function processSessionLifecycle(kernel: SessionKernel, lease: ProcessLease<PooledProcess>, cleanup: (request: RequestRecord) => Promise<SessionCleanup | void>, cleanupTimeoutMs = 1000): ProcessSessionLifecycle {
   let released: ResponseRecord | undefined = undefined;
   const hasExited = (): boolean => kernel.unreachable()?.code === "runtime_exited";
+  const pendingAborts = new Set<string>();
+  const settledAborts = new Map<string, ResponseRecord>();
+  const unobserveAborts = kernel.rawEvents((record) => {
+    if (record.kind === "request" && record.direction === "toRuntime" && record.body.kind === "abort") {
+      pendingAborts.add(record.id);
+    } else if (record.kind === "response" && pendingAborts.delete(record.requestId) && (record.body.kind === "accepted" || record.body.kind === "rejected")) {
+      settledAborts.set(record.requestId, record);
+      if (settledAborts.size > 16) {
+        const oldest = settledAborts.keys().next().value;
+        if (oldest !== undefined) { settledAborts.delete(oldest); }
+      }
+    }
+  });
   const recordExit = (code: number | null): void => {
+    unobserveAborts();
     const reason = lease.process.exitReason?.();
     kernel.processExited(code, reason);
   };
-  const unsubscribe = lease.onExit(recordExit);
+  const unsubscribeLease = lease.onExit(recordExit);
+  const unsubscribe = (): void => { unobserveAborts(); unsubscribeLease(); };
   const clean = cleanupQueue(kernel, cleanup, cleanupTimeoutMs);
   const release = (request: RequestRecord, reason: SessionRelease["reason"]): ResponseRecord => {
     released ??= kernel.respond(request.id, { kind: "released", reason, nativeTurnMayContinue: true, workStartedAfterCleanupMayContinue: true });
@@ -56,7 +71,8 @@ export function processSessionLifecycle(kernel: SessionKernel, lease: ProcessLea
   };
   return {
     async abortFallback(request) {
-      const answered = kernel.records().find((record): record is ResponseRecord => record.kind === "response" && record.requestId === request.id && (record.body.kind === "accepted" || record.body.kind === "rejected"));
+      const answered = settledAborts.get(request.id)
+        ?? kernel.records().find((record): record is ResponseRecord => record.kind === "response" && record.requestId === request.id && (record.body.kind === "accepted" || record.body.kind === "rejected"));
       if (answered?.body.kind === "rejected") { return { request, response: answered }; }
       const blocked = kernel.unreachable();
       if (blocked !== null) { return { request, response: answered ?? kernel.respond(request.id, blocked) }; }

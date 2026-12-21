@@ -1,5 +1,6 @@
 import type { ControlOutcome, DeliverMergeInput, DeliverMergeResult, DeliverOptions, DeliverResult, RawEvent, RejectionCode, Session } from "../contracts/session.js";
 import { conversationOf } from "../observe/conversation.js";
+import { projectionsForRecords } from "./session-projections.js";
 
 type InterruptOptions = Extract<DeliverOptions, { when: "interrupt" }> & { readonly inputId: string };
 type BatchResult = Omit<Extract<DeliverResult, { landed: "rejected" }>, "inputId"> | {
@@ -59,6 +60,9 @@ class InterruptBatch {
   constructor(private readonly session: Session, private readonly options: InterruptOptions) {
     const status = session.status();
     const running = status.value.kind === "running";
+    if (running && typeof status.value.phase === "object") {
+      this.tools.add(status.value.phase.callId);
+    }
     this.since = running ? status.value.sinceSeq : status.seq + 1;
     for (const record of session.records()) {
       this.trackLifecycle(record);
@@ -133,7 +137,9 @@ class InterruptBatch {
   private takeHeld(): void {
     const withdraw = this.session.withdraw?.bind(this.session);
     if (withdraw === undefined) { return; }
-    const inputs = [...conversationOf(this.session.records()).inputs.values()].toSorted((a, b) => (a.attempts.at(-1)?.request.seq ?? 0) - (b.attempts.at(-1)?.request.seq ?? 0));
+    const records = this.session.records();
+    const retained = projectionsForRecords(records, this.session.id)?.retainedInputs();
+    const inputs = [...(retained ?? conversationOf(records).inputs).values()].toSorted((a, b) => (a.attempts.at(-1)?.request.seq ?? 0) - (b.attempts.at(-1)?.request.seq ?? 0));
     for (const input of inputs) {
       const last = input.attempts.at(-1);
       if (input.inputId === undefined || this.withdrawals.has(input.inputId) || last?.request.body.kind !== "queue"

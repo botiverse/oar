@@ -1,4 +1,5 @@
 import type { Session, Unsubscribe } from "../contracts/session.js";
+import { projectionsForRecords } from "../shared/session-projections.js";
 import { MAX_TIMER_MS } from "../shared/timer.js";
 import { initialStatus, reduceStatus, stallOf } from "./agent-status.js";
 
@@ -21,8 +22,9 @@ export function observeStalls(
   session: Session,
   options: { readonly stallAfterMs: number; readonly onStall: (info: StallInfo) => void },
 ): Unsubscribe {
-  let status = initialStatus;
-  let lastRecordKind = "";
+  const checkpoint = projectionsForRecords(session.records(), session.id)?.statusCheckpoint();
+  let status = checkpoint?.state ?? initialStatus;
+  let lastRecordKind = checkpoint?.lastRecordKind ?? "";
   let timer: NodeJS.Timeout | null = null;
 
   const disarm = (): void => {
@@ -61,7 +63,7 @@ export function observeStalls(
     } else {
       disarm();
     }
-  }, { sessionId: session.id, afterSeq: -1 });
+  }, { sessionId: session.id, afterSeq: checkpoint?.seq ?? -1 });
   replaying = false;
   if (status.kind === "running") {
     const remaining = options.stallAfterMs - (Date.now() - status.lastEventAt);

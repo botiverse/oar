@@ -12,6 +12,43 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## Bounded record count and incremental projections (2026-12-21)
+
+**Reopened:** [bounded retention by eliding content](#bounded-retention-by-eliding-content-2026-11-05)
+refused dropping whole records until measurements showed that elided record
+shells still exhausted memory under a real `retainedBytes` limit. A heap
+snapshot of a Raft Computer daemon running OAR on Node 24 for 7.4 days with
+`retainedBytes` set to 4 MiB per session ([#1685](https://github.com/botiverse/oar/issues/1685))
+measured 661 MB of an 802 MB heap held in `kernel.records` across eight
+sessions (1.29M records), with one 6.3-day session holding 1,087,143 records
+(550 MB, growing by roughly 180k frames or 87 MB per day) because each elided
+frame shell still retained ~496 B across its envelope, `agentPath`, `body.type`,
+and projected `events`. Meanwhile `model()`, `effort()`, `serviceTier()`,
+`usage()`, and `contextUsage()` in `sealSession` replayed the full array on
+every call.
+
+**Accepted:** `SessionOptions.retainedRecords` caps how many records the
+process keeps in `records()` and for cursor replay (positive safe integer;
+omitted retains every record). Live `rawEvents` and `events` observers still
+receive every record complete before either `retainedRecords` eviction or
+`retainedBytes` payload elision runs. When old records are dropped from the
+front, the latest root `exited` or `released` response is kept at the head of
+`records()` if post-terminal records would otherwise push it out, and byte
+accounting for `retainedBytes` releases evicted frames so remaining frames stay
+un-elided when within budget. `SessionKernel` folds `placement`, `status()`,
+`model()`, `effort()`, `serviceTier()`, `usage()` (including child session
+totals reported before `session_linked`), `contextUsage()`, `graph()`, and
+unsettled or withdrawn `carries` ownership incrementally as each record enters
+the stream, in O(1) query time and bounded memory, and `createStatusFold`
+continues across front-trimmed arrays without restarting from `initialStatus`
+([bounding retained records](../spec/record-stream.md#bounding-retained-records)).
+
+**Refused:** silent default eviction when `retainedRecords` is omitted, or
+replacing old records with an untyped synthetic summary record. Hosts that read
+full in-memory logs or test assertions over complete `records()` keep lossless
+retention unless they opt into `retainedRecords`, and OAR never fabricates
+summary records on the stream.
+
 ## No classifier provenance flags on FailedTurn (2026-12-20)
 
 **Considered:** adding an optional `fromText?: true` marker to `FailedTurn`
@@ -464,7 +501,9 @@ while the remaining record shell is small. Lossless production is kept because
 observers receive everything first, and elision is explicit.
 
 **What would reopen it:** measurements showing the record shell or text still
-exhausts memory under a real limit.
+exhausts memory under a real limit (reopened 2026-12-21 by a 7.4-day,
+1.09M-record heap snapshot; see
+[bounded record count and incremental projections](#bounded-record-count-and-incremental-projections-2026-12-21)).
 
 ## Native manual compaction with attributable completion (2026-11-02)
 

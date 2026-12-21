@@ -45,7 +45,7 @@ export async function rpcControl(
   client: Pick<AppServerClient, "request">,
   plan: RpcControlPlan,
 ): Promise<ControlResult> {
-  const blocked = kernel.unreachable() ?? carriesRefusal(plan.body, kernel.records(), kernel.sessionId, []);
+  const blocked = kernel.unreachable() ?? carriesRefusal(plan.body, () => kernel.records(), kernel.sessionId, []);
   const request = kernel.request("toRuntime", plan.body);
   const refused = blocked ?? kernel.unreachable() ?? emptyInputRefusal(plan.body) ?? plan.gate(request);
   if (refused !== null) {

@@ -53,7 +53,7 @@ export function cybionSessionWith(client: Parameters<typeof openThread>[0]): Sta
     }
     refuseSessionOptions(cybionRefusedSessionOptions, options);
     const thread = await openThread(client, options);
-    const kernel = createSessionKernel(thread.id);
+    const kernel = createSessionKernel(thread.id, undefined, options.retainedBytes, options.retainedRecords);
     // The Thread's own report, read at open rather than echoed from the request.
     const opening: RuntimeEventBody[] = [
       ...(thread.model === null ? [] : [{ kind: "model" as const, model: thread.model }]),
