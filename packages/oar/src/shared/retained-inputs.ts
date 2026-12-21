@@ -1,5 +1,6 @@
 import type { RawEvent } from "../contracts/session.js";
 import { reduceConversation, type ConversationInput, type ConversationState } from "../observe/conversation.js";
+import { heldQueueAttempt } from "../observe/input-delivery.js";
 
 const MAX_RETAINED_NON_ADAPTER_INPUTS = 256;
 
@@ -17,17 +18,40 @@ function touchesInputs(record: RawEvent): boolean {
     || event.kind === "user_message");
 }
 
-function isAdapterHeldOwner(input: ConversationInput): boolean {
-  const owner = input.attempts.findLast(attempt => attempt.state === "accepted");
-  return (input.state === "accepted" || input.state === "rejected" || input.state === "pending")
-    && owner?.request.body.kind === "queue"
-    && owner.response?.body.kind === "accepted"
-    && owner.response.body.queued === "adapter";
+function hasTurnEnded(record: RawEvent): boolean {
+  return record.kind === "frame" && record.body.events.some(event => event.kind === "turn_ended");
 }
 
-function isBoundedQueueOrWithdrawn(input: ConversationInput): boolean {
+function isCarriedPromptAttempt(input: ConversationInput, attempt: ConversationInput["attempts"][number]): boolean {
+  return attempt.request.body.kind === "prompt"
+    && attempt.request.body.carries?.some(id => id === input.inputId || input.attempts.some(prior => prior.request.id === id)) === true;
+}
+
+function isActiveCarriedPrompt(input: ConversationInput, activeRequestId: string | undefined): boolean {
+  if (activeRequestId === undefined) { return false; }
+  const latest = input.attempts.at(-1);
+  return latest !== undefined
+    && latest.state === "accepted"
+    && latest.request.id === activeRequestId
+    && isCarriedPromptAttempt(input, latest);
+}
+
+function isSettledCarriedPrompt(input: ConversationInput): boolean {
+  const latest = input.attempts.at(-1);
+  return latest !== undefined
+    && (latest.state === "accepted" || latest.state === "rejected")
+    && isCarriedPromptAttempt(input, latest);
+}
+
+function isBoundedQueueOrSettled(input: ConversationInput): boolean {
   const latest = input.attempts.at(-1);
   if (input.state === "withdrawn" && latest?.request.body.kind === "withdraw" && latest.state === "accepted") {
+    return true;
+  }
+  if (input.state === "dropped" && input.reason === "never_sent") {
+    return true;
+  }
+  if (isSettledCarriedPrompt(input)) {
     return true;
   }
   if (latest?.request.body.kind !== "queue" || latest.state !== "accepted") {
@@ -36,14 +60,35 @@ function isBoundedQueueOrWithdrawn(input: ConversationInput): boolean {
   if (input.disposition !== undefined || input.turn?.state === "active") {
     return false;
   }
-  return input.state !== "dropped" || input.reason === "never_sent";
+  return input.state !== "dropped";
 }
 
-function keepRetainedInput(input: ConversationInput): "unbounded" | "bounded" | false {
-  if (input.attempts.some(attempt => attempt.state === "pending") || isAdapterHeldOwner(input)) {
+function latestInputSeq(input: ConversationInput): number {
+  let latest = -1;
+  for (const attempt of input.attempts) {
+    if (attempt.request.seq > latest) { latest = attempt.request.seq; }
+    if (attempt.response !== undefined && attempt.response.seq > latest) { latest = attempt.response.seq; }
+    if (attempt.disposition !== undefined && attempt.disposition.seq > latest) { latest = attempt.disposition.seq; }
+  }
+  if (input.turn !== undefined && input.turn.seq > latest) { latest = input.turn.seq; }
+  if (input.disposition !== undefined && input.disposition.seq > latest) { latest = input.disposition.seq; }
+  return latest;
+}
+
+function keepRetainedInput(input: ConversationInput, activeRequestId: string | undefined, minRetainedSeq: number | undefined): "unbounded" | "in_window" | "bounded" | false {
+  if (input.attempts.some(attempt => attempt.state === "pending")
+    || (heldQueueAttempt(input) !== undefined && input.state !== "dropped")
+    || isActiveCarriedPrompt(input, activeRequestId)) {
     return "unbounded";
   }
-  return isBoundedQueueOrWithdrawn(input) ? "bounded" : false;
+  if (!isBoundedQueueOrSettled(input)) { return false; }
+  // Entries still referenced inside the retained records() window are bounded
+  // by retainedRecords itself; only out-of-window settled entries compete in
+  // the 256-entry FIFO ring.
+  if (minRetainedSeq !== undefined && latestInputSeq(input) >= minRetainedSeq) {
+    return "in_window";
+  }
+  return "bounded";
 }
 
 function actionMatchesRequestId(actionKey: string, requestId: string): boolean {
@@ -57,11 +102,18 @@ function actionMatchesRequestId(actionKey: string, requestId: string): boolean {
   }
 }
 
-function pruneConversation(state: ConversationState, settledResponseId?: string, clearAllActions = false): ConversationState {
+// oxlint-disable-next-line max-params -- Active root turn and retained window floor keep in-window entries intact while bounding out-of-window memory.
+function pruneConversation(
+  state: ConversationState,
+  settledResponseId?: string,
+  clearAllActions = false,
+  activeRequestId?: string,
+  minRetainedSeq?: number,
+): ConversationState {
   let prunedInputs: Map<string, ConversationInput> | null = null;
   const boundedKeys: string[] = [];
   for (const [id, input] of state.inputs) {
-    const decision = keepRetainedInput(input);
+    const decision = keepRetainedInput(input, activeRequestId, minRetainedSeq);
     if (decision === false) {
       prunedInputs ??= new Map(state.inputs);
       prunedInputs.delete(id);
@@ -120,13 +172,35 @@ function pruneConversation(state: ConversationState, settledResponseId?: string,
   };
 }
 
-export function foldRetainedConversation(previous: ConversationState, record: RawEvent, root: boolean): ConversationState {
+// oxlint-disable-next-line max-params -- Root turn tracking and retained window floor keep carried attribution accurate without unbounded growth.
+export function foldRetainedConversation(
+  previous: ConversationState,
+  record: RawEvent,
+  root: boolean,
+  activeRequestId?: string,
+  minRetainedSeq?: number,
+): ConversationState {
   if (!touchesInputs(record)) {
+    if (root && hasTurnEnded(record) && previous.inputs.size > 0) {
+      return pruneConversation(previous, undefined, false, activeRequestId, minRetainedSeq);
+    }
     return previous;
   }
   const isTerminal = record.kind === "response"
     && (record.body.kind === "accepted" || record.body.kind === "rejected" || record.body.kind === "exited" || record.body.kind === "released");
   const settledId = isTerminal && record.requestId.length > 0 ? record.requestId : undefined;
   const clearAllActions = root && record.kind === "response" && record.body.kind === "exited";
-  return pruneConversation(reduceConversation(previous, record), settledId, clearAllActions);
+  return pruneConversation(reduceConversation(previous, record), settledId, clearAllActions, activeRequestId, minRetainedSeq);
+}
+
+/** Re-prune once the retained window advances so entries sliding out of window enter the 256-entry FIFO ring promptly. */
+export function pruneRetainedConversationWindow(
+  previous: ConversationState,
+  activeRequestId: string | undefined,
+  minRetainedSeq: number,
+): ConversationState {
+  if (previous.inputs.size <= MAX_RETAINED_NON_ADAPTER_INPUTS) {
+    return previous;
+  }
+  return pruneConversation(previous, undefined, false, activeRequestId, minRetainedSeq);
 }

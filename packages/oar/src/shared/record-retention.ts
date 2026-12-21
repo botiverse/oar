@@ -78,6 +78,7 @@ export function recordRetention(limit: number): (log: RawEvent[], appended: numb
 export interface RetainedLog {
   append(record: RawEvent): void;
   retain(): void;
+  minRetainedSeq(): number | null;
   records(): readonly RawEvent[];
   replayAfter(afterSeq: number, receive: (record: RawEvent) => void): void;
 }
@@ -114,6 +115,7 @@ export function createRetainedLog(
     return {
       append(record) { log.push(record); },
       retain() { retainBytes?.(log, log.length); },
+      minRetainedSeq: () => null,
       records: () => log,
       replayAfter(afterSeq, receive) {
         for (const record of log) {
@@ -200,6 +202,11 @@ export function createRetainedLog(
           }
         }
       }
+    },
+    minRetainedSeq() {
+      if (head >= tail) { return 0; }
+      const windowStartIndex = Math.max(head, tail - retainedRecords);
+      return buf[windowStartIndex]?.seq ?? buf[head]?.seq ?? 0;
     },
     records() {
       if (cachedView === null) {

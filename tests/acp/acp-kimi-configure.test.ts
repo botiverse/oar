@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Session, SessionOptions } from "../../packages/oar/src/contracts/session.js";
 import { kimiAcpProfile } from "../../packages/oar/src/runtimes/kimi/session.js";
 import { acpSession } from "../../packages/oar/src/shared/acp/session.js";
@@ -145,5 +145,50 @@ test("Kimi ACP retains latest configOptions across retainedBytes elision and ret
   expect(session.model().value).toBe("requested-y");
   expect(session.effort().value).toBe("high");
   await session.dispose();
+});
+
+test("ACP configure rejects busy while abort cancellation observation outlives a completed turn", async () => {
+  const acpProcesses = await import("../../packages/oar/src/shared/acp/process.js");
+  const entered = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<{ readonly commit: () => void; readonly complete: () => void }>();
+  const nativeStart = acpProcesses.startAcpProcess;
+  const spy = vi.spyOn(acpProcesses, "startAcpProcess").mockImplementation((...args) => {
+    const runtime = nativeStart(...args);
+    return {
+      ...runtime,
+      observeCancellation: async () => {
+        entered.resolve();
+        const observation = await gate.promise;
+        return observation;
+      },
+    };
+  });
+  let session: Session | undefined = undefined;
+  try {
+    session = await startKimi("kimi-live");
+    const abortPromises: ReturnType<Session["abort"]>[] = [];
+    let promptRequestId = "";
+    session.rawEvents((record) => {
+      if (record.kind === "request" && record.direction === "toRuntime" && record.body.kind === "prompt") {
+        promptRequestId = record.id;
+      } else if (record.kind === "response" && record.requestId === promptRequestId && record.body.kind === "accepted" && session !== undefined) {
+        // Start abort synchronously on prompt acceptance, before any stdout reply can close the turn.
+        abortPromises.push(session.abort());
+      }
+    });
+    expect(await session.prompt("hello")).toMatchObject({ kind: "accepted" });
+    await entered.promise;
+    // Wait until the turn closes so turns.active() is null while pendingCancellation() is still unresolved.
+    await expect.poll(() => session?.status().value.kind).toBe("idle");
+    expect(await session.configure?.({ model: "requested-y" })).toMatchObject({ kind: "rejected", code: "busy" });
+    gate.resolve({ commit: () => {}, complete: () => {} });
+    expect(await abortPromises[0]).toMatchObject({ kind: "rejected", code: "no_active_turn" });
+    expect(await session.configure?.({ model: "requested-y" })).toMatchObject({ kind: "accepted" });
+    expect(session.model().value).toBe("requested-y");
+  } finally {
+    gate.resolve({ commit: () => {}, complete: () => {} });
+    await session?.dispose();
+    spy.mockRestore();
+  }
 });
 
