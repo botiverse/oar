@@ -256,7 +256,7 @@ export function finishAcpSession(
           if (blocked !== null) { return { refused: blocked, claimed: false }; }
           const validation = profile.validateLiveConfigure?.(configuration);
           if (validation !== undefined && validation !== null) { return { refused: validation, claimed: false }; }
-          if (turns.active() !== null || turns.queued() || compaction?.busy() === true || configuring) {
+          if (turns.active() !== null || turns.queued() || turns.pendingCancellation() !== null || compaction?.busy() === true || configuring) {
             return { refused: configureBusy, claimed: false };
           }
           configuring = true;

@@ -37,7 +37,7 @@ export interface SeededInputWait {
   readonly neverSentDropSeq: number;
 }
 
-export function seededInputTerminalOutcome(seeded: SeededInputWait | undefined, afterSeq: number): TurnOutcome | null {
+export function seededInputTerminalOutcome(seeded: SeededInputWait | undefined, afterSeq: number): TurnOutcome | InputHandled | null {
   const seedInput = seeded?.input;
   if (seedInput === undefined) { return null; }
   const latest = seedInput.attempts.at(-1);
@@ -47,7 +47,36 @@ export function seededInputTerminalOutcome(seeded: SeededInputWait | undefined, 
   if (seedInput.state === "dropped" && seedInput.reason === "never_sent" && (seeded?.neverSentDropSeq ?? -1) > afterSeq) {
     return droppedOutcome({ reason: "never_sent", message: "the session ended before the adapter sent this queued input" });
   }
+  if (latest !== undefined && latest.state === "rejected" && latest.request.body.kind === "prompt"
+    && (latest.request.body.carries?.some(id => id === seedInput.inputId || seedInput.attempts.some(prior => prior.request.id === id)) === true
+      || latest.request.body.admission === "native")
+    && (latest.response?.seq ?? -1) > afterSeq) {
+    const reason = latest.reason
+      ?? (latest.response?.body.kind === "rejected" ? latest.response.body.reason : "runtime refused the input");
+    return { kind: "failed", failure: "unknown", reason };
+  }
+  if (seedInput.disposition?.kind === "handled" && seedInput.disposition.seq > afterSeq) {
+    return { kind: "handled", requestId: seedInput.disposition.requestId, ...(seedInput.inputId === undefined ? {} : { inputId: seedInput.inputId }), seq: seedInput.disposition.seq };
+  }
   return null;
+}
+
+/**
+ * Earliest record seq after which a seeded carried input's own turn can emit
+ * text or end. When the original queue record was evicted and an accepted
+ * `prompt({ carries })` dispatch already ran, earlier `turn_ended` or
+ * `text_delta` records in the retained tail belong to the preceding turn.
+ */
+export function seededDispatchFloor(seeded: SeededInputWait | undefined, afterSeq: number): number {
+  const seedInput = seeded?.input;
+  if (seedInput === undefined) { return afterSeq; }
+  const acceptedCarry = seedInput.attempts.findLast((attempt) =>
+    attempt.request.body.kind === "prompt"
+    && attempt.state === "accepted"
+    && attempt.request.seq > afterSeq
+    && attempt.request.body.carries?.some(id => id === seedInput.inputId || seedInput.attempts.some(prior => prior.request.id === id)) === true,
+  );
+  return acceptedCarry === undefined ? afterSeq : Math.max(afterSeq, acceptedCarry.response?.seq ?? acceptedCarry.request.seq);
 }
 
 /** Per-attempt admission and adapter delivery facts, shared by retained/live waits. */

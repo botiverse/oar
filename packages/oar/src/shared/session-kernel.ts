@@ -146,6 +146,8 @@ export function createSessionKernel(
     }
     // Only after every observer has the complete records.
     log.retain();
+    const minSeq = log.minRetainedSeq();
+    if (minSeq !== null) { projections.onRetain(minSeq); }
   };
   const nodeIds = new Set([sessionId]);
   let graph: SessionGraph = { nodes: [{ id: sessionId }], edges: [] };
@@ -176,7 +178,8 @@ export function createSessionKernel(
     const retained = redact === undefined ? record : redact(record);
     log.append(retained);
     graph = withSessionRecord(graph, retained, nodeIds);
-    projections.onRecord(retained);
+    const minSeq = log.minRetainedSeq();
+    projections.onRecord(retained, minSeq ?? undefined);
     const root = record.sessionId === sessionId && record.agentPath.length === 0;
     if (root && record.kind === "response" && record.body.kind === "released") { released = true; }
     if (root && record.kind === "response" && record.body.kind === "exited") {

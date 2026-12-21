@@ -58,15 +58,28 @@ class InterruptBatch {
   private readonly since: number;
 
   constructor(private readonly session: Session, private readonly options: InterruptOptions) {
+    const records = session.records();
+    const projections = projectionsForRecords(records, session.id);
     const status = session.status();
     const running = status.value.kind === "running";
-    if (running && typeof status.value.phase === "object") {
-      this.tools.add(status.value.phase.callId);
-    }
     this.since = running ? status.value.sinceSeq : status.seq + 1;
-    for (const record of session.records()) {
-      this.trackLifecycle(record);
-      if (running) { this.trackTurn(record); }
+    if (projections !== undefined) {
+      const lifecycle = projections.lifecycle();
+      this.disposed = lifecycle.disposed;
+      this.exited = lifecycle.exited;
+      this.released = lifecycle.released;
+      if (this.exited || this.released || this.disposed) { this.ended.resolve(); }
+      if (running) {
+        for (const callId of projections.openToolCallIds()) { this.tools.add(callId); }
+      }
+    } else {
+      if (running && typeof status.value.phase === "object") {
+        this.tools.add(status.value.phase.callId);
+      }
+      for (const record of records) {
+        this.trackLifecycle(record);
+        if (running) { this.trackTurn(record); }
+      }
     }
     this.stop = session.rawEvents((record) => {
       this.trackLifecycle(record);
