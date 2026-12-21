@@ -1424,8 +1424,9 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   requested choice, kept separate from these reported facts.
 - `app_request` / `app_answered`: any adapter that records `toApp` requests
   (claude and qwen `control_request`, codex server requests, muse
-  `approval/request` and `userInput/request` / `userInput/requested`, ACP
-  permission and terminal requests, pi RPC `extension_ui_request`) and, for
+  `approval/request` and `userInput/request` / `userInput/requested`, Kimi KAP
+  `interaction/*`, ACP permission and terminal requests, pi RPC
+  `extension_ui_request`) and, for
   `app_answered`, any `answered` response recording OAR's automatic reply
   (permission grants, `"decline"` or `nativePermissions: "inherit"` denials,
   ACP terminal replies) or the host's `Session.answerApproval` /
@@ -1441,10 +1442,10 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   is present on the session, holds the open `toApp` approval without a deadline,
   and records the chosen native reply as `answered` (a rejected `answerApproval`
   call writes no record). `approvalOf(type, body)` (`@botiverse/oar/observe` and
-  root) reads ACP `session/request_permission`, Muse `approval/request`, Codex
-  `item/*/requestApproval` and non-question Claude/Qwen `can_use_tool` bodies
-  into one `ApprovalPrompt` shape while keeping the runtime's native option IDs
-  and kinds.
+  root) reads ACP `session/request_permission`, Muse `approval/request`, Kimi
+  KAP `interaction/approval`, Codex `item/*/requestApproval` and non-question
+  Claude/Qwen `can_use_tool` bodies into one `ApprovalPrompt` shape while
+  keeping the runtime's native option IDs and kinds.
 - A question answered by the host (`Session.answerQuestion`, present only with
   `SessionOptions.userQuestions: "host"`) is the same pair: the runtime's
   `toApp` request, then an `answered` response holding the native reply, with
@@ -1462,10 +1463,10 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   decided by OAR's own command) and `userInput/settled`, Kimi KAP cancelled
   interactions, or ACP request-signal cancellation (`$/cancel_request`).
   Pending `approvals: "host"` requests are also withdrawn with
-  `app_request_cancelled` when their turn closes (claude/qwen and codex attach
-  the cancellation to the closing `result` / `turn/completed` frame, dropping
-  still-pending state without a synthetic frame if the process exits or disposes
-  before a closing frame arrives), while ACP (`$/cancel_request` on turn close,
+  `app_request_cancelled` when their turn closes (claude/qwen, codex and Kimi
+  KAP attach the cancellation to the closing `result` / `turn/completed` / root
+  `turn.ended` frame, dropping still-pending state without a synthetic frame if
+  the process exits or disposes before a closing frame arrives), while ACP (`$/cancel_request` on turn close,
   accepted `abort()`, exit or `dispose()`) and Muse (`oar/approval_withdrawn` on
   `turn/completed`, exit or `dispose()`) emit explicit adapter withdrawal frames
   when no native cancellation message arrived first. Agent questions (`userQuestions: "host"`), by contrast,

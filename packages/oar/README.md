@@ -340,7 +340,7 @@ Give the option again on resume. See
 [user configuration](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#user-configuration).
 
 `SessionOptions.approvals` (`"host" | "decline"`, supported on Claude
-`>= 2.1.274`, Codex, CodeBuddy, Grok, Muse Code and Qwen Code `>= 0.26.0`;
+`>= 2.1.274`, Codex, CodeBuddy, Grok, Kimi, Muse Code and Qwen Code `>= 0.26.0`;
 refused elsewhere; supply again on resume and fork; omitted keeps unattended
 behavior) controls permission requests (`appRequestKind` `"approval"`, parsed
 with `approvalOf`). `"host"` holds each request for
