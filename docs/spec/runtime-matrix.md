@@ -280,9 +280,10 @@ setter: Claude stream-json `>= 2.1.284`, Codex `>= 0.133.0`, and Kimi's ACP
 fallback when the opening response reports the `model` `configOptions` selector
 (`effort` checks the active or
 switched model's `thinking` selector)
-([mapping](../runtimes/codex.md#live-configuration),
+([Claude mapping](../runtimes/claude.md#models-instructions-and-context),
+[Codex mapping](../runtimes/codex.md#live-configuration),
 [Kimi mapping](../runtimes/kimi.md#models-instructions-and-context),
-[contract](configure.md)). It is absent on older or unreported Codex versions,
+[contract](configure.md)). It is absent on older or unreported Claude or Codex versions,
 on Kimi ACP sessions without a `model` selector, and on Kimi KAP in this release.
 
 For ACP runtimes with `steer` (Grok, Devin, Antigravity, OpenCode v1 and v2), OAR

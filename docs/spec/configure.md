@@ -103,4 +103,5 @@ and read-back settle, then drains after the configure response.
 
 Evidence: [Claude runtime page](../runtimes/claude.md#models-instructions-and-context),
 [unit](../../tests/claude/claude-configure.test.ts) and the
-[control-channel probe](../../experiments/claude-live-configure-settings.md).
+[real CLI regression](../../sea-trial/vendor/claude-configure.vendor.test.ts),
+and the [control-channel probe](../../experiments/claude-live-configure-settings.md).

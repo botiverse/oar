@@ -65,6 +65,8 @@ test("Claude holds adapter queue input while configure is waiting and drains aft
   const session = await claudeSession(installation, { cwd: "/work", effort: "low" });
   const pending = session.configure?.({ model: "opus" });
   await expect.poll(() => fake.written.some(text => text.includes('"subtype":"set_model"'))).toBe(true);
+  expect(await session.configure?.({ model: "sonnet" })).toMatchObject({ kind: "rejected", code: "busy" });
+  expect(await session.prompt("blocked while configure runs")).toMatchObject({ kind: "rejected", code: "busy" });
   expect(await session.queue("after configure")).toMatchObject({ kind: "accepted", response: { body: { queued: "adapter" } } });
   expect(await session.steer?.("blocked")).toMatchObject({ kind: "rejected", code: "no_active_turn" });
   expect(await session.compact?.()).toMatchObject({ kind: "rejected", code: "busy" });
@@ -119,7 +121,7 @@ test("Claude rolls back an effort-only clamp before recording the final state", 
   expect(result).toMatchObject({ kind: "rejected", code: "runtime_refused" });
   expect(session.model().value).toBe("claude-sonnet-5-5");
   expect(session.effort().value).toBe("low");
-  expect(fake.written.filter(text => text.includes('"subtype":"set_model"'))).toHaveLength(1);
+  expect(fake.written.filter(text => text.includes('"subtype":"set_model"'))).toHaveLength(0);
   await session.dispose();
 });
 

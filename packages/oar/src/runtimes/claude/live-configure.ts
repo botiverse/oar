@@ -95,16 +95,20 @@ export async function claudeLiveConfigure(
   if (configuration.model === undefined && typeof configuration.effort === "string" && previous?.effort === null) {
     return { kind: "rejected", code: "runtime_refused", reason: `claude sends no effort${previous.model === undefined ? "" : ` for ${previous.model}`} (the model takes none), so effort ${configuration.effort} would be dropped` };
   }
-  let changed = false;
+  let modelChanged = false;
+  let effortChanged = false;
   const rollback = async (): Promise<void> => {
-    if (previous?.model === undefined) { return; }
-    const restored = await control("set_model", { subtype: "set_model", model: previous.model });
-    const restoredProblem = controlProblem(restored);
-    if (restoredProblem !== null) { return; }
-    const restoreEffort = previous.flagEffort ?? previous.effort ?? null;
-    const restoredEffort = await control("apply_flag_settings", { subtype: "apply_flag_settings", settings: { effortLevel: restoreEffort } });
-    const restoredEffortProblem = controlProblem(restoredEffort);
-    if (restoredEffortProblem !== null) { return; }
+    if (modelChanged && previous?.model !== undefined) {
+      const restored = await control("set_model", { subtype: "set_model", model: previous.model });
+      const restoredProblem = controlProblem(restored);
+      if (restoredProblem !== null && restoredProblem.code !== "runtime_refused") { return; }
+    }
+    if (effortChanged) {
+      const restoreEffort = previous?.flagEffort ?? previous?.effort ?? null;
+      const restoredEffort = await control("apply_flag_settings", { subtype: "apply_flag_settings", settings: { effortLevel: restoreEffort } });
+      const restoredEffortProblem = controlProblem(restoredEffort);
+      if (restoredEffortProblem !== null && restoredEffortProblem.code !== "runtime_refused") { return; }
+    }
     const readback = await control("get_settings", { subtype: "get_settings" });
     if (controlProblem(readback) === null && !(readback instanceof Error)) {
       const reportFrame = redactedClaudeSettingsReport(readback);
@@ -112,7 +116,7 @@ export async function claudeLiveConfigure(
     }
   };
   const rejectAfterChange = async (problem: { readonly code: Extract<RejectionCode, "error" | "runtime_refused" | "disposed" | "runtime_exited" | "session_released">; readonly reason: string }): Promise<ResponseBody> => {
-    if (changed && problem.code === "runtime_refused") { await rollback(); }
+    if ((modelChanged || effortChanged) && problem.code === "runtime_refused") { await rollback(); }
     return rejection(problem);
   };
   let expectedModel: string | undefined = undefined;
@@ -121,14 +125,14 @@ export async function claudeLiveConfigure(
     const modelProblem = controlProblem(modelAnswer);
     if (modelProblem !== null) { return rejection(modelProblem); }
     if (modelAnswer instanceof Error) { return rejection({ code: modelAnswer instanceof ClaudeLiveControlError ? modelAnswer.code : "error", reason: modelAnswer.message }); }
-    changed = true;
+    modelChanged = true;
     expectedModel = resolvedModel(modelAnswer) ?? configuration.model;
   }
   if (typeof configuration.effort === "string") {
     const effortAnswer = await control("apply_flag_settings", { subtype: "apply_flag_settings", settings: { effortLevel: configuration.effort } });
     const effortProblem = controlProblem(effortAnswer);
     if (effortProblem !== null) { return rejectAfterChange(effortProblem); }
-    changed = true;
+    effortChanged = true;
   }
   const after = await control("get_settings", { subtype: "get_settings" });
   const afterProblem = controlProblem(after);

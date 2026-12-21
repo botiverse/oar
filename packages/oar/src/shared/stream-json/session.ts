@@ -218,7 +218,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
         const request = kernel.request("toRuntime", { kind: "configure", configuration });
         const refused = preBlocked ?? kernel.unreachable();
         if (refused !== null) {
-          configuring = false;
+          if (preBlocked === null) { configuring = false; }
           return { request, response: kernel.respond(request.id, refused) };
         }
         let decided: ResponseBody = { kind: "rejected", code: "error", reason: "configure did not settle" };
