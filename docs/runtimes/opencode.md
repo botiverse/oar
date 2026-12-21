@@ -868,7 +868,7 @@ OAR reads out of it. Control calls are request/response record pairs.
 | Native agent and turn | Every `session/update` is one frame with `native` verbatim. No `spanId`. Attribution tier `opaque`: a `task` subagent's child session never reaches the transport, so only the parent's tool call shows (subagent). |
 | Prompt, steer, queue and cancel | A turn is one `session/prompt` RPC, its answer carrying `turn_ended`. `steer()` is a second `session/prompt` while one runs; it joins the running loop and both answers close the one turn (steer). `queue()` is a host-memory FIFO; `abort()` is `session/cancel` with a kill fallback (abort). |
 | Typed events, history and child graph | Events for message, reasoning, tool, usage and model updates; unknown kinds are recorded with no events. The graph is the root session only. |
-| Client execution and interaction duties | opencode runs its own tools and asks for no terminal. A `session/request_permission` arrives only for what opencode's permission rules ask about; OAR allows it like every ACP request. The `question` tool is off for ACP clients ([src] `tool/registry.ts`). |
+| Client execution and interaction duties | opencode runs its own tools and asks for no terminal. OpenCode refuses `SessionOptions.approvals` (unlike ACP adapters with a verified host-approval path): when a `session/request_permission` arrives for what opencode's permission rules ask about, OAR answers with its unattended ACP allow fallback (`allow_always`, then `allow_once`, otherwise `cancelled`). The `question` tool is off for ACP clients ([src] `tool/registry.ts`). |
 
 Sources: [OpenCode profile](../../packages/oar/src/runtimes/opencode/session.ts),
 [ACP opening path](../../packages/oar/src/shared/acp/profile.ts),

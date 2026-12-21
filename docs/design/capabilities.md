@@ -21,7 +21,7 @@ optional member and its presence is the capability. `Runtime.accountUsage`,
 `install`, `checkUpdate`, `upgrade`, `login`, `logout`, `authStatus`,
 `providers`, `dictation` and `sideQuestion` work this way, and so do the optional `Session` members
 (`steer`, `withdraw`, `stopTask`, `compact`, `resources`,
-`contextBreakdown`, `goal`, `answerQuestion`, `configure`, `lastModelRequest`, `nativeSessionFile`). A session that cannot steer has no `steer`;
+`contextBreakdown`, `goal`, `answerQuestion`, `answerApproval`, `configure`, `lastModelRequest`, `nativeSessionFile`). A session that cannot steer has no `steer`;
 one whose queue OAR does not hold has no `withdraw`; one OAR has no memory
 reader for has no `resources`. A session without structured native goal
 controls has no `goal`; enabling that native feature is an explicit session

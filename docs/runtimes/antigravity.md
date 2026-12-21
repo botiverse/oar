@@ -465,8 +465,14 @@ query runs first. Old, prerelease or unreadable versions return
 `version_unsupported` with `requiredVersion` and, when known,
 `installedVersion`; authentication remains `unknown`, not logged out.
 [The result fields](../spec/orientation.md#adapter-version-requirements)
-let a host offer an upgrade without parsing the explanation. Inventories
-remain unsupported on this interface and start no query process.
+let a host offer an upgrade without parsing the explanation.
+`antigravityRuntime.skills()` is supported through a local file reader on
+stable Linux and macOS `>= 1.5.10` (starting no query process) and falls back
+to guarded CLI query subprocesses (`agy models` plus `agy --output-format json
+--print=/skills`, enforcing the `1.5.0` floor) on Windows and older, prerelease
+or versionless installations
+([independent skill discovery](#independent-skill-discovery)); `commands()`,
+`mcpServers()` and `tools()` remain unsupported and start no query process.
 
 `listModels()` initializes ACP and opens one temporary session without a prompt.
 It selects every canonical model from `configOptions.model.options` through

@@ -1016,10 +1016,13 @@ permission answer; it does not bound hooks, model requests, or tools. Unattended
 MCP `elicitation` requests are automatically declined with `{ action: "decline" }`,
 while other unexpected native requests remain recorded and unanswered.
 
-`SessionOptions.approvals: "host"` is the opt-in interactive permission path.
-It passes `--permission-mode default` and `--permission-prompt-tool stdio`,
-holds each non-question `can_use_tool` request and exposes
-`Session.answerApproval`. `allow_once` writes Claude's `{ behavior: "allow",
+`SessionOptions.approvals` (`"host"` and `"decline"`) requires a verified
+Claude `2.1.274` or later installation (older or unreadable versions declare
+`refusedSessionOptions.approvals` in `sessionCapabilities` and refuse at open
+with `UnsupportedOptionError`). `SessionOptions.approvals: "host"` is the
+opt-in interactive permission path: it passes `--permission-mode default` and
+`--permission-prompt-tool stdio`, holds each non-question `can_use_tool`
+request and exposes `Session.answerApproval`. `allow_once` writes Claude's `{ behavior: "allow",
 updatedInput }` response, while `reject` writes `{ behavior: "deny", message }`.
 The native callback has no separate cancellation outcome, so `cancel` is
 reported as unsupported. `option` accepts only the current native behavior
@@ -1858,22 +1861,28 @@ former only.
    [CLI reference][native-cli].
 7. **Tools and permissions.** Default `--dangerously-skip-permissions`, or
    explicit `default`, `dontAsk`, `acceptEdits` or `plan` with native local
-   approval denial (`--permission-prompts none`); no host approval channel.
-   Under `SessionOptions.userQuestions: "host"`, OAR adds
+   approval denial (`--permission-prompts none`). On `2.1.274` and later,
+   `SessionOptions.approvals: "host"` opens `--permission-mode default` with
+   `--permission-prompt-tool stdio`, holds non-question `can_use_tool` requests
+   for `Session.answerApproval`, and `"decline"` uses `--permission-mode
+   dontAsk` (or `default` alongside `userQuestions: "host"`) and denies every
+   non-question `can_use_tool` request immediately.
+   Under `SessionOptions.userQuestions: "host"` without `approvals: "host"`, OAR adds
    `--permission-prompt-tool stdio` (keeping `--dangerously-skip-permissions`
    standalone, or omitting both bypass and `--permission-prompts none` when
    combined with `--permission-mode` `default`, `acceptEdits`, or `plan`, and
    disallowing `EnterPlanMode` and `ExitPlanMode`), where `AskUserQuestion`
    waits for `Session.answerQuestion` and every non-question `can_use_tool` is
    denied immediately.
-   Reapply the mode on resume. Tool blocks map as in the
+   Reapply the mode and options on resume. Tool blocks map as in the
    [mapping](#high-level-mapping-to-oar); a `control_request` from claude is a
    `toApp` request. OAR automatically declines MCP `elicitation` requests with
-   `{ action: "decline" }` (recorded as `answered` / `app_answered`), denies
-   non-question `can_use_tool` under `userQuestions: "host"`, and leaves
-   other unexpected requests unanswered. Under skip
-   permissions without `userQuestions: "host"`, no `can_use_tool` has been
-   observed. Source: projection and session.
+   `{ action: "decline" }` (recorded as `answered` / `app_answered`), holds
+   non-question `can_use_tool` requests for `Session.answerApproval` under
+   `approvals: "host"` or denies them under `approvals: "decline"` and
+   `userQuestions: "host"`, and leaves other unexpected requests unanswered.
+   Under skip permissions without `userQuestions: "host"` or `approvals`, no
+   `can_use_tool` has been observed. Source: projection and session.
 8. **Extension points.** MCP, agents, skills, plugins, hooks, and permission
    callbacks exist natively; OAR passes session MCP servers (`--mcp-config`),
    tool denials (`--disallowed-tools`) and noninteractive native permission
@@ -2024,7 +2033,7 @@ Evidence and verification limits: [tool-denial audit](../../experiments/disallow
 
 ## Launch arguments
 
-`SessionOptions.launchArgs` go on claude's command line after OAR's own flags and before `--add-dir`, `--mcp-config` and `--disallowed-tools`. Each takes several values until the next argument that starts with `-`, so a bare host value (one that is neither a flag nor a flag's value) after them would be read as theirs. OAR refuses at open (`UnsupportedOptionError` on `launchArgs`) a flag it manages itself, whose use would break the session or be silently overridden: `--continue`/`-c` and `--session-id` (claude exits next to OAR's own session id), `--resume`/`-r` (use `SessionOptions.resume`), `--fork-session` (use `SessionOptions.fork`, which passes it with the id OAR assigns so `Session.id` reports the fork's; with a fork also `--resume-session-at`, use `fork.through`), `--permission-prompt-tool` (OAR has no interface for answering permission requests), `--print`/`-p`, `--input-format`, `--output-format`, `--include-partial-messages`/`--no-include-partial-messages`, `--replay-user-messages`/`--no-replay-user-messages`, `--model` (use `SessionOptions.model`), `--effort` (use `SessionOptions.effort`), `--system-prompt`/`--system-prompt-file` (use `SessionOptions.systemPrompt`), `--append-system-prompt`/`--append-system-prompt-file` (use `SessionOptions.appendSystemPrompt`), `--name`/`-n` (use `SessionOptions.name`), `--json-schema` (use `SessionOptions.outputSchema`), and `--` (OAR appends flags after host `launchArgs`), in `--flag=value` form and for short flags in attached form such as `-pfoo` or `-rabc` ([#336](https://github.com/botiverse/oar/issues/336), [launch-args.ts](../../packages/oar/src/runtimes/claude/launch-args.ts)). Each argument is normalized on its flag prefix, so a flag's value that happens to look like one of these is refused too; pass such text through the matching `SessionOptions` field instead. `--no-session-persistence` is allowed, but claude then keeps no transcript, so resuming the session later fails with `SessionNotFoundError`. A host `--settings` is also refused whenever OAR supplies its own [settings argument](#service-tiers). Other arguments pass unchecked: an unknown flag makes claude exit at once, so a fresh session without a readback can open with the exit as its first record; resume and settings readbacks reject at open if it exits before answering. Never recorded; give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
+`SessionOptions.launchArgs` go on claude's command line after OAR's own flags and before `--add-dir`, `--mcp-config` and `--disallowed-tools`. Each takes several values until the next argument that starts with `-`, so a bare host value (one that is neither a flag nor a flag's value) after them would be read as theirs. OAR refuses at open (`UnsupportedOptionError` on `launchArgs`) a flag it manages itself, whose use would break the session or be silently overridden: `--continue`/`-c` and `--session-id` (claude exits next to OAR's own session id), `--resume`/`-r` (use `SessionOptions.resume`), `--fork-session` (use `SessionOptions.fork`, which passes it with the id OAR assigns so `Session.id` reports the fork's; with a fork also `--resume-session-at`, use `fork.through`), `--permission-prompt-tool` (OAR sets it for `SessionOptions.userQuestions` or `approvals`), `--print`/`-p`, `--input-format`, `--output-format`, `--include-partial-messages`/`--no-include-partial-messages`, `--replay-user-messages`/`--no-replay-user-messages`, `--model` (use `SessionOptions.model`), `--effort` (use `SessionOptions.effort`), `--system-prompt`/`--system-prompt-file` (use `SessionOptions.systemPrompt`), `--append-system-prompt`/`--append-system-prompt-file` (use `SessionOptions.appendSystemPrompt`), `--name`/`-n` (use `SessionOptions.name`), `--json-schema` (use `SessionOptions.outputSchema`), and `--` (OAR appends flags after host `launchArgs`), in `--flag=value` form and for short flags in attached form such as `-pfoo` or `-rabc` ([#336](https://github.com/botiverse/oar/issues/336), [launch-args.ts](../../packages/oar/src/runtimes/claude/launch-args.ts)). Each argument is normalized on its flag prefix, so a flag's value that happens to look like one of these is refused too; pass such text through the matching `SessionOptions` field instead. `--no-session-persistence` is allowed, but claude then keeps no transcript, so resuming the session later fails with `SessionNotFoundError`. A host `--settings` is also refused whenever OAR supplies its own [settings argument](#service-tiers). Other arguments pass unchecked: an unknown flag makes claude exit at once, so a fresh session without a readback can open with the exit as its first record; resume and settings readbacks reject at open if it exits before answering. Never recorded; give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
 
 `--permission-mode` (`default`, `dontAsk`, `acceptEdits` or `plan`) replaces
 OAR's default bypass and adds `--permission-prompts none` (except with
@@ -2143,8 +2152,9 @@ Where an SDK option has a counterpart:
 | `settingSources` | `launchArgs: ["--setting-sources", ""]` |
 | `plugins` | `launchArgs: ["--plugin-dir", path]` |
 | `maxTurns`, `maxBudgetUsd` | `launchArgs: ["--max-turns", "2"]`, `["--max-budget-usd", "0.5"]`; ends as `failure: "limit_reached"` |
-| `permissionMode` | `launchArgs: ["--permission-mode", "dontAsk"]` (also default, acceptEdits, plan); noninteractive local denial, must be repeated on resume |
-| `canUseTool`, hooks callbacks | no OAR callback/answer API; native configured hooks remain native |
+| `permissionMode` | `launchArgs: ["--permission-mode", "dontAsk"]` (also default, acceptEdits, plan) for noninteractive local denial, or `SessionOptions.approvals` (`"host"` / `"decline"`, `>= 2.1.274`); must be repeated on resume |
+| `canUseTool` | `SessionOptions.approvals: "host"` (`Session.answerApproval`, or `"decline"`, `>= 2.1.274`) for tool approvals; `SessionOptions.userQuestions: "host"` (`Session.answerQuestion`, `>= 2.1.274`) for `AskUserQuestion` |
+| hooks callbacks | no OAR callback API; native configured hooks remain native |
 | `listSessions`, `getSessionMessages` | not yet ([#340](https://github.com/botiverse/oar/issues/340)) |
 | `result.usage`, `modelUsage` | `session.usage()`, `contextBreakdown()`; `contextUsage()` from the last call's assistant `usage` |
 | `result.total_cost_usd` | not reported (list-price estimate) |

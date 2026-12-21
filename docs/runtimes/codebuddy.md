@@ -52,26 +52,37 @@ observed in this check.
 
 `codebuddyRuntime` is in `defaultRuntimes` and has the dedicated
 `@botiverse/oar/runtimes/codebuddy` entry. `installPlan()` describes the official
-`npm install -g @tencent-ai/codebuddy-code` command on Linux, macOS and Windows;
-`install()` runs it only when no usable copy is found. Missing npm or an
-unwritable global installation directory returns `missing_tool` or
-`requires_privileges`, with the command and
+`npm install -g @tencent-ai/codebuddy-code` command on Linux, macOS and Windows
+(`nodePolicy >= 20.0.0`); `install()` runs the plan only when no usable copy is
+found. When `npm` or `node` is missing on PATH or `node` is below `20.0.0` (or
+reports no readable version), `installPlan()` plans a multi-stage user-space
+installation that bootstraps official Node.js 24 LTS under
+`<oarData>/toolchains/node` (reusing an already-bootstrapped compatible
+toolchain when present) and installs into `<oarData>/npm/packages`; when a
+compatible `node` and `npm` are on PATH but the default unconfigured global npm
+prefix is unwritable, it installs into `<oarData>/npm/packages` without elevated
+privileges. Unsupported bootstrap hosts/extractors or an unwritable explicit
+`NPM_CONFIG_PREFIX` (or unwritable `<oarData>` target) return `missing_tool` or
+`requires_privileges`, with the vendor command and
 [official installation source](https://www.codebuddy.ai/docs/cli/installation).
 The independent binary installer remains a vendor Beta and is not selected.
 
-OAR uses `OAR_CODEBUDDY_BIN` alone when non-empty; otherwise it finds `codebuddy` on PATH or `~/.local/bin/codebuddy`.
-If none is found and no explicit override is set, a bounded local
-`npm prefix -g` query adds npm's global bin directory to discovery. This works
-even when that directory is absent from a GUI host's PATH, honors the probe's
-environment overlay, and does not change PATH. The plan uses the same prefix
-query and checks write access before allowing installation. A failed or
-timed-out prefix query in discovery returns the original `not_found`;
-`installPlan()` and an `install()` that found no usable copy return
-`unsupported / location_unknown`, retaining the vendor command and source.
-The detail distinguishes query timeout, non-zero exit code, invalid path
-output and other local query failures without including npm's raw output.
-OAR does not guess the destination or write access. Readiness and version
-remain local probes.
+OAR uses `OAR_CODEBUDDY_BIN` alone when non-empty; otherwise it finds
+`codebuddy` on PATH, `~/.local/bin/codebuddy` (`codebuddy.exe` on Windows), or
+OAR's managed user-space npm launcher (`oarManagedNpmCandidate("codebuddy",
+env)` under `<oarData>/npm`) ahead of `npm prefix -g`. If none is found and no
+explicit override is set, a bounded local `npm prefix -g` query adds npm's
+global bin directory to discovery. This works even when that directory is absent
+from a GUI host's PATH, honors the probe's environment overlay, and does not
+change PATH. When using system `npm`, the plan uses the same prefix query and
+checks write access before allowing installation. A failed prefix query in
+discovery returns the original `not_found` (a prefix-query timeout fails the
+probe); `installPlan()` and an `install()` that found no usable copy return
+`unsupported / location_unknown` when `node` is present and `npm prefix -g`
+fails, retaining the vendor command and source. The detail distinguishes query
+timeout, non-zero exit code, invalid path output and other local query failures
+without including npm's raw output. OAR does not guess the destination or write
+access. Readiness and version remain local probes.
 
 On a machine without CodeBuddy, every discovery call can start an additional
 `npm prefix -g` process with a 15-second limit. A missing npm skips this step;

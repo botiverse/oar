@@ -130,7 +130,9 @@ so Grok has no `stopTask`. Qwen reports native task lifecycle but no verified
 host single-task control. DSH exposes `stopTask(taskId)` (`jobs.kill` and
 `jobs.wait`) for this session's explicitly backgrounded shell jobs. Kimi KAP
 (`>= 2.7.2-botiverse.1`) exposes `stopTask(taskId)` over WebSocket `task.stop`
-(the ACP fallback has no `stopTask`). The model's `task_stop` tool is not such a host
+(the ACP fallback has no `stopTask`). Muse Code exposes `stopTask(taskId)` over
+MSP `subagent/stop`, sending `taskId` as `subagentId` (live multi-agent
+behavior remains unverified; [Muse mapping](../runtimes/muse.md)). The model's `task_stop` tool is not such a host
 control. [Native controls and limits](../../experiments/task-controls/README.md).
 
 ## Limits and policy

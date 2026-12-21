@@ -24,11 +24,14 @@ evidence for each examined version. Subsequent probes established Claude's
 | Cursor `@cursor/sdk` 1.0.35 | `run.steer(text)` settles once the agent took the text (`complete_delivered`) or handed it back (`revert_to_followup`); SDK 1.4.0 adds `{ outcome: "queued" }`, a follow-up the SDK owns; no handle withdraws a delivered steer, and OAR has no withdrawal for an SDK-queued one | No native queue: an agent takes one run at a time and refuses a second `send` (`already has active run`) |
 
 `queue: { durable: false }` says nothing about cancellation. Session has
-`abort()` and, where OAR holds the queue, `withdraw(inputId)`, which removes
-the entries held for that `inputId`; it has no `cancel(requestId)`, bulk
-clear, or native queue removal
+`abort()` and `withdraw(inputId)`: where OAR holds the queue, `withdraw(inputId)`
+removes the entries held for that `inputId`, and on Muse Code (MSP
+`turn/unqueue`), DSH (`inbox.remove(id)` when the bridge reports it), and Pi
+Durable (`submission.abort()`) OAR drives native per-item queue removal through
+the same control; Session has no `cancel(requestId)` or bulk clear
 ([contracts/session.ts](../../packages/oar/src/contracts/session.ts)).
-Native features stay unadvertised until an adapter maps and verifies them.
+Other native queue-deletion features stay unadvertised until an adapter maps
+and verifies them.
 
 ## Evidence and limits by runtime
 
@@ -156,8 +159,10 @@ implement cancellation of OAR `queue()`.
    Identity-bearing entries permit removal before dispatch, with a recorded
    result. That is an implementation decision and must not be presented as
    vendor capability. Every adapter-held queue stores the `inputId`, and
-   `withdraw` records the attempt and its result; no runtime page presents
-   it as native.
+   `withdraw` records the attempt and its result; only runtimes where OAR
+   drives native removal (Muse Code MSP `turn/unqueue`, DSH `inbox.remove(id)`,
+   and Pi Durable `submission.abort()`) present `withdraw` as native queue
+   withdrawal on their runtime pages.
 6. **Unknown stays unknown.** A transport timeout, a queue item that
    disappeared, or a notification without a receipt must not become
    "cancelled". Once delivery began, abort cannot promise that the input was

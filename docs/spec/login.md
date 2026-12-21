@@ -219,7 +219,7 @@ consistent. Login and logout confirmation queries receive that map too.
 OAR-owned overrides still win, including browser suppression and Claude's
 `CLAUDECODE` removal.
 
-Antigravity, Claude, Codex, CodeBuddy, Devin, Factory, Grok, Kimi and Qoder apply the overlay to their authentication processes.
+Antigravity, Claude, Codex, CodeBuddy, Devin, Factory, Grok, Kimi, Muse and Qoder apply the overlay to their authentication processes, and Qwen applies it to its local `authStatus` reader.
 Cursor's SDK runs in the host process by default: its three authentication
 methods then reject any nonempty `env` with `UnsupportedOptionError`
 (`option: "env"`) before loading the SDK, as its sessions do. An empty map is
@@ -383,7 +383,7 @@ caller closes it. A prompt or event handler that throws stops the login with
 | Unsupported reason | Meaning |
 | --- | --- |
 | unsupported_installation | Not the installation the login runs on: a machine-installed executable for claude and codex, the bundled SDK for cursor. |
-| browser_suppression_unavailable | Kimi cannot safely place its private browser helper on this platform or outside the working directory. Nothing is launched. |
+| browser_suppression_unavailable | OAR cannot prevent the runtime (Antigravity, Devin, Grok or Kimi) from opening a local browser on this host or safely place its private browser-suppression helper outside the working directory. Nothing is launched. |
 | version_unsupported | The installed version predates the login path oar drives (for cursor, an SDK without `Cursor.auth`); `detail` names the floor. An unreadable version is tried, not refused. |
 
 ## Status results
@@ -444,6 +444,7 @@ declares no network, refresh or key-command execution. The
 | pi | not yet | not yet | | |
 | dsh | none | none | | |
 | bottega | none: keys come from env, `BOTTEGA_HOME/.env`, `settings.json` (`BOTTEGA_KEY_<ID>`), or Codex `CODEX_HOME/auth.json` | none | | |
+| pi-durable | none: credentials belong to the host-owned `Harness` | none | | |
 
 The verification notes describe observed versions. The minimum version
 for Claude's pasted login flow is 2.1.126, for Codex device-code login it
@@ -455,16 +456,22 @@ The [runtime pages](../runtimes/README.md) record each login path's caveats.
 Claude normally attempts to open a browser; from its login floor (2.1.126),
 `openBrowser: false` overrides `BROWSER` only for its login child process,
 using a harmless executable. Codex's device-code login
-never opens one, nor does Factory's device pairing (droid hands the URL to OAR), and OAR always passes `openBrowser: false` to Cursor's SDK,
+never opens one, nor does Muse's MSP `deviceCode` login over `muse serve` or Factory's device pairing (droid hands the URL to OAR), and OAR always passes `openBrowser: false` to Cursor's SDK,
 regardless of this option. Qoder suppresses its browser with a per-login
 `BROWSER=www-browser` override. CodeBuddy uses a login-only `BROWSER=true`
 override on POSIX and `<SystemRoot>/System32/hostname.exe` on Windows; its native
-URL helper honors this setting without launching a browser. Kimi ignores `BROWSER`: OAR places a private
+URL helper honors this setting without launching a browser. Devin's manual token
+flow (`devin auth login --force-manual-token-flow`) still attempts to launch a
+browser: with `openBrowser: false`, OAR runs it under `/usr/bin/sandbox-exec`
+on macOS (blocking LaunchServices, `/usr/bin/open` and `/usr/bin/osascript`) or
+places a private no-op `xdg-open`, `gio`, `gnome-open`, `kde-open` and
+`wslview` directory first on `PATH` (and in `BROWSER`) on native non-WSL Linux.
+Kimi ignores `BROWSER`: OAR places a private
 no-op `xdg-open`, `open` or `powershell.exe` first on only the login child
 PATH, then removes it after the child exits; Antigravity (which also ignores
 `BROWSER`) gets the same `xdg-open` or `open`, and Grok a login-only
 `BROWSER=true`. Neither is suppressed on Windows (agy starts `rundll32.exe` by
-absolute path; Grok's use of `BROWSER` there is unverified). Unsupported platforms or an
+absolute path; Grok's use of `BROWSER` there is unverified). Unsupported platforms (including WSL or missing `sandbox-exec` for Devin) or an
 unusable temporary location return `browser_suppression_unavailable` before
 launch. The other runtimes have no runtime login member.
 Pi's [provider logins](#pi-provider-authentication) use `createPiProviderAuth`
@@ -549,7 +556,8 @@ runtime oar does not sign in.
 | factory | ACP `initialize` then `logout`; reads `auth/status` afterward; a set `FACTORY_API_KEY` is `still_logged_in` | clears droid's stored sign-in; server-side revocation not observed | 1.12.1 verified (signed out) | 30 s |
 | codebuddy | stream-json control request `{subtype: "logout"}`; reads `initialize.account` afterward | clears the local sign-in; no server-side revocation | 2.183.0 verified | 60 s |
 | devin | `devin auth logout` | clears stored login, server revocation unverified | 3000.12.57 | 30 s |
-| bottega, dsh, opencode, pi, qoder, qwen | no `logout` (pi's provider logouts are on its [auth facades](#pi-provider-authentication), OpenCode 2's on `createOpencodeProviderAuth`; qoder signs out only in its interactive UI) | | | |
+| muse | `muse logout`, stdin closed; reads MSP `account/read` afterward | clears stored local login; server-side revocation unverified | 1.4.25 | 30 s |
+| bottega, dsh, opencode, pi, pi-durable, qoder, qwen | no `logout` (pi's provider logouts are on its [auth facades](#pi-provider-authentication), OpenCode 2's on `createOpencodeProviderAuth`; qoder signs out only in its interactive UI) | | | |
 
 ## CLI
 

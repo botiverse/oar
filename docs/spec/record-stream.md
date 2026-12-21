@@ -4,7 +4,7 @@
 > [hard problems 5-8](../design/hard-problems.md#the-session-and-event-model),
 > [foundations](../design/foundations.md).
 
-Control (open / prompt / steer / queue / withdraw / abort / stop_task / compact / goal controls / dispose and their replies) and
+Control (open / prompt / steer / queue / withdraw / abort / stop_task / compact / configure / goal controls / dispose and their replies) and
 facts (what the runtime actually said) are records on one stream, and
 control never decides whether a fact exists. A model that pushes both
 through control objects lets the control plane trim, synthesize, and
@@ -139,11 +139,15 @@ implements these boundaries with explicit native id routing; the mechanism
 alone admits no native runtime to sharing.
 
 **frame**: the runtime's own words. Expects no reply; append-only;
-monotonic seq. oar never synthesizes a frame. The turn's start *is* the
+monotonic seq. oar never synthesizes a native turn start or turn end frame. The turn's start *is* the
 prompt request itself, and its end is the runtime's own completion event
 (claude's `result`, codex's `turn/completed`); if a runtime doesn't report
-one, it is honestly absent. No oar-made native frames exist in the stream, so there
-is no origin self-disclosure label.
+one, it is honestly absent. Explicit adapter-named control-observation frames
+(such as `$/cancel_request` on ACP when withdrawing an unanswered `toApp`
+approval on cancellation, accepted `abort()`, turn closure, exit or disposal,
+and `oar/approval_withdrawn` on Muse on turn closure, exit or disposal, or `codex/held_refused`, `pi/held_refused` and
+`cursor/send_rejected` on held-queue dispatch refusal) carry their own
+discriminators rather than impersonating native turn frames.
 
 **request**: an action record that expects an outcome; bidirectional.
 App-to-runtime actions are defined by [`RequestBody`](../../packages/oar/src/contracts/records.ts). Runtime-to-app actions include
@@ -279,7 +283,7 @@ Further rules:
   `exited` response (the runtime is gone), `released` response (OAR has
   relinquished control) or a `dispose` request (the
   session is being released), every later prompt / steer / queue / withdraw /
-  abort, stop_task, compact or goal-control request is rejected (`runtime_exited` / `session_released` / `disposed`) by the shared kernel
+  abort, stop_task, compact, configure or goal-control request is rejected (`runtime_exited` / `session_released` / `disposed`) by the shared kernel
   before any adapter code runs: no adapter keeps a private "is it alive"
   flag. `dispose` is the one control that still goes through after a
   release or observed exit. After exit it is recorded and answered `accepted` at once (nothing is
@@ -435,8 +439,8 @@ Further rules:
 - **Unexpected session-process exit.** The `exited` response carries the
   observed exit code. On a signal exit its code is null and its reason names
   the signal. An isolated process can include its bounded, redacted stderr
-  tail. This covers the isolated ACP and stream-json runtimes, Codex,
-  Bottega, Factory, DSH, Pi RPC and the Cursor SDK subprocess. Pi and Cursor also
+  tail. This covers the isolated ACP (including Devin) and stream-json runtimes, Codex,
+  Muse, Bottega, Factory, DSH, Pi RPC and the Cursor SDK subprocess. Pi and Cursor also
   have in-process SDK placements, and Pi Durable runs in process. Those
   placements have no session child stderr. For the experimental shared ACP
   placement, only the process diagnostic receives the redacted stderr.
@@ -687,8 +691,10 @@ Further rules:
   [runtime-matrix.md](runtime-matrix.md)); records without a native turn
   id, such as pi's session-scoped frames, have none.
 - **Query is a projection over the stream.** `model()`, `effort()`, `serviceTier()`,
-  `usage()`, `contextUsage()` and `status()` are folds over the retained
-  records and return `{ value, seq }`; `seq` is the last record consumed,
+  `usage()`, `contextUsage()` and `status()` (along with `graph()` and `placement`)
+  fold incrementally over the emitted record stream, preserving their folded state
+  across [`retainedRecords`](#bounding-retained-records) front eviction, and the
+  query methods return `{ value, seq }`; `seq` is the last record consumed,
   or `-1` before any record. `status()` is the one the control decisions
   must agree with: a prompt recorded while it says `running` is rejected
   `busy`, and one recorded while it says `idle` is not refused as `busy`,
@@ -823,6 +829,7 @@ interface FrameBody {
   elided?: true;                // retainedBytes removed native (now null) and tool input/output; see Bounding retained records
 }
 // RuntimeEventBody:
+//   mcp_server_startup {server, status: "pending" | "ready" | "failed" | "cancelled"} |
 //   user_message {input, inputId?, nativeMessageId?, turnId?, evidence} (conversation.md) |
 //   turn_active {inputId?} | input_queued {inputId} |
 //   input_handled {requestId, inputId?} |
@@ -835,7 +842,7 @@ interface FrameBody {
 //   tool_call_input_delta {callId, delta} |
 //   tool_call_progress {callId, output?, outputDelta?} |
 //   tool_call_ended {callId, content?: ToolOutputPart[], result?: "ok" | "failed", exitCode?: number | null, fileChanges?: FileChange[]} |
-//   turn_ended {outcome, inputId?, inputIds?, forkAnchor?} | usage {usage: {context?, tokens?: {input, output, reasoning?, cacheRead?, cacheWrite?}, total?: <same>}} | model {model} |
+//   turn_ended {outcome, inputId?, inputIds?, forkAnchor?} | usage {usage: {context?, tokens?: {input, output, reasoning?, cacheRead?, cacheWrite?}, total?: <same>, cacheWriteByTtl?: {"5m"?: number, "1h"?: number}}} | model {model} |
 //   goal_changed {goal: GoalSnapshot | null} |
 //   effort {effort: string | null} | service_tier {serviceTier} | app_request_cancelled {requestId} |
 //   compaction_started {compactionId?, trigger?} |
@@ -868,14 +875,14 @@ interface RequestRecord extends RecordEnvelope {
 interface ResponseRecord extends RecordEnvelope {
   kind: "response";
   requestId: string;            // empty for a spontaneous exit
-  body: ResponseBody;           // opened {placement} | accepted {native?, queued?: "adapter"} | rejected {code, reason, native?} | answered {native} | cleanup {result: completed {signalled?} | failed {reason, signalled?}} | released {reason, nativeTurnMayContinue:true, workStartedAfterCleanupMayContinue:true} | exited {code, reason?}
+  body: ResponseBody;           // opened {placement} | accepted {native?, queued?: "adapter"} | rejected {code, reason, native?, failure?: FailureClass} | answered {native} | cleanup {result: completed {signalled?, foreign?} | failed {reason, signalled?, foreign?}} | released {reason, nativeTurnMayContinue:true, workStartedAfterCleanupMayContinue:true} | exited {code, reason?}
 }
-// accepted/rejected: control answers only "taken over or not".
-// answered: oar's own reply to a toApp request (the automatic permission
-// grant): an outcome the runtime did not say.
+// accepted/rejected: control answers only "taken over or not" (rejected may include failure?: FailureClass).
+// answered: reply to a toApp request (OAR's automatic grant or "decline"/inherit denial,
+// or the host's Session.answerApproval / Session.answerQuestion reply): an outcome the runtime did not say.
 // opened: actual placement, answering the host's open request.
-// cleanup: completed | failed {reason}, answering an abort fallback or dispose,
-// or an abort of a session with endTurnProcessesOnAbort (signalled: see below).
+// cleanup: completed {signalled?, foreign?} | failed {reason, signalled?, foreign?}, answering an abort fallback or dispose,
+// or an abort of a session with endTurnProcessesOnAbort (signalled / foreign: see above; internal process cleanup diagnostics carry heldPipes and surface in exited.reason).
 // released: OAR stopped controlling this session; native work may continue.
 // exited: the process exit, an outcome the runtime can never say
 // itself; answers the dispose request when oar caused it, stands alone
@@ -891,7 +898,7 @@ Session credentials and recognizable token shapes are redacted. If the retained
 
 
 The control surface that produces these records (`Session.prompt / steer /
-queue / withdraw / abort / stopTask / compact / dispose`, `rawEvents(observer, cursor?)`, `records()`,
+queue / withdraw / abort / stopTask / compact / configure / dispose`, `rawEvents(observer, cursor?)`, `records()`,
 `graph()`, and the folds) is documented on the contract itself. A `prompt`
 while a turn runs is rejected `busy`, never queued: a session has one
 control plane and at most one active turn
@@ -903,7 +910,7 @@ Explicit `deliver(..., { when: "interrupt", maxWaitMs })` can instead
 withdraw, abort and merge those inputs ([contract](conversation.md#interrupting-and-merging-held-inputs)). `queue` is on
 every session; `capabilities.queue.durable` says whether held input
 survives a restart. See [withdrawing held input](#withdrawing-held-input).
-An adapter's `prompt / steer / queue / withdraw / stopTask / abort` and optional
+An adapter's `prompt / steer / queue / withdraw / stopTask / configure / abort` and optional
 [goal controls](goals.md) return
 both records they appended (`ControlResult`); the `Session` a consumer holds
 returns them read (`ControlOutcome`): `kind` is `accepted` or `rejected`
@@ -956,7 +963,7 @@ protocol fields. Older readers may ignore the additive field.
 ### Adapter-held queue records
 
 Kimi (ACP fallback), Grok, OpenCode, Antigravity, CodeBuddy and Devin use the shared ACP driver; Kimi (KAP) uses its own adapter-held queue.
-Pi SDK/RPC, Claude, Qoder, Qwen, Cursor and Factory use the same ownership records.
+Pi SDK/RPC, Bottega, Claude, Qoder, Qwen, Cursor, Factory and `ephemeral: true` Codex (`>= 0.169.0`) use the same ownership records.
 A queue accepted with
 `queued: "adapter"` is still held by OAR. At
 actual dispatch the adapter records a new prompt carrying the original
@@ -1063,13 +1070,18 @@ own. A withdrawn input can be queued again under the same `inputId` (edit)
 or sent with `deliver` (send now): a new attempt, read by the ordinary
 rules ([conversation](conversation.md#withdrawing-held-input)).
 
-`withdraw` exists where OAR holds the queue: claude, qoder, qwen, pi, cursor,
-factory, kimi (KAP and ACP fallback), grok, antigravity, codebuddy, devin,
-opencode, and community adapters cybion and morph. pi-durable's queue is native, and its `withdraw`
+`withdraw` exists where OAR holds the queue: claude, qoder, qwen, pi, bottega,
+cursor, factory, `ephemeral: true` codex (`>= 0.169.0`), kimi (KAP and ACP
+fallback), grok, antigravity, codebuddy, devin, opencode, and community adapters
+cybion and morph. pi-durable's queue is native, and its `withdraw`
 aborts the input's native submission before it runs (`submission.abort()`).
 dsh's queue is native too, and its `withdraw` is the native `inbox.remove`, answered
-from native state. codex holds its queue natively, and its `thread/queue/delete` is
-experimental and not live-verified, so a codex session has no `withdraw`.
+from native state. muse's queue is native (`turn/start` with `ifBusy: "queue"`),
+and its `withdraw` sends `turn/unqueue` for queued turn IDs tracked by this open
+session. Persistent codex threads hold their queue natively (`thread/queue/add`),
+and `thread/queue/delete` is experimental and not live-verified, so only
+persistent codex threads omit `withdraw` (`ephemeral: true` codex sessions hold
+their queue in the adapter and expose `withdraw`).
 
 ```
 seq=30  ◆ request   root  id=rq-14  queue "and then this" inputId=in-7
@@ -1104,14 +1116,24 @@ type EventBody = RuntimeEventBody | ControlEventBody;
 
 Which runtimes say which kinds (runtime pages hold the evidence):
 
+- `mcp_server_startup { server, status }`: a named MCP server's startup status
+  in this session (`pending`, `ready`, `failed` or `cancelled`), emitted by
+  Codex (`>= 0.169.0`) from `mcpServer/startupStatus/updated` (`starting` maps
+  to `pending`), folded by `mcpStartupOf(records, sessionId)`
+  ([MCP startup](runtime-matrix.md#mcp-startup-before-the-first-input)).
+
 - `session_linked`: Codex collaboration items, ACP native lineage,
-  OpenCode v2 child attribution and DSH's `subagent/catalog`. The source frame carries both endpoints;
+  OpenCode v2 child attribution, DSH's `subagent/catalog` and Muse's `subagent`
+  items / `subagentOrigin.childSessionId`. The source frame carries both endpoints;
   `graphOf` deduplicates repeated edges without changing the records.
 
 - `turn_active`: codex `turn/started`, dsh's native inbox claim or empty
   `turn/start`, Pi `agent_start` and per-input
   `started` admission receipts (SDK `preflightResult`, RPC prompt response), Pi Durable's
-  adopted conversation activity, qwen's root `system/init` for its sole
+  adopted conversation activity, bottega `turn_started` (naming `inputId`),
+  muse at open when `session.activeTurnId` is non-empty and on MSP
+  `turn/started` (carrying `inputId` on root turns when correlated via
+  `commandId` or `turnId`), qwen's root `system/init` for its sole
   submitted input, claude `system/init` when the root starts a turn on
   its own, grok's `_x.ai/queue/changed` `runningPromptId` (with the
   input id for a prompt OAR named, without it for Grok's own turn), and
@@ -1127,7 +1149,9 @@ Which runtimes say which kinds (runtime pages hold the evidence):
 - `input_queued { inputId }`: the runtime holds this input and has not started
   its turn. Claude and Qoder report it, from `command_lifecycle queued` for an
   input OAR wrote as a prompt or queue, never a steer; Grok from an OAR
-  prompt listed in `_x.ai/queue/changed` entries. This fact gates
+  prompt listed in `_x.ai/queue/changed` entries; Muse when `queue()` receives
+  `turn/start` `disposition: "queued"`; and DSH when a `prompt` lands behind
+  existing `next-turn` inbox entries on `agent/inbox/spliced`. This fact gates
   attribution: until the matching `turn_active { inputId }`, other root
   activity and its end belong to separate spontaneous turns. No queued fact
   means existing request-based behavior. `completed` never ends a turn.
@@ -1162,8 +1186,8 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   Pi Durable's reconstructed, bounded output window. Kimi KAP projects
   `item.delta` (`field: "output"`) into `outputDelta` and `item.updated`
   (`set.output`) into `output`. ACP `content` is not
-  progress output: Kimi ACP fallback streams arguments there while `in_progress`. Codex `item/commandExecution/outputDelta` uses
-  `outputDelta`, with `callId` equal to the item id. Records retain each
+  progress output: Kimi ACP fallback streams arguments there while `in_progress`. Codex `item/commandExecution/outputDelta` and Muse `item/delta` (`field: "output"` on an open `toolCall` item) use
+  `outputDelta`, with `callId` equal to the item or call id. Records retain each
   native chunk, never an ever-growing cumulative string. `SessionView`
   applies these operations within the call's session/agent lane, accepts
   late progress without reopening an ended call, and removes the preview
@@ -1189,13 +1213,16 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   both complete `tool_call_input` and tool output `tool_call_progress`.
   Codex 0.162.0 exposes no corresponding native argument notification.
 - `turn_ended.forkAnchor?`: on a root turn of a runtime that takes
-  `SessionOptions.fork`, the opaque native anchor `fork.through` takes to
-  copy the conversation through this turn: claude, the `uuid` of the turn's
-  last root assistant message (absent when it had none, when that message
-  holds a `tool_use` or a root `tool_result` follows it, as on an
-  `outputSchema` turn ending on its `StructuredOutput` call or an
-  `error_max_turns` stop, and on an aborted turn); codex, the turn id.
-  Absent on other runtimes, child turns and older records
+  `SessionOptions.fork` with `fork.through`, the opaque native anchor
+  `fork.through` takes to copy the conversation through this turn: claude, the
+  `uuid` of the turn's last root assistant message (absent when it had none,
+  when that message holds a `tool_use` or a root `tool_result` follows it, as on
+  an `outputSchema` turn ending on its `StructuredOutput` call or an
+  `error_max_turns` stop, and on an aborted turn); codex, the turn id (on
+  completed, failed and aborted root turns); muse, the completed root turn's
+  `turnId` (passed as `cutPoint.lastTurnId`; absent on failed or aborted turns).
+  OpenCode v2 supports whole-session `fork` without `through` and emits no
+  `forkAnchor`. Absent on other runtimes, child turns and older records
   ([forking a session](runtime-matrix.md#forking-a-session)).
 - `turn_ended.inputId?` and `inputIds?`: the shared stream-json fold copies native
   `result.user_message_uuid` and `user_message_uuids` respectively, each only
@@ -1221,8 +1248,10 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   (no trigger); OpenCode v2 `opencode/compaction.status: started`, with native
   reason and `messageId` as `compactionId`; DSH `compaction/start`, with its
   native `compactionId` (no trigger); Kimi KAP `item.started` (`type: "system"`,
-  `kind: "compaction"`, keeping `item_id` as `compactionId`); and community
-  Morph `context_compaction_start`. Claude can repeat the status during a slow
+  `kind: "compaction"`, keeping `item_id` as `compactionId`); Muse
+  `item/started` (`kind: "compaction"`, keeping `itemId` as `compactionId` and
+  optional `trigger`); Devin `_cognition.ai/compaction` (`status: "started"`);
+  and community Morph `context_compaction_start`. Claude can repeat the status during a slow
   summary. Those updates are one start for that agent.
 - `compaction_ended`: pi `compaction_end` (`aborted` → aborted, an
   `errorMessage` → failed with that reason, else completed; `trigger` as
@@ -1252,7 +1281,11 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   or trigger. Its correlated RPC answer settles manual compaction. Factory has
   no projected start. Kimi KAP `item.ended` (`type: "system"`,
   `kind: "compaction"`) supplies completed/aborted/failed with `compactionId`
-  and `trigger` (`manual` or `auto`). Community Morph maps
+  and `trigger` (`manual` or `auto`). Muse `item/completed`
+  (`kind: "compaction"`) maps `status: "completed"` to completed, `"cancelled"`
+  to aborted, else failed, keeping `itemId` as `compactionId` and optional
+  `trigger` and `reason`. Devin `_cognition.ai/compaction` maps
+  `status: "completed"` to completed and `"failed"` to failed. Community Morph maps
   `context_compaction_done` to completed and `context_compaction_failed` to
   failed. An
   ended compaction starts no work: `statusOf` keeps an idle agent idle, and
@@ -1273,8 +1306,10 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   Pi and Pi Durable report `auto_retry_start`, and Pi also reports
   `summarization_retry_scheduled`. Codex reports an error with
   `willRetry: true`, which OAR counts within the turn. Factory reports
-  `llm_retry` with its native attempt and reason, and Kimi KAP projects
-  `turn.updated` `retry` frames. The community Morph
+  `llm_retry` with its native attempt and reason, Kimi KAP projects
+  `turn.updated` `retry` frames, and Muse projects `turn/retryScheduled` and
+  `turn/modelRetryScheduled` (`attempt`, optional `maxAttempts`,
+  `retryDelayMs`/`delayMs` as `delayMs`, and `reason`). The community Morph
   adapter reads its own retry notice.
 - `task_started.model?: string` is the resolved child model on the native
   start frame (Codex or Grok). This is a creation-time observation. Later
@@ -1340,7 +1375,12 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   `toolCallId` and `background: detached`), `task_updated`, and `task_ended`
   (`summary: result_summary`, `killed` → stopped), and exposes `stopTask(taskId)`
   via WebSocket `task.stop`.
-  Pi, cursor, factory and the ACP fallback/other ACP adapters report no task events. `tasksOf`
+  Muse Code projects MSP `subagent` `item/started` (`taskType: "agent"`,
+  `taskId` from `subagentId ?? childSessionId ?? itemId`, `description` from
+  `role ?? agentPath`) and `item/completed` (`completed` -> completed,
+  `cancelled` -> stopped, else failed), and exposes `stopTask(taskId)` over
+  `subagent/stop`.
+  Pi, bottega, cursor, factory and the ACP fallback/other ACP adapters report no task events. `tasksOf`
   folds them into one row per task, including endings inferred from runtime
   exit as described below.
 - `effort`: the reasoning-effort level the runtime reports in effect, in its
@@ -1383,12 +1423,28 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   the root's selection. The voyage header's optional `serviceTier` is the
   requested choice, kept separate from these reported facts.
 - `app_request` / `app_answered`: any adapter that records `toApp` requests
-  (claude `control_request`, codex server requests, ACP permission and
-  terminal requests) and, for `app_answered`, one whose automatic reply is
-  recorded (the ACP adapters); `type` is the runtime's method or subtype.
+  (claude and qwen `control_request`, codex server requests, muse
+  `approval/request` and `userInput/request` / `userInput/requested`, ACP
+  permission and terminal requests, pi RPC `extension_ui_request`) and, for
+  `app_answered`, any `answered` response recording OAR's automatic reply
+  (permission grants, `"decline"` or `nativePermissions: "inherit"` denials,
+  ACP terminal replies) or the host's `Session.answerApproval` /
+  `Session.answerQuestion` reply; `type` is the runtime's method or subtype.
   `appRequestText(type, body)` reads the words of the ask off the recorded
   body (what a question asks, the tool or command an approval is for), and is
   undefined where OAR does not know where they are.
+- An approval answered or declined through `SessionOptions.approvals: "host" | "decline"`
+  ([host approvals](runtime-matrix.md#host-approvals)) uses the same pair: with
+  `"decline"`, OAR records the `toApp` request and its immediate refusal as
+  `answered` (or launches the runtime's non-interactive deny mode) and exposes
+  no host control; with `"host"`, `Session.answerApproval(requestId, decision)`
+  is present on the session, holds the open `toApp` approval without a deadline,
+  and records the chosen native reply as `answered` (a rejected `answerApproval`
+  call writes no record). `approvalOf(type, body)` (`@botiverse/oar/observe` and
+  root) reads ACP `session/request_permission`, Muse `approval/request`, Codex
+  `item/*/requestApproval` and non-question Claude/Qwen `can_use_tool` bodies
+  into one `ApprovalPrompt` shape while keeping the runtime's native option IDs
+  and kinds.
 - A question answered by the host (`Session.answerQuestion`, present only with
   `SessionOptions.userQuestions: "host"`) is the same pair: the runtime's
   `toApp` request, then an `answered` response holding the native reply, with
@@ -1396,15 +1452,28 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   writes no record. `userQuestionOf(type, body)` reads the native request into
   one shape; `appRequestKind(type, body)` needs the body to tell claude's
   `AskUserQuestion` from its other `can_use_tool` requests.
-- `app_request_cancelled`: the runtime withdrew a `toApp` request it had sent
-  and no longer waits on an answer: claude `control_cancel_request` (an
-  interrupt cancels a pending question), or codex `serverRequest/resolved` for
-  a question the host had not answered (`SessionOptions.userQuestions`). After
-  an answer codex sends the same notification and it has no event. Codex sends
-  it after the interrupted `turn/completed`, so there the cancellation follows
-  `turn_ended`. SessionView drops the request from `pendingRequests` and marks its part
-  `cancelled`; the process exit or OAR's release empties `pendingRequests` too. Never inferred
-  from a turn ending: a runtime may keep a request open across turns.
+- `app_request_cancelled`: a pending `toApp` request was withdrawn and no
+  longer waits on an answer: claude and qwen `control_cancel_request` (an
+  interrupt cancels a pending question or approval), codex
+  `serverRequest/resolved` for an unanswered host question or approval (after a
+  host answer codex sends the same notification and it produces no event; on an
+  interrupted turn codex can send a question's resolution after
+  `turn/completed`, following `turn_ended`), muse `approval/resolved` (when not
+  decided by OAR's own command) and `userInput/settled`, Kimi KAP cancelled
+  interactions, or ACP request-signal cancellation (`$/cancel_request`).
+  Pending `approvals: "host"` requests are also withdrawn with
+  `app_request_cancelled` when their turn closes (claude/qwen and codex attach
+  the cancellation to the closing `result` / `turn/completed` frame, dropping
+  still-pending state without a synthetic frame if the process exits or disposes
+  before a closing frame arrives), while ACP (`$/cancel_request` on turn close,
+  accepted `abort()`, exit or `dispose()`) and Muse (`oar/approval_withdrawn` on
+  `turn/completed`, exit or `dispose()`) emit explicit adapter withdrawal frames
+  when no native cancellation message arrived first. Agent questions (`userQuestions: "host"`), by contrast,
+  are never inferred closed merely from a turn ending unless the runtime or
+  adapter explicitly withdraws them: a runtime may keep a question open across
+  turns. SessionView drops a cancelled request from `pendingRequests` and marks
+  its part `cancelled`; process exit or OAR's release empties `pendingRequests`
+  too.
 
 The rules that make this a projection and not a second source of truth:
 
@@ -1433,16 +1502,18 @@ The rules that make this a projection and not a second source of truth:
   and one-to-one with what was read.
 - **Text names its message when the runtime does.** `text_delta.messageId`
   is the runtime's id of the assistant message the text is part of (codex:
-  the `agentMessage` item id; claude: the API `message.id`; DSH: the native
+  the `agentMessage` item id; claude: the API `message.id`; muse: the
+  `agentMessage` `itemId`; bottega: `said` `id` when `who === "agent"`; DSH: the native
   `attemptId`; factory: `notification.messageId`; Kimi KAP: `item_id`; Cybion and Morph: their
   message ids), so two messages of one turn stay apart in coalescing and in
   the session view. pi, cursor and the non-KAP ACP runtimes name none, and older
-  records lack it. Claude, DSH, Factory, Kimi KAP and Cybion also
+  records lack it. Claude, Muse (`reasoning` `itemId`), DSH, Factory, Kimi KAP and Cybion also
   name streamed `reasoning` with `messageId`; coalescing keeps readable
   reasoning from different API messages separate.
 - **Text phase is native metadata.** `text_delta.phase` is an optional string
-  reported by the runtime, currently Codex's `agentMessage.phase`. A delta
-  carries the last phase reported for that same native thread, turn and item;
+  reported by the runtime, currently Codex's `agentMessage.phase` and Muse
+  Code's `agentMessage` `item.messagePhase`. A delta
+  carries the last phase reported for that same native thread/session, turn and item;
   a missing or null phase stays absent. OAR does not infer it from wording,
   message order or the last message in a turn. Coalescing, `SessionView` text
   parts (`ViewPart`), and `promptAndWait` (`PromptRun.textParts`) also keep

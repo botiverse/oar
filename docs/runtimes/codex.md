@@ -790,10 +790,12 @@ use `itemsView: "full"` when the page must include every native item.
 For item-level pagination, `experimentalCodexListThreadItems(installation,
 { threadId, ... })` calls `thread/items/list`. Omit `turnId` to page across the
 thread or provide it to restrict results to one turn. `cursor` accepts either
-the opaque string returned by an earlier page or `{ type: "item", itemId }` to
-start exclusively after (or before, in descending order) that item. Each entry
-retains its native `turnId`, item payload and timestamps. `limit`,
-`sortDirection` and native `deferOutput` are forwarded unchanged.
+the opaque string returned by an earlier page or, when `turnId` is provided,
+`{ type: "item", itemId }` to start exclusively after (or before, in descending
+order) that item (passing an item-anchor cursor with `turnId` omitted or `null`
+throws `Error("item anchor requires turnId")`). Each entry retains its native
+`turnId`, item payload and timestamps. `limit`, `sortDirection` and native
+`deferOutput` are forwarded unchanged.
 
 These native readers retain fields added by Codex. Native transcript data stays
 outside common `Session.events()` and does not create a second cross-runtime
@@ -1282,8 +1284,12 @@ finishes ([contract](../spec/configure.md),
 
 App-server supports native policy plus server requests for command/file/permission
 decisions, user input, MCP elicitation, and experimental dynamic tools. OAR
-records each server request as a `toApp` request record and refuses it at once
-([mapping](#high-level-mapping-to-oar)). By default it sets
+records each server request as a `toApp` request record and refuses it at once,
+except `item/tool/requestUserInput` held for `Session.answerQuestion` under
+`SessionOptions.userQuestions: "host"` (`>= 0.107.0`, [below](#user-questions))
+and command, file-change and permission approval requests held for
+`Session.answerApproval` under `SessionOptions.approvals: "host"`
+([below](#approvals), [mapping](#high-level-mapping-to-oar)). By default it sets
 `approvalPolicy: "never"` on `thread/start`, `thread/resume`, and `thread/fork`,
 and launches with `-c sandbox_mode="danger-full-access"`, the only seam that
 governs codex's exec tool on new threads (`thread/start.sandboxMode` does not;
@@ -1901,7 +1907,9 @@ material" row describes the former only.
    ([kernel][oar-kernel]; source upstream rollout crate).
 3. **Event model.** One record per JSON-RPC notification (`type` = method,
    `native` = params verbatim, the turn id as `spanId`); server requests (frames with
-   both `id` and `method`) become `toApp` requests that OAR refuses at once; pre-open
+   both `id` and `method`) become `toApp` requests that OAR refuses at once unless
+   held for `Session.answerQuestion` (`SessionOptions.userQuestions: "host"`,
+   `>= 0.107.0`) or `Session.answerApproval` (`SessionOptions.approvals: "host"`); pre-open
    frames precede the open event; `turn/completed`'s `turn.status`
    (`completed`, `interrupted`, `failed`, `inProgress`) settles the outcome
    ([mapping](#high-level-mapping-to-oar);
@@ -2245,9 +2253,14 @@ Open gaps:
   ([resume](#connection-session-creation-and-resume)).
 - Queue durability across process death: one whole-tree SIGKILL run on
   0.158.0 ([crash and resume](crash-resume.md)), not repeated.
-- Server requests are recorded and refused. Only the command approval reply
-  has native evidence, driving the app-server directly; the other replies come
-  from the app-server schema ([mapping](#high-level-mapping-to-oar)).
+- Unhandled server requests are recorded and refused; `SessionOptions.userQuestions: "host"`
+  (`>= 0.107.0`, `Session.answerQuestion`) holds `item/tool/requestUserInput`
+  ([probe](../../experiments/user-questions-2026-11-25.md)), and
+  `SessionOptions.approvals: "host"` (`Session.answerApproval`) holds approval
+  requests, verified natively for command approvals on Codex 0.177.4
+  ([vendor](../../sea-trial/vendor/codex-approvals.vendor.test.ts)). File-change,
+  permission and other server-request replies come from the app-server schema
+  ([approvals](#approvals), [mapping](#high-level-mapping-to-oar)).
 - Child threads: delivery and identity are [env] on 0.149.0 / 0.154.0 with
   differing item vocabularies; child control is only
   [`stopTask`](#native-task-control); a child `turn/completed` that never

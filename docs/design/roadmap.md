@@ -5,8 +5,9 @@ increments, not a promise to add every feature listed.
 
 ## Shipped foundation
 
-- A provider-independent runtime registry with installation, model, account
-  usage, native inventory, update check and session entry points.
+- A provider-independent runtime registry with installation (including multi-stage
+  user-space Node.js 24 LTS bootstrap and live `InstallOptions.onProgress` reporting),
+  model, account usage, native inventory, dictation, update check and session entry points.
 - One lossless, attributed, resumable record stream with explicit, typed
   controls (`prompt`, `steer`, `queue`, `withdraw`, `abort`, `deliver`,
   `dispose`), input identity and origin, images, and task events for runtime
@@ -36,7 +37,8 @@ increments, not a promise to add every feature listed.
   `createDimRuntime`, `createBubRuntime`, `createMiniMaxCodeRuntime`, `createFxRuntime`,
   `createVibeRuntime`, `createOiRuntime`),
   optional Pi SDK and Bottega CLI packages in `@botiverse/oar`, one package entry per
-  built-in runtime (`@botiverse/oar/runtimes/<id>`) so a host loads only what it uses,
+  built-in runtime (`@botiverse/oar/runtimes/<id>`, with driver-native thread and session
+  inspection on Codex and OpenCode) so a host loads only what it uses,
   and a clean-install check of the published packages.
 - Placement as a declared runtime choice ([system](system.md#placement)):
   `Runtime.execution`, Pi through its own RPC process
@@ -65,6 +67,8 @@ increments, not a promise to add every feature listed.
   count with incremental projections (`retainedRecords`), attributed latest model
   request (`SessionOptions.modelRequests: "latest"`, `Session.lastModelRequest`),
   host question answering (`SessionOptions.userQuestions: "host"`, `Session.answerQuestion`),
+  host-managed approvals (`SessionOptions.approvals: "host" | "decline"`, `Session.answerApproval`, `approvalOf`),
+  between-turn live configuration (`Session.configure`),
   suggested minimum versions (`@botiverse/oar/suggested-versions`),
   native persisted file location (`Session.nativeSessionFile`), and one-shot
   forked questions (`Runtime.sideQuestion`)

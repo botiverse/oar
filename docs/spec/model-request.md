@@ -172,8 +172,8 @@ The remaining candidate mechanisms still need native verification.
 | qwen | `--openai-logging` | OpenAI-compatible providers only; whether the log directory can be per session; whether background memory extraction lands in the same log |
 | opencode 1.x, dsh | request exposed only before the provider adapter converts it | refuse until a provider-body hook is found |
 | pi-durable | Harness `beforeProviderRequest` | the host creates the Harness, so it can hook it itself; OAR refuses |
-| kimi, grok, antigravity, factory, codebuddy, qoder | transcript only | refuse |
-| cursor, devin, cybion, morph, maka | prompt built on the vendor's server | refuse |
+| kimi, grok, muse, bottega, antigravity, factory, codebuddy, qoder | transcript only | refuse |
+| cursor, devin, cybion, morph | prompt built on the vendor's server | refuse |
 
 ## Order
 

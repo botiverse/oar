@@ -283,7 +283,8 @@ Adapter-internal (never crosses the protocol surface):
 reasoning. `output` already includes it: never add `reasoning` to `output`
 or to `input + output`. It is independent of reasoning text and effort;
 neither proves a token count. An absent field means unreported, while a
-reported zero stays zero.
+reported zero stays zero (except on `muse`, which maps `usage.reasoningTokens`
+only when `> 0`).
 
 The field follows the same accounting as the other totals: accumulated
 per agent, summed into session totals and `withChildren`, and subtracted
@@ -302,7 +303,8 @@ SessionView preserve it through JSON replay.
 | factory | absent: `tokenUsage.thinkingTokens` stays in the native frame | whether `outputTokens` includes it is not established without a Factory model ([factory](../runtimes/factory.md#usage-and-context)) |
 | antigravity | `session/prompt` usage `thoughtTokens` | Gemini's 5 candidate and 3 thought tokens yielded 8 output, including 3 reasoning, on [agy 1.5.12](../../experiments/antigravity-prompt-usage/README.md) |
 | opencode v2 from 2.0.22 | root prompt `usage.thoughtTokens` | added to native output and retained as a reasoning subset ([source and controls](../../experiments/opencode-prompt-usage/README.md)) |
-| claude, kimi, opencode v1 and v2 before 2.0.22, qwen, qoder, codebuddy, devin | absent | no verified native reasoning counter on the integrated surface |
+| muse | root `session/tokenUsage` `usage.reasoningTokens` (mapped only when `> 0`) | MSP `session/tokenUsage` projection (`muse/projection.ts`); zero counts stay absent [src] |
+| claude, bottega, kimi, opencode v1 and v2 before 2.0.22, qwen, qoder, codebuddy, devin | absent | no verified native reasoning counter on the integrated surface |
 
 [Accounting regressions](../../tests/reasoning-tokens.test.ts) pin absence,
 zero, agent/child totals and replay. The
@@ -347,6 +349,8 @@ without `input` changing under existing consumers
 | antigravity | `cachedReadTokens` | observed `cachedWriteTokens: 0` | each prompt contributes `totalTokens - outputTokens` input; nonzero writes are unverified ([native controls](../../experiments/antigravity-prompt-usage/README.md)) |
 | opencode v2 from 2.0.22 | `cachedReadTokens` | `cachedWriteTokens` | each is added to native input; root prompt usage sums the turn's model calls |
 | kimi (KAP) | `input_cache_read` on `turn.updated` `step.usage` / `turn.ended` `turn.usage` | `input_cache_creation` on `step.usage` / `turn.usage` | both added into `input` alongside `input_other`, accumulated per `agent_id` after subtracting step sums from `turn.usage` (`reasoning` remains absent) [src] |
+| bottega | `step` `usage.cacheRead` | `step` `usage.cacheWrite` | both added into `input` alongside `usage.input`, summed per step since open ([bottega](../runtimes/bottega.md)) [src] |
+| muse | root `session/tokenUsage` `usage.cacheReadTokens` (fallback `usage.cachedTokens`) | `usage.cacheWriteTokens` | copied without addition (`promptTokens` is `input`), summed across root `session/tokenUsage` frames since open ([muse](../runtimes/muse.md)) [src] |
 | kimi (ACP fallback), opencode v1 and v2 before 2.0.22, codebuddy | absent | absent | no token totals reported, `usage().total` stays null |
 | devin | absent | absent | no usage ledger mapped; live authenticated turns are unverified ([devin](../runtimes/devin.md#verification-and-open-gaps)) |
 
