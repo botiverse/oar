@@ -11,9 +11,9 @@ import { startKimiAimock } from "../harness/aimock-acp.js";
 import { expectAvailable, promptTurn } from "./support/asserts.js";
 import { currentTurnSays } from "./support/echo-mcp.js";
 
-function pendingApproval(records: readonly RawEvent[]): Extract<RawEvent, { kind: "request" }> | undefined {
+function pendingApproval(records: readonly RawEvent[], afterSeq = -1): Extract<RawEvent, { kind: "request" }> | undefined {
   return records.findLast((record): record is Extract<RawEvent, { kind: "request" }> =>
-    record.kind === "request" && record.direction === "toApp" && record.body.kind === "native" && record.body.type === "session/request_permission");
+    record.seq > afterSeq && record.kind === "request" && record.direction === "toApp" && record.body.kind === "native" && record.body.type === "session/request_permission");
 }
 
 describe.skipIf(process.env.OAR_TEST !== "kimi-aimock")("Kimi SessionOptions.approvals", () => {
@@ -43,8 +43,8 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-aimock")("Kimi SessionOptions.app
       session = await kimiRuntime.session(installation, { cwd, env: provider.env, approvals: "host" });
       expect("answerApproval" in session).toBe(true);
       const prompt = await promptTurn(session, "APPROVE_KIMI");
-      await expect.poll(() => pendingApproval(session?.records() ?? []), { timeout: 30_000 }).toBeDefined();
-      const pendingAllow = pendingApproval(session.records());
+      await expect.poll(() => pendingApproval(session?.records() ?? [], prompt.request.seq), { timeout: 30_000 }).toBeDefined();
+      const pendingAllow = pendingApproval(session.records(), prompt.request.seq);
       expect(pendingAllow?.kind === "request" && pendingAllow.body.kind === "native" ? approvalOf(pendingAllow.body.type, pendingAllow.body.native)?.options : null).toEqual(expect.arrayContaining([
         expect.objectContaining({ optionId: "approve_once" }),
         expect.objectContaining({ optionId: "approve_always" }),
@@ -56,18 +56,9 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-aimock")("Kimi SessionOptions.app
       expect(existsSync(markerAllow)).toBe(true);
 
       const second = await promptTurn(session, "REJECT_KIMI");
-      await expect.poll(() => pendingApproval(session?.records() ?? []), { timeout: 30_000 }).toBeDefined();
-      const pendingReject = pendingApproval(session.records());
-      const rejectAnswer = await session.answerApproval?.(pendingReject?.id ?? "", { kind: "reject" });
-      if (rejectAnswer?.kind !== "answered") {
-        console.error("Kimi host reject diagnostic", JSON.stringify({
-          requestId: pendingReject?.id,
-          answer: rejectAnswer,
-          pendingRequests: viewOf(session.records()).pendingRequests,
-          tail: session.records().slice(-12),
-        }));
-      }
-      expect(rejectAnswer).toMatchObject({ kind: "answered" });
+      await expect.poll(() => pendingApproval(session?.records() ?? [], second.request.seq), { timeout: 30_000 }).toBeDefined();
+      const pendingReject = pendingApproval(session.records(), second.request.seq);
+      await expect(session.answerApproval?.(pendingReject?.id ?? "", { kind: "reject" })).resolves.toMatchObject({ kind: "answered" });
       await expect(awaitTurnEnd(session, second.request.seq)).resolves.toMatchObject({ kind: "completed" });
       expect(existsSync(markerReject)).toBe(false);
       expect(viewOf(session.records()).pendingRequests).toEqual([]);
@@ -99,8 +90,8 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-aimock")("Kimi SessionOptions.app
       session = await kimiRuntime.session(installation, { cwd, env: provider.env, approvals: "decline" });
       expect("answerApproval" in session).toBe(false);
       const prompt = await promptTurn(session, "DECLINE_KIMI");
-      await expect.poll(() => pendingApproval(session?.records() ?? []), { timeout: 30_000 }).toBeDefined();
-      const pending = pendingApproval(session.records());
+      await expect.poll(() => pendingApproval(session?.records() ?? [], prompt.request.seq), { timeout: 30_000 }).toBeDefined();
+      const pending = pendingApproval(session.records(), prompt.request.seq);
       await expect(awaitTurnEnd(session, prompt.request.seq)).resolves.toMatchObject({ kind: "completed" });
       expect(pending).toBeDefined();
       const answer = session.records().find((record) => record.kind === "response" && record.requestId === pending?.id);

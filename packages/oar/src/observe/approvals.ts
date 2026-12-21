@@ -46,7 +46,6 @@ function kimiKapApproval(record: JsonRecord): ApprovalPrompt | null {
       ...(toolName === undefined ? {} : { toolName }),
       ...(input === undefined ? {} : { input }),
     },
-    // KAP's approval protocol has no persistent grant choice. Keep the
     // Keep KAP's native option vocabulary. There is no persistent grant choice.
     options: [
       { optionId: "approved", kind: "approved" },
