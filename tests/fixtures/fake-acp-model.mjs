@@ -173,6 +173,12 @@ export function answerConfigRequest(message, wire, mode) {
     return;
   }
   if (outcome.pushedUpdate !== undefined && process.env.FAKE_ACP_OMIT_KIMI_PUSH !== "1") {
+    const delayMs = Number(process.env.FAKE_ACP_DELAY_KIMI_PUSH_MS ?? "0");
+    if (delayMs > 0) {
+      wire.result(message.id, outcome.response);
+      setTimeout(() => { wire.update(outcome.pushedUpdate); }, delayMs);
+      return;
+    }
     wire.update(outcome.pushedUpdate);
   }
   wire.result(message.id, outcome.response);

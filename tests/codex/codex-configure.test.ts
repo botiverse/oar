@@ -259,8 +259,11 @@ test("an ephemeral held queue drains after configure finishes", async () => {
   expect(await opened.session.queue("after configure", { inputId: "00000000-0000-4000-8000-000000000011" })).toMatchObject({ kind: "accepted" });
   expect(opened.requests.some((request) => request.method === "turn/start")).toBe(false);
   opened.releaseSettings();
-  expect(await pending).toMatchObject({ kind: "accepted" });
+  const settled = await pending;
+  expect(settled).toMatchObject({ kind: "accepted" });
   await expect.poll(() => opened.requests.some((request) => request.method === "turn/start")).toBe(true);
+  const drained = opened.session.records().find((record) => record.kind === "request" && record.body.kind === "prompt" && record.body.carries?.includes("00000000-0000-4000-8000-000000000011") === true);
+  expect(settled?.response.seq).toBeLessThan(drained?.seq ?? -1);
   await opened.session.dispose();
 });
 

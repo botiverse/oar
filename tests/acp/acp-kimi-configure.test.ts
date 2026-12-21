@@ -13,7 +13,7 @@ async function startKimi(mode = "kimi-live", env?: Record<string, string>): Prom
   return acpSession({ ...kimiAcpProfile, args: [fixture, mode] })(installation, { cwd: process.cwd(), ...(env === undefined ? {} : { env }) });
 }
 
-test("Kimi ACP exposes live configure only after model and thinking readback", async () => {
+test("Kimi ACP exposes live configure from model readback and orders updates before response", async () => {
   const session = await startKimi();
   assert.equal(typeof session.configure, "function");
   const result = await session.configure?.({ model: "requested-y", effort: "high" });
@@ -94,5 +94,24 @@ test("Kimi ACP maps dispose while configure is awaiting readback", async () => {
   await expect.poll(() => session.records().some(record => record.kind === "request" && record.body.kind === "configure")).toBe(true);
   await session.dispose();
   expect(await pending).toMatchObject({ kind: "rejected", code: "disposed" });
+});
+
+test("Kimi ACP holds adapter-queued input while configure is in flight and drains it after settlement", async () => {
+  const session = await startKimi("kimi-live", { FAKE_ACP_DELAY_KIMI_PUSH_MS: "120" });
+  const pending = session.configure?.({ model: "requested-y" });
+  await expect.poll(() => session.records().some(record => record.kind === "request" && record.body.kind === "configure")).toBe(true);
+  expect(await session.prompt("blocked")).toMatchObject({ kind: "rejected", code: "busy" });
+  expect(await session.configure?.({ effort: "high" })).toMatchObject({ kind: "rejected", code: "busy" });
+  const inputId = "00000000-0000-4000-8000-000000000011";
+  const queued = await session.queue("after configure", { inputId });
+  expect(queued).toMatchObject({ kind: "accepted", response: { body: { kind: "accepted", queued: "adapter" } } });
+  expect(session.records().some(record => record.kind === "request" && record.body.kind === "prompt" && record.body.carries?.includes(inputId) === true)).toBe(false);
+  const settled = await pending;
+  expect(settled).toMatchObject({ kind: "accepted" });
+  await expect.poll(() => session.records().some(record => record.kind === "frame" && record.body.events.some(event => event.kind === "turn_ended"))).toBe(true);
+  const drained = session.records().find(record => record.kind === "request" && record.body.kind === "prompt" && record.body.carries?.includes(inputId) === true);
+  assert.ok(settled !== undefined && drained !== undefined);
+  assert.ok(settled.response.seq < drained.seq);
+  await session.dispose();
 });
 

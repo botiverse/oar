@@ -195,59 +195,64 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     await nameThread(client, threadId, codexThreadName(openMethod, options, started), (native) => { kernel.frame({ type: "thread/name/set/error", native, events: [] }); });
     /** Turn a plan builder into a Session control member. */
     const via = <Args extends unknown[]>(plan: (...args: Args) => RpcControlPlan) => async (...args: Args): Promise<ControlResult> => { const result = await rpcControl(kernel, client, plan(...args)); return result; };
-    // oxlint-disable-next-line typescript/require-await -- The control promise is returned directly.
-    const configureControl = async (configuration: SessionConfiguration): Promise<ControlResult> =>
-      kernel.control({ kind: "configure", configuration }, async (): Promise<ResponseBody> => {
-        const prepared = configureRequest(configuration);
-        if ("refusal" in prepared) {
-          return { kind: "rejected", code: "unsupported", reason: prepared.refusal };
-        }
-        if (busy() || idleBusy() || state.queuePausedAfterInterrupt) {
-          return { kind: "rejected", code: "busy", reason: "Codex configure requires an idle session without a turn, queued input, goal, compaction or another configure in progress" };
-        }
-        configuring = true;
-        const { promise: reported, resolve } = Promise.withResolvers<JsonRecord | null>();
-        const answered: { pushed: JsonRecord | null } = { pushed: null };
-        const receive = (params: JsonRecord | null): void => {
-          if (params !== null) { answered.pushed = params; }
-          resolve(params);
-        };
-        settingsWaiter = receive;
-        const timer = setTimeout(() => { resolve(null); }, CODEX_SETTINGS_REPORT_MS);
-        try {
-          let reply: JsonRecord = {};
+    const configureControl = async (configuration: SessionConfiguration): Promise<ControlResult> => {
+      const claim = { held: false };
+      try {
+        return await kernel.control({ kind: "configure", configuration }, async (): Promise<ResponseBody> => {
+          const prepared = configureRequest(configuration);
+          if ("refusal" in prepared) {
+            return { kind: "rejected", code: "unsupported", reason: prepared.refusal };
+          }
+          if (busy() || idleBusy() || state.queuePausedAfterInterrupt) {
+            return { kind: "rejected", code: "busy", reason: "Codex configure requires an idle session without a turn, queued input, goal, compaction or another configure in progress" };
+          }
+          configuring = true;
+          claim.held = true;
+          const { promise: reported, resolve } = Promise.withResolvers<JsonRecord | null>();
+          const answered: { pushed: JsonRecord | null } = { pushed: null };
+          const receive = (params: JsonRecord | null): void => {
+            if (params !== null) { answered.pushed = params; }
+            resolve(params);
+          };
+          settingsWaiter = receive;
+          const timer = setTimeout(() => { resolve(null); }, CODEX_SETTINGS_REPORT_MS);
           try {
-            reply = await client.request("thread/settings/update", prepared.params(threadId));
-          } catch (error) {
-            const unavailable = kernel.unreachable();
-            if (unavailable !== null) { return unavailable; }
-            const message = error instanceof Error ? error.message : String(error);
-            const cause = asRecord(error instanceof Error ? error.cause : undefined);
-            const native = cause?.method === "thread/settings/update" ? asRecord(cause.native) : null;
-            return codexControlRefusal(message, native ?? undefined);
-          }
-          // Codex suppresses the push when the thread already runs the requested selection.
-          if (answered.pushed === null && configureAlreadyConfirmed(configuration, configureCurrent(kernel.records(), kernel.sessionId))) {
+            let reply: JsonRecord = {};
+            try {
+              reply = await client.request("thread/settings/update", prepared.params(threadId));
+            } catch (error) {
+              const unavailable = kernel.unreachable();
+              if (unavailable !== null) { return unavailable; }
+              const message = error instanceof Error ? error.message : String(error);
+              const cause = asRecord(error instanceof Error ? error.cause : undefined);
+              const native = cause?.method === "thread/settings/update" ? asRecord(cause.native) : null;
+              return codexControlRefusal(message, native ?? undefined);
+            }
+            // Codex suppresses the push when the thread already runs the requested selection.
+            if (answered.pushed === null && configureAlreadyConfirmed(configuration, configureCurrent(kernel.records(), kernel.sessionId))) {
+              return { kind: "accepted", native: reply };
+            }
+            const confirmed = await reported;
+            if (confirmed === null) {
+              const unavailable = kernel.unreachable();
+              if (unavailable !== null) { return unavailable; }
+              return { kind: "rejected", code: "error", reason: `codex reported no thread/settings/updated within ${String(CODEX_SETTINGS_REPORT_MS)} ms, so configure cannot be confirmed` };
+            }
+            const mismatch = configureConfirmation(configuration, confirmed);
+            if (mismatch !== null) {
+              return { kind: "rejected", code: "runtime_refused", reason: mismatch };
+            }
             return { kind: "accepted", native: reply };
+          } finally {
+            clearTimeout(timer);
+            if (settingsWaiter === receive) { settingsWaiter = null; }
+            configuring = false;
           }
-          const confirmed = await reported;
-          if (confirmed === null) {
-            const unavailable = kernel.unreachable();
-            if (unavailable !== null) { return unavailable; }
-            return { kind: "rejected", code: "error", reason: `codex reported no thread/settings/updated within ${String(CODEX_SETTINGS_REPORT_MS)} ms, so configure cannot be confirmed` };
-          }
-          const mismatch = configureConfirmation(configuration, confirmed);
-          if (mismatch !== null) {
-            return { kind: "rejected", code: "runtime_refused", reason: mismatch };
-          }
-          return { kind: "accepted", native: reply };
-        } finally {
-          clearTimeout(timer);
-          if (settingsWaiter === receive) { settingsWaiter = null; }
-          configuring = false;
-          if (ephemeralQueue !== null) { queueMicrotask(() => { ephemeralQueue?.drain(); }); }
-        }
-      });
+        });
+      } finally {
+        if (claim.held) { ephemeralQueue?.drain(); }
+      }
+    };
     const capabilities = { queue: { durable: options.ephemeral !== true }, attribution: "nested", images: true } as const;
     const failPrompt = (decision: ResponseBody, internal?: { readonly allowHeld?: boolean; readonly wireInputId?: string | undefined }): ResponseBody => {
       const request = state.active;

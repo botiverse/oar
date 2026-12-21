@@ -592,25 +592,32 @@ and keeps a level the new menu still has. kimi pushes a
 both carry the `effort` event, and a `currentValue` other than the request
 refuses the open. An unknown value is refused `-32602 "Invalid params:
 Unknown thinking value: bogus"`, so the open rejects with that message.
-
-**Live configuration (mapped).** On the ACP fallback, `Session.configure`
-is present only when the opening response reports both the `model` and
-`thought_level` selectors. A model change uses `session/set_model`, and an
-effort change uses `session/set_config_option {configId: "thinking"}`. OAR
-waits for the matching `config_option_update` or a response read-back before
-accepting the control, records each native answer, and refuses the control
-while a turn or held input is pending. `effort: null` is refused because this
-ACP surface has no verified cleared-effort value. KAP uses a separate native
-control path and does not expose this member in this release.
 The level persists with the session: a resume answers the level last set
 (live 2026-09-29: `low`), and a resume that asks for none keeps it
 (`high` after a `high` run). The native record is the agent's wire log
 (`~/.kimi-code/sessions/…/agents/main/wire.jsonl`): `config.update
 {thinkingEffort}`, then each `llm.request` carries `thinkingEffort` (live:
-`low` on the first turn, `high` after the resume). Live changes on a
-running session are absent ([native surfaces](live-configure.md)).
+`low` on the first turn, `high` after the resume).
 [ACP effort channel](../../packages/oar/src/shared/acp/effort.ts),
 [test](../../tests/acp/acp-session-effort.test.ts).
+
+**Live configuration (mapped).** On the ACP fallback, `Session.configure`
+is present whenever the opening response reports the `model` selector
+(`configOptions` id `model`), including sessions opened on a model with no
+`thinking` option. A model change uses `session/set_model`, and an effort
+change checks the active (or newly switched) model's `thinking` selector
+(`category: "thought_level"`) before sending
+`session/set_config_option {configId: "thinking"}`. OAR waits for the
+matching `config_option_update` or response read-back before accepting the
+control, records each native answer, rolls back the model (and prior effort
+when supported) if a combined `{ model, effort }` call fails on effort, and
+refuses `configure` while a turn or held input is pending (`effort: null` is
+refused `unsupported`; adapter-held `queue` inputs submitted during
+`configure` drain once it settles). KAP uses a separate native transport and
+does not expose `Session.configure` in this release
+([contract](../spec/configure.md#kimi-acp-mapping),
+[unit](../../tests/acp/acp-kimi-configure.test.ts),
+[vendor](../../sea-trial/vendor/kimi-configure.vendor.test.ts)).
 
 On **ACP fallback** builds (`<= 2.7.2-botiverse.0` or missing KAP
 capabilities), `session()` refuses `systemPrompt` and `appendSystemPrompt`
