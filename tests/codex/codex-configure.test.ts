@@ -254,6 +254,12 @@ test("dispose settles a configure waiting for its settings push", async () => {
 
 test("an ephemeral held queue drains after configure finishes", async () => {
   const opened = await open(() => ({ defer: true, pushed: { model: "gpt-5.6" } }), installation, { cwd: "/work", ephemeral: true });
+  const observerInputId = "00000000-0000-4000-8000-000000000012";
+  opened.session.rawEvents((record) => {
+    if (record.kind === "frame" && record.body.type === "thread/settings/updated") {
+      void opened.session.queue("from push observer", { inputId: observerInputId });
+    }
+  });
   const pending = opened.session.configure?.({ model: "gpt-5.6" });
   await expect.poll(() => opened.requests.some((request) => request.method === "thread/settings/update")).toBe(true);
   expect(await opened.session.queue("after configure", { inputId: "00000000-0000-4000-8000-000000000011" })).toMatchObject({ kind: "accepted" });
@@ -263,7 +269,9 @@ test("an ephemeral held queue drains after configure finishes", async () => {
   expect(settled).toMatchObject({ kind: "accepted" });
   await expect.poll(() => opened.requests.some((request) => request.method === "turn/start")).toBe(true);
   const drained = opened.session.records().find((record) => record.kind === "request" && record.body.kind === "prompt" && record.body.carries?.includes("00000000-0000-4000-8000-000000000011") === true);
+  const observerDrained = opened.session.records().find((record) => record.kind === "request" && record.body.kind === "prompt" && record.body.carries?.includes(observerInputId) === true);
   expect(settled?.response.seq).toBeLessThan(drained?.seq ?? -1);
+  expect(observerDrained).toBeUndefined();
   await opened.session.dispose();
 });
 

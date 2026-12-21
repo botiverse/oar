@@ -14,7 +14,7 @@ interface SessionConfiguration {
 }
 ```
 
-- Given fields apply together in one native operation; omitted fields stay
+- Given fields apply together in one configure call; omitted fields stay
   unchanged. `effort: null` asks the runtime to clear effort for a model that
   takes none; a runtime that cannot clear an explicit effort override rejects
   it `unsupported`.
@@ -49,7 +49,10 @@ within the bound answers `rejected`: `error`. `effort: null` is rejected
 thread's explicit effort override. When every requested field already matches
 the session's confirmed non-null root `model` / `effort` and Codex replies
 without a push, OAR answers `accepted` at once. A process exit or disposal
-while awaiting the push settles as `runtime_exited` or `disposed`.
+while awaiting the push settles as `runtime_exited` or `disposed`. Persistent
+Codex threads reject `queue` as `busy` while `configure` is in flight;
+`ephemeral: true` Codex sessions hold `queue` inputs in the adapter queue and
+drain them after `configure` settles.
 
 Evidence: [Codex runtime page](../runtimes/codex.md#live-configuration),
 [unit](../../tests/codex/codex-configure.test.ts) and the

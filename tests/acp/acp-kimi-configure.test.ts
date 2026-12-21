@@ -1,5 +1,8 @@
 /* oxlint-disable eslint/max-statements -- End-to-end control assertions keep the stream ordering evidence together. */
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import type { Session } from "../../packages/oar/src/contracts/session.js";
@@ -97,21 +100,36 @@ test("Kimi ACP maps dispose while configure is awaiting readback", async () => {
 });
 
 test("Kimi ACP holds adapter-queued input while configure is in flight and drains it after settlement", async () => {
-  const session = await startKimi("kimi-live", { FAKE_ACP_DELAY_KIMI_PUSH_MS: "120" });
-  const pending = session.configure?.({ model: "requested-y" });
-  await expect.poll(() => session.records().some(record => record.kind === "request" && record.body.kind === "configure")).toBe(true);
-  expect(await session.prompt("blocked")).toMatchObject({ kind: "rejected", code: "busy" });
-  expect(await session.configure?.({ effort: "high" })).toMatchObject({ kind: "rejected", code: "busy" });
-  const inputId = "00000000-0000-4000-8000-000000000011";
-  const queued = await session.queue("after configure", { inputId });
-  expect(queued).toMatchObject({ kind: "accepted", response: { body: { kind: "accepted", queued: "adapter" } } });
-  expect(session.records().some(record => record.kind === "request" && record.body.kind === "prompt" && record.body.carries?.includes(inputId) === true)).toBe(false);
-  const settled = await pending;
-  expect(settled).toMatchObject({ kind: "accepted" });
-  await expect.poll(() => session.records().some(record => record.kind === "frame" && record.body.events.some(event => event.kind === "turn_ended"))).toBe(true);
-  const drained = session.records().find(record => record.kind === "request" && record.body.kind === "prompt" && record.body.carries?.includes(inputId) === true);
-  assert.ok(settled !== undefined && drained !== undefined);
-  assert.ok(settled.response.seq < drained.seq);
-  await session.dispose();
+  const dir = await mkdtemp(path.join(tmpdir(), "oar-kimi-configure-gate-"));
+  const releaseFile = path.join(dir, "release");
+  const session = await startKimi("kimi-live", { FAKE_ACP_RELEASE_PUSH_FILE: releaseFile });
+  try {
+    const observerInputId = "00000000-0000-4000-8000-000000000012";
+    session.rawEvents((record) => {
+      if (record.kind === "frame" && record.body.type === "config_option_update") {
+        void session.queue("from push observer", { inputId: observerInputId });
+      }
+    });
+    const pending = session.configure?.({ model: "requested-y" });
+    await expect.poll(() => session.records().some(record => record.kind === "request" && record.body.kind === "configure")).toBe(true);
+    expect(await session.prompt("blocked")).toMatchObject({ kind: "rejected", code: "busy" });
+    expect(await session.configure?.({ effort: "high" })).toMatchObject({ kind: "rejected", code: "busy" });
+    const inputId = "00000000-0000-4000-8000-000000000011";
+    const queued = await session.queue("after configure", { inputId });
+    expect(queued).toMatchObject({ kind: "accepted", response: { body: { kind: "accepted", queued: "adapter" } } });
+    expect(session.records().some(record => record.kind === "request" && record.body.kind === "prompt" && record.body.carries?.includes(inputId) === true)).toBe(false);
+    await writeFile(releaseFile, "go");
+    const settled = await pending;
+    expect(settled).toMatchObject({ kind: "accepted" });
+    await expect.poll(() => session.records().filter(record => record.kind === "frame" && record.body.events.some(event => event.kind === "turn_ended"))).toHaveLength(2);
+    const drained = session.records().find(record => record.kind === "request" && record.body.kind === "prompt" && record.body.carries?.includes(inputId) === true);
+    const observerDrained = session.records().find(record => record.kind === "request" && record.body.kind === "prompt" && record.body.carries?.includes(observerInputId) === true);
+    assert.ok(settled !== undefined && drained !== undefined && observerDrained !== undefined);
+    assert.ok(settled.response.seq < drained.seq);
+    assert.ok(drained.seq < observerDrained.seq);
+  } finally {
+    await session.dispose();
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
