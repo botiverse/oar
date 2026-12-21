@@ -154,9 +154,17 @@ rolling back combined `{ model, effort }` changes on refusal
 [runtime](../runtimes/kimi.md#models-instructions-and-context)). KAP remains a
 separate transport and is not covered by this slice.
 
+**Shipped for Claude stream-json:** `Session.configure({ model?, effort? })`
+uses Claude's `set_model` and `apply_flag_settings` controls, then confirms
+the effective state with a redacted `get_settings` read-back. Unknown or
+clamped effort acknowledgements are refused from that read-back, and adapter-
+held queue input drains only after the configure response
+([contract](../spec/configure.md#claude-stream-json-mapping),
+[runtime](../runtimes/claude.md#models-instructions-and-context)).
+
 **Next:** the same `Session.configure` control over the remaining native live
-setters surveyed in [live-configure](../runtimes/live-configure.md) (claude,
-grok, kimi (KAP) and pi; cursor's SDK types a model per send, not yet probed,
+setters surveyed in [live-configure](../runtimes/live-configure.md) (grok,
+kimi (KAP) and pi; cursor's SDK types a model per send, not yet probed,
 and antigravity is unprobed), which would record the request, answer with the
 runtime's acknowledgement, and let the `model` and `effort` events carry the
 effect. Today a host on those runtimes switches by disposing at a turn

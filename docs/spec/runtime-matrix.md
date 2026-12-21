@@ -276,7 +276,7 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 | opencode v2 (ACP) | yes where `initialize` advertises `_meta.steering.supported` (2.2.7 and later): `_session/steering`, `injected` is accepted into the running turn, `promptRequired` is `no_active_turn` ([mapping](../runtimes/opencode.md#v2-session-behavior); verified natively on 2.3.0, including that abort keeps an accepted steer and slash commands steer as text). Otherwise absent: concurrent native prompts are refused; `steerOrQueue` and `deliver` use the host queue | yes | no |
 
 `configure` is present only where a runtime exposes a verified between-turn
-setter: Codex `>= 0.133.0`, and Kimi's ACP fallback when the opening response
+setter: Claude stream-json, Codex `>= 0.133.0`, and Kimi's ACP fallback when the opening response
 reports the `model` `configOptions` selector (`effort` checks the active or
 switched model's `thinking` selector)
 ([mapping](../runtimes/codex.md#live-configuration),

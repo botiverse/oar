@@ -4,25 +4,31 @@ Local probes, 2026-09-29: claude 2.1.284, codex-cli 0.155.1, grok 1.0.41,
 kimi 2.0.0, pi SDK 0.84.2. Reproduction:
 [experiments/effort-channels.ts](../../experiments/effort-channels.ts). These
 are native facts for `Session.configure({ model?, effort? })`, which OAR ships
-for Codex (`>= 0.133.0`,
+for Claude (`>= 2.1.284`,
+[`packages/oar/src/runtimes/claude/live-configure.ts`](../../packages/oar/src/runtimes/claude/live-configure.ts)),
+Codex (`>= 0.133.0`,
 [`packages/oar/src/runtimes/codex/configure.ts`](../../packages/oar/src/runtimes/codex/configure.ts))
 and Kimi's ACP fallback (when opening `configOptions` includes `model`,
 [`packages/oar/src/runtimes/kimi/session.ts`](../../packages/oar/src/runtimes/kimi/session.ts)
 and [`packages/oar/src/shared/acp/session.ts`](../../packages/oar/src/shared/acp/session.ts);
 see [configure](../spec/configure.md),
+[claude](claude.md#models-instructions-and-context),
 [codex](codex.md#live-configuration) and
 [kimi](kimi.md#models-instructions-and-context)).
 
 **The question.** Which native surface changes the model and/or reasoning
 effort of a *running* session between turns without restarting the runtime
 process, and how does that meet each adapter's queue? Where `Session.configure`
-is implemented (Codex `>= 0.133.0` and Kimi's ACP fallback), a host can change
-either setting between turns in place; on the other surveyed runtimes (and Kimi
-KAP), OAR still applies both at open only (`SessionOptions.model` / `effort`,
-read back against the runtime's own report), so a host switching
-mid-conversation disposes the Session at a turn boundary and resumes the native
-id with new options: a process restart and a new handshake, where claude also
-re-runs its SessionStart hooks and every runtime starts its MCP servers again.
+is implemented (Claude `>= 2.1.284`, Codex `>= 0.133.0` and Kimi's ACP
+fallback), a host can change either setting between turns in place. On the
+other surveyed runtimes and Kimi KAP, OAR applies both at open only
+(`SessionOptions.model` / `effort`, read back against the runtime's own report),
+so a host switching mid-conversation disposes the Session at a turn boundary
+and resumes the native id with new options. Claude stream-json and Kimi ACP
+keep the process alive and wait for the runtime's read-back before draining
+held input. Restarting remains the recovery path for unsupported transports,
+and it causes a new handshake where Claude re-runs its SessionStart hooks and
+every runtime starts its MCP servers again.
 
 ## What each runtime offers
 

@@ -5,18 +5,19 @@ import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { SessionNotFoundError } from "../../contracts/session-not-found-error.js";
 import { sessionCredentialRedactor } from "../../shared/credential-redactor.js";
 import { randomUUID } from "node:crypto";
-import type { SessionOptions } from "../../contracts/session.js";
+import type { FrameBody, ResponseBody, SessionConfiguration, SessionOptions } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 
 import { nativeErrorCause } from "../../shared/native-error.js";
 import type { ClaudeProcess } from "./launch.js";
 import { CLAUDE_EFFORT_READBACK_MS, claudeControlResponseId, claudeEffortRefusal, claudeSettingsRequest } from "./effort.js";
+import { claudeLiveConfigure } from "./live-configure.js";
 import { claudeServiceTierRefusal } from "./service-tier.js";
 import { claudeUsageBaseline, type ClaudeUsageBaseline } from "./token-usage.js";
 import { claudeForkIdRefusal, claudeStatusRequest } from "./fork-identity.js";
 import { ClaudeOpenDeadline, claudeOpenLimits, type ClaudeOpenLimits } from "./open-deadline.js";
 
-type Method = "get_settings" | "initialize" | "get_usage" | "get_status";
+type Method = "get_settings" | "initialize" | "get_usage" | "get_status" | "set_model" | "apply_flag_settings";
 type Option = "effort" | "serviceTier" | "resume" | "modelRequests" | "mcpServers";
 
 function failedInitialization(message: JsonRecord): boolean {
@@ -71,6 +72,7 @@ interface OpenSettings {
   exited(code: number | null): void;
   /** Runs the open-time readbacks and returns the confirmed `get_settings` answer when one ran. */
   confirm(options: SessionOptions, capture?: ClaudeModelRequests): Promise<JsonRecord | null>;
+  configure(configuration: SessionConfiguration, report: (body: FrameBody) => void): Promise<ResponseBody>;
   /**
    * A resume's token baseline: claude's `get_usage` `session.model_usage`,
    * the running total the resumed process continues (token-usage.ts). Never
@@ -144,6 +146,24 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
       throw error;
     } finally {
       deadline.stop();
+      pending = null;
+    }
+  };
+  const control = async (method: Extract<Method, "get_settings" | "set_model" | "apply_flag_settings">, request: JsonRecord): Promise<JsonRecord | Error> => {
+    const { promise, resolve } = Promise.withResolvers<JsonRecord | Error>();
+    const id = `oar-configure-${randomUUID()}`;
+    pending = { id, method, settle: resolve };
+    privateIds.add(id);
+    const timer = setTimeout(() => { resolve(new Error(`claude did not answer ${method} within ${String(CLAUDE_EFFORT_READBACK_MS)} ms`)); }, CLAUDE_EFFORT_READBACK_MS);
+    try {
+      if (lifetime.exited) { resolve(exitError(method)); }
+      else {
+        try { child.write(`${JSON.stringify({ type: "control_request", request_id: id, request })}\n`); }
+        catch (error) { resolve(error instanceof Error ? error : new Error(String(error))); }
+      }
+      return await promise;
+    } finally {
+      clearTimeout(timer);
       pending = null;
     }
   };
@@ -223,6 +243,10 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
         opening = false;
         lifetime.failure = null;
       }
+    },
+    configure: async (configuration, report) => {
+      const result = await claudeLiveConfigure(configuration, control, report);
+      return result;
     },
   };
 }

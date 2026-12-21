@@ -790,8 +790,13 @@ only `applied: { effort }` (replacing all other `response.response` keys with
 ([decision](../design/decisions.md#recording-claudes-effort-read-back-2026-09-29)).
 `Session.effort()` therefore reports the confirmed applied effort immediately
 at open whenever `get_settings` ran (and stays null when neither `effort` nor
-`modelRequests` was given). Live model/effort changes on a running process are
-**not exposed** ([native surfaces](live-configure.md)).
+`modelRequests` was given). On a running process, `Session.configure` sends
+Claude's `set_model` and `apply_flag_settings` controls, then waits for a
+redacted `get_settings.applied` read-back before admitting held input. The
+native success acknowledgement alone is not trusted because Claude can ignore
+or clamp an effort level. A model-only change reports an explicit null effort
+when the selected model takes none
+([live configuration](live-configure.md)).
 [Adapter](../../packages/oar/src/runtimes/claude/session.ts),
 [read-back](../../packages/oar/src/runtimes/claude/effort.ts),
 [open read-backs](../../packages/oar/src/runtimes/claude/open-settings.ts),

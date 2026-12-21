@@ -7,6 +7,7 @@ import { refuseSessionOptions } from "../../shared/session-options.js";
 import type { JsonRecord } from "../../shared/json.js";
 import { streamJsonSession } from "../../shared/stream-json/session.js";
 import { claudeOpenSettings } from "./open-settings.js";
+import { validateClaudeLiveConfigure } from "./live-configure.js";
 import { redactedClaudeEffortReport } from "./effort.js";
 import { claudePermissionDenial, claudeQuestionReply, claudeUserQuestionRefusal } from "./user-questions.js";
 import { closeLineProcess } from "../../shared/executable/close.js";
@@ -63,6 +64,11 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
       }
       const effortReport = settingsAnswer === null ? null : redactedClaudeEffortReport(settingsAnswer);
       if (effortReport !== null) { projection.report(effortReport); }
+    },
+    validateConfigure: validateClaudeLiveConfigure,
+    configure: async ({ configuration, report }) => {
+      const result = await readback.configure(configuration, report);
+      return result;
     },
     exited: (code) => { readback.exited(code); contextBreakdown.exited(); compaction.close(); },
     disposing: () => { requests?.close(); contextBreakdown.exited(); compaction.close(); },
