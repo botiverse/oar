@@ -35,7 +35,7 @@ interface SessionConfiguration {
 
 ## Codex mapping
 
-`Session.configure` is present on Codex `>= 0.133.0` only; older or
+On Codex, `Session.configure` is present on `>= 0.133.0`; older or
 unreported versions omit the member. Codex sends
 `thread/settings/update { threadId, model?, effort? }` and confirms with the
 pushed `thread/settings/updated { threadId, threadSettings }` frame. OAR waits

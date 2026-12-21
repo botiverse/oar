@@ -78,10 +78,15 @@ command that runs it. OAR asks for the command at each start, since an
 upgrade may move the host's executable; that bottega is `via: "bundled"`
 too, and nothing else is looked for. Otherwise, or where the package is
 absent, OAR runs an installed `bottega` at or above
-`BOTTEGA_MINIMUM_VERSION` on PATH or in npm's global bin directory
-(`not_found` when neither is present). `OAR_BOTTEGA_BIN` pins an executable
-ahead of all of these, and may be a launcher (below). Install and update
-checks use npm.
+`BOTTEGA_MINIMUM_VERSION` on PATH, in OAR's managed user-space npm directory
+(`oarManagedNpmCandidate("bottega", env)` under `<oarData>/npm`), or in npm's
+global bin directory via `npm prefix -g` (`not_found` when none is present).
+`OAR_BOTTEGA_BIN` pins an executable ahead of all of these, and may be a
+launcher (below). Install and update checks use npm (`installPlan` and `install`
+check `node >= 24.0.0`, falling back to multi-stage user-space Node.js 24 LTS
+bootstrap in `<oarData>/toolchains/node` and managed `<oarData>/npm/packages`
+installation when `npm` or `node >= 24.0.0` is missing on PATH or the default
+unconfigured global npm prefix is unwritable).
 
 `listModels` runs `bottega models --json --stale` in the session environment:
 the models bottega holds a key for, from provider environment variables (the

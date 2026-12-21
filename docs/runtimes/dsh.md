@@ -512,8 +512,8 @@ with local weights. An empty home reported `needs_preparation` locally and
 
 ## Installation and configuration
 
-`installation` uses `OAR_DSH_BIN` alone when non-empty, otherwise `dsh` on PATH, falling back to the DeepSeek Harness Desktop bundled launcher on macOS (`/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh` and `~/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh`) and Windows (`%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`). `installPlan` and
-`install` run `npm install -g @deepseek-ai/dsh` (the package declares Node 24.9 or later; OAR does not check it). DSH's
+`installation` uses `OAR_DSH_BIN` alone when non-empty; otherwise it checks `dsh` on PATH, falling back off `PATH` to the DeepSeek Harness Desktop bundled launcher on macOS (`/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh` and `~/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh`) and Windows (`%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`), OAR's managed user-space npm launcher (`oarManagedNpmCandidate("dsh", env)` under `<oarData>/npm`), and `npm prefix -g`. `installPlan` and
+`install` run `npm install -g @deepseek-ai/dsh`, checking `node` on PATH against `^24.22.3 || >=26.13.1` and planning OAR's multi-stage user-space Node.js 24 LTS bootstrap (`<oarData>/toolchains/node`) and managed `<oarData>/npm/packages` installation when `npm` or a compatible `node` is missing or the default unconfigured global npm prefix is unwritable ([runtime install](../spec/install.md)). DSH's
 default route is `deepseek-official`, with an API key (see the real-provider run
 above). Any other route goes in the user's own patch, for example
 `$DSH_HOME/cordis.patch.yml` with `llm-pi-ai` providers and `agent-default-model`,

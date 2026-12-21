@@ -222,7 +222,7 @@ later answers report `already_resolved`, `runtime_exited` or `disposed`.
 | Grok (1.0.112 evidence) | Both explicit values replace `--always-approve` and `_meta.yoloMode: true` with a top-level `--permission-mode` (`default` for `"host"`, `dontAsk` for `"decline"`) on `grok agent --no-leader stdio`; `launchArgs` may not include `--always-approve` or `--yolo`. `"host"` holds `session/request_permission` for `Session.answerApproval` (`allow_once`→`allow-once`, `reject`→`reject-once` which aborts the turn, `cancel`→ACP `cancelled`, `option`→one exact option ID); `"decline"` answers a unique `reject-once` (or `cancelled`) at once and exposes no `answerApproval`. Grok emits requests only for what its permission rules ask about, not every command. Omitted keeps `--always-approve` and the yolo session meta. ([details](../runtimes/grok.md#tools-mcp-and-permissions), [vendor](../../sea-trial/vendor/grok-approvals.vendor.test.ts), [unit](../../tests/grok/grok-approvals.test.ts)) |
 | Qwen Code (`>= 0.26.0` evidence on 0.26.5) | Both explicit values use native `--approval-mode default`, which is the only verified Qwen mode that emits `can_use_tool`. `"host"` holds the request for `Session.answerApproval` (`allow_once` or option `allow` sends `{ behavior: "allow", updatedInput }`, `reject` or option `deny` sends `{ behavior: "deny", message }`; `cancel` and unknown options are unsupported). `"decline"` sends a native deny immediately and exposes no `answerApproval`. Omitted keeps `--approval-mode yolo` and the existing automatic allow response. Qwen has no verified persistent approval choice. ([details](../runtimes/qwen.md), [vendor](../../sea-trial/vendor/qwen-approvals.vendor.test.ts), [unit](../../tests/qwen/approvals.test.ts)) |
  | Claude Code (`>= 2.1.274` evidence on 2.1.346) | `"host"` passes `--permission-mode default` and `--permission-prompt-tool stdio`, then holds `can_use_tool` until `Session.answerApproval`. `allow_once` sends Claude's one-time `{ behavior: "allow", updatedInput }`; `reject` sends `{ behavior: "deny", message }`; `option` accepts the native behavior IDs `allow` or `deny`. Claude has no separate cancellation wire outcome, so `cancel` is rejected as unsupported. Standalone `"decline"` passes `--permission-mode dontAsk` and exposes no answer control. Combined with `userQuestions: "host"`, `"decline"` uses `--permission-mode default` so `AskUserQuestion` still reaches `Session.answerQuestion`, while other `can_use_tool` requests are declined. Native cancellation and turn closure withdraw pending requests. |
-| All other runtimes | Refused at open until a non-bypass request path and its lifecycle are verified in a vendor regression. |
+| All other runtimes, and older or unreported versions | Refused at open (`refusedSessionOptions.approvals`) until a non-bypass request path and its lifecycle are verified in a vendor regression. |
 
 ## User questions
 
@@ -344,6 +344,9 @@ The optional `nativeSessionFile` declaration tells a host whether it can ask the
 opened session for its own persisted file. Codex declares it from 0.169.0 for
 `thread.path`. DSH declares it from 0.2.2-alpha.2 for `sessionPersistence.stat(id).location.path`
 (`0.2.1-rc.5` omits `location`, so it declares `false` below `0.2.2-alpha.2`).
+Muse Code declares `sessionCapabilities.nativeSessionFile: true` and exposes
+`session.nativeSessionFile` when MSP's `session/start`, `session/resume` or
+`session/fork` reply includes `session.path`.
 Pi declares it for the SDK and supported RPC sessions, both of which report
 `sessionFile`. Other installations leave the declaration absent.
 
@@ -486,7 +489,7 @@ that starts a parent and a child process ([report](../../experiments/runtime-res
 | devin 3000.14.30821 (ACP, Linux 2026-11-27) | keeps running: native cancel answers the prompt `cancelled` and leaves the command in the terminal OAR hosts; the session takes the next prompt | [`endTurnProcessesOnAbort`](#ending-a-turns-processes-on-abort) stops the aborted turn's hosted terminals ([devin](../runtimes/devin.md#ending-a-turns-processes-on-abort)); `dispose()` releases the session's terminals |
 | kimi 2.3.3, opencode 1.19.5 and 2.2.0, antigravity 1.4.3 (ACP) | stopped within 2 s of the cancel | |
 | antigravity 1.5.9 (ACP, Linux 2026-11-17) | foreground `du` stopped; already-backgrounded `du` survived the native cancelled turn; after ordinary turn end, abort returns `no_active_turn` | `dispose()` cleared all observed native and shell process groups ([report](../../experiments/antigravity-disk-scan/README.md)); natural completion is independent of abort |
-| claude, codebuddy, dsh, factory, qwen, qoder, bottega, pi (RPC) | not measured | `dispose()`: OAR owns the process |
+| claude, codebuddy, dsh, factory, muse, qwen, qoder, bottega, pi (RPC) | not measured | `dispose()`: OAR owns the process (`muse serve` stopped on `dispose()`) |
 | pi (in process), cursor (in process) | not measured | they run in the host process: `dispose()` ends the SDK session; whether its commands stop is not measured |
 | cursor (subprocess mode) | not measured | `dispose()` stops the session's child, its process group and the descendants found by parent pid (POSIX), plus on Linux every process that kept the child's environment marker, such as a finished command's background job (tested on Linux); a process that cleared the marker, or on macOS one reparented away from the child, is not reached; Windows: `taskkill /T` on its tree, not run ([execution modes](../runtimes/cursor.md#execution-modes)) |
 | pi-durable | not measured | the host owns the harness: `dispose()` ends observation only |
@@ -578,14 +581,17 @@ an observation from the runtime and carries no request id. It may name an
 | pi-durable | Initial active snapshot or native `pi.live.run` appearing in a conversation delta |
 | grok | `_x.ai/queue/changed` `runningPromptId`: OAR names each prompt (`_meta.promptId`), so its own start carries the input id; any other name is Grok's own turn (no input id), ended by its root `turn_completed` |
 | kimi (KAP) | WebSocket `turn.started` |
+| muse | at open when `session.activeTurnId` is non-empty, and on MSP `turn/started` (carrying `inputId` on root turns when correlated via `commandId` or `turnId`) |
 
 Status becomes running when idle and preserves the current phase when
 already running. The session view opens a turn only if none is open, so a
 prompt followed by native activity remains one turn. Claude's preceding
 `input_queued { inputId }` separates a waiting prompt from an intervening
 spontaneous turn; only its matching native start takes that pending input.
-This queue fact is reported by Claude, Qoder and Grok (an OAR prompt listed in
-Grok's `_x.ai/queue/changed` entries) and excludes steer writes. Child
+This queue fact is reported by Claude, Qoder, Grok (an OAR prompt listed in
+Grok's `_x.ai/queue/changed` entries), Muse (when `queue()` receives
+`turn/start` `disposition: "queued"`) and DSH (when a `prompt` lands behind
+existing `next-turn` inbox entries), and excludes steer writes. Child
 activity keeps its own attribution and never starts the root turn. Other
 adapters do not yet emit `turn_active`. OpenCode 2.3.0 runs a root reply of
 its own after a background child's report, but ACP exposes neither its start
@@ -596,7 +602,7 @@ pair ([controls](../../experiments/antigravity-active-turns/README.md)).
 For these and every adapter without a verified lifecycle mapping, content
 stays outside-turn activity, with idle status and no open view turn.
 This states the OAR mapping, not that a runtime cannot expose another native
-lifecycle source. The eleven mapped starts above still open real turns;
+lifecycle source. The twelve mapped starts above still open real turns;
 preceding activity is never adopted retroactively.
 
 ## Tool outcomes
@@ -607,11 +613,15 @@ never derived is in [record-stream.md](record-stream.md#the-rules)):
 | runtime | `content` from | `result` from | `exitCode` from |
 |---|---|---|---|
 | claude | `tool_result.content` (a string or blocks) | stream-json `tool_result.is_error`, optional and false by default in the Messages API, so an absent field is `ok` ([src]; 2.1.288 omits it on successful Read, Write and Edit) | none (`tool_use_result` carries no exit status) |
+| qwen, qoder | stream-json `tool_result.content` (a string or blocks, shared fold) | stream-json `tool_result.is_error` (`true` -> `failed`, else `ok`) | none |
 | codex | `commandExecution.aggregatedOutput`; an MCP call's result blocks (an error as its message); `webSearch` results as one `other` part; else the item's status word | `item/completed.status` `completed`/`failed` ([src]) | `commandExecution` items' `exitCode` ([src]) |
+| muse | `item/completed` (`kind: "toolCall"`) non-empty `item.visibleOutput` as one text part | `item.status` (`completed` -> `ok`; `failed`, `cancelled`, `rejected`, or `timedOut` -> `failed`) | none |
+| dsh | `tool/result` `data.message.content` (a string or blocks) | `data.message.isError` boolean (`false` -> `ok`, `true` -> `failed`) | none |
+| factory | `tool_result.content` (a string, or text / Anthropic `source` image / `other` blocks) | `tool_result.isError` boolean (`false` -> `ok`, `true` -> `failed`) | none |
 | pi-durable | native result entry's toolResult content | toolResult `isError`, else a nested call's `summary.isError`, only with an actual result | absent for both model and nested calls in Durable 1.5.2 conversation views, even when the tool caller receives a structured code ([test](../../sea-trial/vendor/pi-durable-exit-code.vendor.test.ts), [migration](../../experiments/pi-durable-native-watch/README.md)) |
 | pi | `tool_execution_end.result.content` blocks, else the whole result | `tool_execution_end.isError` false/true ([src]) | CodingTools' `result.structuredContent.exit_code` ([env] Pi 1.3.0, [test](../../sea-trial/vendor/pi-exit-code.vendor.test.ts)) |
 | bottega | the action's note, as text | none: bottega reports no result | none |
-| grok, kimi (ACP fallback), antigravity, opencode (ACP) | the closing `tool_call_update.content` blocks, else `rawOutput` (grok also projects non-empty `MCP` `rawOutput.output` `OkayOutput`/`Error` strings on `completed`/`failed` to text); text parts are cut at 10,000 characters (`native` keeps them whole) | `tool_call_update.status` `completed`/`failed` ([src]) | `rawOutput.exit_code` on the closing `tool_call_update`: grok ([src] grok 1.0.25), antigravity ([env] agy_acp_server 1.2.1) |
+| grok, kimi (ACP fallback), antigravity, opencode, codebuddy, devin (ACP) | the closing `tool_call_update.content` blocks, else `rawOutput` (grok also projects non-empty `MCP` `rawOutput.output` `OkayOutput`/`Error` strings on `completed`/`failed` to text); text parts are cut at 10,000 characters (`native` keeps them whole) | `tool_call_update.status` `completed`/`failed` ([src]) | `rawOutput.exit_code` (or `rawOutput.exitCode`) on the closing `tool_call_update` when reported: grok ([src] grok 1.0.25), antigravity ([env] agy_acp_server 1.2.1) |
 | kimi (KAP) | `item.output ?? item.error` (without the 10,000-character ACP cut) | `item.outcome` (`completed`/`failed`) | `item.fields.exit_code` (number or explicit `null`) |
 | morph, cybion (community) | `morph`: `event.text` as text content; `cybion`: `tool_output` payload (`output` string as text, else `other`) | `morph`: `error` / `status` (`failed`/`error`/`done`); `cybion`: absent | `morph`: `shellExitCode` for `bash`/`powershell`; `cybion`: absent |
 | cursor (`@cursor/sdk`) | a shell call's stdout and stderr (one empty text part when it printed nothing), a read's file text, an edit's or write's diff, an error's message, else one `other` part ([env] SDK 1.0.35) | `tool-call-completed` `toolCall.result.status` `success`/`error` ([env] SDK 1.0.35) | a shell call's `result.value.exitCode`, `null` when `signal` names one ([env]) |
@@ -652,6 +662,7 @@ The message retains its runtime-specific explanation.
 | Antigravity | The last ACP `config_option_update` model value still contradicts the requested selection at the configuration deadline | Absent |
 | Factory | `initialize_session`, or on resume the `settings_updated` after `update_session_settings`, reports a `modelId` other than the request (droid runs its default in place of an unknown model) | Absent; opening reads no catalog |
 | Kimi (KAP) | `POST /sessions` (`mapCreateKapError`) or agent options verification rejects the requested model | Absent |
+| Muse Code | `session/start` or `session/resume` reports `session.modelId !== options.model` (including absent `modelId`), or post-fork `session/setModel` fails or returns `status !== "accepted"` | Absent; opening reads no catalog |
 | Dim (community) | `session/set_config_option` leaves `model` different from the requested catalog selector | Absent; opening reads no catalog |
 | Bub (community) | The `session/set_config_option` answer leaves `model` different from the requested `provider:model` id | Absent; opening reads no catalog |
 | Vibe (community) | The `session/set_config_option` answer leaves `model` different from the requested alias | Absent; opening reads no catalog |
@@ -733,10 +744,12 @@ regard to case. For example, `env: { ANTHROPIC_API_KEY: null,
 ANTHROPIC_BASE_URL: "https://provider.example" }` removes an inherited key
 while selecting the session's provider endpoint.
 
-Bottega, claude, codex, devin, dsh, factory, grok, kimi, opencode, antigravity, codebuddy, qwen and qoder
+Bottega, claude, codex, devin, dsh, factory, grok, kimi, muse, opencode, antigravity, codebuddy, qwen and qoder
 apply the overlay to their runtime process and its tool children; ACP client-hosted terminals receive it
-too. OpenCode's prompt preparation queries use the same environment. Pi
-applies it to its Bash tool's children, not its in-process provider. Cursor in
+too. OpenCode's prompt preparation queries use the same environment. Pi RPC
+(`execution: "subprocess"`) applies the overlay to its spawned Pi RPC child
+process (and its tools and MCP servers), whereas in-process Pi SDK
+applies it to its Bash tool's children and stdio MCP servers, not its in-process provider. Cursor in
 process and Pi Durable refuse any non-empty `env`, including a removal-only map.
 Cursor's subprocess mode applies it to the session's Node child, which runs the
 SDK and its tools, over the host's environment or, with `envBase: "clean"`,
@@ -744,9 +757,11 @@ over nothing ([child environment](../runtimes/cursor.md#child-environment)). Nat
 or runtime configuration can subsequently set their own variables.
 
 An MCP server's own `env` remains a map of strings; `null` there is refused
-with `UnsupportedOptionError` on `mcpServers`. Pi also refuses an `env`
-removal combined with any stdio `mcpServers`: its native MCP transport
-re-inherits the host environment and cannot remove a variable. HTTP-only
+with `UnsupportedOptionError` on `mcpServers`. In-process Pi SDK also refuses an `env`
+removal combined with any stdio `mcpServers`: its in-process MCP transport
+re-inherits the host environment and cannot remove a variable (Pi RPC applies
+removals to the spawned RPC child process and allows `env` removals alongside
+stdio `mcpServers`). HTTP-only
 servers do not impose this restriction. The refusal is conditional and does
 not add `env` to pi's always-refused options.
 
@@ -811,7 +826,7 @@ tool event), each pinned by its vendor tests. Antigravity CLI 1.5.0 ignores
 | dsh | agent-scoped native `tools.restrict({ deny })`, on new and resumed opens | unknown, scope-only and reserved transport names; creation-hook shadowing; children have separate scopes ([boundaries](../runtimes/dsh.md#session-name-and-tool-denial)) |
 | factory | Refused at open: droid's `disabledToolIds` is not yet verified against these names | `UnsupportedOptionError`, declared in `refusedSessionOptions` |
 | qwen, qoder, codebuddy | native `--exclude-tools` (qwen), `--disallowed-tools` (qoder) and `--disallowedTools` (codebuddy, on new and resumed opens) | nothing: OAR passes the names unvalidated and matching is native ([qwen](../runtimes/qwen.md), [codebuddy](../runtimes/codebuddy.md)) |
-| bottega, grok, kimi, opencode, antigravity, devin, pi-durable | none through the selected OAR transport | every non-empty list, declared in `Runtime.refusedSessionOptions` |
+| bottega, grok, kimi, muse, opencode, antigravity, devin, pi-durable | none through the selected OAR transport | every non-empty list, declared in `Runtime.refusedSessionOptions` |
 
 Value-specific refusals identify the offending names. They are not listed
 as an always-refused option on codex or cursor. The native
@@ -875,6 +890,7 @@ again on resume.
 | grok | `agent --always-approve --no-leader`, the host's arguments, `stdio`: `agent` takes its options before `stdio` |
 | kimi (KAP) | `web --json --host 127.0.0.1 --port 0`, then host's `launchArgs` (refuses managed KAP flags) |
 | kimi (ACP fallback), opencode, devin | after `acp` |
+| muse | appended after `serve` and OAR's own flags (`--disable-sandbox`, `--trust-workspace`, `--disable-request-user-input`) |
 | antigravity, codebuddy | after OAR's own arguments |
 | qwen | after OAR's own flags, before `--include-directories` and `--exclude-tools` |
 | dsh | refused: a later native overlay can disable OAR's bridge; effective composition has no verified guard ([evidence](../runtimes/dsh.md#launcher-arguments)) |
@@ -920,7 +936,7 @@ imitate a missing native channel. Unsupported runtimes refuse even `{}`.
 | claude | `--json-schema` for the process, including queued and spontaneous turns | A successful native `result.structured_output` is passed unchanged to `turn_ended.outcome.structuredOutput`. Exhausted validation retries fail the turn. |
 | codex | `turn/start.outputSchema` on every OAR prompt; steer retains the active turn's setting | Native text only, including text that violates the schema when the provider does not enforce it. No `structuredOutput` is synthesized. Provider schema refusals remain failed turns. |
 | grok | `session/prompt._meta.outputSchema` on prompt and held queue drain; a steer (`_x.ai/interject`) carries none and joins its turn under that turn's schema | Native `_meta.structuredOutput` becomes the completed outcome's value; `_meta.structuredOutputError` fails the turn even when native `stopReason` is `end_turn`. |
-| bottega, cursor, devin, dsh, factory, kimi, opencode (both lines), antigravity, codebuddy, qwen, qoder, pi, pi-durable | Refused at open; no verified final-output schema channel through these adapters | `UnsupportedOptionError`, declared in `refusedSessionOptions`. |
+| bottega, cursor, devin, dsh, factory, kimi, muse, opencode (both lines), antigravity, codebuddy, qwen, qoder, pi, pi-durable | Refused at open; no verified final-output schema channel through these adapters | `UnsupportedOptionError`, declared in `refusedSessionOptions`. |
 
 **Codex's native queue cannot carry a schema**, so `queue()` returns
 `rejected: unsupported` when `outputSchema` is set. Send a new prompt after
@@ -1187,12 +1203,16 @@ app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processe
 ([output token limit](#output-token-limit)),
 `nativePermissions: "inherit"` by core runtimes other than Codex and Muse Code and by community adapters other than fx and oi
 ([native permissions](#native-permissions)),
-and `userQuestions: "host"` everywhere except Claude, Codex and Muse Code
+`approvals: "host" | "decline"` everywhere except CodeBuddy, Muse Code, Codex, Grok, Claude `>= 2.1.274` and Qwen `>= 0.26.0`
+([host approvals](#host-approvals)),
+`resumeCwdPageTimeoutMs` by core runtimes other than Antigravity, Devin, OpenCode and non-KAP Kimi (`< 2.7.3` excluding `2.7.2-botiverse.*`, or unreported version) and by community adapters other than Bub, MiniMax Code, Mistral Vibe and oi
+([ACP opening observations](#acp-opening-observations)),
+and `userQuestions: "host"` everywhere except Claude `>= 2.1.274`, Codex `>= 0.107.0` and Muse Code
 ([user questions](#user-questions)),
 for want of a verified way to end one aborted turn's processes while the
 session stays usable (in the host process, no process tree of its own to
 read), a below-user default settings layer, a verified vendor session-log
-upload switch, a verified per-session native permissions inherit path, or a verified way for a host to answer questions. Claude, Codex and Muse Code accept forks through a chosen turn. OpenCode v2
+upload switch, a verified per-session native permissions inherit path, a verified non-bypass approval request channel, paginated saved-directory listing at resume, or a verified way for a host to answer questions. Claude, Codex and Muse Code accept forks through a chosen turn. OpenCode v2
 can copy a whole session. Other adapters refuse `fork`
 ([forking a session](#forking-a-session)). `modelRequests: "latest"` is accepted
 by Claude (`>= 2.1.274`) and Pi SDK, and refused elsewhere
@@ -1394,6 +1414,7 @@ this declaration; that is separate from changing the system prompt.
 | Devin | Both refused | Refused | No resume entries; both prompt options are refused at open |
 | Factory | Refused on resume (`load_session` takes no prompt) | Refused on resume | No resume entries; new sessions take both ([details](../runtimes/factory.md#session-options)) |
 | CodeBuddy | Replacement reapplied; append refused | Replacement omission untested | No resume entries |
+| Muse Code | `systemPrompt` refused; non-blank `appendSystemPrompt` sent as `config.developerPrompt` on `session/resume` (refused on `session/fork`) | Untested | Undeclared `resumedSessionOptions`; `systemPrompt` in `refusedSessionOptions` ([details](../runtimes/muse.md#models-skills-and-session-capabilities)) |
 
 **Supply the current prompts on every Claude/Codex resume.** Claude's saved
 prompt snapshot and Codex's saved developer instructions can govern the
@@ -1430,7 +1451,8 @@ them from a streamable HTTP MCP server inside the host process, on
 `127.0.0.1` behind a random bearer token, and returns `close()` and an `mcpServers`
 entry containing the HTTP URL, authorization header, name and
 `origin: "serveMcpTools"`. Codex and Grok use the origin to wait for native
-startup during open. Claude, Codex, Cursor, Pi SDK, Pi RPC, Grok, Kimi, OpenCode,
+startup during open; Muse Code attaches `serveMcpTools` entries as
+`streamableHttp` with `headers` and `mode: "required"`. Claude, Codex, Cursor, Pi SDK, Pi RPC, Grok, Kimi, Muse Code, OpenCode,
 CodeBuddy, DSH, Factory, Qwen and Qoder accept the entry. Devin and Antigravity
 refuse an entry with `headers` (`mcpServerCredentials`). Bottega and Pi Durable refuse `mcpServers`.
 A host tells before opening:
@@ -1502,7 +1524,7 @@ notification:
 | `none` | codex, kimi, grok, antigravity CLI | keeps the opening set; the client never lists again (grok's `use_tool` answers "Tool not found" for an added tool) |
 
 bottega and pi-durable take no `mcpServers` and declare nothing; codebuddy, cursor,
-devin, dsh, factory, qwen and qoder take it but are unmeasured, so they declare nothing either. The
+devin, dsh, factory, muse, qwen and qoder take it but are unmeasured, so they declare nothing either. The
 declaration covers any attached MCP server that announces a change, so
 antigravity's matters only for credential-free servers: a `serveMcpTools`
 entry never attaches there. A change a session does not take applies when
@@ -1594,6 +1616,7 @@ existing types and causes; OAR never starts a replacement conversation.
 | codex | `thread/resume` JSON-RPC error `-32600` with message starting `no rollout found for thread id` | The active Codex storage/configuration; exact prose is the last resort. |
 | devin | `session/load` JSON-RPC error `-32016` with `data["cognition.ai/errorKind"] === "session_not_found"` | Only after `session/list` confirms the saved cwd; an unlisted id hits the prior `ResumeCwdError` with reason `not_listed`. |
 | kimi (KAP) | HTTP `404` or KAP code `40401` on `GET /sessions/{id}` or `POST /sessions/{id}:resume` | The active Kimi installation/workspace scope. |
+| muse | `session/resume` or `session/fork` JSON-RPC error `-32020`, `-32011`, or `data.kind === "sessionNotFound" \| "notFound"` | The active Muse Code session store. |
 | cybion (community) | HTTP `404` on `GET /v1/threads/{id}` | The Cybion account scope for that thread id. |
 | dim (community) | `session/resume` JSON-RPC error `code === -32002` | Only after dim checks expected cwd (`-32001` on mismatch) ([mapping](../runtimes/dim.md#open-resume-and-dispose)). |
 | fx (community) | `session/resume` JSON-RPC error `-32602` with message `Session not found` | The active `FX_HOME`, across working directories (a resume elsewhere moves the session there). |
@@ -1773,6 +1796,7 @@ Other open errors keep their own error types.
 - Factory: [`runtimes/factory/projection.ts`](../../packages/oar/src/runtimes/factory/projection.ts), [observations](../runtimes/factory.md#failures)
 - Grok: [`runtimes/grok/failure.ts`](../../packages/oar/src/runtimes/grok/failure.ts), [observations](../runtimes/grok.md#failures)
 - Kimi: KAP ([`runtimes/kimi/kap-failures.ts`](../../packages/oar/src/runtimes/kimi/kap-failures.ts), [`runtimes/kimi/kap-errors.ts`](../../packages/oar/src/runtimes/kimi/kap-errors.ts)) and shared ACP (`shared/acp/failure.ts`), [observations](../runtimes/kimi.md#failures)
+- Muse: [`runtimes/muse/failure.ts`](../../packages/oar/src/runtimes/muse/failure.ts) (mapping MSP `TurnError` `kind` / `requestDenied` and `error.quota.resetsAtMs` / `limitKind`), [observations](../runtimes/muse.md)
 - OpenCode: [`runtimes/opencode/failure.ts`](../../packages/oar/src/runtimes/opencode/failure.ts), [observations](../runtimes/opencode.md#failures)
 - Pi / Pi Durable: [`runtimes/pi/failure.ts`](../../packages/oar/src/runtimes/pi/failure.ts), [`runtimes/pi-durable/projection.ts`](../../packages/oar/src/runtimes/pi-durable/projection.ts), [observations](../runtimes/pi.md#failures)
 - Qoder: [`runtimes/qoder/projection.ts`](../../packages/oar/src/runtimes/qoder/projection.ts), [observations](../runtimes/qoder.md#usage-and-failures)
@@ -1827,16 +1851,21 @@ read; "nothing" means the turn looks completed or never ends.
 A `quota` failure carries `resetsAt` (a `UtcInstant`) only when the runtime
 reports, for that failure, when the refusing limit resets: never derived from
 an account-usage read, an earlier-turn usage snapshot or a retry delay. The
-runtime's report may predate the failure; an already-past or unparseable time
-leaves `resetsAt` absent, and the host decides whether to continue when the
-limit resets. Current implementations live in
+runtime's report may predate the failure: adapters keep finite parseable
+timestamps as reported without reading the host clock (non-finite or
+unparseable values leave `resetsAt` absent), and if a reported timestamp is
+already past, the host treats the reset as unknown and decides whether to
+continue when the limit resets. Current implementations live in
 [`claude/failure.ts`](../../packages/oar/src/runtimes/claude/failure.ts)
 (`usage_limit_reached` inline `rate_limit_info` and rejected
 `rate_limit_event`),
 [`codex/failure.ts`](../../packages/oar/src/runtimes/codex/failure.ts) (quota
-body `resets_at` and current-turn exhausted window), and
+body `resets_at` and current-turn exhausted window),
 [`antigravity/quota.ts`](../../packages/oar/src/runtimes/antigravity/quota.ts)
-(native individual-quota countdown notice).
+(native individual-quota countdown notice), and
+[`muse/failure.ts`](../../packages/oar/src/runtimes/muse/failure.ts) (MSP
+`TurnError` `error.quota.resetsAtMs`, with `error.quota.limitKind` mapped to
+`rateLimitType`).
 
 ## Adapter red lines
 

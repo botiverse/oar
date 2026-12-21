@@ -117,6 +117,11 @@ completion, failure, cancellation, rejection and an unconfirmed wait.
 `timeoutMs` or `signal` stops waiting without stopping native work, and the
 session remains busy until native completion or session loss. See
 [manual compaction](https://github.com/botiverse/oar/blob/main/docs/spec/manual-compaction.md).
+`session.configure({ model?, effort? })` changes a running session's model
+and/or reasoning effort between turns while idle, confirmed by native readback
+(present on Codex `>= 0.133.0` and Kimi ACP fallback sessions when `model`
+`configOptions` is advertised; omitted elsewhere). See
+[live configuration](https://github.com/botiverse/oar/blob/main/docs/spec/configure.md).
 Claude's and Kimi KAP's `turn_ended.inputId` and `inputIds`, and Bottega's
 `turn_ended.inputIds`, copy each runtime's independently reported input
 identities. Use the full `inputIds` list when marking a merged native turn's
@@ -164,9 +169,9 @@ The package has these public entry points, plus `@botiverse/oar/pi-durable` ([be
 - `@botiverse/oar/browser`: portable contracts, registry, session kernel, observe helpers, agent report formatting, suggested-versions manifest and helpers, and branding. No Node adapters, process helpers or local image-file loaders.
 - `@botiverse/oar/brands`: browser-safe runtime names and SVG icons.
 - `@botiverse/oar/suggested-versions`: browser-safe per-runtime suggested minimum versions manifest and helpers (`SUGGESTED_VERSIONS_URL`, `suggestedVersions`, `parseSuggestedVersions`, `checkSuggestedVersion`; see [suggested minimum versions](https://github.com/botiverse/oar/blob/main/docs/spec/update.md#suggested-minimum-versions)). The underlying JSON manifest is also exported as `@botiverse/oar/assets/suggested-versions.json`.
-- `@botiverse/oar/runtimes/<id>` (`claude`, `codex`, `codebuddy`, `devin`, `dsh`, `factory`, `pi`, `cursor`, `opencode`, `kimi`, `muse`, `grok`, `antigravity`, `qwen`, `qoder`, `bottega`): one built-in runtime (`claudeRuntime`, …; cursor's is `createCursorRuntime`) without the others, for a host that needs only some of them (plus `@botiverse/oar/runtimes/codex/installation-candidates` for Codex executable candidate probing, and experimental Codex-only WebRTC realtime helpers `experimentalCodexRealtime` / `experimentalCodexReadVoiceSettings` / `experimentalCodexWriteVoiceSettings` / `experimentalCodexListRealtimeVoices` on `@botiverse/oar/runtimes/codex`; `./runtimes/pi-durable` is blocked in favor of `@botiverse/oar/pi-durable`). Each entry stays at about 1 to 2.5 MB of heap where the root entry takes about 50 MB (Node 26, [#405](https://github.com/botiverse/oar/pull/405)): the ACP SDK (about 20 MB) loads only on the first call that speaks ACP (a session, a model list, a usage, sign-in or status read on an ACP entry, the Qwen provider facade), and the pi and cursor SDKs when theirs first run. Node-only.
+- `@botiverse/oar/runtimes/<id>` (`claude`, `codex`, `codebuddy`, `devin`, `dsh`, `factory`, `pi`, `cursor`, `opencode`, `kimi`, `muse`, `grok`, `antigravity`, `qwen`, `qoder`, `bottega`): one built-in runtime (`claudeRuntime`, …; cursor's is `createCursorRuntime`) without the others, for a host that needs only some of them (plus `@botiverse/oar/runtimes/codex/installation-candidates` for Codex executable candidate probing; experimental Codex-only thread, native-session, and WebRTC realtime helpers `experimentalCodexListThreads`, `experimentalCodexReadThread`, `experimentalCodexListThreadTurns`, `experimentalCodexListThreadItems`, `experimentalCodexNative`, `experimentalCodexRealtime`, `experimentalCodexReadVoiceSettings`, `experimentalCodexWriteVoiceSettings`, and `experimentalCodexListRealtimeVoices` on `@botiverse/oar/runtimes/codex`; and `experimentalOpencodeListSessions`, `createOpencodeProviderAuth`, and `OpencodeProviderAuthError` on `@botiverse/oar/runtimes/opencode`; `./runtimes/pi-durable` is blocked in favor of `@botiverse/oar/pi-durable`). Each entry stays at about 1 to 2.5 MB of heap where the root entry takes about 50 MB (Node 26, [#405](https://github.com/botiverse/oar/pull/405)): the ACP SDK (about 20 MB) loads only on the first call that speaks ACP (a session, a model list, a usage, sign-in or status read on an ACP entry, the Qwen provider facade), and the pi and cursor SDKs when theirs first run. Node-only.
 - `@botiverse/oar/community/minimax-code` exports `createMiniMaxCodeRuntime` for hosts that load MiniMax Code individually.
-- `@botiverse/oar/observe`: the browser-safe pure derivations over `RawEvent`s and `Event`s (`eventsOf`, `graphOf`, `usageOf`, `observeAgent`, `reduceStatus`, `tasksOf`, `observeStalls`, `classifyTool`, `reduceConversation`, `reduceSessionView`, …) with no Node or adapter imports, so a browser or Electron-renderer bundle can import it directly. The root export re-exports all of them.
+- `@botiverse/oar/observe`: the browser-safe pure derivations over `RawEvent`s and `Event`s (`eventsOf`, `mcpStartupOf`, `graphOf`, `usageOf`, `observeAgent`, `reduceStatus`, `tasksOf`, `observeStalls`, `classifyTool`, `toolResultText`, `appRequestKind`, `appRequestText`, `approvalOf`, `userQuestionOf`, `redactRecord`, `REDACTION_RULES`, `reduceConversation`, `reduceSessionView`, …) with no Node or adapter imports, so a browser or Electron-renderer bundle can import it directly. The root export re-exports all of them.
   It also supplies `failureAdvice` (recovery timing per `FailureClass`) and `noticeText`, `noticeTone`, `phaseLabel`, `failureText` and `taskStatusLabel`, alongside `toolActionLabel` and `toolGroupSummary`: English display wording for OAR types, usable in JavaScriptCore too. Wording may change in a minor release; hosts must use the typed values for decisions, not parse the text ([display wording](https://github.com/botiverse/oar/blob/main/docs/spec/conversation.md#display-wording)).
 - `@botiverse/oar/kernel`: the runtime-author SPI. `createSessionKernel` is the record stream every built-in adapter is built on (dense `seq`, cursor replay, control recording, the reachability rule) and `sealSession` derives the `Session` API face over an adapter. Pair with `defineRuntime` to ship a custom runtime (a scripted runtime for a host's tests, an in-process agent) without re-implementing the stream contract. `inputImagesRefusal` and `withInputImages` apply the image rules every built-in runtime keeps, so a custom runtime refuses the inputs they refuse. `withdrawHeld` applies `Session.withdraw` to an adapter-held queue; its `HeldInput` type is public too.
 - `@botiverse/oar/agents`: subagents. `createSubagents()` starts child sessions on any runtime that takes `SessionOptions.env` (not in-process cursor, pi-durable, morph or cybion), returns a report for every turn they end, takes follow-ups, enforces depth and concurrency limits, and reports each child as a task. The host takes reports with `wait` / `next` or receives them through an `onReport` hook; with `formatReport` and `reportOrigin` it can `deliver` one into a parent session so it wakes. See [subagents](https://github.com/botiverse/oar/blob/main/docs/spec/subagents.md). Node-only.
@@ -219,9 +224,11 @@ from `0.2.2-rc.3` on Linux and macOS. Supply prompt and tool-denial options on e
 resume; native child agents use their own defaults. Other session options stay
 refused until probed ([mapping](https://github.com/botiverse/oar/blob/main/docs/runtimes/dsh.md)).
 `devinRuntime` (Devin CLI's `devin acp`, isolated process per session) is in
-`defaultRuntimes` too; it reads `authStatus` and `distribution` update markers,
-attaches stdio/HTTP session MCP entries, switches model and effort synchronously
-via `session/set_config_option`, and enforces the saved directory via `session/list`
+`defaultRuntimes` too; it implements `login` (PKCE/manual-code on Linux and
+macOS `>= 3000.12.57`), `logout` (`devin auth logout`) and `authStatus`, reads
+`distribution` update markers, attaches stdio/HTTP session MCP entries,
+switches model and effort synchronously via `session/set_config_option`, and
+enforces the saved directory via `session/list`
 ([mapping](https://github.com/botiverse/oar/blob/main/docs/runtimes/devin.md)).
 `factoryRuntime` (Factory's `droid exec` stream-jsonrpc, one process per session) is
 too: droid's own steering, an OAR-held queue, models and effort read back from droid,
@@ -323,11 +330,31 @@ the option does not guarantee it. Resume and configuration rules differ by runti
 skills, commands, agents, MCP servers, hooks, memory and settings while
 keeping the native login and session history, so a host can offer a clean
 configuration without a new login or losing resume. It is not a sandbox, and
-project configuration stays runtime-specific. Claude and Cursor support it;
-other runtimes refuse it. On Claude, `{ exclude: ["instructions"] }` leaves
-settings and MCP active. You can combine `settings`, `mcp` and `instructions`.
+project configuration stays runtime-specific. Claude, Cursor and in-process Pi
+(`piRuntime`) support `"exclude"`; Pi RPC (`execution: "subprocess"`) and other
+runtimes refuse it. Claude and in-process Pi also accept partial category
+subsets (`{ exclude: [...] }` combining `settings`, `mcp` and `instructions`; on
+Claude, `{ exclude: ["instructions"] }` leaves settings and MCP active),
+whereas Cursor refuses proper category subsets (`partialUserConfiguration`).
 Give the option again on resume. See
 [user configuration](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#user-configuration).
+
+`SessionOptions.approvals` (`"host" | "decline"`, supported on Claude
+`>= 2.1.274`, Codex, CodeBuddy, Grok, Muse Code and Qwen Code `>= 0.26.0`;
+refused elsewhere; supply again on resume and fork; omitted keeps unattended
+behavior) controls permission requests (`appRequestKind` `"approval"`, parsed
+with `approvalOf`). `"host"` holds each request for
+`session.answerApproval(requestId, decision)`; `"decline"` denies
+permission-gated actions in non-bypass mode without saving a grant or exposing
+`answerApproval`. See
+[host approvals](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#host-approvals).
+
+`SessionOptions.userQuestions: "host"` (supported on Claude `>= 2.1.274`, Codex
+`>= 0.107.0` and Muse Code; refused elsewhere; supply again on resume and fork;
+omitted keeps unattended behavior) holds agent questions (`appRequestKind`
+`"question"`, parsed with `userQuestionOf`) with no deadline for
+`session.answerQuestion(requestId, answer)`, leaving approval policy unchanged.
+See [user questions](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#user-questions).
 
 `SessionOptions.endTurnProcessesOnAbort: true` (Codex in an isolated
 app-server, Grok, and Devin; other runtimes and Codex in shared placement
@@ -457,7 +484,7 @@ a runtime that has no effort menu; it does not mean the model is disabled.
 `default: true` marks the model a session uses when no `model` is set, where
 the runtime says so (codex's configured model, else its catalog default; a new
 session's current model on grok, kimi, antigravity, codebuddy and devin; the native
-default on bottega, qoder and dsh; the default saved in pi's settings). claude, cursor,
+default on bottega, qoder, dsh and Muse Code (`model.isDefault === true`); the default saved in pi's settings). claude, cursor,
 opencode, qwen and factory mark none: OAR never picks one.
 Where several providers serve models (bottega, pi, opencode v1, dsh), `provider: { id,
 displayName? }` says which (OpenCode v2 omits `provider`), so a host never parses `id`. A project's own
@@ -483,6 +510,20 @@ lists them and `redeemLimitReset` with a `resetId` kind spends one, by
 driving that UI on the person's request, never polled. oar never spends one
 on its own
 ([limit resets](https://github.com/botiverse/oar/blob/main/docs/spec/account-usage.md#limit-resets)).
+`runtime.sideQuestion(installation, options)` (present on Claude, supported
+from `2.1.326` and declared in `sessionCapabilities(installation).sideQuestion`;
+omitted elsewhere) answers once from a discarded tool-free native fork of a
+saved session without modifying its history
+([side questions](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#one-side-question-from-a-saved-session)).
+`runtime.dictation` (present on DSH, supported from `0.3.0-rc.2` and returning
+`kind: "unsupported"` on older installations; omitted elsewhere) exposes
+standalone speech recognition without microphone access or starting a turn:
+`sources(installation, options)` lists `DictationCatalog` recognizers and size
+limits, and `transcribe(installation, options)` transcribes a 16 kHz mono PCM16
+WAV recording against an explicit `{ id, location }` source into a
+`DictationResult` draft
+([standalone dictation](https://github.com/botiverse/oar/blob/main/docs/runtimes/dsh.md#standalone-dictation),
+[contract](https://github.com/botiverse/oar/blob/main/packages/oar/src/contracts/dictation.ts)).
 
 `runtime.checkUpdate(installation)` reports the version the runtime's own
 updater would install and where that answer came from;
@@ -501,14 +542,14 @@ or why it would run no installer (`platform`, `requires_privileges`,
 `requires_gui`, `missing_tool`, `location_unknown`, `configuration`; `requires_privileges`, `missing_tool` and `location_unknown`
 still carry the vendor's `steps` and `source`, for the person to run
 themselves once they have the rights or the tool, or have checked the installer's
-location configuration); `runtime.install()` runs
-it, without a terminal and never with sudo, when `installation()` finds no
+location configuration); `runtime.install(options?)` runs
+it (streaming live stage and transfer observations to `InstallOptions.onProgress?: (event: InstallProgress) => void`), without a terminal and never with sudo, when `installation()` finds no
 copy, and judges the result by `installation()` afterwards, never by the
 installer's exit code. oar never installs on its own. Claude, Codex, Factory, Grok,
-Kimi, Muse Code, OpenCode, Qwen, Qoder, Antigravity, Devin and community fx, Mistral Vibe and oi install through their vendors' macOS and Linux scripts;
-Bottega, CodeBuddy, DSH, standalone Pi (`command: "pi"`, passing `--ignore-scripts`) and community Dim and MiniMax Code use their official npm packages on Linux, macOS and Windows
-and check the configured global prefix; Bottega's, CodeBuddy's and standalone Pi's launchers are discovered even
-off PATH.
+Kimi, Muse Code, OpenCode, Qwen, Qoder, Antigravity, Devin and community Bub, fx, Mistral Vibe and oi install through their vendors' macOS and Linux scripts;
+all six npm-packaged runtimes (Bottega, CodeBuddy, DSH, standalone Pi with `command: "pi"` passing `--ignore-scripts`, and community Dim and MiniMax Code) use their official npm packages on Linux, macOS and Windows,
+discover off-`PATH` launchers in `<oarData>/npm` as well as `npm prefix -g`,
+and automatically plan multi-stage user-space Node.js 24 LTS bootstrap (`<oarData>/toolchains/node`) plus managed npm installation (`<oarData>/npm/packages`) when `npm` or `node` is missing, `node` fails the runtime's `engines.node` policy, or the default global npm prefix is unwritable.
 Planning may run bounded local read-only queries with private temporary files
 removed afterwards; it never installs, downloads packages or changes user files.
 An unreadable prefix returns `location_unknown` with the failure category in
@@ -536,18 +577,21 @@ past its `timeoutMs` returns `unknown` without waiting for process cleanup.
 Claude, Codex, Cursor (through its SDK's own `Cursor.auth`), Kimi (`kimi
 login`, with `KimiLoginOptions.region`), Grok (`grok login --device-auth`),
 Antigravity (its own `agy acp --login`, with the person pasting the code
-back), Factory (droid's device pairing on its ACP entry), CodeBuddy, Muse Code and Qoder have both. Qwen and Devin have only `authStatus`:
-Qwen checks local provider configuration (its provider settings are on
-`createQwenProviderAuth`), while Devin reads `devin auth status` and flags
-`WINDSURF_API_KEY`. Bottega, OpenCode, DSH and Pi have neither (Pi's
-provider logins are on `createPiProviderAuth`, OpenCode 2's on
-`createOpencodeProviderAuth`). For Antigravity consumer-account terms and
-supported interface rules (including ACP and headless CLI usage), see
+back), Factory (droid's device pairing on its ACP entry), Devin (PKCE/manual-code
+`login` on Linux and macOS `>= 3000.12.57`, plus `devin auth status` flagging
+`WINDSURF_API_KEY`), CodeBuddy, Muse Code and Qoder have both. Among core
+runtimes with auth methods, only Qwen has `authStatus` alone: it checks local
+provider configuration (its provider settings are on `createQwenProviderAuth`).
+Bottega, OpenCode, DSH and Pi have neither (Pi's provider logins are on
+`createPiProviderAuth`, OpenCode 2's on `createOpencodeProviderAuth`). For
+Antigravity consumer-account terms and supported interface rules (including
+ACP and headless CLI usage), see
 [login](https://github.com/botiverse/oar/blob/main/docs/runtimes/antigravity.md#login).
 `runtime.logout(installation)` signs Claude, Codex, Cursor, Kimi, Grok,
-Antigravity, Factory, Muse Code and CodeBuddy out through their own logout (`claude auth
-logout`, `codex logout`, `Cursor.auth.logout`, Kimi's, Antigravity's and droid's ACP
-`logout`, `grok logout`, `muse logout`, CodeBuddy's stream-json `logout`); Qoder has no
+Antigravity, Factory, Devin, Muse Code and CodeBuddy out through their own
+logout (`claude auth logout`, `codex logout`, `Cursor.auth.logout`, Kimi's,
+Antigravity's and droid's ACP `logout`, `grok logout`, `devin auth logout`,
+`muse logout`, CodeBuddy's stream-json `logout`); Qoder has no
 non-interactive logout. It resolves `logged_out` when
 `authStatus` then reads logged out (or, when it cannot tell, on the
 runtime's own report of success); an API key in the environment is not

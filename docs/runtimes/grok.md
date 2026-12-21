@@ -921,8 +921,9 @@ preserves the entire JSON object, including tagged `variant` fields and nested
 `tool_input`; output text keeps the existing preview limit
 ([recorded inputs and regression](../../experiments/tool-activity-audit/README.md#follow-up-decisions-and-input-fix)).
 
-There is no application approval callback or generic client-tool callback
-(both **unexposed**); per-session MCP servers are
+Host approval handling uses `SessionOptions.approvals` and
+`Session.answerApproval` ([above](#approvals)); there is no generic client-tool
+callback (**unexposed**), and per-session MCP servers are
 [below](#session-mcp-servers). Passing no MCP servers and disabling client
 filesystem methods does not disable every vendor-configured tool.
 

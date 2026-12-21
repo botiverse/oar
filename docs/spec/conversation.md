@@ -152,9 +152,12 @@ Native echoes (`user_message.input`) remain text only.
   its native message id is the input ID
   ([DSH mapping](../runtimes/dsh.md)), as are Factory's user `create_message`
   under the `messageId` OAR sent
-  ([Factory mapping](../runtimes/factory.md#prompting-steering-queueing-and-abort))
-  and Kimi KAP's `item.started` / `item.ended` `user_message` carrying
-  `inputId` (`prompt_ids[0]`), `nativeMessageId` (`item_id`), and `turnId`.
+  ([Factory mapping](../runtimes/factory.md#prompting-steering-queueing-and-abort)),
+  Kimi KAP's `item.started` / `item.ended` `user_message` carrying
+  `inputId` (`prompt_ids[0]`), `nativeMessageId` (`item_id`), and `turnId`,
+  and Muse Code's `item/completed` `userMessage` carrying `nativeMessageId`
+  (`itemId`), optional `turnId`, and root `inputId` when correlated via
+  `commandId` or `turnId` ([Muse mapping](../runtimes/muse.md)).
 - `conversation`: Pi's user `message_start`, cursor's
   `user-message-appended` for a delivered steer (both omit `inputId`;
   template expansion and duplicate text make text-based matching unsafe),
@@ -444,7 +447,9 @@ hours: `quota`) or `no`; `userAction` says a person has to act first (`auth`,
 `billing`, `model_unavailable`, `input_too_large`). A model refusal (`model_refused`) carries `retry: "no"`. A failed turn is a
 `FailedTurn`, tagged by `failure`: an `auth` failure's `credential` and a
 `quota` failure's optional `resetsAt` and `rateLimitType` are read after checking `failure`. `resetsAt`,
-where the runtime reports it (claude's subscription limits), is when the
+where the runtime reports it (claude's subscription limits, codex's quota body
+or exhausted window, antigravity's native quota countdown, muse's
+`error.quota.resetsAtMs`), is when the
 limit resets; a time already past means unknown
 ([when a limit resets](runtime-matrix.md#when-a-limit-resets)). Continuing
 then is the host's policy. A `RuntimeFailureError`

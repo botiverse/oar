@@ -37,13 +37,18 @@ result, the others still report, and the exit code is 1.
 - `oar install <runtime>`: install the runtime with its vendor's official
   installer, non-interactively, when no usable installation is found; the
   result is judged by the installation probe afterwards, not the installer's
-  exit code. `--plan` only prints the steps it would run and changes nothing;
+  exit code. `--plan` only prints the steps it would run and changes nothing
+  (for multi-stage plans, `would run (<N> stages):` with numbered stage
+  labels, prerequisite reasons, and commands);
   `--line <line>` picks a release line where a runtime ships several
   (opencode: `v1`, `v2`); `--json` prints the report as JSON; `--timeout <ms>`
-  bounds the installer. Where OAR will
-  not run the installer here (it needs privileges or a missing tool), it
-  prints the vendor's steps for you to run. The exit code is 1 when the
-  install failed or was refused. See
+  bounds the installer. During an install (unless `--plan` or `--json` is
+  passed), live progress renders on `stderr`: an in-place progress bar on a
+  TTY, or `[stage/total]` stage-start and 25% milestone lines on a non-TTY.
+  Whenever an unsupported plan carries `steps` and `source`
+  (`requires_privileges`, `missing_tool`, or `location_unknown`), it prints
+  `run it yourself:` with the documented fallback steps and source URL. The
+  exit code is 1 when the install failed or was refused. See
   [installation](https://github.com/botiverse/oar/blob/main/docs/spec/install.md).
 - `oar models [runtime]`: models each available installation can run right
   now (login state, plan, and configured providers included). The first
@@ -97,6 +102,14 @@ result, the others still report, and the exit code is 1.
   [subagents](https://github.com/botiverse/oar/blob/main/docs/spec/subagents.md).
 - `oar inventory <kind> [runtime]`: native skills, commands, MCP servers or tools, see
   [below](#native-inventories).
+- `oar dictation <runtime> [wav] [--source <id>] [--location <host-local|cloud|unknown>]`:
+  standalone speech recognition without starting a turn, for runtimes that
+  expose `runtime.dictation` (DSH, supported from `0.3.0-rc.2`). Without `[wav]`, it lists
+  native speech sources in the current working directory as `DictationCatalog`
+  JSON; with `[wav]`, it requires `--source` and `--location`, validates a
+  regular 16 kHz mono PCM16 WAV file within the catalog's `maxAudioBytes`,
+  and prints the `DictationResult` JSON. The exit code is 1 unless
+  `kind === "ok"`.
 
 ## `oar run`: the run-and-verify entrypoint
 
@@ -108,10 +121,12 @@ Then it prints readable progress from the session's `events()`: assistant text v
 via `coalesceText`), and other facts as bracketed meta lines
 (`[compacting: threshold]`, `[compacted]` or `[compaction failed] reason`,
 `[retry 2/3] reason`, `[waiting for app: type]`, `[task shell started]`).
-Turn starts, usage, model, service tier and effort reports, native user
-message echoes, queued, withdrawn, handled and dropped inputs, task updates, tool
-input and progress deltas and oar's own answers to app requests print
-nothing (the full mapping is `src/progress.ts`):
+Turn starts and `turn_active`, usage, model, service tier and effort reports,
+`session_linked`, `mcp_server_startup`, `goal_changed`, native user message
+echoes, queued, withdrawn, handled and dropped inputs, `ambient: true`
+`task_started` and `task_ended`, task updates, tool input and progress deltas
+and oar's own answers to app requests print nothing (the full mapping is
+`src/progress.ts`):
 
 ```
 [session 01a0e982-… · model gpt-6-luna · effort low]
@@ -124,8 +139,8 @@ The repo is a pnpm workspace...
 
 The exit code is 0 when the turn completed or the runtime handled the prompt
 natively without a model turn (a Pi extension command), and 1 otherwise,
-except that the first Ctrl-C interrupts
-the turn and exits 130; a second one disposes the session at once. The
+except that the first Ctrl-C (`SIGINT`) interrupts
+the turn and exits 130 (`SIGTERM` mirrors it and exits 143); a second signal disposes the session at once. The
 process ends at most a second after the session is disposed, even when a
 runtime left a handle behind (`@cursor/sdk` 1.0.35 to 1.0.37 kept a 24 hour
 timer for each shell call they moved to the background; `src/exit.ts`).

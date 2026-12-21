@@ -162,10 +162,19 @@ runs from `command`), and returns `available` with `via: "executable"`,
 `command`, `version`, and any `shadowed` copies. When configured specifically as
 standalone `createPiRuntime({ execution: "subprocess", command: "pi" })` without
 `args`, `installation()` also checks common off-PATH locations (`~/.local/bin`,
-the agent `bin` and `install` directories, and `npm prefix -g`), and exposes `installPlan`
-and `install` (`npm install -g --ignore-scripts @earendil-works/pi-coding-agent`),
-`checkUpdate` (`https://pi.dev/api/latest-version`), and `upgrade`
-(`pi update --self --no-approve`). Custom paths and wrapper configurations with
+the agent `bin` and `install` directories, OAR's managed user-space npm launcher
+`oarManagedNpmCandidate("pi", env)` under `<oarData>/npm`, and `npm prefix -g`),
+and exposes `installPlan` and `install`
+(`npm install -g --ignore-scripts @earendil-works/pi-coding-agent` with
+`nodePolicy >= 22.19.0`, falling back to multi-stage user-space Node.js 24 LTS
+bootstrap in `<oarData>/toolchains/node` and managed `<oarData>/npm/packages`
+installation when `npm` or `node >= 22.19.0` is missing or the default
+unconfigured global npm prefix is unwritable), `checkUpdate`
+(`https://pi.dev/api/latest-version`), and `upgrade`
+(`pi update --self --no-approve`, which for `<oarData>/npm` copies preserves
+`NPM_CONFIG_PREFIX=<oarData>/npm/packages`, prepends the compatible managed or
+bound Node toolchain to `PATH`, and re-syncs OAR's managed launchers after
+upgrading). Custom paths and wrapper configurations with
 `args` omit `install`, `installPlan`, `checkUpdate`, and `upgrade` so OAR never
 installs over or self-updates a host executable. Note that the RPC extension
 (`packages/oar/src/runtimes/pi/rpc/extension.ts`) itself does not need host
