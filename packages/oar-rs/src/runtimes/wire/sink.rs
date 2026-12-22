@@ -468,6 +468,68 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
+    async fn eof_follows_a_deferred_qwen_result_and_its_withdrawal() {
+        struct Qwen;
+        impl Projector for Qwen {
+            fn project(&mut self, p: &mut Packet) -> Vec<EventBody> {
+                if p.method == "result" {
+                    vec![EventBody::end(TurnOutcome::completed())]
+                } else {
+                    vec![]
+                }
+            }
+        }
+        let launch = Launch::new("/bin/sh").args([
+            "-c",
+            r#"
+                echo '{"type":"control_request","request_id":"q","request":{"subtype":"can_use_tool","tool_name":"Read","input":{}}}'
+                echo '{"type":"result","subtype":"success"}'
+                read -r context
+                exec 1>&-
+                read -r done || exit 0
+            "#,
+        ]);
+        let mut opts = WireOptions::new(Codec::Stream);
+        opts.host_approvals = true;
+        opts.sync_exit = true;
+        opts.before = Some(Arc::new(|wire, p| {
+            if p.method != "result" {
+                return None;
+            }
+            let wire = wire.clone();
+            Some(Box::pin(async move {
+                assert!(
+                    wire.call("get_context_usage", json!({}))
+                        .await
+                        .unwrap_err()
+                        .exited
+                );
+            }))
+        }));
+        let wire = Wire::open(launch, opts).unwrap();
+        let k = SessionKernel::new("s");
+        let mut rx = k.raw_events(None).unwrap();
+        wire.bind(k, Qwen);
+        let end = timeout(Duration::from_secs(3), async {
+            loop {
+                let r = rx.recv().await.unwrap();
+                if r.events()
+                    .iter()
+                    .any(|e| matches!(e, EventBody::TurnEnded { .. }))
+                {
+                    break r;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert!(end.events().iter().any(|e| matches!(e,
+            EventBody::AppRequestCancelled{request_id} if request_id == "q")));
+        wire.close().await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
     async fn claim_during_projection_orders_withdrawal_and_preserves_the_path() {
         use std::sync::mpsc;
         struct Boundary(mpsc::Sender<()>, mpsc::Receiver<()>);

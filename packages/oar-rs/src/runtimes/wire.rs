@@ -238,6 +238,7 @@ impl Wire {
                     },
                     Message::OutputClosed => {
                         if this.options.sync_exit {
+                            this.finish_notifications(None).await;
                             this.sink.publish(Ingress::OutputClosed);
                         }
                     }
@@ -260,16 +261,7 @@ impl Wire {
                             .reason
                             .clone()
                             .unwrap_or_else(|| "runtime exited".into());
-                        let calls = this.pending.lock().take().unwrap_or_default();
-                        for p in calls.into_values() {
-                            if let Some(tx) = p.tx {
-                                let _ = tx.send(Err(NativeError::exited(&reason)));
-                            }
-                        }
-                        let tail = this.tail.lock().take();
-                        if let Some(task) = tail {
-                            let _ = task.await;
-                        }
+                        this.finish_notifications(Some(&reason)).await;
                         this.sink.publish(Ingress::Exit(exit));
                         break;
                     }
@@ -278,6 +270,26 @@ impl Wire {
             finish.send_replace(true);
         });
         Ok(wire)
+    }
+    // Qwen defers a result while it queries context usage. After EOF no
+    // reply can arrive. Release that waiter before joining the notification
+    // queue, so TurnEnded can withdraw open requests before OutputClosed.
+    // Without deferred work, keep the final diagnostics for startup callers.
+    async fn finish_notifications(&self, exit_reason: Option<&str>) {
+        let tail = self.tail.lock().take();
+        if exit_reason.is_none() && tail.is_none() {
+            return;
+        }
+        let reason = exit_reason.unwrap_or("runtime closed its output stream");
+        let calls = self.pending.lock().take().unwrap_or_default();
+        for call in calls.into_values() {
+            if let Some(tx) = call.tx {
+                let _ = tx.send(Err(NativeError::exited(reason)));
+            }
+        }
+        if let Some(task) = tail {
+            let _ = task.await;
+        }
     }
     /// Preserve the original startup error after waiting for shutdown.
     pub async fn startup<T>(&self, open: impl Future<Output = Result<T>>) -> Result<T> {
