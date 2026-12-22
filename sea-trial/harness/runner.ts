@@ -6,7 +6,7 @@ import type { Session } from "../../packages/oar/src/contracts/session.js";
 
 export type RuntimeCapability = Exclude<keyof Runtime, "id">;
 /** A whole operation a session may lack: its presence is the capability. */
-type SessionMember = "steer" | "withdraw";
+type SessionMember = "steer" | "withdraw" | "configure";
 type Missing = RuntimeCapability | SessionMember;
 
 function errorText(error: unknown): string {
@@ -39,6 +39,13 @@ export function withdrawOrSkip(session: Session): NonNullable<Session["withdraw"
   const withdraw = session.withdraw?.bind(session);
   if (withdraw === undefined) { throw new SessionLacksError("withdraw"); }
   return withdraw;
+}
+
+/** The session's optional live configuration control; absent means skip. */
+export function configureOrSkip(session: Session): NonNullable<Session["configure"]> {
+  const configure = session.configure?.bind(session);
+  if (configure === undefined) { throw new SessionLacksError("configure"); }
+  return configure;
 }
 
 export interface TrialCase {
