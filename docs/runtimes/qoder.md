@@ -121,12 +121,14 @@ request that reaches OAR with a native deny at once and exposes no
 response. Native cancellation, turn completion, exit and disposal withdraw
 pending approvals. `approvalOf("can_use_tool", native)` keeps the tool name,
 call id and input with the native behavior options `allow` and `deny`.
-`launchArgs` cannot override `--permission-mode` or `--permission-prompt-tool`.
-The [native permission regression](../../sea-trial/vendor/qoder-permission.vendor.test.ts)
+`launchArgs` cannot override `--permission-mode` or `--permission-prompt-tool`,
+and explicit `approvals` also rejects permission-bypassing flags such as
+`--allowed-tools`, `--approval-mode`, `--auto-approve`,
+`--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, and
+`--yolo`. The [native permission regression](../../sea-trial/vendor/qoder-permission.vendor.test.ts)
 and [approval regression](../../sea-trial/vendor/qoder-approvals.vendor.test.ts)
-cover the real worker; the host channel applies to the daemon line from
-1.1.81, while its permission prompt was not re-run there
-([unit](../../tests/qoder/approvals.test.ts)).
+exercise the real CLI (including the `1.1.81` daemon transport in
+`qoder-native` CI), alongside [unit coverage](../../tests/qoder/approvals.test.ts).
 
 ## Shared-process admission boundary
 

@@ -32,6 +32,22 @@ const QODER_MANAGED_LAUNCH_ARGS = new Set([
   "--name", "-n", "--",
 ]);
 
-export function checkQoderLaunchArgs(args: readonly string[] | undefined): void {
-  checkManagedLaunchArgs(args, QODER_MANAGED_LAUNCH_ARGS, (flag) => `Qoder launchArgs cannot override ${flag}; OAR owns the protocol, session identity, model, effort and system prompts`, { camelCase: true });
+const QODER_APPROVAL_MANAGED_LAUNCH_ARGS = new Set([
+  ...QODER_MANAGED_LAUNCH_ARGS,
+  "--allowed-tools",
+  "--approval-mode",
+  "--auto-approve",
+  "--dangerously-skip-permissions",
+  "--allow-dangerously-skip-permissions",
+  "--yolo",
+  "-y",
+]);
+
+export function checkQoderLaunchArgs(args: readonly string[] | undefined, approvals?: "host" | "decline"): void {
+  checkManagedLaunchArgs(
+    args,
+    approvals === undefined ? QODER_MANAGED_LAUNCH_ARGS : QODER_APPROVAL_MANAGED_LAUNCH_ARGS,
+    (flag) => `Qoder launchArgs cannot override ${flag}; OAR owns the protocol, session identity, permission mode, model, effort and system prompts`,
+    { camelCase: true },
+  );
 }

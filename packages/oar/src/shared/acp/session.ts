@@ -122,10 +122,26 @@ export function finishAcpSession(
   let latestConfig: JsonRecord = opened.response;
   const rememberConfig = (candidate: JsonRecord): void => {
     // A model setter may report the applied model in `_meta` after an earlier
-    // config_option_update carried the refreshed effort menu. Keep both facts
-    // in the snapshot so the next configure step sees the native menu.
-    latestConfig = { ...latestConfig, ...candidate,
-      ...(candidate.configOptions === undefined && latestConfig.configOptions !== undefined ? { configOptions: latestConfig.configOptions } : {}),
+    // config_option_update carried the refreshed effort menu, or after an
+    // opening handshake reported `models.currentModelId` or a `model` option.
+    // Synchronize older model envelopes whenever `candidate` reports a model,
+    // while keeping the rest of `configOptions` if `candidate` omits it.
+    const reportedModel = acpReportedModel(candidate);
+    const base = reportedModel === null
+      ? latestConfig
+      : Object.fromEntries(Object.entries(latestConfig).filter(([key]) => key !== "models" && key !== "_meta"));
+    const preservedConfigOptions = candidate.configOptions === undefined && Array.isArray(latestConfig.configOptions)
+      ? (reportedModel === null
+        ? latestConfig.configOptions
+        : latestConfig.configOptions.map((entry: unknown): unknown => {
+          const option = asRecord(entry);
+          return option?.id === "model" ? { ...option, currentValue: reportedModel } : entry;
+        }))
+      : latestConfig.configOptions;
+    latestConfig = {
+      ...base,
+      ...candidate,
+      ...(candidate.configOptions === undefined && preservedConfigOptions !== undefined ? { configOptions: preservedConfigOptions } : {}),
     };
   };
   kernel.rawEvents((record) => {

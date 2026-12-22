@@ -1373,3 +1373,40 @@ The CLI reports an existing login even for rejected stored credentials.
 Confirm that response with native status. An explicit logout remains the
 person's decision. Never clear a credential as part of retrying login.
 Revisit Windows when a verified terminal and browser controls are available.
+
+## Keep OpenCode and Devin host approvals refused until a native non-bypass gate is verified
+
+**Rejected (2026-12-22).** Do not remove `approvals` from
+`opencodeRefusedSessionOptions` (#1708) or `devinRefusedSessionOptions` (#1709)
+without a verified native non-bypass permission gate and captured permission
+lifecycle.
+
+**Why:** `SessionOptions.approvals` (`"host" | "decline"`) requires switching a
+session out of unattended auto-execution into a native approval-gated mode where
+permission-gated actions do not execute silently (`"decline"` explicitly starts
+a non-bypass mode that denies permission-gated actions without saving a grant).
+In OpenCode (`anomalyco/opencode` `v1.18.35`,
+`packages/opencode/src/agent/agent.ts`), the default `build` agent merges
+`defaults` (`"*": "allow"`, asking by default only for `doom_loop`,
+`external_directory`, and reading `*.env` / `*.env.*`), and `opencode acp`
+exposes no CLI `--permission-mode` or ACP `session/set_mode` approval gate; a
+synthetic global `OPENCODE_CONFIG_CONTENT` permission ruleset cannot substitute
+because OpenCode appends per-agent rules after global rules
+(`packages/opencode/src/permission/index.ts`), letting a user agent's `"allow"`
+override global `"ask"`. In Devin (`devin 3000.12.57`), `session/new`
+advertises five modes (`accept-edits`, `smart`, `ask`, `plan`, and `bypass`),
+and no real Devin permission prompt has been captured: selecting `accept-edits`
+without native verification risks auto-approving file edits when `ask` is a
+separate advertised mode, and synthesizing unverified
+`session/request_permission` option IDs or turn-end refusal outcomes violates
+the vendor-regression bar in [host approvals](../spec/runtime-matrix.md#host-approvals).
+
+**What would reopen it:** For OpenCode, an upstream session-level non-bypass
+approval mode over ACP (or an authoritative per-session permission gate that
+wins over agent-level `"allow"` rules on both OpenCode v1 and v2 without
+mutating persisted user configuration), verified in vendor regressions on both
+lines without pre-seeding `opencode.json`. For Devin, an authenticated Devin CLI
+probe capturing which advertised mode (`ask` vs `accept-edits`) gates both file
+edits and shell commands across new and resumed sessions, the verbatim
+`session/request_permission` option list, and the native turn-end outcome after
+allow and reject, replayed in `tests/fixtures/fake-acp-devin.mjs`.

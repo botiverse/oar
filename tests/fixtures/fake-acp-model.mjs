@@ -57,8 +57,9 @@ function currentModelForMode(mode) {
 export function modelReport(mode) {
   // "opencode": the open model has no variants, so no effort selector (opencode/big-pickle).
   const effort = mode !== "no-thought-level" && mode !== "opencode";
+  const includeModelOption = !(mode === "grok-live" && process.env.FAKE_ACP_GROK_META_ONLY === "1");
   return {
-    configOptions: [modelOption(EFFECTIVE_MODEL), ...(effort ? [effortOption("medium", mode)] : [])],
+    configOptions: [...(includeModelOption ? [modelOption(EFFECTIVE_MODEL)] : []), ...(effort ? [effortOption("medium", mode)] : [])],
     models: {
       currentModelId: EFFECTIVE_MODEL,
       availableModels: [
@@ -80,11 +81,17 @@ function pushedModel(currentValue) {
  * answer itself is empty (kimi-code). Anything else: accepted with an empty
  * answer while the fixture keeps running EFFECTIVE_MODEL.
  */
+let grokSetModelCalls = 0;
+
 // oxlint-disable-next-line eslint/max-statements -- Native response variants stay together for the wire fixture.
 export function setModelResponse(modelId, mode) {
   if (mode === "grok-live") {
+    grokSetModelCalls += 1;
     selectedAgyModel = modelId;
     const reported = process.env.FAKE_ACP_GROK_META_WRAPPED === "1" ? { Ok: modelId } : modelId;
+    if (process.env.FAKE_ACP_GROK_META_ONLY === "1" || (process.env.FAKE_ACP_GROK_NO_OPEN_PUSH === "1" && grokSetModelCalls === 1)) {
+      return { response: { _meta: { model: reported } } };
+    }
     return {
       pushedUpdate: { sessionUpdate: "config_option_update", configOptions: [modelOption(modelId), effortOption("medium", mode, modelId)] },
       response: { _meta: { model: reported } },
