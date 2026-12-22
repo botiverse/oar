@@ -12,6 +12,57 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## No speculative continuation handoff envelope or offline validator (2026-12-22)
+
+**Considered:** adding a JSON-serializable `ContinuationHandoff` envelope
+(`runtimeId`, `cwd`, `sessionId`, `streamId`, `cursor`, `model`, `effort`,
+`graph`, `capabilities`, `lastObserved`, and `next: { kind: "resume" | "reject" }`)
+together with a pure `validateContinuationHandoff(artifact, context)` helper to
+`@botiverse/oar` ([#1698](https://github.com/botiverse/oar/issues/1698),
+[#1700](https://github.com/botiverse/oar/pull/1700)) so a worker can validate a
+handoff before calling `runtime.session(installation, { resume })`.
+
+**Refused:** a public continuation schema sits on OAR's foundation boundary
+([foundations](foundations.md#replay-boundary)): once published, consumers bake
+it into durable data models, while a pure offline validator cannot decide live
+resume validity and mixes runtime facts with host recovery policy:
+
+- **Cross-directory resume is runtime-specific and live.** Rejecting
+  `handoff.cwd !== context.cwd` in a runtime-independent validator falsely
+  rejects valid cross-directory resumes on runtimes that support moving a
+  conversation (Claude Code `>= 2.1.223` and Codex), while also rejecting
+  symlinked spellings of the same directory on Pi (`realpath`) and missing
+  symlinks and Windows 8.3 aliases on runtimes that enforce saved-directory
+  checks at open and throw `ResumeCwdError`
+  ([resume in another directory](../runtimes/resume-cwd.md)). Workspace tree
+  identity and restoration remain host-owned
+  ([host-managed workspaces](#host-managed-workspaces-2026-12-13)).
+- **OAR `seq` cursors are per-`Session`-instance, not cross-process cursors.**
+  OAR exposes no `streamId`: `Session.id` is the native session identity, and
+  reopening with `SessionOptions.resume` always starts a fresh 0-based OAR
+  stream. Checking `cursor.afterSeq` against `retainedFromSeq` and `lastSeq`
+  validates indices in a host's own persisted database table rather than an OAR
+  stream invariant.
+- **Native availability and recovery actions belong to open-time checks and host policy.**
+  Whether a native session still exists (`SessionNotFoundError`), is locked or
+  archived (`SessionUnavailableError`), or satisfies capabilities on the target
+  worker's live `AvailableInstallation` can only be established at open on the
+  target machine. OAR already exposes the underlying facts measured in
+  [crash and resume](../runtimes/crash-resume.md) (`session.id`,
+  `session.model()`, `session.effort()`, `session.graph()`,
+  `session.capabilities.queue.durable`, `user_message` echo events,
+  `runtime.resumedSessionOptions`, and `session.nativeSessionFile()`). Choosing
+  whether to resume in place, fork, roll over to a fresh session, or re-deliver
+  un-echoed inputs is host policy
+  ([bounded orientation without readiness policy](#bounded-orientation-without-readiness-policy-2026-11-16)).
+
+**What would reopen it:** at least one production host demonstrates concrete
+cross-worker handoff logic that duplicates nontrivial, runtime-independent
+derivation over OAR facts (beyond storing `(runtimeId, sessionId, cwd, model,
+effort)` alongside its own delivery log and handling typed `session({ resume })`
+errors), and two or more hosts share the same interpretation without embedding
+host policy verdicts (`resume` versus `reject`).
+
 ## Bounded record count and incremental projections (2026-12-21)
 
 **Reopened:** [bounded retention by eliding content](#bounded-retention-by-eliding-content-2026-11-05)
