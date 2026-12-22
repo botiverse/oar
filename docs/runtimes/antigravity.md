@@ -564,8 +564,10 @@ families may encode effort as a thinking budget instead.
 the native `model` selector and a confirmed model read-back. Antigravity uses
 `session/set_config_option` for both fields. OAR sends the model first, reads
 the returned `configOptions` to discover the target model's `thought_level`
-menu, then applies and confirms the requested effort. A response that does not
-confirm a value is followed by a matching `config_option_update` wait.
+menu, then applies and confirms the requested effort. As at session open, each
+setter waits within the request deadline for its matching `config_option_update`
+before running the next step or answering the request, preventing a delayed
+model notification from overwriting a subsequent effort change.
 
 The control is idle-only. Active turns, held input, compaction, cancellation
 observation and another configure return `busy`, and held adapter input drains

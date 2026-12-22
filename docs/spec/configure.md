@@ -142,7 +142,7 @@ are `runtime_refused`. Grok has no verified cleared-effort value, so
 Combined changes roll back the prior model and effort when the effort step is
 refused. The adapter-held queue remains blocked until the configure response.
 
-Evidence: [Grok runtime page](../runtimes/grok.md#models-instructions-and-context),
+Evidence: [Grok runtime page](../runtimes/grok.md#models-and-instructions),
 [unit](../../tests/acp/acp-grok-configure.test.ts), and
 [live-configure wire notes](../runtimes/live-configure.md).
 
@@ -151,10 +151,11 @@ Evidence: [Grok runtime page](../runtimes/grok.md#models-instructions-and-contex
 `Session.configure` is present when Antigravity's opening response contains a
 `model` config selector and a native model read-back. Both model and effort use
 `session/set_config_option`. The model request runs first, then the effort
-request uses the `thought_level` category's native option id. OAR accepts the
-full `configOptions` response as read-back and waits for a matching
-`config_option_update` only when the response does not confirm the requested
-value.
+request uses the `thought_level` category's native option id. As at session
+open, OAR records the `configOptions` response and waits within the request
+deadline for each setter's matching `config_option_update` before running the
+effort step or answering the configure request, so a delayed model update cannot
+overwrite the effort read-back.
 
 The selected model's effort menu is checked before the effort request. A
 missing menu or an unoffered level returns `runtime_refused`, and OAR avoids an

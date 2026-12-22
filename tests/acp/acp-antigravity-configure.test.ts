@@ -10,8 +10,12 @@ import { asRecordList, asRecord } from "../../packages/oar/src/shared/json.js";
 const fixture = fileURLToPath(new URL("../fixtures/fake-acp-agent.mjs", import.meta.url));
 const installation = { kind: "available", via: "executable", command: process.execPath } as const;
 
-async function startAntigravity(env?: Record<string, string>, extra?: Partial<SessionOptions>): Promise<Session> {
-  return acpSession({ ...antigravityAcpProfile, args: [fixture, "antigravity"] })(installation, { cwd: process.cwd(), ...(env === undefined ? {} : { env }), ...extra });
+async function startAntigravity(env?: Record<string, string>, extra?: Partial<SessionOptions>, requestTimeoutMs?: number): Promise<Session> {
+  return acpSession({
+    ...antigravityAcpProfile,
+    args: [fixture, "antigravity"],
+    ...(requestTimeoutMs === undefined ? {} : { requestTimeoutMs }),
+  })(installation, { cwd: process.cwd(), ...(env === undefined ? {} : { env }), ...extra });
 }
 
 function optionRows(native: unknown) {
@@ -54,5 +58,47 @@ test("Antigravity ACP rolls back a refused combined change", async () => {
     expect([session.model().value, session.effort().value]).toEqual(["fixture-model-x", "medium"]);
   } finally {
     await session.dispose();
+  }
+});
+
+test("Antigravity ACP waits for delayed model config_option_update before applying effort", async () => {
+  const session = await startAntigravity({ FAKE_ACP_MODEL_UPDATE_DELAY_MS: "100" });
+  try {
+    expect(await session.configure?.({ model: "requested-y", effort: "high" })).toMatchObject({ kind: "accepted" });
+    expect([session.model().value, session.effort().value]).toEqual(["requested-y", "high"]);
+    const updates = session.records().flatMap(record => record.kind === "frame" && record.body.type === "config_option_update" ? [record] : []);
+    expect(updates).toHaveLength(2);
+    const frames = session.records().flatMap(record => record.kind === "frame" ? [record.body] : []);
+    const modelUpdateIndex = frames.findIndex(frame => frame.type === "config_option_update"
+      && frame.events.some(event => event.kind === "model" && event.model === "requested-y")
+      && frame.events.some(event => event.kind === "effort" && event.effort === "medium"));
+    const effortAnswerIndex = frames.findIndex(frame => frame.type === "session/set_config_option"
+      && frame.events.some(event => event.kind === "effort" && event.effort === "high"));
+    expect(modelUpdateIndex).toBeGreaterThanOrEqual(0);
+    expect(modelUpdateIndex).toBeLessThan(effortAnswerIndex);
+  } finally {
+    await session.dispose();
+  }
+});
+
+test("Antigravity ACP rejects contradictory or missing config_option_update notifications within the deadline", async () => {
+  const contradictory = await startAntigravity({ FAKE_ACP_WRONG_EFFORT_UPDATE: "1" }, undefined, 400);
+  try {
+    expect(await contradictory.configure?.({ effort: "high" })).toMatchObject({
+      kind: "rejected",
+      code: "runtime_refused",
+    });
+  } finally {
+    await contradictory.dispose();
+  }
+
+  const missing = await startAntigravity({ FAKE_ACP_OMIT_CONFIG_UPDATE: "effort" }, undefined, 400);
+  try {
+    expect(await missing.configure?.({ effort: "high" })).toMatchObject({
+      kind: "rejected",
+      code: "error",
+    });
+  } finally {
+    await missing.dispose();
   }
 });

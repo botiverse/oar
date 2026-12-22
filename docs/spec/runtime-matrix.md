@@ -281,17 +281,17 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 setter: Claude stream-json `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi's ACP
 fallback when the opening response reports the `model` `configOptions` selector,
 Grok ACP when its opening response reports an effective model, Antigravity ACP
-when its opening response reports a `model` selector, and Pi SDK/RPC
+when its opening response reports a `model` selector and native model read-back, and Pi SDK/RPC
 (`effort` checks the active or
 switched model's `thinking` selector)
 ([Claude mapping](../runtimes/claude.md#models-instructions-and-context),
 [Codex mapping](../runtimes/codex.md#live-configuration),
 [Kimi mapping](../runtimes/kimi.md#models-instructions-and-context),
-[Grok mapping](../runtimes/grok.md#models-instructions-and-context),
+[Grok mapping](../runtimes/grok.md#models-and-instructions),
 [Antigravity mapping](../runtimes/antigravity.md#between-turn-live-configuration),
 [Pi mapping](../runtimes/pi.md#models-instructions-and-context),
 [contract](configure.md)). It is absent on older or unreported Claude or Codex versions,
-on Kimi ACP or Antigravity sessions without a `model` selector, or on the
+on Kimi ACP sessions without a `model` selector, on Antigravity sessions without a `model` selector and model read-back, or on the
 unprobed Cursor transport.
 
 ### `Session.configure` summary
@@ -308,7 +308,7 @@ changed by a later setting.
 | Kimi KAP | KAP `>= 2.7.2-botiverse.1` or `>= 2.7.3` | `POST /sessions/{id}/profile`, confirmed by `agent` WebSocket read-back | `unsupported` |
 | Kimi ACP fallback | opening response has the `model` selector | `session/set_model` / `session/set_config_option`, confirmed by response or `config_option_update` | `unsupported` |
 | Grok ACP | opening response reports an effective model | `session/set_model` / `session/set_config_option`, confirmed by response or `config_option_update` | `unsupported` |
-| Antigravity ACP | opening response has the `model` selector | `session/set_config_option` for `model` / `thought_level`, confirmed by response or `config_option_update` | `unsupported` |
+| Antigravity ACP | opening response has the `model` selector and native model read-back | `session/set_config_option` for `model` / `thought_level`, confirmed by response and `config_option_update` | `unsupported` |
 | Pi SDK/RPC | supported SDK and RPC transports | `setModel` / `setThinkingLevel` or `set_model` / `set_thinking_level`, confirmed by native state | explicit `off` |
 | Cursor and all other runtimes | no verified idle session-level setter | member absent, so hosts use open-time options and resume at a turn boundary | unavailable |
 
