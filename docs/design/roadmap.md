@@ -104,14 +104,21 @@ parsing prose; rejected input is provably caller-owned.
 
 ### 2. Make continuation first-class
 
-If a consumer needs a handoff, define only a provider-independent shape for
-runtime identity, model, cursor, graph, capability decision and next action;
-storage and lifecycle stay wholly host-owned. What a native resume keeps
-after a crash is measured per runtime in
-[crash and resume](../runtimes/crash-resume.md).
+What a native resume keeps after a crash is measured per runtime in
+[crash and resume](../runtimes/crash-resume.md), and open-time resume failures
+surface through `SessionNotFoundError`, `SessionUnavailableError`, and
+`ResumeCwdError`. OAR exposes no speculative handoff JSON envelope or offline
+validator while storage, delivery logs, and recovery policy (`resume`, `fork`,
+or rollover) belong to each host
+([decision](decisions.md#no-speculative-continuation-handoff-envelope-or-offline-validator-2026-12-22)).
 
-**Acceptance:** a new worker can resume or reject a handoff from the artifact
-alone and explain every irrecoverable gap.
+**Gate:** a production host demonstrates nontrivial, runtime-independent
+handoff derivation over OAR facts shared by two or more hosts without encoding
+host policy verdicts.
+
+**Acceptance:** when gated in by real host demand, a new worker can evaluate
+the shared facts without duplicating runtime-specific rules and explain every
+irrecoverable gap.
 
 ### 3. Make evidence economical
 
