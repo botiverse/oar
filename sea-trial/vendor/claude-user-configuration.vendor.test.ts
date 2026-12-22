@@ -6,6 +6,7 @@ import { claudeInstallation, promptAndWait, claudeRuntime } from "../../packages
 
 import type { SessionOptions, UserConfigurationCategory } from "../../packages/oar/src/contracts/session.js";
 import { asRecord, asRecordList } from "../../packages/oar/src/shared/json.js";
+import { CLAUDE_FAST_MODEL } from "./support/claude-fast-model.js";
 import { claudeConfigurationFixture } from "./support/user-configuration/claude-fixture.js";
 import { ROTATED, TOKEN } from "./support/user-configuration/claude-oauth.js";
 
@@ -95,7 +96,7 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("Claude excludes user 
     try {
       const session = await claudeSession(installation, {
         cwd: fixture.cwd, env: { ...fixture.env, ANTHROPIC_API_KEY: "fixture-only-not-a-secret" },
-        model: "opus", serviceTier, userConfiguration: "exclude",
+        model: CLAUDE_FAST_MODEL, serviceTier, userConfiguration: "exclude",
       });
       try {
         expect(await promptAndWait(session, "probe tier and memory", { timeoutMs: 30_000 })).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });

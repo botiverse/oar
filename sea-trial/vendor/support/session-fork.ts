@@ -1,6 +1,8 @@
-import { claudeRuntime, codexRuntime, type RawEvent, type Runtime } from "../../../packages/oar/src/index.js";
+import assert from "node:assert/strict";
+import { claudeInstallation, claudeRuntime, codexRuntime, type RawEvent, type Runtime } from "../../../packages/oar/src/index.js";
 import { viewOf, type ViewTurn } from "../../../packages/oar/src/observe/session-view.js";
 import { asRecord } from "../../../packages/oar/src/shared/json.js";
+import { versionAtLeast } from "../../../packages/oar/src/shared/update.js";
 import { startClaudeAimock, startCodexAimock, type AimockEnv, type LLMock } from "../../harness/aimock.js";
 import { codexGoalToolOptions } from "./codex-goal-tools.js";
 
@@ -42,6 +44,17 @@ export const forkSubjects: Readonly<Record<string, { readonly runtime: Runtime; 
   "claude-aimock": { runtime: claudeRuntime, start: async () => { const started = await startClaudeAimock(fixtures(true)); return started; } },
   "codex-aimock": { runtime: codexRuntime, start: async () => { const started = await startCodexAimock(fixtures(false), await codexGoalToolOptions()); return started; } },
 };
+
+/**
+ * Whether the claude under test forks through a turn before a compaction.
+ * Before 2.1.341 it ends the open with `No message found with message.uuid of`.
+ */
+export async function claudeForksBeforeCompaction(): Promise<boolean> {
+  const installation = await claudeInstallation();
+  const version = installation.kind === "available" && installation.via === "executable" ? /\d+\.\d+\.\d+/u.exec(installation.version ?? "")?.[0] : undefined;
+  assert.ok(version !== undefined, "the compacted fork case requires the native claude version");
+  return versionAtLeast(version, "2.1.341");
+}
 
 export interface Turn { readonly role: string; readonly text: string }
 

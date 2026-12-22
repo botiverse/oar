@@ -1122,12 +1122,13 @@ next prompt carried. A turn in progress has no anchor yet.
 continuation turn (codex's own, with no client prompt) carry anchors, and
 a fork through either carries what the source's next prompt carried
 (0.169.1). A claude manual compaction ends a turn with no assistant
-message, so it has no anchor; after it, a fork through a turn before the
-compaction fails the open with `No message found with message.uuid of:
-<anchor>`, as an unknown anchor does, while a fork through a later turn
-carries what the source's next prompt carried (2.1.323). That error is not
-silent; a host that offers forks on old turns of a compacted claude session
-should expect it.
+message, so it has no anchor. A fork through a later turn carries what the
+source's next prompt carried (2.1.323). From 2.1.341 so does a fork through a
+turn before the compaction: the uncompacted history through that turn,
+without later turns or the summary. Earlier builds fail that open with
+`No message found with message.uuid of: <anchor>`, as an unknown anchor does.
+That error is not silent; a host that offers forks on old turns of a
+compacted claude session should expect it there.
 
 **A source open elsewhere.** Forking a source that is still open in another
 live Session works on both: the fork copies the turns the source has saved,
