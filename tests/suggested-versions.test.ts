@@ -67,6 +67,12 @@ test("checkSuggestedVersion extracts semver from CLI version banners and treats 
     suggestedMinVersion: suggestedVersions.runtimes.claude?.version,
     reason: suggestedVersions.runtimes.claude?.reason,
   });
+  expect(checkSuggestedVersion("claude", "2.1.353 (Claude Code)")).toEqual({
+    runtime: "claude",
+    installedVersion: "2.1.353",
+    suggestedMinVersion: "2.1.354",
+    reason: suggestedVersions.runtimes.claude?.reason,
+  });
   expect(checkSuggestedVersion("codex", "0.177.0")).toEqual({
     runtime: "codex",
     installedVersion: "0.177.0",
@@ -75,7 +81,7 @@ test("checkSuggestedVersion extracts semver from CLI version banners and treats 
   });
   expect(checkSuggestedVersion("codex", "0.177.3")).toBeNull();
   expect(checkSuggestedVersion("codex", "0.178.0")).toBeNull();
-  expect(checkSuggestedVersion("claude", "2.1.321 (Claude Code)")).toBeNull();
+  expect(checkSuggestedVersion("claude", "2.1.354 (Claude Code)")).toBeNull();
 });
 
 test("checkSuggestedVersion returns null for missing/unreadable versions, unlisted runtimes, and prototype keys", () => {
