@@ -103,6 +103,7 @@ export function processWsFrame(
   const projected = projectKapFrame(projection, rawFrame, {
     manualCompactionActive: state.compactionBusy(),
     pendingToAppInteractions: pendingToApp,
+    ...(approvals === undefined ? {} : { isHostCancellingInteraction: approvals.isAnsweringCancel }),
   });
   let body = projected.body;
   if (projected.openedTurn !== undefined && projected.openedTurn.agentId === "main") {
@@ -152,7 +153,9 @@ export function processWsFrame(
         events: [...body.events, { kind: "app_request_cancelled" as const, requestId: projected.endedInteractionId }],
       };
     }
-    pendingToApp.delete(projected.endedInteractionId);
+    if (cancelled || approvals?.isInFlight(projected.endedInteractionId) !== true) {
+      pendingToApp.delete(projected.endedInteractionId);
+    }
   }
   if (projected.pendingInteraction !== undefined) {
     approvals?.receive(projected.pendingInteraction, projected.at);

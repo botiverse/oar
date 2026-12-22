@@ -6,16 +6,27 @@ import { KapApiError, kapRequest } from "./kap-protocol.js";
 import type { KapEndpoint } from "./kap-errors.js";
 import type { KapPendingInteraction } from "./kap-projection-state.js";
 
+type KapApprovalDecisionValue = "approved" | "rejected" | "cancelled";
+
 interface PendingApproval {
   readonly interaction: KapPendingInteraction;
   readonly at: RecordAt;
-  busy: boolean;
+  inFlightDecision: KapApprovalDecisionValue | null;
   cancelled: boolean;
+}
+
+export interface KapApprovalTransport {
+  readonly isSocketClosed: () => boolean;
+  readonly waitForExit: () => Promise<void>;
 }
 
 export interface KapApprovalHandler {
   /** Project one native interaction and apply the selected OAR policy. */
   readonly receive: (interaction: KapPendingInteraction, at: RecordAt) => void;
+  /** True while the host's own cancel decision for this request is in flight. */
+  readonly isAnsweringCancel: (requestId: string) => boolean;
+  /** True while any host approval decision for this request is in flight. */
+  readonly isInFlight: (requestId: string) => boolean;
   /** Mark a native interaction that ended without an OAR answer. */
   readonly withdraw: (requestId: string, outcome?: string) => boolean;
   /** Withdraw every held host approval. */
@@ -27,18 +38,27 @@ function rejected(requestId: string, code: AnswerApprovalRejectionCode, reason: 
   return { kind: "rejected", requestId, code, reason };
 }
 
-function approvalBody(decision: ApprovalDecision): JsonRecord | null {
-  if (decision.kind === "allow_once") { return { kind: "approval", decision: "approved" }; }
-  if (decision.kind === "cancel") { return { kind: "approval", decision: "cancelled" }; }
-  if (decision.kind === "reject") {
-    const feedback = typeof decision.reason === "string" && decision.reason.trim() !== "" ? decision.reason : undefined;
-    return { kind: "approval", decision: "rejected", ...(feedback === undefined ? {} : { feedback }) };
-  }
+function approvalDecisionValue(decision: ApprovalDecision): KapApprovalDecisionValue | null {
+  if (decision.kind === "allow_once") { return "approved"; }
+  if (decision.kind === "cancel") { return "cancelled"; }
+  if (decision.kind === "reject") { return "rejected"; }
   const optionId = decision.optionId;
   if (optionId === "approved" || optionId === "rejected" || optionId === "cancelled") {
-    return { kind: "approval", decision: optionId };
+    return optionId;
   }
   return null;
+}
+
+function approvalBody(decision: ApprovalDecision, nativeDecision: KapApprovalDecisionValue): JsonRecord {
+  if (decision.kind === "reject") {
+    const feedback = typeof decision.reason === "string" && decision.reason.trim() !== "" ? decision.reason : undefined;
+    return { kind: "approval", decision: nativeDecision, ...(feedback === undefined ? {} : { feedback }) };
+  }
+  return { kind: "approval", decision: nativeDecision };
+}
+
+function isCancelledOutcome(outcome: string | undefined): boolean {
+  return outcome === "cancelled" || outcome === "canceled";
 }
 
 async function postInteraction(
@@ -64,9 +84,30 @@ export function createKapApprovalHandler(
   sessionId: string,
   policy: SessionOptions["approvals"],
   pendingToApp: Set<string>,
+  transport?: KapApprovalTransport,
 ): KapApprovalHandler {
   const pending = new Map<string, PendingApproval>();
   const resolved = new Set<string>();
+
+  const unreachableOutcome = async (requestId: string): Promise<AnswerApprovalOutcome | null> => {
+    const unreachable = kernel.unreachable();
+    if (unreachable !== null) {
+      pending.clear();
+      pendingToApp.clear();
+      return rejected(requestId, unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", unreachable.reason);
+    }
+    if (transport?.isSocketClosed() === true) {
+      await transport.waitForExit();
+      const afterExit = kernel.unreachable();
+      pending.clear();
+      pendingToApp.clear();
+      if (afterExit !== null) {
+        return rejected(requestId, afterExit.code === "runtime_exited" ? "runtime_exited" : "disposed", afterExit.reason);
+      }
+      return rejected(requestId, "runtime_exited", "Kimi KAP WebSocket is closed");
+    }
+    return null;
+  };
 
   const settleAutomatically = async (interaction: KapPendingInteraction, at: RecordAt): Promise<void> => {
     const body = automaticBody(interaction, policy);
@@ -87,7 +128,7 @@ export function createKapApprovalHandler(
       const requestId = interaction.interactionId;
       if (interaction.kind === "approval" && policy === "host") {
         resolved.delete(requestId);
-        pending.set(requestId, { interaction, at, busy: false, cancelled: false });
+        pending.set(requestId, { interaction, at, inFlightDecision: null, cancelled: false });
         pendingToApp.add(requestId);
         kernel.request("toApp", {
           kind: "native",
@@ -103,13 +144,21 @@ export function createKapApprovalHandler(
       }, { ...at, id: requestId });
       void settleAutomatically(interaction, at);
     },
+    isAnsweringCancel: (requestId) => pending.get(requestId)?.inFlightDecision === "cancelled",
+    isInFlight: (requestId) => {
+      const held = pending.get(requestId);
+      return held !== undefined && held.inFlightDecision !== null;
+    },
     withdraw: (requestId, outcome) => {
       const held = pending.get(requestId);
       if (held === undefined) { return false; }
       // KAP echoes the answer as an ended interaction before the HTTP POST
-      // resolves. Keep that in-flight approval alive for approved/rejected
-      // echoes. A native cancellation, or any end while idle, is external.
-      if (held.busy && outcome !== "cancelled" && outcome !== "canceled") { return false; }
+      // resolves. Keep an in-flight approval alive for its matching echo,
+      // including a host-submitted cancel. An external cancellation while idle
+      // or while an allow/reject answer is in flight still withdraws it.
+      if (held.inFlightDecision !== null && (!isCancelledOutcome(outcome) || held.inFlightDecision === "cancelled")) {
+        return false;
+      }
       held.cancelled = true;
       pending.delete(requestId);
       resolved.add(requestId);
@@ -129,28 +178,23 @@ export function createKapApprovalHandler(
     },
     answer: async (requestId, decision) => {
       await Promise.resolve();
-      const unreachable = kernel.unreachable();
-      if (unreachable !== null) {
-        pending.clear();
-        pendingToApp.clear();
-        return rejected(requestId, unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", unreachable.reason);
-      }
+      const blocked = await unreachableOutcome(requestId);
+      if (blocked !== null) { return blocked; }
       const held = pending.get(requestId);
       if (held === undefined) {
         return resolved.has(requestId)
           ? rejected(requestId, "already_resolved", "the approval was already answered or withdrawn")
           : rejected(requestId, "unknown_request", "no approval with this request id waits for an answer");
       }
-      if (held.busy) { return rejected(requestId, "error", "an approval answer is already in flight"); }
-      const body = approvalBody(decision);
-      if (body === null) { return rejected(requestId, "unsupported", "Kimi KAP exposes only approved, rejected and cancelled approval decisions"); }
-      held.busy = true;
+      if (held.inFlightDecision !== null) { return rejected(requestId, "error", "an approval answer is already in flight"); }
+      const nativeDecision = approvalDecisionValue(decision);
+      if (nativeDecision === null) { return rejected(requestId, "unsupported", "Kimi KAP exposes only approved, rejected and cancelled approval decisions"); }
+      const body = approvalBody(decision, nativeDecision);
+      held.inFlightDecision = nativeDecision;
       try {
         await postInteraction(endpoint, sessionId, held.interaction, body);
-        const unreachableAfterPost = kernel.unreachable();
-        if (unreachableAfterPost !== null) {
-          return rejected(requestId, unreachableAfterPost.code === "runtime_exited" ? "runtime_exited" : "disposed", unreachableAfterPost.reason);
-        }
+        const unreachableAfterPost = await unreachableOutcome(requestId);
+        if (unreachableAfterPost !== null) { return unreachableAfterPost; }
         if (held.cancelled) {
           return rejected(requestId, "already_resolved", "the approval was already answered or withdrawn");
         }
@@ -160,17 +204,15 @@ export function createKapApprovalHandler(
         const response = kernel.respond(requestId, { kind: "answered", native: body }, held.at);
         return { kind: "answered", requestId, seq: response.seq, response };
       } catch (error) {
-        const unreachableAfterFailure = kernel.unreachable();
-        if (unreachableAfterFailure !== null) {
-          return rejected(requestId, unreachableAfterFailure.code === "runtime_exited" ? "runtime_exited" : "disposed", unreachableAfterFailure.reason);
-        }
+        const unreachableAfterFailure = await unreachableOutcome(requestId);
+        if (unreachableAfterFailure !== null) { return unreachableAfterFailure; }
         if (held.cancelled || !pending.has(requestId) || (error instanceof KapApiError && error.code === 40_902)) {
           pending.delete(requestId);
           resolved.add(requestId);
           pendingToApp.delete(requestId);
           return rejected(requestId, "already_resolved", "the approval was already answered or withdrawn");
         }
-        held.busy = false;
+        held.inFlightDecision = null;
         return rejected(requestId, "error", error instanceof Error ? error.message : String(error));
       }
     },

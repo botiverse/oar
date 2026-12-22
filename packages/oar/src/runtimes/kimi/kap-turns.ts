@@ -191,7 +191,11 @@ export function projectInteractionEvent(
   }
   if (status === "ended") {
     const outcome = asString(rawFrame.outcome);
-    if ((outcome === "cancelled" || outcome === "canceled") && options.pendingToAppInteractions?.has(interactionId) === true) {
+    if (
+      (outcome === "cancelled" || outcome === "canceled") &&
+      options.pendingToAppInteractions?.has(interactionId) === true &&
+      options.isHostCancellingInteraction?.(interactionId) !== true
+    ) {
       events.push({ kind: "app_request_cancelled", requestId: interactionId });
     }
     return { endedInteractionId: interactionId, ...(outcome === undefined ? {} : { endedInteractionOutcome: outcome }) };

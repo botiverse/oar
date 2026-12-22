@@ -64,6 +64,12 @@ function emitTurnCompletion({ wsHub, turnId, promptId, texts }) {
       type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "pending", tool_call_id: "call-1",
       request: { tool_name: "Bash", action: "Running: echo ok", tool_input_display: { kind: "command", command: "echo ok", cwd: process.cwd(), description: "Create marker" } },
     });
+    if (texts.includes("INTERACT_EXTERNAL_CANCEL")) {
+      setTimeout(() => {
+        wsHub.broadcast({ type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "ended", outcome: "cancelled" });
+      }, 15);
+      return;
+    }
     if (texts.includes("INTERACT_TURN_END")) {
       const now = new Date().toISOString();
       setTimeout(() => {
@@ -148,6 +154,16 @@ function handleCompact(wsHub, res) {
 function handleInteraction(ctx, res) {
   if ((ctx.body.kind === "approval" && !["approved", "rejected", "cancelled"].includes(ctx.body.decision)) || (ctx.body.kind !== "approval" && ctx.body.kind !== "question")) {
     sendErr(res, 40_001, "Unsupported KAP approval decision");
+    return;
+  }
+  if (scenario === "interaction_external_cancel_inflight" && ctx.body.kind === "approval") {
+    ctx.wsHub.broadcast({ type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "ended", outcome: "cancelled" });
+    setTimeout(() => { sendErr(res, 40_902, "Interaction already resolved"); }, 20);
+    return;
+  }
+  if (scenario === "interaction_drop_ws_inflight" && ctx.body.kind === "approval") {
+    ctx.wsHub.closeAll();
+    setTimeout(() => { res.destroy(); }, 20);
     return;
   }
   if (ctx.body.kind === "approval") {
