@@ -118,6 +118,16 @@ function handleProfile(ctx, res) {
     : { status: "idle", model: next.model, thinking: next.thinking, permission_mode: next.permission_mode };
   const send = () => {
     sendOk(res, scenario === "profile_no_agent" ? { session: { id: sid, cwd: current.cwd } } : { session: { id: sid, cwd: current.cwd }, agent });
+    if (scenario === "profile_no_push") { return; }
+    if (scenario === "profile_intermediate") {
+      setTimeout(() => {
+        ctx.wsHub.broadcast({ type: "agent", session_id: sid, agent_id: "main", event_created_at: new Date().toISOString(), ...agent, thinking: "on" });
+      }, 5);
+      setTimeout(() => {
+        ctx.wsHub.broadcast({ type: "agent", session_id: sid, agent_id: "main", event_created_at: new Date().toISOString(), ...agent });
+      }, 15);
+      return;
+    }
     setTimeout(() => {
       ctx.wsHub.broadcast({ type: "agent", session_id: sid, agent_id: "main", event_created_at: new Date().toISOString(), ...agent });
     }, 5);

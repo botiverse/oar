@@ -78,15 +78,6 @@ export async function openKimiKapSession(
   const compactionBusyRef: { fn: () => boolean } = { fn: alwaysFalse };
   const runtimeState = createRuntimeState(opened, activeKernel, taskAgentById, (): boolean => compactionBusyRef.fn());
   state = runtimeState;
-  runtimeState.recordAgentSnapshot = (agent): void => {
-    processWsFrame(projection, runtimeState, pendingToApp, {
-      type: "agent",
-      session_id: opened.sessionId,
-      agent_id: "main",
-      event_created_at: new Date().toISOString(),
-      ...agent,
-    }, kapApprovals);
-  };
   openedChild = opened.child;
 
   try {

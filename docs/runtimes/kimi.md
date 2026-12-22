@@ -615,9 +615,10 @@ refuses `configure` while a turn or held input is pending (`effort: null` is
 refused `unsupported`; adapter-held `queue` inputs submitted during
 `configure` drain once it settles). KAP sends `POST /sessions/{id}/profile`
 with `agent_config.model` and/or `agent_config.thinking`, records the HTTP
-`data.agent` readback as an `agent` frame, and waits for a matching WebSocket
-`agent` frame when the response omits it. A mismatched readback rejects the
-control. `effort: null` remains unsupported on both transports
+`data.agent` readback validates the selection, while only the real WebSocket
+`agent` frame enters the record stream. OAR waits for a matching WebSocket
+frame after a change, including when the response omits it. A mismatched
+readback rejects the control. `effort: null` remains unsupported on both transports
 ([contract](../spec/configure.md#kimi-acp-mapping),
 [unit](../../tests/acp/acp-kimi-configure.test.ts),
 [vendor](../../sea-trial/vendor/kimi-configure.vendor.test.ts),

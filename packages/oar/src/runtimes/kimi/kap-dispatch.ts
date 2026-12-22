@@ -100,9 +100,6 @@ export function processWsFrame(
   approvals?: KapApprovalHandler,
 ): void {
   trackTaskAgents(state.taskAgentById, rawFrame);
-  if (rawFrame.type === "agent" && (rawFrame.agent_id === undefined || rawFrame.agent_id === "main")) {
-    observeKapAgentSnapshot(state, rawFrame);
-  }
   const projected = projectKapFrame(projection, rawFrame, {
     manualCompactionActive: state.compactionBusy(),
     pendingToAppInteractions: pendingToApp,
@@ -169,5 +166,8 @@ export function processWsFrame(
   }
   if (projected.skipFrame !== true) {
     state.kernel.frame(body, projected.at);
+    if (rawFrame.type === "agent" && (rawFrame.agent_id === undefined || rawFrame.agent_id === "main")) {
+      observeKapAgentSnapshot(state, rawFrame);
+    }
   }
 }

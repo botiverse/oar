@@ -86,10 +86,11 @@ Evidence: [Kimi runtime page](../runtimes/kimi.md#models-instructions-and-contex
 `Session.configure` is present on Kimi KAP sessions when the KAP transport is
 selected (`>= 2.7.2-botiverse.1` or `>= 2.7.3`). A model or effort change sends
 `POST /sessions/{id}/profile` with `agent_config.model` and/or
-`agent_config.thinking`. KAP's `data.agent` readback is recorded as an `agent`
-frame, and OAR waits for a matching `agent` WebSocket readback when the HTTP
-response omits it. A response that reports a different model or thinking level
-is rejected as `runtime_refused`.
+`agent_config.thinking`. KAP's `data.agent` readback validates the requested
+state, while only the real `agent` WebSocket frame enters the record stream.
+OAR waits for a matching WebSocket readback after a change, including when the
+HTTP response omits it. A response that reports a different model or thinking
+level is rejected as `runtime_refused`.
 
 KAP does not expose a verified effort-clearing value, so `effort: null` is
 rejected as `unsupported`. Blank values and NUL characters are rejected before

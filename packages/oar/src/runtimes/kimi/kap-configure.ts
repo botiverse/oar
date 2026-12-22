@@ -4,6 +4,8 @@ import { classifyKapControlFailure, isNotFoundKapError } from "./kap-errors.js";
 import { KapApiError, kapRequest } from "./kap-protocol.js";
 import type { KapRuntimeState } from "./kap-controls.js";
 
+const WS_CLOSED_REJECTION: ResponseBody = { kind: "rejected", code: "runtime_exited", reason: "Kimi KAP WebSocket is closed" };
+
 export interface KapAgentWaiter {
   readonly afterEpoch: number;
   readonly matches: (agent: JsonRecord) => boolean;
@@ -82,6 +84,10 @@ function refusalFor(error: unknown): ResponseBody {
   return { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
 }
 
+function unavailableOr(state: KapRuntimeState, fallback: ResponseBody): ResponseBody {
+  return state.kernel.unreachable() ?? (state.socket.closed() ? WS_CLOSED_REJECTION : fallback);
+}
+
 function validate(configuration: SessionConfiguration): ResponseBody | null {
   if (configuration.model === undefined && configuration.effort === undefined) {
     return { kind: "rejected", code: "unsupported", reason: "configure needs model or effort" };
@@ -113,7 +119,7 @@ export function createKapConfigure(
     const blocked = state.kernel.unreachable();
     const validation = validate(configuration);
     const busy = blocked === null && validation === null && (isBusy() || state.held.length > 0);
-    const claimed = blocked === null && validation === null && !busy;
+    const claimed = blocked === null && validation === null && !busy && !state.socket.closed();
     const epochBefore = state.agentSnapshotEpoch;
     if (claimed) { state.configureBusy = true; }
     const issued = state.kernel.request("toRuntime", { kind: "configure", configuration });
@@ -122,6 +128,10 @@ export function createKapConfigure(
     }
     if (validation !== null) {
       return { request: issued, response: state.kernel.respond(issued.id, validation) };
+    }
+    if (state.socket.closed()) {
+      if (claimed) { state.configureBusy = false; drain(); }
+      return { request: issued, response: state.kernel.respond(issued.id, WS_CLOSED_REJECTION) };
     }
     if (busy) {
       return { request: issued, response: state.kernel.respond(issued.id, { kind: "rejected", code: "busy", reason: "Kimi KAP configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }) };
@@ -132,6 +142,7 @@ export function createKapConfigure(
       drain();
       return { request: issued, response: state.kernel.respond(issued.id, unreachableAfterRequest) };
     }
+    const alreadyMatchesCurrent = state.agentSnapshot !== null && kapAgentMatches(state.agentSnapshot, configuration);
     const agentConfig = {
       ...(configuration.model === undefined ? {} : { model: configuration.model }),
       ...(configuration.effort === undefined ? {} : { thinking: configuration.effort }),
@@ -145,11 +156,10 @@ export function createKapConfigure(
       );
       const responseAgent = asRecord(data.agent);
       if (responseAgent !== null) {
-        state.recordAgentSnapshot?.(responseAgent);
         if (kapAgentHasRequestedFields(responseAgent, configuration) && !kapAgentMatches(responseAgent, configuration)) {
           return { request: issued, response: state.kernel.respond(issued.id, { kind: "rejected", code: "runtime_refused", reason: mismatchReason(responseAgent), native: data }) };
         }
-        if (kapAgentMatches(responseAgent, configuration)) {
+        if (alreadyMatchesCurrent && kapAgentMatches(responseAgent, configuration)) {
           return { request: issued, response: state.kernel.respond(issued.id, { kind: "accepted", native: data }) };
         }
       }
@@ -157,7 +167,7 @@ export function createKapConfigure(
       return { request: issued, response: state.kernel.respond(issued.id, { kind: "accepted", native: data }) };
     } catch (error) {
       const unreachable = state.kernel.unreachable();
-      return { request: issued, response: state.kernel.respond(issued.id, unreachable ?? refusalFor(error)) };
+      return { request: issued, response: state.kernel.respond(issued.id, unreachable ?? unavailableOr(state, refusalFor(error))) };
     } finally {
       state.configureBusy = false;
       drain();

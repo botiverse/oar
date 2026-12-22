@@ -53,7 +53,6 @@ export interface KapRuntimeState {
   agentSnapshot: JsonRecord | null;
   agentSnapshotEpoch: number;
   readonly agentWaiters: Set<KapAgentWaiter>;
-  recordAgentSnapshot?: (agent: JsonRecord) => void;
 }
 
 export function isKapTurnBusy(state: KapRuntimeState): boolean {
