@@ -1211,7 +1211,7 @@ app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processe
 ([output token limit](#output-token-limit)),
 `nativePermissions: "inherit"` by core runtimes other than Codex and Muse Code and by community adapters other than fx and oi
 ([native permissions](#native-permissions)),
-`approvals: "host" | "decline"` everywhere except CodeBuddy, Muse Code, Codex, Grok, Kimi, Claude `>= 2.1.274` and Qwen `>= 0.26.0`
+`approvals: "host" | "decline"` everywhere except CodeBuddy, Muse Code, Codex, Grok, Kimi, Claude `>= 2.1.274`, Qwen `>= 0.26.0` and Qoder
 ([host approvals](#host-approvals)),
 `resumeCwdPageTimeoutMs` by core runtimes other than Antigravity, Devin, OpenCode and non-KAP Kimi (`< 2.7.3` excluding `2.7.2-botiverse.*`, or unreported version) and by community adapters other than Bub, MiniMax Code, Mistral Vibe and oi
 ([ACP opening observations](#acp-opening-observations)),
