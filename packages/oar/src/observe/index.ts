@@ -42,6 +42,8 @@ export { initialConversation, reduceConversation } from "./conversation.js";
 export type { ConversationState, ConversationInput, ConversationUpdate, InputAttempt, InputDisposition } from "./conversation.js";
 
 export { initialSessionView, reduceSessionView } from "./session-view.js";
+export { validateContinuationHandoff } from "./continuation.js";
+export type { ContinuationValidation, ContinuationValidationContext } from "../contracts/continuation.js";
 export type {
   SessionView,
   ViewMessage,
