@@ -2,7 +2,9 @@
 //! callers, so notifications in the same OS read keep their wire positions.
 use super::{
     host_requests::{ApprovalReply, Approvals, Route},
-    identifier, text,
+    identifier,
+    questions::Question,
+    text,
 };
 use crate::{
     process::{DiagnosticTail, Launch, Message, Process},
@@ -81,7 +83,7 @@ pub struct WireOptions {
     pub stream_session: Option<String>,
     pub filter: Option<Filter>,
     pub reply: Callback,
-    pub question: Option<Callback>,
+    pub host_questions: bool,
     pub host_approvals: bool,
     pub sync_exit: bool,
     pub notice: Option<Hook>,
@@ -97,7 +99,7 @@ impl WireOptions {
             stream_session: None,
             filter: None,
             reply: Arc::new(|_, _| None),
-            question: None,
+            host_questions: false,
             host_approvals: false,
             sync_exit: false,
             notice: None,
@@ -191,7 +193,6 @@ pub struct Wire {
     // Closing admission and taking all outstanding calls must be atomic.
     pending: Mutex<Option<HashMap<String, Pending>>>,
     sink: Sink,
-    questions: Mutex<HashMap<String, (Value, Value)>>,
     secret_outputs: Mutex<super::questions::SecretOutputs>,
     finished: watch::Receiver<bool>,
     redactor: Redactor,
@@ -209,7 +210,6 @@ impl Wire {
             stopping: AtomicBool::new(false),
             pending: Mutex::new(Some(HashMap::new())),
             sink,
-            questions: Default::default(),
             secret_outputs: Mutex::default(),
             finished,
             redactor: launch.redactor,
@@ -304,7 +304,23 @@ impl Wire {
         at: RecordAt,
     ) {
         self.sink
-            .publish(Ingress::Request(id.into(), ty.into(), native, at))
+            .publish(Ingress::Request(id.into(), ty.into(), native, at, None))
+    }
+    pub(super) fn app_question(
+        &self,
+        id: String,
+        ty: String,
+        native: Value,
+        at: RecordAt,
+        question: Question,
+    ) {
+        self.sink.publish(Ingress::Request(
+            id,
+            ty,
+            native,
+            at,
+            Some(Box::new(question)),
+        ))
     }
     pub fn app_answer(&self, id: impl Into<String>, native: Value) {
         self.app_answer_at(id, native, RecordAt::default());
@@ -677,11 +693,6 @@ impl Wire {
                 self.stop();
                 return;
             }
-            if ty == "control_cancel_request" {
-                self.questions
-                    .lock()
-                    .remove(&identifier(&msg["request_id"]));
-            }
             if ty == "control_response" {
                 let r = &msg["response"];
                 let id = identifier(&r["request_id"]);
@@ -745,20 +756,13 @@ impl Wire {
             if method == "rawResponseItem/completed" && codec == Codec::Codex {
                 self.secret_outputs.lock().scrub(&mut params)
             }
-            let cancelled_request = if method == "serverRequest/resolved"
-                && (params["requestId"].is_string() || params["requestId"].is_number())
-            {
-                let id = identifier(&params["requestId"]);
-                self.questions.lock().remove(&id).map(|_| id)
-            } else {
-                None
-            };
             if let Some(hook) = &self.options.notice {
                 hook(&method, &params)
             }
-            let mut p = Packet::new(method, if codec == Codec::Droid { msg } else { params });
-            p.cancelled_request = cancelled_request;
-            self.notification(p);
+            self.notification(Packet::new(
+                method,
+                if codec == Codec::Droid { msg } else { params },
+            ));
             return;
         } else if !msg["id"].is_null()
             && (msg.get("result").is_some() || msg.get("error").is_some())
@@ -812,25 +816,14 @@ impl Wire {
         } else {
             &params
         };
-        let question = self
-            .options
-            .question
-            .as_ref()
-            .and_then(|f| f(&method, data));
-        if let Some(prompt) = question.as_ref() {
-            self.questions
-                .lock()
-                .insert(key.clone(), (id.clone(), prompt.clone()));
-        }
-        self.sink.publish(Ingress::Request(
-            key.clone(),
-            method.clone(),
-            params.clone(),
-            at.clone(),
-        ));
-        if question.is_some() {
+        if self.options.host_questions
+            && let Some(prompt) = super::user_question_of(&method, data)
+        {
+            let question = Question::new(id, prompt, data);
+            self.app_question(key, method, params, at, question);
             return;
         }
+        self.app_request_at(&key, &method, params.clone(), at.clone());
         let reply = (self.options.reply)(&method, data);
         if reply.is_none()
             && let Some(callback) = &self.options.asynchronous
@@ -975,20 +968,49 @@ impl Wire {
             AnswerApprovalOutcome::rejected(id, Code::Error, "approval write interrupted")
         })
     }
-    pub async fn answer(&self, id: &str, answer: UserQuestionAnswer) -> Result<Value> {
-        let (native_id, prompt) = self
-            .questions
-            .lock()
-            .remove(id)
-            .ok_or_else(|| Error::invalid("unknown or cancelled question"))?;
+    pub(super) async fn answer_question(
+        &self,
+        kernel: &SessionKernel,
+        id: &str,
+        answer: UserQuestionAnswer,
+    ) -> AnswerQuestionOutcome {
+        if self.process.exited() || self.stopping.load(Ordering::Acquire) {
+            return AnswerQuestionOutcome::rejected(id, "runtime_exited", "runtime exited");
+        }
+        let (question, writing) = match self.sink.claim_question(id) {
+            Ok(held) => held,
+            Err(outcome) => return outcome,
+        };
+        let result = self
+            .send_answer(kernel, &question, answer)
+            .await
+            .and_then(|native| writing.commit(native, question.at.clone()));
+        AnswerQuestionOutcome::from_write(kernel, id, result)
+    }
+
+    async fn send_answer(
+        &self,
+        kernel: &SessionKernel,
+        question: &Question,
+        answer: UserQuestionAnswer,
+    ) -> Result<Value> {
+        if self.options.codec == Codec::Rpc {
+            return super::muse::send_answer(
+                self,
+                kernel.id(),
+                &question.native_id,
+                &question.prompt,
+                answer,
+            )
+            .await;
+        }
         if self.options.codec == Codec::Codex {
-            self.secret_outputs.lock().remember(&prompt, &answer)
+            self.secret_outputs.lock().remember(question, &answer)
         }
         let (wire, recorded) =
-            super::questions::reply(self.options.codec, &prompt, &answer, &self.redactor);
-        self.write_reply(native_id.clone(), wire).await?;
-        self.sink.answered(id);
-        Ok(self.recorded_reply(native_id, recorded))
+            super::questions::reply(self.options.codec, question, &answer, &self.redactor);
+        self.write_reply(question.native_id.clone(), wire).await?;
+        Ok(self.recorded_reply(question.native_id.clone(), recorded))
     }
     pub async fn exited(&self) {
         let mut finished = self.finished.clone();

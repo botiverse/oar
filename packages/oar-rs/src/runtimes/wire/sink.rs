@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 
 pub(super) enum Ingress {
     Packet(Packet, Option<Vec<EventBody>>),
-    Request(String, String, Value, RecordAt),
+    Request(String, String, Value, RecordAt, Option<Box<Question>>),
     Answer(String, Value, RecordAt),
     Cancelled(FrameBody, RecordAt),
     OutputClosed,
@@ -30,6 +30,9 @@ struct State {
     pending: VecDeque<Ingress>,
     writing: usize,
     approvals: Option<Box<Approvals>>,
+    // Entries are created on publication. None means answered, in flight or
+    // withdrawn, as distinct from an ID that has never been a question.
+    questions: HashMap<String, Option<Arc<Question>>>,
     // Stream-json has no thread ID on control callbacks. Keep the projected
     // path until the matching answer or withdrawal, including pre-bind frames.
     stream_requests: Option<HashMap<String, StreamRequest>>,
@@ -37,12 +40,17 @@ struct State {
 
 pub(super) struct Sink(Mutex<State>);
 
+enum Rollback {
+    Approval(host_requests::Pending),
+    Question(Arc<Question>),
+}
+
 pub(super) struct Writing<'a> {
     sink: &'a Sink,
     kernel: SessionKernel,
     id: &'a str,
     path: Option<Vec<String>>,
-    rollback: Option<host_requests::Pending>,
+    rollback: Option<Rollback>,
 }
 impl Writing<'_> {
     pub(super) fn commit(mut self, native: Value, mut at: RecordAt) -> Result<RecordRef> {
@@ -65,8 +73,14 @@ impl Writing<'_> {
 impl Drop for Writing<'_> {
     fn drop(&mut self) {
         let mut state = self.sink.0.lock();
-        if let Some(request) = self.rollback.take() {
-            state.approvals.as_mut().unwrap().restore(self.id, request);
+        match self.rollback.take() {
+            Some(Rollback::Approval(request)) => {
+                state.approvals.as_mut().unwrap().restore(self.id, request)
+            }
+            Some(Rollback::Question(request)) => {
+                state.questions.insert(self.id.into(), Some(request));
+            }
+            None => {}
         }
         if let Some(path) = self.path.take() {
             state
@@ -170,7 +184,7 @@ impl Sink {
                 kernel.frame_at(frame, p.at.clone());
                 projector.after(kernel, &p);
             }
-            Ingress::Request(id, ty, native, mut at) => {
+            Ingress::Request(id, ty, native, mut at, question) => {
                 if let Some(approvals) = &mut state.approvals {
                     approvals.publish(&id);
                 }
@@ -180,6 +194,15 @@ impl Sink {
                     .and_then(|requests| requests.get(&id))
                 {
                     at.agent_path.clone_from(path);
+                }
+                if let Some(mut question) = question {
+                    question.at = RecordAt {
+                        received_at: None,
+                        ..at.clone()
+                    };
+                    state
+                        .questions
+                        .insert(id.clone(), Some(Arc::from(question)));
                 }
                 drop(state);
                 projector.on_request(&at);
@@ -212,6 +235,7 @@ impl Sink {
             }
             Ingress::Exit(exit) => {
                 state.exited = true;
+                state.questions.clear();
                 let cancelled = state.cancel_all();
                 drop(state);
                 for (frame, at) in cancelled {
@@ -247,7 +271,7 @@ impl Sink {
         }
         state
             .pending
-            .push_back(Ingress::Request(key, method, params, at));
+            .push_back(Ingress::Request(key, method, params, at, None));
         self.drain(state);
         true
     }
@@ -305,20 +329,55 @@ impl Sink {
         };
         let (reply, request) = approvals.claim(id, decision)?;
         let kernel = k.clone();
+        Ok((
+            reply,
+            self.writing(&mut state, kernel, id, Rollback::Approval(request)),
+        ))
+    }
+
+    pub(super) fn claim_question<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> std::result::Result<(Arc<Question>, Writing<'a>), AnswerQuestionOutcome> {
+        let mut state = self.0.lock();
+        let reject = |code, reason: &str| AnswerQuestionOutcome::rejected(id, code, reason);
+        if state.exited || state.output_closed {
+            return Err(reject("runtime_exited", "runtime exited"));
+        }
+        let Some(slot) = state.questions.get_mut(id) else {
+            return Err(reject(
+                "unknown_request",
+                "no question with this request id",
+            ));
+        };
+        let Some(request) = slot.take() else {
+            return Err(reject(
+                "already_resolved",
+                "question already answered or withdrawn",
+            ));
+        };
+        let kernel = state.kernel.clone().expect("published question");
+        let writing = self.writing(&mut state, kernel, id, Rollback::Question(request.clone()));
+        Ok((request, writing))
+    }
+
+    fn writing<'a>(
+        &'a self,
+        state: &mut State,
+        kernel: SessionKernel,
+        id: &'a str,
+        rollback: Rollback,
+    ) -> Writing<'a> {
         // A fast child can resolve the call or end the turn in the same
         // scheduler tick as the write. Hold those frames until its outcome.
         state.writing += 1;
-        let path = state.take_path(id);
-        Ok((
-            reply,
-            Writing {
-                sink: self,
-                kernel,
-                id,
-                path,
-                rollback: Some(request),
-            },
-        ))
+        Writing {
+            sink: self,
+            kernel,
+            id,
+            path: state.take_path(id),
+            rollback: Some(rollback),
+        }
     }
 }
 
@@ -339,6 +398,33 @@ impl State {
         p: &Packet,
         events: &mut Vec<EventBody>,
     ) -> Vec<(FrameBody, RecordAt)> {
+        // Withdrawal and claiming use the same lock, even if projection
+        // ran concurrently with the host. A successful write owns its ID.
+        let withdrawn = match p.method.as_str() {
+            "serverRequest/resolved"
+                if p.native["requestId"].is_string() || p.native["requestId"].is_number() =>
+            {
+                Some(identifier(&p.native["requestId"]))
+            }
+            "userInput/settled" if p.at.session_id.as_deref().is_none_or(|id| id == root) => {
+                self.questions.iter().find_map(|(id, slot)| {
+                    (slot.as_ref()?.native_id == p.native["userInputId"]).then(|| id.clone())
+                })
+            }
+            _ => None,
+        };
+        if let Some(id) = withdrawn
+            && self.questions.get_mut(&id).and_then(Option::take).is_some()
+        {
+            events.push(EventBody::AppRequestCancelled { request_id: id });
+        }
+        for event in events.iter() {
+            if let EventBody::AppRequestCancelled { request_id } = event
+                && let Some(slot) = self.questions.get_mut(request_id)
+            {
+                *slot = None;
+            }
+        }
         let cancelled = self
             .approvals
             .as_mut()
@@ -401,23 +487,29 @@ mod tests {
                 ]
             }
         }
-        for sent in [true, false] {
+        for (question, sent) in [(false, true), (false, false), (true, true), (true, false)] {
             let mut opts = WireOptions::new(Codec::Stream);
             opts.host_approvals = true;
+            opts.host_questions = true;
             let wire = Wire::open(Launch::new("/bin/cat"), opts).unwrap();
             let k = SessionKernel::new("s");
             let (entered, start) = mpsc::channel();
             let (resume, wait) = mpsc::channel();
             wire.bind(k.clone(), Boundary(entered, wait));
+            let tool = if question { "AskUserQuestion" } else { "Read" };
             wire.receive(json!({"type":"control_request","request_id":"a","request":{
-                "subtype":"can_use_tool","tool_name":"Read","input":{}
+                "subtype":"can_use_tool","tool_name":tool,"input":{"questions":[{"question":"Continue?"}]}
             }}))
             .await;
             let mut rx = k.raw_events(None).unwrap();
-            let (reply, writing) = std::thread::scope(|scope| {
+            let writing = std::thread::scope(|scope| {
                 let reader = scope.spawn(|| wire.frame(Packet::new("end", Value::Null)));
                 start.recv_timeout(Duration::from_secs(3)).unwrap();
-                let held = wire.sink.claim("a", ApprovalDecision::AllowOnce).unwrap();
+                let held = if question {
+                    wire.sink.claim_question("a").unwrap().1
+                } else {
+                    wire.sink.claim("a", ApprovalDecision::AllowOnce).unwrap().1
+                };
                 resume.send(()).unwrap();
                 reader.join().unwrap();
                 held
@@ -428,7 +520,7 @@ mod tests {
             }));
             assert!(rx.try_recv().is_err());
             if sent {
-                let record = writing.commit(reply.body, reply.at).unwrap();
+                let record = writing.commit(json!({}), RecordAt::default()).unwrap();
                 assert_eq!(record.agent_path, ["child"]);
                 assert_eq!(rx.try_recv().unwrap().seq, record.seq);
             } else {

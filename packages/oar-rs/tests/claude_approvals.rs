@@ -333,7 +333,7 @@ async fn decline_is_automatic_and_questions_are_a_separate_channel() {
             assert!(matches!(
                 s.answer_question("tool", UserQuestionAnswer::Declined { reason: None })
                     .await,
-                AnswerQuestionOutcome::Rejected { .. }
+                AnswerQuestionOutcome::Rejected { code, .. } if code == "unknown_request"
             ));
             assert!(matches!(
                 s.answer_approval("tool", option("deny")).await,

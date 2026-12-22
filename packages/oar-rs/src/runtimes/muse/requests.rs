@@ -174,14 +174,17 @@ pub(super) fn options(live: Arc<Mutex<Live>>, o: &SessionOptions) -> WireOptions
         if !live.lock().seen.insert(uid.clone()) {
             return None;
         }
-        let question = user_question_of(&p.method, data).filter(|_| host);
-        if let Some(q) = &question {
-            live.lock()
-                .pending
-                .insert(id.clone(), (uid.clone(), q.clone()));
-        }
-        w.app_request(&id, &p.method, data.clone());
-        if question.is_none() {
+        if let Some(prompt) = user_question_of(&p.method, data).filter(|_| host) {
+            let question = questions::Question::new(uid.into(), prompt, data);
+            w.app_question(
+                id,
+                p.method.clone(),
+                data.clone(),
+                RecordAt::default(),
+                question,
+            );
+        } else {
+            w.app_request(&id, &p.method, data.clone());
             let params =
                 json!({"sessionId":data["sessionId"],"userInputId":uid,"commandId":command()});
             let w = w.clone();
@@ -194,14 +197,14 @@ pub(super) fn options(live: Arc<Mutex<Live>>, o: &SessionOptions) -> WireOptions
     }));
     opts
 }
-pub(super) async fn answer(driver: &Driver, id: &str, answer: UserQuestionAnswer) -> Result<Value> {
-    let (uid, prompt) = driver
-        .live
-        .lock()
-        .pending
-        .remove(id)
-        .ok_or_else(|| Error::invalid("unknown or cancelled Muse question"))?;
-    let mut data = json!({"sessionId":driver.k.id(),"commandId":command(),"userInputId":uid});
+pub(in crate::runtimes) async fn send_answer(
+    wire: &Wire,
+    session: &str,
+    uid: &Value,
+    prompt: &UserQuestionPrompt,
+    answer: UserQuestionAnswer,
+) -> Result<Value> {
+    let mut data = json!({"sessionId":session,"commandId":command(),"userInputId":uid});
     let (method, recorded) = match answer {
         UserQuestionAnswer::Declined { .. } => ("userInput/cancel", json!({"cancelled":true})),
         UserQuestionAnswer::Answered { answers } => {
@@ -231,9 +234,6 @@ pub(super) async fn answer(driver: &Driver, id: &str, answer: UserQuestionAnswer
             ("userInput/answer", json!({"answers":values}))
         }
     };
-    if let Err(e) = driver.wire.begin_call(method, data).await {
-        driver.live.lock().pending.insert(id.into(), (uid, prompt));
-        return Err(e);
-    }
+    wire.begin_call(method, data).await?;
     Ok(recorded)
 }

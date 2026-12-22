@@ -60,9 +60,7 @@ fn options(runtime: &str, o: &SessionOptions, daemon: Option<String>) -> WireOpt
         };
         Some(json!({"subtype":"success","response":response}))
     });
-    if o.user_questions.is_some() {
-        opts.question = Some(Arc::new(questions::question))
-    }
+    opts.host_questions = o.user_questions.is_some();
     opts
 }
 fn qoder_auth(o: &SessionOptions, redactor: &Redactor) -> Result<Value> {
@@ -698,8 +696,13 @@ impl SessionAdapter for Driver {
             _ => Ok(None),
         }
     }
-    async fn answer(&self, id: &str, answer: UserQuestionAnswer) -> Result<Value> {
-        self.session.wire.answer(id, answer).await
+    async fn answer_question(
+        &self,
+        kernel: &SessionKernel,
+        id: &str,
+        answer: UserQuestionAnswer,
+    ) -> AnswerQuestionOutcome {
+        self.session.wire.answer_question(kernel, id, answer).await
     }
     async fn answer_approval(&self, id: &str, decision: ApprovalDecision) -> AnswerApprovalOutcome {
         self.session.wire.answer_approval(id, decision).await

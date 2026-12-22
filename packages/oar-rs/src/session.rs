@@ -121,6 +121,41 @@ pub enum AnswerQuestionOutcome {
     },
 }
 
+impl AnswerQuestionOutcome {
+    pub(crate) fn rejected(id: &str, code: &str, reason: impl Into<String>) -> Self {
+        Self::Rejected {
+            request_id: id.into(),
+            code: code.into(),
+            reason: reason.into(),
+        }
+    }
+
+    pub(crate) fn from_write(k: &SessionKernel, id: &str, result: Result<RecordRef>) -> Self {
+        match result {
+            Ok(response) => Self::Answered {
+                request_id: id.into(),
+                seq: response.seq,
+                response,
+            },
+            Err(error) => {
+                let code = match error {
+                    Error::Rejected {
+                        code: RejectionCode::RuntimeExited,
+                        ..
+                    } => "runtime_exited",
+                    Error::Rejected {
+                        code: RejectionCode::Disposed | RejectionCode::SessionReleased,
+                        ..
+                    } => "disposed",
+                    Error::UnsupportedOption { .. } => "unsupported",
+                    _ => "error",
+                };
+                Self::rejected(id, code, k.redactor().text(&error.to_string()))
+            }
+        }
+    }
+}
+
 /// A driver only handles native operations. The session owns control records,
 /// cursor replay, held queues, admission checks and the observation folds.
 /// A driver may publish frames before the dispatch future resolves.
@@ -194,6 +229,37 @@ pub trait SessionAdapter: std::any::Any + Send + Sync + 'static {
             "user questions are unavailable",
         ))
     }
+    /// Adapters that serialize writes with incoming frames can commit the
+    /// response before releasing those frames. Existing adapters can keep
+    /// implementing only `answer` and use the session log for admission.
+    async fn answer_question(
+        &self,
+        kernel: &SessionKernel,
+        id: &str,
+        answer: UserQuestionAnswer,
+    ) -> AnswerQuestionOutcome {
+        let mut resolved = false;
+        for record in kernel.records().into_iter().rev() {
+            if matches!(&record.record, Record::Request { direction: RequestDirection::ToApp, id: key, .. } if key == id)
+            {
+                if resolved {
+                    return AnswerQuestionOutcome::rejected(
+                        id,
+                        "already_resolved",
+                        "question was already resolved",
+                    );
+                }
+                let result = self
+                    .answer(id, answer)
+                    .await
+                    .and_then(|native| kernel.answer_at(id, native, RecordAt::at(&record)));
+                return AnswerQuestionOutcome::from_write(kernel, id, result);
+            }
+            resolved |= record.response().is_some() && record.request_id() == Some(id)
+                || record.events().iter().any(|e| matches!(e, EventBody::AppRequestCancelled { request_id } if request_id == id));
+        }
+        AnswerQuestionOutcome::rejected(id, "unknown_request", "question is unknown")
+    }
 }
 struct QueuedInput {
     seq: i64,
@@ -215,7 +281,7 @@ struct Inner {
     queue_gate: tokio::sync::Mutex<()>,
     last_turn_end: AtomicI64,
     dispose: Mutex<Option<Completion>>,
-    answered: Mutex<std::collections::HashSet<String>>,
+    answering: Mutex<std::collections::HashSet<String>>,
     watcher: Mutex<Option<Subscription>>,
     shutdown: CancellationToken,
     interrupt: delivery::Interrupts,
@@ -273,7 +339,7 @@ impl Session {
             queue_gate: Default::default(),
             last_turn_end: AtomicI64::new(-1),
             dispose: Mutex::new(None),
-            answered: Mutex::default(),
+            answering: Mutex::default(),
             watcher: Mutex::new(None),
             shutdown: shutdown.clone(),
             interrupt: Default::default(),
@@ -795,62 +861,41 @@ impl Session {
         request_id: &str,
         answer: UserQuestionAnswer,
     ) -> AnswerQuestionOutcome {
-        self.0.kernel.sync_exit().await;
-        let reject = |code: &str, reason: &str| AnswerQuestionOutcome::Rejected {
-            request_id: request_id.into(),
-            code: code.into(),
-            reason: reason.into(),
-        };
+        let reject =
+            |code: &str, reason: &str| AnswerQuestionOutcome::rejected(request_id, code, reason);
         if !self.features().user_questions {
             return reject("unsupported", "user questions require host mode");
+        }
+        self.0.kernel.sync_exit().await;
+        if self.0.shutdown.is_cancelled() {
+            return reject("disposed", "session disposed");
         }
         if let Some(ResponseBody::Rejected { code, reason, .. }) = self.0.kernel.unreachable() {
             return reject(code.as_str(), &reason);
         }
-        let mut pending = None;
-        for r in self.records() {
-            if matches!(&r.record,Record::Request{direction:RequestDirection::ToApp,id,..} if id==request_id)
-            {
-                pending = Some(RecordAt::at(&r))
-            }
-            if (r.response().is_some() && r.request_id() == Some(request_id))
-                || r.events().iter().any(
-                    |e| matches!(e,EventBody::AppRequestCancelled{request_id:id} if id==request_id),
-                )
-            {
-                return reject("already_resolved", "question was already resolved");
-            }
+        if !self.0.answering.lock().insert(request_id.into()) {
+            return reject("already_resolved", "question is being answered");
         }
-        let Some(at) = pending else {
-            return reject("unknown_request", "question is unknown");
-        };
-        if !self.0.answered.lock().insert(request_id.into()) {
-            return reject("already_resolved", "question already answered");
+        // Poll inline for synchronous subscribers. After a partial write,
+        // dropping the caller must not strand a request or truncate a frame.
+        let session = self.clone();
+        let id = request_id.to_owned();
+        let mut write = Box::pin(async move {
+            let result = session
+                .0
+                .driver
+                .answer_question(&session.0.kernel, &id, answer)
+                .await;
+            session.0.answering.lock().remove(&id);
+            result
+        });
+        if let std::task::Poll::Ready(outcome) = futures_util::poll!(&mut write) {
+            return outcome;
         }
-        match self.0.driver.answer(request_id, answer).await {
-            Ok(native) => {
-                let response =
-                    self.0
-                        .kernel
-                        .respond_at(request_id, ResponseBody::Answered { native }, at);
-                AnswerQuestionOutcome::Answered {
-                    request_id: request_id.into(),
-                    seq: response.seq,
-                    response,
-                }
-            }
-            Err(e) => {
-                self.0.answered.lock().remove(request_id);
-                let code = match &e {
-                    Error::Rejected {
-                        code: RejectionCode::RuntimeExited,
-                        ..
-                    } => "runtime_exited",
-                    _ => "error",
-                };
-                reject(code, &self.0.kernel.redactor().text(&e.to_string()))
-            }
-        }
+        tokio::spawn(write).await.unwrap_or_else(|_| {
+            self.0.answering.lock().remove(request_id);
+            reject("error", "question write interrupted")
+        })
     }
     pub async fn dispose(&self) -> Result<()> {
         let mut rx = {

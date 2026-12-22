@@ -435,6 +435,10 @@ async fn questions_and_legacy_requests_cannot_consume_a_v2_approval() {
     assert_eq!(pending(&s).len(), 2);
     rejected(&s, "2", ApprovalDecision::AllowOnce, Code::UnknownRequest).await;
     assert!(matches!(
+        s.answer_question("1", UserQuestionAnswer::Declined { reason: None }).await,
+        AnswerQuestionOutcome::Rejected { code, .. } if code == "unknown_request"
+    ));
+    assert!(matches!(
         s.answer_question("2", UserQuestionAnswer::Declined { reason: None })
             .await,
         AnswerQuestionOutcome::Answered { .. }
@@ -534,6 +538,27 @@ async fn live_observer_can_answer_approvals_and_questions_immediately() {
     assert_eq!(count, 2);
     assert_eq!(peer.replies().len(), 2);
     assert!(pending(&s).is_empty());
+    let records = s.records();
+    let answered = records
+        .iter()
+        .find(|r| {
+            r.request_id() == Some("ask")
+                && matches!(r.response(), Some(ResponseBody::Answered { .. }))
+        })
+        .unwrap();
+    let resolved = records
+        .iter()
+        .find(|r| {
+            matches!(&r.record, Record::Frame { body }
+        if body.ty == "serverRequest/resolved" && body.native["requestId"] == "ask")
+        })
+        .unwrap();
+    assert!(answered.seq < resolved.seq);
+    assert!(!records.iter().any(|r| withdrawn(r, "ask")));
+    assert!(matches!(
+        s.answer_question("ask", UserQuestionAnswer::Declined { reason: None }).await,
+        AnswerQuestionOutcome::Rejected { code, .. } if code == "already_resolved"
+    ));
     s.dispose().await.unwrap();
 }
 

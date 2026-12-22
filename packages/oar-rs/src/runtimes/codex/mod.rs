@@ -69,9 +69,7 @@ async fn connect(
     options.sync_exit = true;
     options.reply = Arc::new(reply);
     options.host_approvals = o.approvals == Some(ApprovalPolicy::Host);
-    if o.user_questions.is_some() {
-        options.question = Some(Arc::new(questions::question))
-    }
+    options.host_questions = o.user_questions.is_some();
     let wire = Wire::open(launch, options)?;
     wire.clone()
         .startup(async move {
@@ -882,8 +880,13 @@ impl SessionAdapter for Driver {
     async fn answer_approval(&self, id: &str, decision: ApprovalDecision) -> AnswerApprovalOutcome {
         self.wire.answer_approval(id, decision).await
     }
-    async fn answer(&self, id: &str, answer: UserQuestionAnswer) -> Result<Value> {
-        self.wire.answer(id, answer).await
+    async fn answer_question(
+        &self,
+        kernel: &SessionKernel,
+        id: &str,
+        answer: UserQuestionAnswer,
+    ) -> AnswerQuestionOutcome {
+        self.wire.answer_question(kernel, id, answer).await
     }
     async fn query(&self, kind: SessionQuery) -> Result<Option<Value>> {
         match kind {

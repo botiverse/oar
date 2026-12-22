@@ -395,17 +395,6 @@ impl Projector for MuseProjection {
                     events.push(E::InputQueued { input_id })
                 }
             }
-            "userInput/settled" if root => {
-                let mut l = self.live.lock();
-                if let Some(id) = l
-                    .pending
-                    .iter()
-                    .find_map(|(rid, (uid, _))| (uid == key(v, "userInputId")).then(|| rid.clone()))
-                {
-                    l.pending.remove(&id);
-                    events.push(E::AppRequestCancelled { request_id: id })
-                }
-            }
             "oar/approval_withdrawn" => {
                 p.at.span_id = None;
                 if let Some(request_id) = p.cancelled_request.take() {

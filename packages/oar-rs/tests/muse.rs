@@ -146,8 +146,24 @@ async fn msp_host_and_approval() {
             },
         )
         .await;
-    assert!(matches!(result, AnswerQuestionOutcome::Answered { .. }));
+    let AnswerQuestionOutcome::Answered { seq, .. } = result else {
+        panic!("{result:?}")
+    };
     timeout(WAIT, s.await_idle()).await.unwrap().unwrap();
+    let records = s.records();
+    let settled = records
+        .iter()
+        .find(|r| matches!(&r.record, Record::Frame {body} if body.ty == "userInput/settled"))
+        .unwrap();
+    assert!(seq < settled.seq);
+    assert!(
+        !records.iter().any(|r| r.events().iter().any(|e| matches!(e,
+        EventBody::AppRequestCancelled { request_id } if request_id == &rid)))
+    );
+    assert!(matches!(
+        s.answer_question(&rid, UserQuestionAnswer::Declined { reason: None }).await,
+        AnswerQuestionOutcome::Rejected { code, .. } if code == "already_resolved"
+    ));
     assert!(
         prompt(&s, "approval")
             .await

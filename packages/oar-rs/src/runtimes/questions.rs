@@ -66,13 +66,29 @@ pub fn user_question_of(ty: &str, body: &Value) -> Option<UserQuestionPrompt> {
     }
     (!questions.is_empty()).then_some(UserQuestionPrompt { questions })
 }
-pub(super) fn question(ty: &str, body: &Value) -> Option<Value> {
-    user_question_of(ty, body)
-        .map(|p| json!({"questions":p.questions,"input":body["input"],"itemId":body["itemId"]}))
+pub(super) struct Question {
+    pub native_id: Value,
+    pub prompt: UserQuestionPrompt,
+    pub input: Value,
+    pub item_id: Option<String>,
+    pub at: RecordAt,
 }
+
+impl Question {
+    pub fn new(native_id: Value, prompt: UserQuestionPrompt, data: &Value) -> Self {
+        Self {
+            native_id,
+            prompt,
+            input: data["input"].clone(),
+            item_id: text(data, "itemId"),
+            at: RecordAt::default(),
+        }
+    }
+}
+
 pub(super) fn reply(
     codec: Codec,
-    prompt: &Value,
+    question: &Question,
     answer: &UserQuestionAnswer,
     redactor: &Redactor,
 ) -> (Value, Value) {
@@ -87,9 +103,11 @@ pub(super) fn reply(
         return (response.clone(), response);
     };
     for (id, given) in answers {
-        let secret = list(&prompt["questions"])
+        let secret = question
+            .prompt
+            .questions
             .iter()
-            .any(|q| q["id"] == *id && q["secret"] == true);
+            .any(|q| q.id == *id && q.secret);
         let mut words = given.selected.clone().unwrap_or_default();
         if secret {
             for word in &words {
@@ -122,7 +140,7 @@ pub(super) fn reply(
         }
     }
     if codec == Codec::Stream {
-        let mut input = prompt["input"].clone();
+        let mut input = question.input.clone();
         input["answers"] = actual;
         let r = json!({"subtype":"success","response":{"behavior":"allow","updatedInput":input}});
         return (r.clone(), r);
@@ -139,20 +157,22 @@ pub(super) fn reply(
 #[derive(Default)]
 pub(super) struct SecretOutputs(std::collections::HashMap<String, HashSet<String>>);
 impl SecretOutputs {
-    pub fn remember(&mut self, prompt: &Value, answer: &UserQuestionAnswer) {
+    pub fn remember(&mut self, question: &Question, answer: &UserQuestionAnswer) {
         if !matches!(answer, UserQuestionAnswer::Answered { .. }) {
             return;
         }
-        let Some(call) = text(prompt, "itemId").filter(|id| !id.is_empty()) else {
+        let Some(call) = question.item_id.as_ref().filter(|id| !id.is_empty()) else {
             return;
         };
-        let ids = list(&prompt["questions"])
+        let ids = question
+            .prompt
+            .questions
             .iter()
-            .filter(|q| q["secret"] == true)
-            .filter_map(|q| text(q, "id"))
+            .filter(|q| q.secret)
+            .map(|q| q.id.clone())
             .collect::<HashSet<_>>();
         if !ids.is_empty() {
-            self.0.insert(call, ids);
+            self.0.insert(call.clone(), ids);
         }
     }
     pub fn scrub(&mut self, p: &mut Value) {

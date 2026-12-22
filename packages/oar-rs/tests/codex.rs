@@ -450,6 +450,10 @@ async fn answers_redact_secret_output_and_report_withdrawn_questions() {
     let s = peer.open(o).await.unwrap();
     assert!(s.prompt("question").await.unwrap().accepted());
     record(&s, |r| r.request_id() == Some("88")).await;
+    assert!(matches!(
+        s.answer_question("77", UserQuestionAnswer::Declined { reason: None }).await,
+        AnswerQuestionOutcome::Rejected { code, .. } if code == "already_resolved"
+    ));
     let answer=serde_json::from_value(json!({"kind":"answered","answers":{"a":{"text":"dummy-secret-\\\"-value"},"b":{"text":"visible"}}})).unwrap();
     assert!(matches!(
         s.answer_question("88", answer).await,

@@ -16,6 +16,7 @@ mod projection;
 mod requests;
 pub use projection::*;
 pub use requests::approval_choice;
+pub(super) use requests::send_answer;
 fn command() -> String {
     uuid::Uuid::now_v7().to_string()
 }
@@ -30,7 +31,6 @@ struct Live {
     root: String,
     approvals: approvals::Approvals,
     fallbacks: HashMap<String, requests::Fallback>,
-    pending: HashMap<String, (String, UserQuestionPrompt)>,
     seen: HashSet<String>,
 }
 impl Live {
@@ -414,8 +414,13 @@ impl SessionAdapter for Driver {
     async fn answer_approval(&self, id: &str, decision: ApprovalDecision) -> AnswerApprovalOutcome {
         approvals::answer(self, id, decision).await
     }
-    async fn answer(&self, id: &str, a: UserQuestionAnswer) -> Result<Value> {
-        requests::answer(self, id, a).await
+    async fn answer_question(
+        &self,
+        kernel: &SessionKernel,
+        id: &str,
+        answer: UserQuestionAnswer,
+    ) -> AnswerQuestionOutcome {
+        self.wire.answer_question(kernel, id, answer).await
     }
     async fn query(&self, q: SessionQuery) -> Result<Option<Value>> {
         if q == SessionQuery::Resources {
