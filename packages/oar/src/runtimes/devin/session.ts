@@ -49,17 +49,22 @@ export const devinFailureOutcome: AcpFailureReader = (error) =>
 /** Native Devin CLI ACP launch arguments. */
 export const devinAcpArgs = (): readonly string[] => ["acp"];
 
-/** Whether the session handshake advertises the `bypass` permission mode. */
-export function supportsDevinBypass(response: JsonRecord): boolean {
+/** Whether the session handshake advertises a named native permission mode. */
+export function supportsDevinMode(response: JsonRecord, modeId: string): boolean {
   const modes = asRecord(response.modes);
   const availableModes = Array.isArray(modes?.availableModes) ? modes.availableModes : [];
-  if (availableModes.map((mode) => asRecord(mode)).some((mode) => mode?.id === "bypass")) {
+  if (availableModes.map((mode) => asRecord(mode)).some((mode) => mode?.id === modeId)) {
     return true;
   }
   const options = Array.isArray(response.configOptions) ? response.configOptions : [];
   const mode = options.map((option) => asRecord(option)).find((option) => option?.id === "mode");
   const values = Array.isArray(mode?.options) ? mode.options : [];
-  return values.map((value) => asRecord(value)).some((option) => option?.value === "bypass");
+  return values.map((value) => asRecord(value)).some((option) => option?.value === modeId);
+}
+
+/** Whether the session handshake advertises the `bypass` permission mode. */
+export function supportsDevinBypass(response: JsonRecord): boolean {
+  return supportsDevinMode(response, "bypass");
 }
 
 export const devinAcpProfile: AcpSessionProfile = {
@@ -87,7 +92,15 @@ export const devinAcpProfile: AcpSessionProfile = {
   projectExtension: devinCompactionEvents,
   openFailure: devinOpenFailure,
   failureOutcome: devinFailureOutcome,
-  configureSession: async ({ request, sessionId, response }) => {
+  configureSession: async ({ request, sessionId, response, options }) => {
+    if (options.approvals !== undefined) {
+      // Explicit approvals use the native non-bypass default, reasserted on resume
+      // so a saved bypass mode cannot suppress session/request_permission.
+      if (supportsDevinMode(response, "accept-edits")) {
+        await request("session/set_mode", { sessionId, modeId: "accept-edits" });
+      }
+      return;
+    }
     if (supportsDevinBypass(response)) {
       await request("session/set_mode", { sessionId, modeId: "bypass" });
     }

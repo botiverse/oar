@@ -1,5 +1,5 @@
 /* oxlint-disable eslint/max-lines, import/no-nodejs-modules, eslint/no-underscore-dangle, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-argument, typescript/no-unsafe-call, typescript/no-unsafe-return -- Standalone ACP wire fixture replaying devin 3000.14.30821 payloads. */
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 if (process.env.FAKE_DEVIN_IGNORE_SIGTERM === "1") {
@@ -344,12 +344,34 @@ function routeCompactionPrompt(req, text) {
   return true;
 }
 
+function askPermission(req) {
+  askClient("session/request_permission", {
+    sessionId: activeSessionId,
+    toolCall: { toolCallId: "permission-call", title: "Approval fixture", kind: "edit", status: "pending" },
+    options: [
+      { optionId: "once", name: "Allow once", kind: "allow_once" },
+      { optionId: "always", name: "Allow always", kind: "allow_always" },
+      { optionId: "reject", name: "Reject", kind: "reject_once" },
+    ],
+  }, (reply) => {
+    const optionId = reply.result?.outcome?.optionId;
+    if (optionId === "once" || optionId === "always") {
+      writeFileSync("approval-marker", "granted");
+    }
+    finishPrompt(req, `permission:${String(optionId ?? "cancelled")}`);
+  });
+}
+
 function handleSessionPrompt(req) {
   if (process.env.FAKE_DEVIN_PROMPT_ERROR !== undefined) {
     refusePrompt(req);
     return;
   }
   const text = String(req.params?.prompt?.find((block) => block?.type === "text")?.text ?? "");
+  if (text === "permission") {
+    askPermission(req);
+    return;
+  }
   if (midTurnPrompt(req, text) || routeTerminalPrompt(req, text) || routeCompactionPrompt(req, text)) {
     return;
   }

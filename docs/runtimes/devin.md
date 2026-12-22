@@ -58,6 +58,26 @@ and the marker file was never written; with it, `command: "echo shell-line-ok
 and the turn reported `shell-line-ok`
 ([test](../../tests/acp/acp-session-devin.test.ts)).
 
+## Approvals
+
+Open without `SessionOptions.approvals` selects the native `bypass` mode
+when the handshake advertises it (previously the only path). Explicit
+`"host"` or `"decline"` instead selects `accept-edits` when advertised —
+the mode `session/new` opens in — and repeats that choice on
+`session/load`, so a saved `bypass` cannot suppress requests. Devin asks
+through ACP `session/request_permission`; `"host"` holds the request until
+`Session.answerApproval` selects an offered option (`allow_once`, `reject`,
+`cancel` or an exact option ID), while `"decline"` selects a unique
+one-time refusal (or ACP `cancelled`) at once and exposes no
+`answerApproval`. `approvalOf("session/request_permission", native)` keeps
+the native tool call and option list.
+
+The [fake ACP fixture](../../tests/fixtures/fake-acp-devin.mjs) covers the
+request, answer and marker behavior ([unit](../../tests/devin/approvals.test.ts)).
+No real Devin permission prompt was captured: the CLI has no local
+provider harness (its model traffic is ConnectRPC, not HTTP), so the native
+request shape outside the ACP fixture remains unverified.
+
 ## Steering
 
 `initialize` advertises
