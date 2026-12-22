@@ -183,7 +183,8 @@ runtime supports rollback ([contract](../spec/configure.md),
 **Shipped for Antigravity ACP:** `Session.configure({ model?, effort? })` uses
 `session/set_config_option` for the model and the native `thought_level` option.
 The adapter requires opening model read-back, checks the target effort menu,
-accepts the full native `configOptions` response before waiting for a push,
+waits for each setter's matching `config_option_update` before proceeding so a
+delayed model notification cannot overwrite a subsequent effort change,
 clears stale effort when a model exposes no thought-level option, and restores
 the prior model and effort after a refused combined change. The idle boundary
 and adapter-held queue preserve ordering across the native process

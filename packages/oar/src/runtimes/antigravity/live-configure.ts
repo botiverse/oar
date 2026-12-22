@@ -23,6 +23,11 @@ function optionValues(option: JsonRecord): string[] {
     : [];
 }
 
+function reportedOptions(response: JsonRecord, confirmed: JsonRecord, configId: string, value: string): JsonRecord {
+  const answered = asRecordList(response.configOptions).find(option => option.id === configId);
+  return answered?.currentValue === value ? response : confirmed;
+}
+
 export function supportsAntigravityLiveConfigure(response: JsonRecord): boolean {
   // Antigravity's live setter is only useful when the opening snapshot proves
   // a model selector and a native model read-back.
@@ -57,9 +62,15 @@ export async function configureAntigravity(context: AcpLiveConfigureContext): Pr
   let modelChanged = false;
   let modelResponse: JsonRecord | undefined;
   let effortResponse: JsonRecord | undefined;
+  const neverAborts = new AbortController().signal;
   const setModel = async (modelId: string): Promise<JsonRecord> => context.confirmOption("model", modelId, async wait => {
     const response = await context.request("session/set_config_option", { sessionId: context.sessionId, configId: "model", value: modelId });
-    return modelOption(response)?.currentValue === modelId ? response : wait(AbortSignal.timeout(30_000));
+    const confirmed = await wait(neverAborts);
+    const reported = reportedOptions(response, confirmed, "model", modelId);
+    if (modelOption(reported)?.currentValue !== modelId) {
+      throw new Error(`Antigravity ACP left model at ${acpReportedModel(reported) ?? "unreported"} although ${modelId} was requested`);
+    }
+    return reported;
   });
   const setEffort = async (effortLevel: string, snapshot: JsonRecord): Promise<JsonRecord> => {
     const option = effortOption(snapshot);
@@ -70,9 +81,15 @@ export async function configureAntigravity(context: AcpLiveConfigureContext): Pr
     if (values.length > 0 && !values.includes(effortLevel)) {
       throw new Error(`Antigravity ACP thought_level does not offer effort ${effortLevel}`);
     }
-    return context.confirmOption(option.id, effortLevel, async wait => {
-      const response = await context.request("session/set_config_option", { sessionId: context.sessionId, configId: option.id, value: effortLevel });
-      return acpReportedEffort(response) === effortLevel ? response : wait(AbortSignal.timeout(30_000));
+    const optionId = option.id;
+    return context.confirmOption(optionId, effortLevel, async wait => {
+      const response = await context.request("session/set_config_option", { sessionId: context.sessionId, configId: optionId, value: effortLevel });
+      const confirmed = await wait(neverAborts);
+      const reported = reportedOptions(response, confirmed, optionId, effortLevel);
+      if (acpReportedEffort(reported) !== effortLevel) {
+        throw new Error(`Antigravity ACP left ${optionId} at ${acpReportedEffort(reported) ?? "unreported"} although ${effortLevel} was requested`);
+      }
+      return reported;
     });
   };
   try {
@@ -86,6 +103,7 @@ export async function configureAntigravity(context: AcpLiveConfigureContext): Pr
     }
     return { kind: "accepted", native: { ...(modelResponse === undefined ? {} : { model: modelResponse }), ...(effortResponse === undefined ? {} : { effort: effortResponse }) } };
   } catch (error) {
+    if (error instanceof AcpError || (error instanceof Error && error.message === "ACP connection closed")) { throw error; }
     let rollbackError: unknown;
     if (modelChanged && previousModel !== null) {
       try {
@@ -94,8 +112,7 @@ export async function configureAntigravity(context: AcpLiveConfigureContext): Pr
       } catch (restoreError) { rollbackError = restoreError; }
     }
     if (rollbackError instanceof AcpError) { throw rollbackError; }
-    if (error instanceof AcpError) { throw error; }
-    if (error instanceof Error && error.message === "ACP connection closed") { throw error; }
+    if (rollbackError instanceof Error && rollbackError.message === "ACP connection closed") { throw rollbackError; }
     const rollback = rollbackError === undefined ? "" : `; rollback failed: ${acpErrorReason(rollbackError)}`;
     return { kind: "rejected", code: "runtime_refused", reason: `${acpErrorReason(error)}${rollback}` };
   }
