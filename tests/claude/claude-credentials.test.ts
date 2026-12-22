@@ -13,6 +13,8 @@ test("Claude declares provider and credential inputs as names, including potenti
     ["CLAUDE_CODE_USE_GATEWAY", "provider_selector", false, "provider", undefined],
     ["CLAUDE_CODE_SKIP_MANTLE_AUTH", "provider_selector", false, "provider", "amazon-bedrock"],
     ["CLOUD_ML_REGION", "region", false, "region", "google-vertex"],
+    ["VERTEX_REGION_CLAUDE_5_6_OPUS", "region", false, "region", "google-vertex"],
+    ["VERTEX_REGION_CLAUDE_5_6_SONNET", "region", false, "region", "google-vertex"],
     ["ANTHROPIC_FEDERATION_RULE_ID", "account_scope", false, "accountScope", "anthropic"],
     ["ANTHROPIC_CUSTOM_MODEL_OPTION", "model_route", false, "model", undefined],
     ["CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR", "credential_source", false, "credentialSource", "anthropic"],
