@@ -369,3 +369,14 @@ test("late :cancel reply after turn.ended does not leak abortRequested into the 
   const texts = await runChainedSteer({ session, fx, events, parentPromptId: randomUUID() });
   expect(texts.indexOf("reply:QUEUED_AFTER_STEER")).toBeGreaterThan(texts.indexOf("reply:STEER_SECOND"));
 });
+
+test("dispose during a delayed no-op KAP configure rejects as disposed instead of accepted", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { env: { FAKE_KIMI_SCENARIO: "profile_delay" } });
+  const pending = session.configure?.({ model: "default-model" });
+  await waitUntil(() => session.records().some((r) => r.kind === "request" && r.body.kind === "configure"), "Timed out waiting for KAP configure request");
+  const disposal = session.dispose();
+  const [result] = await Promise.all([pending, disposal]);
+  expect(result?.response.body.kind).toBe("rejected");
+  expect(["disposed", "runtime_exited"]).toContain(result?.response.body.kind === "rejected" ? result.response.body.code : undefined);
+});

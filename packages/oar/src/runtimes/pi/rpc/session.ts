@@ -37,10 +37,10 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
   let nextOwner: Admission | null = null;
   let dispatching = false;
   let configuring = false;
-  const busy = (): boolean => nativeActive || admissions.size > 0 || configuring;
+  const busy = (): boolean => nativeActive || admissions.size > 0;
   let pump = Promise.resolve();
   let exitSettled: Promise<void> = Promise.resolve();
-  const compaction = piManualCompaction(kernel, () => busy() || dispatching || held.length > 0, async () => {
+  const compaction = piManualCompaction(kernel, () => busy() || configuring || dispatching || held.length > 0, async () => {
     // A rejected transport promise is not a native compaction failure. The
     // process exit below settles the caller after its final stdout is folded.
     const response = await rpc.control.request({ type: "compact" }).catch(() => null);
@@ -86,7 +86,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     }
   };
   function drain(): void {
-    if (dispatching || busy() || compaction.busy() || kernel.unreachable() !== null) { return; }
+    if (dispatching || busy() || configuring || compaction.busy() || kernel.unreachable() !== null) { return; }
     if (held[0]?.accepted !== true) { return; }
     const next = held.shift();
     if (next === undefined) { return; }
@@ -207,7 +207,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     compact: compaction.compact,
     prompt: async (input, inputOptions) => {
       const result = await kernel.control({ kind: "prompt", input, ...inputOptions, admission: "native" }, async (request) => {
-        if (busy() || dispatching || held.length > 0 || compaction.busy()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
+        if (busy() || configuring || dispatching || held.length > 0 || compaction.busy()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
         return withInputImages(capabilities, inputOptions?.images, async (images) => start(request, input, images));
       });
       // A pre-start refusal has no settlement; record it before draining.
@@ -215,17 +215,26 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       return result;
     },
     configure: async (configuration: SessionConfiguration) => {
-      const result = await kernel.control({ kind: "configure", configuration }, async () => {
       const validation = validatePiLiveConfigure(configuration);
-      if (validation !== null) { return validation; }
-      if (busy() || dispatching || held.length > 0 || compaction.busy()) {
-        return { kind: "rejected", code: "busy", reason: "Pi configure requires an idle session without an active turn, queued input, compaction or another configure in progress" };
+      const preBlocked = kernel.unreachable()
+        ?? validation
+        ?? (busy() || configuring || dispatching || held.length > 0 || compaction.busy()
+          ? { kind: "rejected" as const, code: "busy" as const, reason: "Pi configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }
+          : null);
+      if (preBlocked === null) { configuring = true; }
+      const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+      const postBlocked = preBlocked ?? kernel.unreachable();
+      if (postBlocked !== null) {
+        if (preBlocked === null) { configuring = false; }
+        const response = kernel.respond(issued.id, postBlocked);
+        drain();
+        return { request: issued, response };
       }
-      configuring = true;
       const beforeState = currentState;
       let requested: ReturnType<typeof requestedPiThinkingLevel> | undefined;
       let modelChanged = false;
       let effortChanged = false;
+      let decided: ResponseBody = { kind: "rejected", code: "error", reason: "configure did not settle" };
       const availableThinkingLevels = (model: RpcSessionState["model"]): readonly string[] => model === undefined ? [] : getSupportedThinkingLevels(model);
       const readState = async (): Promise<RpcSessionState> => {
         const response = await rpc.control.request({ type: "get_state" });
@@ -267,7 +276,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
           throw new Error(`pi did not apply model ${configuration.model}: the session reports ${effectiveModel ?? "no model"}`);
         }
         if (requested !== undefined && currentState.thinkingLevel !== requested) { throw new Error(`pi runs thinking level ${currentState.thinkingLevel} although ${requested} was requested`); }
-        return { kind: "accepted", native: { model: effectiveModel, effort: currentState.thinkingLevel } };
+        decided = kernel.unreachable() ?? { kind: "accepted", native: { model: effectiveModel, effort: currentState.thinkingLevel } };
       } catch (error) {
         if (modelChanged && beforeState.model !== undefined) {
           try {
@@ -287,14 +296,14 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
           } catch { /* Exit attribution below reports the unreachable state. */ }
         }
         await exitSettled;
-        return kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
+        decided = kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
       } finally {
         configuring = false;
       }
-      });
       // Record the configure response before admitting a held follow-up.
+      const response = kernel.respond(issued.id, kernel.unreachable() ?? decided);
       drain();
-      return result;
+      return { request: issued, response };
     },
     steer: async (input, inputOptions) => kernel.control({ kind: "steer", input, ...inputOptions }, async (request) => {
       if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "Manual compaction is still in progress" }; }

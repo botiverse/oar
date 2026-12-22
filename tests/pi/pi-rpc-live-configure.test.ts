@@ -10,9 +10,10 @@ const mocks = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../../packages/oar/src/runtimes/pi/rpc/open.js", () => ({ openPiRpc: mocks.open }));
 afterEach(() => { vi.restoreAllMocks(); });
 
-async function open(options: { readonly refuseHigh?: boolean } = {}): Promise<{ readonly session: Awaited<ReturnType<ReturnType<typeof createPiRpcSession>>>; readonly emit: (message: Record<string, unknown>) => void; readonly child: ReturnType<typeof fakeLineProcess> }> {
+async function open(options: { readonly refuseHigh?: boolean; readonly deferSetModel?: Promise<void> } = {}): Promise<{ readonly session: Awaited<ReturnType<ReturnType<typeof createPiRpcSession>>>; readonly emit: (message: Record<string, unknown>) => void; readonly child: ReturnType<typeof fakeLineProcess>; readonly commands: RpcCommand[] }> {
   const child = fakeLineProcess();
   let receive: (message: Record<string, unknown>) => void = () => {};
+  const commands: RpcCommand[] = [];
   const fakeModel = (id: string): NonNullable<RpcSessionState["model"]> => ({ provider: "fixture", id, reasoning: true } as unknown as NonNullable<RpcSessionState["model"]>);
   const state: RpcSessionState = {
     sessionId: "pi-rpc-configure", sessionFile: "/tmp/pi-rpc-configure.jsonl",
@@ -27,9 +28,11 @@ async function open(options: { readonly refuseHigh?: boolean } = {}): Promise<{ 
       child, directory: { path: "/fixture", remove() {} }, state,
       control: {
         request: async (command: RpcCommand, issued?: (id: string) => void): Promise<RpcResponse> => {
+          commands.push(command);
           const id = `rpc-config-${String(sequence++)}`; issued?.(id);
           let response: Record<string, unknown>;
           if (command.type === "set_model") {
+            if (options.deferSetModel !== undefined) { await options.deferSetModel; }
             current = { ...current, model: fakeModel(command.modelId) };
             response = { type: "response", command: "set_model", success: true, data: current.model, id };
           } else if (command.type === "set_thinking_level") {
@@ -54,7 +57,7 @@ async function open(options: { readonly refuseHigh?: boolean } = {}): Promise<{ 
     };
   });
   const session = await createPiRpcSession({ execution: "subprocess" })({ kind: "available", via: "bundled" }, { cwd: "/work" });
-  return { session, emit: message => receive(message), child };
+  return { session, emit: message => receive(message), child, commands };
 }
 
 test("Pi RPC configures model and effort from get_state readback", async () => {
@@ -89,4 +92,53 @@ test("Pi RPC rollback refreshes the projection after a native effort refusal", a
   expect(session.effort().value).toBe("medium");
   child.end(0);
   await session.dispose();
+});
+
+test("Pi RPC rejects abort and steer as no_active_turn while configure is in flight", async () => {
+  const gate = Promise.withResolvers<void>();
+  const { session, child, commands } = await open({ deferSetModel: gate.promise });
+  const pending = session.configure?.({ model: "fixture/y" });
+  await expect.poll(() => commands.some(command => command.type === "set_model")).toBe(true);
+  expect(await session.abort()).toMatchObject({ kind: "rejected", code: "no_active_turn" });
+  expect(await session.steer?.("during configure")).toMatchObject({ kind: "rejected", code: "no_active_turn" });
+  expect(commands.some(command => command.type === "abort" || command.type === "steer")).toBe(false);
+  gate.resolve();
+  expect(await pending).toMatchObject({ kind: "accepted" });
+  child.end(0);
+  await session.dispose();
+});
+
+test("Pi RPC reserves configure before synchronous observers and rejects disposed races", async () => {
+  const { session, child } = await open();
+  let observerPrompt: ReturnType<typeof session.prompt> | undefined;
+  session.rawEvents((record) => {
+    if (record.kind === "request" && record.body.kind === "configure" && observerPrompt === undefined) {
+      observerPrompt = session.prompt("overtake");
+    }
+  });
+  expect(await session.configure?.({ model: "fixture/y" })).toMatchObject({ kind: "accepted" });
+  expect(await observerPrompt).toMatchObject({ kind: "rejected", code: "busy" });
+  child.end(0);
+  await session.dispose();
+
+  const { session: disposedInObserver, child: observerChild } = await open();
+  disposedInObserver.rawEvents((record) => {
+    if (record.kind === "request" && record.body.kind === "configure") {
+      observerChild.end(0);
+      void disposedInObserver.dispose();
+    }
+  });
+  expect(await disposedInObserver.configure?.({ model: "fixture/y" })).toMatchObject({ kind: "rejected", code: "disposed" });
+
+  const gate = Promise.withResolvers<void>();
+  const { session: disposedMidFlight, child: midChild, commands } = await open({ deferSetModel: gate.promise });
+  const pending = disposedMidFlight.configure?.({ model: "fixture/y" });
+  await expect.poll(() => commands.some(command => command.type === "set_model")).toBe(true);
+  const disposal = disposedMidFlight.dispose();
+  gate.resolve();
+  midChild.end(0);
+  const settled = await pending;
+  expect(settled?.kind).toBe("rejected");
+  expect(["disposed", "runtime_exited"]).toContain(settled?.kind === "rejected" ? settled.code : undefined);
+  await disposal;
 });

@@ -192,3 +192,17 @@ test("ACP configure rejects busy while abort cancellation observation outlives a
   }
 });
 
+test("ACP configure rejects as disposed when dispose fires inside the config_option_update observer", async () => {
+  const session = await startKimi("kimi-live");
+  const disposals: Promise<void>[] = [];
+  session.rawEvents((record) => {
+    if (record.kind === "frame" && record.body.type === "config_option_update" && disposals.length === 0) {
+      disposals.push(session.dispose());
+    }
+  });
+  const settled = await session.configure?.({ model: "requested-y" });
+  await Promise.all(disposals);
+  expect(settled?.kind).toBe("rejected");
+  expect(["disposed", "runtime_exited"]).toContain(settled?.kind === "rejected" ? settled.code : undefined);
+});
+

@@ -251,14 +251,14 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
         clearTimeout(timer);
         if (settingsWaiter === receive) { settingsWaiter = null; }
         configuring = false;
-        const response = kernel.respond(issued.id, decided);
+        const response = kernel.respond(issued.id, kernel.unreachable() ?? decided);
         ephemeralQueue?.drain();
         return { request: issued, response };
       } catch (error) {
         clearTimeout(timer);
         if (settingsWaiter === receive) { settingsWaiter = null; }
         configuring = false;
-        const response = kernel.respond(issued.id, { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) });
+        const response = kernel.respond(issued.id, kernel.unreachable() ?? { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) });
         ephemeralQueue?.drain();
         return { request: issued, response };
       }

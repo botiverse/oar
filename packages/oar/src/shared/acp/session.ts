@@ -340,7 +340,7 @@ export function finishAcpSession(
         };
         const decided = await runConfigure();
         configuring = false;
-        const response = kernel.respond(openedConfigure.issued.id, decided);
+        const response = kernel.respond(openedConfigure.issued.id, kernel.unreachable() ?? decided);
         turns.drain();
         return { request: openedConfigure.issued, response };
       },

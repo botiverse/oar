@@ -16,6 +16,7 @@ class FakePiSession {
   isStreaming = false;
   readonly setModelOptions: unknown[] = [];
   readonly setThinkingOptions: unknown[] = [];
+  deferSetModel: Promise<void> | undefined;
   private readonly listeners: ((event: unknown) => void)[] = [];
   private finish: (() => void) | undefined;
 
@@ -27,7 +28,9 @@ class FakePiSession {
     const wait = Promise.withResolvers<void>(); this.finish = wait.resolve; await wait.promise;
   }
   async setModel(model: { provider: string; id: string; reasoning: boolean }, options?: { persist?: boolean }): Promise<void> {
-    this.setModelOptions.push(options); this.model = model; this.thinkingLevel = "off";
+    this.setModelOptions.push(options);
+    if (this.deferSetModel !== undefined) { await this.deferSetModel; }
+    this.model = model; this.thinkingLevel = "off";
   }
   setThinkingLevel(level: string, options?: { persist?: boolean }): void { this.setThinkingOptions.push(options); this.thinkingLevel = level; this.emit({ type: "thinking_level_changed", level }); }
   end(): void { this.isStreaming = false; this.emit({ type: "agent_end", messages: [], willRetry: false }); this.emit({ type: "agent_settled", aborted: false }); this.finish?.(); this.finish = undefined; }
@@ -78,4 +81,33 @@ test("Pi SDK validates before busy gating and rolls back a model when effort is 
   expect(await session.configure?.({ model: "fixture/y", effort: "bogus" })).toMatchObject({ kind: "rejected", code: "runtime_refused" });
   expect(session.model().value).toBe("fixture/x");
   await session.dispose();
+});
+
+test("Pi SDK reserves configure before synchronous observers and rejects disposed races", async () => {
+  const { session } = await open();
+  const observerPrompts: ReturnType<typeof session.prompt>[] = [];
+  session.rawEvents((record) => {
+    if (record.kind === "request" && record.body.kind === "configure" && observerPrompts.length === 0) {
+      observerPrompts.push(session.prompt("overtake"));
+    }
+  });
+  expect(await session.configure?.({ model: "fixture/y" })).toMatchObject({ kind: "accepted" });
+  expect(await observerPrompts[0]).toMatchObject({ kind: "rejected", code: "busy" });
+  await session.dispose();
+
+  const { session: disposedInObserver } = await open();
+  disposedInObserver.rawEvents((record) => {
+    if (record.kind === "request" && record.body.kind === "configure") { void disposedInObserver.dispose(); }
+  });
+  expect(await disposedInObserver.configure?.({ model: "fixture/y" })).toMatchObject({ kind: "rejected", code: "disposed" });
+
+  const { session: disposedMidFlight, pi } = await open();
+  const gate = Promise.withResolvers<void>();
+  pi.deferSetModel = gate.promise;
+  const pending = disposedMidFlight.configure?.({ model: "fixture/y" });
+  await expect.poll(() => pi.setModelOptions.length).toBe(1);
+  const disposal = disposedMidFlight.dispose();
+  gate.resolve();
+  expect(await pending).toMatchObject({ kind: "rejected", code: "disposed" });
+  await disposal;
 });
