@@ -2,6 +2,7 @@ export type { Dictation, DictationCatalog, DictationOptions, DictationResult, Di
 export type { AnswerQuestionOutcome, AnswerQuestionRejectionCode, UserQuestionAnswer, UserQuestionControl, UserQuestionItem, UserQuestionPrompt } from "./user-questions.js";
 export type { ApprovalAction, ApprovalControl, ApprovalDecision, ApprovalOption, ApprovalPrompt, AnswerApprovalOutcome, AnswerApprovalRejectionCode } from "./approvals.js";
 export type { ConfigureControl, SessionConfiguration } from "./configure.js";
+export type { ContinuationHandoff, ContinuationHandoffVersion, ContinuationNextAction, ContinuationRejectionCode, ContinuationValidation, ContinuationValidationContext } from "./continuation.js";
 export type { CompactionOptions, CompactionOutcome, ManualCompaction } from "./compaction.js";
 export type { GoalControl, AdapterGoalControl, GoalSnapshot, GoalStatus, KnownGoalStatus, GoalSetOptions } from "./goal.js";
 export type { InventoryScope, InventoryOptions, SkillEntry, CommandEntry, McpServerEntry, ToolEntry, InventoryResult, InventoryReader, RuntimeInventories } from "./inventory.js";
