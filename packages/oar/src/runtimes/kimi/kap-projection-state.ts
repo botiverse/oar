@@ -39,6 +39,7 @@ export interface KapProjectedFrame {
 export interface KapProjectionOptions {
   readonly manualCompactionActive: boolean;
   readonly pendingToAppInteractions?: ReadonlySet<string>;
+  readonly isHostCancellingInteraction?: (interactionId: string) => boolean;
 }
 
 export interface KapProjectionState {

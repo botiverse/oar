@@ -256,6 +256,59 @@ test("turn closure withdraws a pending KAP approval", async () => {
   await finishAndDispose(session, "turn-closed approval");
 });
 
+async function assertHostCancelSucceeds(
+  fx: ReturnType<typeof useFixture>,
+  decision: { readonly kind: "cancel" } | { readonly kind: "option"; readonly optionId: "cancelled" },
+): Promise<void> {
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  await session.prompt("INTERACT");
+  await waitUntil(() => session.records().some((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval"), "Timed out waiting for held approval");
+  const request = session.records().find((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval");
+  const requestId = request?.kind === "request" ? request.id : "";
+  await expect(session.answerApproval?.(requestId, decision)).resolves.toMatchObject({ kind: "answered", requestId });
+  expect(session.records().some((r) => r.kind === "frame" && r.body.events.some((event) => event.kind === "app_request_cancelled" && event.requestId === requestId))).toBe(false);
+  await finishAndDispose(session, "host cancel approval turn");
+}
+
+test("KAP host cancel and option cancelled answers succeed despite early WS cancelled echo", async () => {
+  const fx = useFixture();
+  await assertHostCancelSucceeds(fx, { kind: "cancel" });
+  await assertHostCancelSucceeds(fx, { kind: "option", optionId: "cancelled" });
+});
+
+test("KAP preserves external cancellation while idle", async () => {
+  const fx = useFixture();
+  const idleSession = await fx.open("2.7.2-botiverse.1", { approvals: "host" });
+  await idleSession.prompt("INTERACT_EXTERNAL_CANCEL");
+  await waitUntil(() => idleSession.records().some((r) => r.kind === "frame" && r.body.events.some((event) => event.kind === "app_request_cancelled")), "Timed out waiting for external cancel");
+  const idleReq = idleSession.records().find((r) => r.kind === "request" && r.direction === "toApp");
+  await expect(idleSession.answerApproval?.(idleReq?.kind === "request" ? idleReq.id : "", { kind: "allow_once" })).resolves.toMatchObject({ kind: "rejected", code: "already_resolved" });
+  await idleSession.dispose();
+});
+
+test("KAP preserves external cancellation while allow_once is in flight", async () => {
+  const fx = useFixture();
+  const inflightSession = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_SCENARIO: "interaction_external_cancel_inflight" } });
+  await inflightSession.prompt("INTERACT");
+  await waitUntil(() => inflightSession.records().some((r) => r.kind === "request" && r.direction === "toApp"), "Timed out waiting for inflight approval");
+  const inflightReq = inflightSession.records().find((r) => r.kind === "request" && r.direction === "toApp");
+  const inflightId = inflightReq?.kind === "request" ? inflightReq.id : "";
+  await expect(inflightSession.answerApproval?.(inflightId, { kind: "allow_once" })).resolves.toMatchObject({ kind: "rejected", code: "already_resolved" });
+  expect(inflightSession.records().some((r) => r.kind === "frame" && r.body.events.some((event) => event.kind === "app_request_cancelled" && event.requestId === inflightId))).toBe(true);
+  await inflightSession.dispose();
+});
+
+test("KAP attributes answerApproval racing with unexpected WS close to runtime_exited", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_SCENARIO: "interaction_drop_ws_inflight" } });
+  await session.prompt("INTERACT");
+  await waitUntil(() => session.records().some((r) => r.kind === "request" && r.direction === "toApp"), "Timed out waiting for WS-drop approval");
+  const request = session.records().find((r) => r.kind === "request" && r.direction === "toApp");
+  const requestId = request?.kind === "request" ? request.id : "";
+  await expect(session.answerApproval?.(requestId, { kind: "allow_once" })).resolves.toMatchObject({ kind: "rejected", code: "runtime_exited" });
+  await session.dispose();
+});
+
 test("ACP fallback selects default for explicit approvals and keeps yolo when omitted", async () => {
   const fx = useFixture();
   const host = await fx.open("2.7.2", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });

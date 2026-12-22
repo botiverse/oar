@@ -73,7 +73,18 @@ export async function openKimiKapSession(
 
   projection = createKapProjection(opened.sessionId);
   const activeKernel = credentials.kernel(opened.sessionId);
-  const kapApprovals = createKapApprovalHandler(activeKernel, opened.endpoint, opened.sessionId, options.approvals, pendingToApp);
+  const exitRecorded = Promise.withResolvers<void>();
+  const kapApprovals = createKapApprovalHandler(
+    activeKernel,
+    opened.endpoint,
+    opened.sessionId,
+    options.approvals,
+    pendingToApp,
+    {
+      isSocketClosed: () => opened.socket.closed(),
+      waitForExit: async () => { await exitRecorded.promise; },
+    },
+  );
   approvals = kapApprovals;
   const compactionBusyRef: { fn: () => boolean } = { fn: alwaysFalse };
   const runtimeState = createRuntimeState(opened, activeKernel, taskAgentById, (): boolean => compactionBusyRef.fn());
@@ -109,6 +120,7 @@ export async function openKimiKapSession(
         ? (baseReason === undefined ? "Kimi KAP WebSocket closed unexpectedly" : `Kimi KAP WebSocket closed unexpectedly (${baseReason})`)
         : baseReason;
       activeKernel.processExited(code, exitDetail);
+      exitRecorded.resolve();
     });
     if (opened.socket.closed()) {
       unexpectedWsClose = true;
