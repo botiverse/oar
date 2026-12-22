@@ -3,7 +3,7 @@ import type { Session, SessionConfiguration } from "../../packages/oar/src/contr
 import { awaitIdle } from "../../packages/oar/src/observe/turns.js";
 import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { accepted } from "../harness/session-controls.js";
-import type { TrialCase } from "../harness/runner.js";
+import { configureOrSkip, type TrialCase } from "../harness/runner.js";
 
 function isConfigureNativeFrame(record: ReturnType<Session["records"]>[number]): boolean {
   if (record.kind !== "frame") { return false; }
@@ -25,10 +25,7 @@ export const sessionConfigureCases: readonly TrialCase[] = [
     requires: ["installation", "session"],
     async run(subject) {
       const session = await subject.startSession();
-      const configure = session.configure?.bind(session);
-      // `configure` is a capability, so runtimes without a verified native
-      // setter leave this case out of their behavior surface.
-      if (configure === undefined) { return; }
+      const configure = configureOrSkip(session);
 
       // Some transports do not emit their initial model until the first native
       // turn. Establish that ordinary read-back boundary before exercising the
