@@ -15,6 +15,7 @@ import { grokFailureOutcome, grokPromptOutcome } from "./failure.js";
 import { grokSpontaneousTokens } from "./spontaneous-usage.js";
 import { grokNativeTurns } from "./native-turns.js";
 import { redactGrokNotification } from "../../shared/credential-redaction.js";
+import { configureGrok, supportsGrokLiveConfigure, validateGrokLiveConfigure } from "./live-configure.js";
 
 function authMethodIds(initialized: JsonRecord): string[] {
   return (Array.isArray(initialized.authMethods) ? initialized.authMethods : [])
@@ -238,6 +239,9 @@ export const grokAcpProfile: AcpSessionProfile = {
   promptContextUsage: grokContextUsage,
   promptTokenUsage: grokPromptTokens,
   spontaneousTokenUsage: grokSpontaneousTokens,
+  liveConfigureSupported: ({ response }) => supportsGrokLiveConfigure(response),
+  validateLiveConfigure: validateGrokLiveConfigure,
+  liveConfigure: configureGrok,
 };
 
 export const grokSession = acpSession(grokAcpProfile);

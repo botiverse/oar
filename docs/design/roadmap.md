@@ -170,13 +170,19 @@ held queue input drains only after the configure response
 ([contract](../spec/configure.md#claude-stream-json-mapping),
 [runtime](../runtimes/claude.md#models-instructions-and-context)).
 
-**Next:** the same `Session.configure` control over the remaining native live
-setters surveyed in [live-configure](../runtimes/live-configure.md) (grok and
-pi; cursor's SDK types a model per send, not yet probed,
-and antigravity is unprobed), which would record the request, answer with the
-runtime's acknowledgement, and let the `model` and `effort` events carry the
-effect. Today a host on those runtimes switches by disposing at a turn
-boundary and resuming with new options.
+**Shipped for Grok ACP and Pi SDK/RPC:** `Session.configure({ model?, effort? })`
+now uses Grok's verified ACP setters and Pi's native SDK/RPC controls. Both
+paths require runtime read-back, refuse busy boundaries, and drain held input
+only after the accepted or rejected configure response. Pi's SDK path passes
+`persist: false`, so a live change does not rewrite global defaults. Grok and Pi
+combined changes report native refusal and restore the prior model where the
+runtime supports rollback ([contract](../spec/configure.md),
+[Grok unit](../../tests/acp/acp-grok-configure.test.ts),
+[Pi SDK/RPC units](../../tests/pi/pi-live-configure.test.ts)).
+
+**Remaining evidence gaps:** Cursor's SDK types a model per send and has no
+verified idle session setter. Antigravity remains unprobed. Neither runtime is
+included in this implementation slice.
 
 **Gate:** a host whose restart cost is measured (hook reruns, MCP startup,
 lost prompt cache), an idle or between-turn ordering rule that does not

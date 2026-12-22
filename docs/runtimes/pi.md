@@ -921,8 +921,18 @@ Resume quirk: pi records the level in the session file only for a new
 session, or a resumed one whose file has none yet. A resume with an explicit
 level runs it but leaves the recorded level, so a later resume that asks for
 none restores the recorded one (live 2026-09-29: opened at `low`, resumed at
-`medium`, then a plain resume reported `low`). Live thinking changes are
-**not exposed** ([native surfaces](live-configure.md)).
+`medium`, then a plain resume reported `low`). Live changes are exposed
+through `Session.configure({ model?, effort? })` in both SDK and RPC modes.
+SDK uses `setModel(model, { persist: false })` and
+`setThinkingLevel(level, { persist: false })`, while RPC uses `set_model`,
+`set_thinking_level`, and a `get_state` readback. Pi's explicit `off` level is
+the native representation of `effort: null`. Configure is available only at
+an idle boundary. A model-only change accepts Pi's native effort clamp because
+the returned `thinkingLevel` is the value Pi will use. Combined changes verify
+the requested effort and restore the previous model when the effort is refused
+([contract](../spec/configure.md#pi-mapping),
+[SDK unit](../../tests/pi/pi-live-configure.test.ts),
+[RPC unit](../../tests/pi/pi-rpc-live-configure.test.ts)).
 [Opener](../../packages/oar/src/runtimes/pi/open.ts),
 [unit test](../../tests/pi/pi-session-effort.test.ts),
 [lister](../../packages/oar/src/runtimes/pi/list-models.ts),

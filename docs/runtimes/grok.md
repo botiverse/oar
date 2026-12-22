@@ -687,8 +687,15 @@ sessions: with it, `session/new` still reported `high`. grok persists the
 level with the session: a resume answers the level last set (live
 2026-09-29: `low`), and a resume that asks for none keeps it. The
 `_x.ai/sessions/changed` upserts carry `reasoningEffort` too (`low` while
-the turn is `working`), recorded verbatim with no event. Live effort
-changes are **unexposed** ([native surfaces](live-configure.md)).
+the turn is `working`), recorded verbatim with no event. Live changes are
+exposed through `Session.configure` when the opening response has a model
+readback. OAR sends `session/set_model`, then the optional
+`session/set_config_option { configId: "reasoning_effort" }`, and waits for
+the matching native readback before answering. A mismatched model or effort
+is `runtime_refused`, and `effort: null` remains unsupported because Grok has
+no verified clear value. The adapter-held queue drains after the configure
+response ([contract](../spec/configure.md#grok-acp-mapping),
+[unit](../../tests/acp/acp-grok-configure.test.ts)).
 [ACP effort channel](../../packages/oar/src/shared/acp/effort.ts),
 [test](../../tests/acp/acp-session-effort.test.ts).
 
