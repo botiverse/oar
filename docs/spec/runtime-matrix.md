@@ -280,17 +280,37 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 `configure` is present only where a runtime exposes a verified between-turn
 setter: Claude stream-json `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi's ACP
 fallback when the opening response reports the `model` `configOptions` selector,
-Grok ACP when its opening response reports an effective model, and Pi SDK/RPC
+Grok ACP when its opening response reports an effective model, Antigravity ACP
+when its opening response reports a `model` selector, and Pi SDK/RPC
 (`effort` checks the active or
 switched model's `thinking` selector)
 ([Claude mapping](../runtimes/claude.md#models-instructions-and-context),
 [Codex mapping](../runtimes/codex.md#live-configuration),
 [Kimi mapping](../runtimes/kimi.md#models-instructions-and-context),
 [Grok mapping](../runtimes/grok.md#models-instructions-and-context),
+[Antigravity mapping](../runtimes/antigravity.md#between-turn-live-configuration),
 [Pi mapping](../runtimes/pi.md#models-instructions-and-context),
 [contract](configure.md)). It is absent on older or unreported Claude or Codex versions,
-on Kimi ACP sessions without a `model` selector, or on unprobed Cursor and
-Antigravity transports.
+on Kimi ACP or Antigravity sessions without a `model` selector, or on the
+unprobed Cursor transport.
+
+### `Session.configure` summary
+
+The optional member is the capability gate. Every accepted change is confirmed
+by the runtime's own read-back before OAR answers the request, and an adapter
+holds or refuses queued input so an earlier input cannot be retroactively
+changed by a later setting.
+
+| runtime | availability | native setter and confirmation | `effort: null` |
+|---|---|---|---|
+| Claude stream-json | Claude Code `>= 2.1.284` | `set_model` / `apply_flag_settings`, confirmed by redacted `get_settings.applied` | `unsupported` |
+| Codex app-server | Codex `>= 0.133.0` | `thread/settings/update`, confirmed by `thread/settings/updated` | `unsupported` |
+| Kimi KAP | KAP `>= 2.7.2-botiverse.1` or `>= 2.7.3` | `POST /sessions/{id}/profile`, confirmed by `agent` WebSocket read-back | `unsupported` |
+| Kimi ACP fallback | opening response has the `model` selector | `session/set_model` / `session/set_config_option`, confirmed by response or `config_option_update` | `unsupported` |
+| Grok ACP | opening response reports an effective model | `session/set_model` / `session/set_config_option`, confirmed by response or `config_option_update` | `unsupported` |
+| Antigravity ACP | opening response has the `model` selector | `session/set_config_option` for `model` / `thought_level`, confirmed by response or `config_option_update` | `unsupported` |
+| Pi SDK/RPC | supported SDK and RPC transports | `setModel` / `setThinkingLevel` or `set_model` / `set_thinking_level`, confirmed by native state | explicit `off` |
+| Cursor and all other runtimes | no verified idle session-level setter | member absent, so hosts use open-time options and resume at a turn boundary | unavailable |
 
 For ACP runtimes with `steer` (Grok, Devin, Antigravity, OpenCode v1 and v2), OAR
 rechecks the original active turn after startup waits and at SDK dispatch.

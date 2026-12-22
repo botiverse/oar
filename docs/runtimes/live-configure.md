@@ -23,6 +23,12 @@ see [configure](../spec/configure.md),
 [kimi](kimi.md#models-instructions-and-context), and
 [pi](pi.md)).
 
+The cross-runtime sea-trial case
+[`session.configure-contract`](../../sea-trial/cases/session-configure.ts)
+is capability-gated on `Session.configure` and checks shared validation,
+read-back, busy-boundary, queue-order and effort-clearing behavior. Adapter
+tests remain responsible for each native protocol's wire shape.
+
 **The question.** Which native surface changes the model and/or reasoning
 effort of a *running* session between turns without restarting the runtime
 process, and how does that meet each adapter's queue? Where `Session.configure`
