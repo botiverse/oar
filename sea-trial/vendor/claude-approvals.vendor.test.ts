@@ -16,7 +16,7 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("Claude host approvals
     const provider = await startClaudeAimock((mock) => {
       mock.onMessage(/APPROVE_CLAUDE/u, (request) => {
         const toolResult = request.messages.findLast((message) => message.role === "tool");
-        if (toolResult === undefined) { return { toolCalls: [{ id: "approval-call", name: "Bash", arguments: JSON.stringify({ command: `node -e 'require("node:fs").writeFileSync(${JSON.stringify(marker)}, "approved")'` }) }] }; }
+        if (toolResult === undefined) { return { toolCalls: [{ id: "approval-call", name: "Bash", arguments: JSON.stringify({ command: 'node -e \'require("node:fs").writeFileSync("approved.txt", "approved")\'' }) }] }; }
         return { content: "approved" };
       });
     });
