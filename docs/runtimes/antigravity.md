@@ -558,6 +558,28 @@ The provider regression verifies `LOW` and `HIGH` thinking levels for the
 explicitly selected Gemini Flash family on creation and resume. Other
 families may encode effort as a thinking budget instead.
 
+#### Between-turn live configuration
+
+`Session.configure` is available when the opening ACP response contains both
+the native `model` selector and a confirmed model read-back. Antigravity uses
+`session/set_config_option` for both fields. OAR sends the model first, reads
+the returned `configOptions` to discover the target model's `thought_level`
+menu, then applies and confirms the requested effort. A response that does not
+confirm a value is followed by a matching `config_option_update` wait.
+
+The control is idle-only. Active turns, held input, compaction, cancellation
+observation and another configure return `busy`, and held adapter input drains
+after the configure response. `effort: null` is `unsupported` because agy has
+no verified native clear value. If a model response has no thought-level
+option, OAR emits an explicit cleared effort event. A combined change that is
+refused during the effort step restores the previously confirmed model and
+effort before returning `runtime_refused`.
+
+This behavior was verified with the fake ACP fixture and with the real agy
+1.6.2 `antigravity-aimock` trial. See the [configure contract](../spec/configure.md#antigravity-acp-mapping),
+[unit regression](../../tests/acp/acp-antigravity-configure.test.ts), and
+[vendor regression](../../sea-trial/vendor/antigravity-configure.vendor.test.ts).
+
 `appendSystemPrompt` is sent in
 `_meta.antigravity.systemPrompt.append`, only when initialize advertises
 `systemPrompt.append`. It supplements the built-in instructions. A new

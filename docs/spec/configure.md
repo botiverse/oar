@@ -4,7 +4,8 @@
 reasoning effort between turns without restarting its process. The member is
 present only where the runtime exposes a verified live setter; its absence is
 the capability. Current mappings cover Codex app-server, Kimi ACP fallback and
-KAP, Claude stream-json on Claude Code `>= 2.1.284`, Grok ACP, and Pi SDK/RPC.
+KAP, Claude stream-json on Claude Code `>= 2.1.284`, Grok ACP, Antigravity ACP,
+and Pi SDK/RPC.
 
 ## Configuration
 
@@ -144,6 +145,34 @@ refused. The adapter-held queue remains blocked until the configure response.
 Evidence: [Grok runtime page](../runtimes/grok.md#models-instructions-and-context),
 [unit](../../tests/acp/acp-grok-configure.test.ts), and
 [live-configure wire notes](../runtimes/live-configure.md).
+
+## Antigravity ACP mapping
+
+`Session.configure` is present when Antigravity's opening response contains a
+`model` config selector and a native model read-back. Both model and effort use
+`session/set_config_option`. The model request runs first, then the effort
+request uses the `thought_level` category's native option id. OAR accepts the
+full `configOptions` response as read-back and waits for a matching
+`config_option_update` only when the response does not confirm the requested
+value.
+
+The selected model's effort menu is checked before the effort request. A
+missing menu or an unoffered level returns `runtime_refused`, and OAR avoids an
+effort request when the local read-back already proves it cannot apply. A model
+response with no `thought_level` option emits an explicit cleared effort event,
+so a model-only change cannot leave the previous level folded into the
+session. Antigravity has no verified native clear value, so `effort: null`
+returns `unsupported`.
+
+When a combined change applies the model and the effort step is refused, OAR
+restores the previous confirmed model and effort before answering
+`runtime_refused`. The control is `busy` during an active turn, held input,
+compaction, cancellation observation, or another configure. Held adapter input
+drains only after the configure response.
+
+Evidence: [Antigravity runtime page](../runtimes/antigravity.md#between-turn-live-configuration),
+[unit](../../tests/acp/acp-antigravity-configure.test.ts), and
+[real ACP regression](../../sea-trial/vendor/antigravity-configure.vendor.test.ts).
 
 ## Pi mapping
 

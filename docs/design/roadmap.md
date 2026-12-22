@@ -180,9 +180,20 @@ runtime supports rollback ([contract](../spec/configure.md),
 [Grok unit](../../tests/acp/acp-grok-configure.test.ts),
 [Pi SDK/RPC units](../../tests/pi/pi-live-configure.test.ts)).
 
-**Remaining evidence gaps:** Cursor's SDK types a model per send and has no
-verified idle session setter. Antigravity remains unprobed. Neither runtime is
-included in this implementation slice.
+**Shipped for Antigravity ACP:** `Session.configure({ model?, effort? })` uses
+`session/set_config_option` for the model and the native `thought_level` option.
+The adapter requires opening model read-back, checks the target effort menu,
+accepts the full native `configOptions` response before waiting for a push,
+clears stale effort when a model exposes no thought-level option, and restores
+the prior model and effort after a refused combined change. The idle boundary
+and adapter-held queue preserve ordering across the native process
+([contract](../spec/configure.md#antigravity-acp-mapping),
+[runtime](../runtimes/antigravity.md#between-turn-live-configuration),
+[unit](../../tests/acp/acp-antigravity-configure.test.ts),
+[vendor trial](../../sea-trial/vendor/antigravity-configure.vendor.test.ts)).
+
+**Remaining evidence gap:** Cursor's SDK types a model per send and has no
+verified idle session setter.
 
 **Gate:** a host whose restart cost is measured (hook reruns, MCP startup,
 lost prompt cache), an idle or between-turn ordering rule that does not
