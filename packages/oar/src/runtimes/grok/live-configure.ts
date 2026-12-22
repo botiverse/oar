@@ -4,6 +4,7 @@ import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import type { AcpLiveConfigureContext } from "../../shared/acp/session.js";
 import { acpErrorReason } from "../../shared/acp/failure.js";
 import { AcpError } from "../../shared/acp/errors.js";
+import { acpReportedModel } from "../../shared/acp/model.js";
 
 function modelOption(frame: JsonRecord | null): JsonRecord | null {
   return asRecordList(frame?.configOptions).find(option => option.id === "model") ?? null;
@@ -20,14 +21,7 @@ function optionValues(option: JsonRecord): string[] {
 }
 
 function reportedModel(frame: JsonRecord | null): string | null {
-  const option = modelOption(frame);
-  if (typeof option?.currentValue === "string") { return option.currentValue; }
-  const model = asRecord(frame?.models)?.currentModelId;
-  if (typeof model === "string") { return model; }
-  // xai-grok-shell reports the applied model in the setter answer's ACP
-  // extension envelope rather than in configOptions.
-  const metaModel = asRecord(frame?._meta)?.model;
-  return typeof metaModel === "string" ? metaModel : null;
+  return acpReportedModel(frame);
 }
 
 function reportedEffort(frame: JsonRecord | null): string | null {
@@ -69,8 +63,15 @@ export async function configureGrok(context: AcpLiveConfigureContext): Promise<E
   let modelChanged = false;
   let modelResponse: JsonRecord | undefined;
   let effortResponse: JsonRecord | undefined;
+  const openingHasModelOption = modelOption(context.response) !== null;
   const setModel = async (modelId: string): Promise<JsonRecord> => context.confirmOption("model", modelId, async wait => {
     const response = await context.request("session/set_model", { sessionId: context.sessionId, modelId });
+    // Grok 1.0.116 refreshes the model's effort menu in a subsequent
+    // config_option_update. Do not accept the bare setter envelope before
+    // that snapshot when the opening response proved a model selector.
+    if (openingHasModelOption) {
+      return modelOption(response)?.currentValue === modelId ? response : wait(AbortSignal.timeout(30_000));
+    }
     return reportedModel(response) === modelId ? response : wait(AbortSignal.timeout(30_000));
   });
   const setEffort = async (effortLevel: string): Promise<JsonRecord> => {

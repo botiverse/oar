@@ -37,12 +37,24 @@ export interface PiConfigureHooks {
 export async function configurePiSdk(session: AgentSession, configuration: SessionConfiguration, hooks: PiConfigureHooks = {}): Promise<PiConfigureReadback> {
   const beforeModel = session.model;
   const beforeEffort = session.thinkingLevel;
+  const requested = configuration.effort === undefined ? undefined : requestedPiThinkingLevel(configuration.effort);
+  // Pi is an optional dependency. Keep its policy import lazy so hosts that
+  // only use other runtimes can import the published OAR package cleanly.
+  const { getSupportedThinkingLevels } = await import("@earendil-works/pi-ai");
   let modelChanged = false;
   try {
+    let target: NonNullable<AgentSession["model"]> | undefined;
     if (configuration.model !== undefined) {
       const { provider, modelId } = splitPiModelId(configuration.model);
-      const target = session.modelRuntime.getModel(provider, modelId);
+      target = session.modelRuntime.getModel(provider, modelId);
       if (target === undefined) { throw new Error(`pi model ${configuration.model} is not registered`); }
+      if (requested !== undefined && !getSupportedThinkingLevels(target).includes(requested)) {
+        throw new Error(`pi model ${configuration.model} does not support thinking level ${requested}`);
+      }
+    } else if (requested !== undefined && !session.getAvailableThinkingLevels().includes(requested)) {
+      throw new Error(`pi model ${piEffectiveModel(session) ?? "no model"} does not support thinking level ${requested}`);
+    }
+    if (target !== undefined) {
       await session.setModel(target, { persist: false });
       modelChanged = piEffectiveModel(session) !== piEffectiveModel({ model: beforeModel });
       if (piEffectiveModel(session) !== configuration.model) {
@@ -52,13 +64,12 @@ export async function configurePiSdk(session: AgentSession, configuration: Sessi
       // `setModel` derives a new level from Pi's defaults. An omitted effort
       // field keeps the session's previous level when the target model allows
       // it, while Pi still truthfully clamps it when that level is unavailable.
-      if (configuration.effort === undefined) {
+      if (requested === undefined && session.getAvailableThinkingLevels().includes(beforeEffort)) {
         session.setThinkingLevel(beforeEffort, { persist: false });
       }
     }
-    if (configuration.effort !== undefined) {
-      session.setThinkingLevel(requestedPiThinkingLevel(configuration.effort), { persist: false });
-      const requested = configuration.effort ?? "off";
+    if (requested !== undefined) {
+      session.setThinkingLevel(requested, { persist: false });
       if (session.thinkingLevel !== requested) {
         throw new Error(`pi runs thinking level ${session.thinkingLevel} although ${requested} was requested`);
       }
@@ -68,9 +79,12 @@ export async function configurePiSdk(session: AgentSession, configuration: Sessi
     if (modelChanged && beforeModel !== undefined) {
       try {
         await session.setModel(beforeModel, { persist: false });
-        session.setThinkingLevel(beforeEffort, { persist: false });
         hooks.modelApplied?.(piEffectiveModel(session));
       } catch { /* Keep the original refusal and expose the native state in later events. */ }
+    }
+    if (session.thinkingLevel !== beforeEffort) {
+      try { session.setThinkingLevel(beforeEffort, { persist: false }); }
+      catch { /* Keep the original refusal and expose the native state in later events. */ }
     }
     throw error;
   }

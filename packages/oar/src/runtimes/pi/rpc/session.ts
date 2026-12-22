@@ -1,4 +1,4 @@
-/* oxlint-disable import/max-dependencies, eslint/max-lines, typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Session controls compose native startup, projection, input admission, compaction and lifecycle. */
+/* oxlint-disable import/max-dependencies, eslint/max-lines, eslint/init-declarations, typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Session controls compose native startup, projection, input admission, compaction and lifecycle. */
 import { sessionFileLocator } from "../../../shared/native-session-file.js";
 import { sessionExitReason } from "../../../shared/executable/reported-stderr.js";
 import { piManualCompaction } from "../compaction.js";
@@ -22,7 +22,7 @@ const nativeImages = (images: readonly LoadedImage[]): { type: "image"; data: st
 export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => withSessionCredentials(async (installation, options, credentials) => {
   const resolved = resolvePiRpcInstallation(runtime, installation);
   if (!resolved.ok) { throw new Error(resolved.reason); }
-  const { isContextOverflow } = await import("@earendil-works/pi-ai");
+  const { getSupportedThinkingLevels, isContextOverflow } = await import("@earendil-works/pi-ai");
   const buffered: Record<string, unknown>[] = [];
   let receive = (message: Record<string, unknown>): void => { buffered.push(message); };
   const rpc = await openPiRpc(options, credentials, (message) => { receive(message); }, resolved.runtime);
@@ -214,7 +214,8 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       drain();
       return result;
     },
-    configure: async (configuration: SessionConfiguration) => kernel.control({ kind: "configure", configuration }, async () => {
+    configure: async (configuration: SessionConfiguration) => {
+      const result = await kernel.control({ kind: "configure", configuration }, async () => {
       const validation = validatePiLiveConfigure(configuration);
       if (validation !== null) { return validation; }
       if (busy() || dispatching || held.length > 0 || compaction.busy()) {
@@ -222,52 +223,79 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       }
       configuring = true;
       const beforeState = currentState;
+      let requested: ReturnType<typeof requestedPiThinkingLevel> | undefined;
       let modelChanged = false;
+      let effortChanged = false;
+      const availableThinkingLevels = (model: RpcSessionState["model"]): readonly string[] => model === undefined ? [] : getSupportedThinkingLevels(model);
+      const readState = async (): Promise<RpcSessionState> => {
+        const response = await rpc.control.request({ type: "get_state" });
+        await pump;
+        if (!response.success || response.command !== "get_state") { throw new Error(response.success ? "Pi returned a different command" : response.error); }
+        currentState = response.data;
+        return currentState;
+      };
       try {
+        requested = configuration.effort === undefined ? undefined : requestedPiThinkingLevel(configuration.effort);
         const target = configurePiRpcModel(configuration);
         if (target !== null) {
           const response = await rpc.control.request({ type: "set_model", provider: target.provider, modelId: target.modelId });
           await pump;
           if (!response.success) { throw new Error(response.error); }
           modelChanged = true;
-          if (configuration.effort === undefined) {
+          await readState();
+          const levels = availableThinkingLevels(currentState.model);
+          if (requested === undefined && levels.includes(beforeState.thinkingLevel)) {
+            effortChanged = true;
             const effortResponse = await rpc.control.request({ type: "set_thinking_level", level: beforeState.thinkingLevel });
             await pump;
             if (!effortResponse.success) { throw new Error(effortResponse.error); }
           }
         }
-        if (configuration.effort !== undefined) {
-          const response = await rpc.control.request({ type: "set_thinking_level", level: requestedPiThinkingLevel(configuration.effort) });
+        if (requested !== undefined) {
+          const levels = availableThinkingLevels(currentState.model);
+          if (!levels.includes(requested)) {
+            throw new Error(`pi does not support thinking level ${requested} for the selected model`);
+          }
+          effortChanged = true;
+          const response = await rpc.control.request({ type: "set_thinking_level", level: requested });
           await pump;
           if (!response.success) { throw new Error(response.error); }
         }
-        const readback = await rpc.control.request({ type: "get_state" });
-        await pump;
-        if (!readback.success || readback.command !== "get_state") { throw new Error(readback.success ? "Pi returned a different command" : readback.error); }
-        currentState = readback.data;
+        await readState();
         const effectiveModel = currentState.model === undefined ? null : `${currentState.model.provider}/${currentState.model.id}`;
         if (configuration.model !== undefined && effectiveModel !== configuration.model) {
           throw new Error(`pi did not apply model ${configuration.model}: the session reports ${effectiveModel ?? "no model"}`);
         }
-        if (configuration.effort !== undefined) {
-          const requested = configuration.effort ?? "off";
-          if (currentState.thinkingLevel !== requested) { throw new Error(`pi runs thinking level ${currentState.thinkingLevel} although ${requested} was requested`); }
-        }
+        if (requested !== undefined && currentState.thinkingLevel !== requested) { throw new Error(`pi runs thinking level ${currentState.thinkingLevel} although ${requested} was requested`); }
         return { kind: "accepted", native: { model: effectiveModel, effort: currentState.thinkingLevel } };
       } catch (error) {
         if (modelChanged && beforeState.model !== undefined) {
           try {
             await rpc.control.request({ type: "set_model", provider: beforeState.model.provider, modelId: beforeState.model.id });
-            await rpc.control.request({ type: "set_thinking_level", level: beforeState.thinkingLevel });
             await pump;
           } catch { /* Keep the original refusal and expose the next native state. */ }
         }
+        if (effortChanged || modelChanged) {
+          try {
+            await rpc.control.request({ type: "set_thinking_level", level: beforeState.thinkingLevel });
+            await pump;
+          } catch { /* Keep the original refusal and expose the next native state. */ }
+          try {
+            const restored = await rpc.control.request({ type: "get_state" });
+            await pump;
+            if (restored.success && restored.command === "get_state") { currentState = restored.data; }
+          } catch { /* Exit attribution below reports the unreachable state. */ }
+        }
+        await exitSettled;
         return kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
       } finally {
         configuring = false;
-        drain();
       }
-    }),
+      });
+      // Record the configure response before admitting a held follow-up.
+      drain();
+      return result;
+    },
     steer: async (input, inputOptions) => kernel.control({ kind: "steer", input, ...inputOptions }, async (request) => {
       if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "Manual compaction is still in progress" }; }
       if (!busy()) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }

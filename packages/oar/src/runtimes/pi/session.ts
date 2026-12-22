@@ -259,7 +259,8 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       drainHeld();
       return result;
     },
-    configure: async (configuration: SessionConfiguration): Promise<ControlResult> => kernel.control({ kind: "configure", configuration }, async () => {
+    configure: async (configuration: SessionConfiguration): Promise<ControlResult> => {
+      const result = await kernel.control({ kind: "configure", configuration }, async () => {
       const validation = validatePiLiveConfigure(configuration);
       if (validation !== null) { return validation; }
       if (busy() || configuring || dispatching || held.length > 0 || compaction.busy()) {
@@ -274,12 +275,15 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
         });
         return { kind: "accepted", native: readback };
       } catch (error) {
-        return { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
+        return kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
       } finally {
         configuring = false;
-        drainHeld();
       }
-    }),
+      });
+      // Record the configure response before admitting a held follow-up.
+      drainHeld();
+      return result;
+    },
     withdraw: withdrawControl(kernel, held, drainHeld),
     abort: async (): Promise<ControlResult> => {
       const result = await kernel.control({ kind: "abort" }, () => {

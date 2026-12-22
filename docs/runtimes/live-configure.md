@@ -8,9 +8,8 @@ for Claude (`>= 2.1.284`,
 [`packages/oar/src/runtimes/claude/live-configure.ts`](../../packages/oar/src/runtimes/claude/live-configure.ts)),
 Codex (`>= 0.133.0`,
 [`packages/oar/src/runtimes/codex/configure.ts`](../../packages/oar/src/runtimes/codex/configure.ts)),
-Kimi KAP (when its native KAP transport is selected), Kimi's ACP fallback,
-Grok ACP, and Pi SDK/RPC
-(when opening `configOptions` includes `model`,
+Kimi KAP (when its native KAP transport is selected), Kimi's ACP fallback
+(when opening `configOptions` includes `model`), Grok ACP, and Pi SDK/RPC
 [`packages/oar/src/runtimes/kimi/session.ts`](../../packages/oar/src/runtimes/kimi/session.ts)
 and [`packages/oar/src/shared/acp/session.ts`](../../packages/oar/src/shared/acp/session.ts);
 see [configure](../spec/configure.md),

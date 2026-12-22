@@ -10,10 +10,10 @@ const mocks = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../../packages/oar/src/runtimes/pi/rpc/open.js", () => ({ openPiRpc: mocks.open }));
 afterEach(() => { vi.restoreAllMocks(); });
 
-async function open(): Promise<{ readonly session: Awaited<ReturnType<ReturnType<typeof createPiRpcSession>>>; readonly emit: (message: Record<string, unknown>) => void; readonly child: ReturnType<typeof fakeLineProcess> }> {
+async function open(options: { readonly refuseHigh?: boolean } = {}): Promise<{ readonly session: Awaited<ReturnType<ReturnType<typeof createPiRpcSession>>>; readonly emit: (message: Record<string, unknown>) => void; readonly child: ReturnType<typeof fakeLineProcess> }> {
   const child = fakeLineProcess();
   let receive: (message: Record<string, unknown>) => void = () => {};
-  const fakeModel = (id: string): NonNullable<RpcSessionState["model"]> => ({ provider: "fixture", id } as unknown as NonNullable<RpcSessionState["model"]>);
+  const fakeModel = (id: string): NonNullable<RpcSessionState["model"]> => ({ provider: "fixture", id, reasoning: true } as unknown as NonNullable<RpcSessionState["model"]>);
   const state: RpcSessionState = {
     sessionId: "pi-rpc-configure", sessionFile: "/tmp/pi-rpc-configure.jsonl",
     model: fakeModel("x"), thinkingLevel: "medium", isStreaming: false, isCompacting: false,
@@ -33,8 +33,12 @@ async function open(): Promise<{ readonly session: Awaited<ReturnType<ReturnType
             current = { ...current, model: fakeModel(command.modelId) };
             response = { type: "response", command: "set_model", success: true, data: current.model, id };
           } else if (command.type === "set_thinking_level") {
-            current = { ...current, thinkingLevel: command.level };
-            response = { type: "response", command: "set_thinking_level", success: true, id };
+            if (options.refuseHigh === true && command.level === "high") {
+              response = { type: "response", command: "set_thinking_level", success: false, error: "fixture refused high", id };
+            } else {
+              current = { ...current, thinkingLevel: command.level };
+              response = { type: "response", command: "set_thinking_level", success: true, id };
+            }
           } else if (command.type === "get_state") {
             response = { type: "response", command: "get_state", success: true, data: current, id };
           } else if (command.type === "prompt") {
@@ -74,6 +78,15 @@ test("Pi RPC configure rejects while active and accepts after settlement", async
   emit({ type: "agent_settled", aborted: false });
   await settle();
   expect(await session.configure?.({ model: "fixture/y" })).toMatchObject({ kind: "accepted" });
+  child.end(0);
+  await session.dispose();
+});
+
+test("Pi RPC rollback refreshes the projection after a native effort refusal", async () => {
+  const { session, child } = await open({ refuseHigh: true });
+  expect(await session.configure?.({ model: "fixture/y", effort: "high" })).toMatchObject({ kind: "rejected", code: "runtime_refused" });
+  expect(session.model().value).toBe("fixture/x");
+  expect(session.effort().value).toBe("medium");
   child.end(0);
   await session.dispose();
 });

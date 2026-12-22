@@ -10,11 +10,12 @@ class FakePiSession {
   readonly sessionId = "pi-configure";
   readonly sessionFile = "/tmp/pi-configure.jsonl";
   readonly extensionRunner = { emit: async (): Promise<void> => {} };
-  readonly modelRuntime = { getModel: (provider: string, id: string) => provider === "fixture" && ["x", "y"].includes(id) ? { provider, id } : undefined };
-  model: { provider: string; id: string } | undefined = { provider: "fixture", id: "x" };
+  readonly modelRuntime = { getModel: (provider: string, id: string) => provider === "fixture" && ["x", "y"].includes(id) ? { provider, id, reasoning: true } : undefined };
+  model: { provider: string; id: string; reasoning: boolean } | undefined = { provider: "fixture", id: "x", reasoning: true };
   thinkingLevel = "medium";
   isStreaming = false;
   readonly setModelOptions: unknown[] = [];
+  readonly setThinkingOptions: unknown[] = [];
   private readonly listeners: ((event: unknown) => void)[] = [];
   private finish: (() => void) | undefined;
 
@@ -25,10 +26,10 @@ class FakePiSession {
     options?.preflightResult?.("started"); this.isStreaming = true; this.emit({ type: "agent_start" });
     const wait = Promise.withResolvers<void>(); this.finish = wait.resolve; await wait.promise;
   }
-  async setModel(model: { provider: string; id: string }, options?: { persist?: boolean }): Promise<void> {
+  async setModel(model: { provider: string; id: string; reasoning: boolean }, options?: { persist?: boolean }): Promise<void> {
     this.setModelOptions.push(options); this.model = model; this.thinkingLevel = "off";
   }
-  setThinkingLevel(level: string): void { this.thinkingLevel = level; this.emit({ type: "thinking_level_changed", level }); }
+  setThinkingLevel(level: string, options?: { persist?: boolean }): void { this.setThinkingOptions.push(options); this.thinkingLevel = level; this.emit({ type: "thinking_level_changed", level }); }
   end(): void { this.isStreaming = false; this.emit({ type: "agent_end", messages: [], willRetry: false }); this.emit({ type: "agent_settled", aborted: false }); this.finish?.(); this.finish = undefined; }
   async abort(): Promise<void> { this.end(); }
   async bindExtensions(): Promise<void> {}
@@ -58,6 +59,7 @@ test("Pi SDK configures model then effort from native readback without persistin
   expect(await session.configure?.({ model: "fixture/x" })).toMatchObject({ kind: "accepted" });
   expect(session.effort().value).toBe("high");
   expect(pi.setModelOptions).toEqual([{ persist: false }, { persist: false }]);
+  expect(pi.setThinkingOptions).toEqual([{ persist: false }, { persist: false }]);
   const configure = session.records().find(record => record.kind === "request" && record.body.kind === "configure");
   const model = session.records().find(record => record.kind === "frame" && record.body.events.some(event => event.kind === "model" && event.model === "fixture/y"));
   const effort = session.records().find(record => record.kind === "frame" && record.body.events.some(event => event.kind === "effort" && event.effort === "high"));

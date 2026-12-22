@@ -84,7 +84,11 @@ function pushedModel(currentValue) {
 export function setModelResponse(modelId, mode) {
   if (mode === "grok-live") {
     selectedAgyModel = modelId;
-    return { response: { _meta: { model: modelId } } };
+    const reported = process.env.FAKE_ACP_GROK_META_WRAPPED === "1" ? { Ok: modelId } : modelId;
+    return {
+      pushedUpdate: { sessionUpdate: "config_option_update", configOptions: [modelOption(modelId), effortOption("medium", mode, modelId)] },
+      response: { _meta: { model: reported } },
+    };
   }
   if (modelId === "grok-meta") {
     return { response: { _meta: { model: "grok-applied" } } };

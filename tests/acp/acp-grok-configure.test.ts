@@ -53,7 +53,14 @@ test("Grok ACP maps native effort refusal and validates before busy gating", asy
 });
 
 test("Grok ACP waits for native readback instead of trusting a request echo", async () => {
-  const session = await startGrok("grok-live", { FAKE_ACP_OMIT_KIMI_PUSH: "1" });
+  const session = await startGrok("grok-live");
+  expect(await session.configure?.({ model: "requested-y" })).toMatchObject({ kind: "accepted" });
+  expect(session.model().value).toBe("requested-y");
+  await session.dispose();
+});
+
+test("Grok ACP accepts the wrapped model readback used by newer shells", async () => {
+  const session = await startGrok("grok-live", { FAKE_ACP_GROK_META_WRAPPED: "1" });
   expect(await session.configure?.({ model: "requested-y" })).toMatchObject({ kind: "accepted" });
   expect(session.model().value).toBe("requested-y");
   await session.dispose();
