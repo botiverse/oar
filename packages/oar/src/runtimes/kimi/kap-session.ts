@@ -130,9 +130,9 @@ export async function openKimiKapSession(
       },
       dispose: async (): Promise<void> => {
         intentionallyDisposing = true;
-        rejectKapAgentWaiters(runtimeState, new Error("Kimi KAP session disposed"));
         await activeKernel.dispose(async () => {
           kapApprovals.clear();
+          rejectKapAgentWaiters(runtimeState, new Error("Kimi KAP session disposed"));
           runtimeState.abortFallback.clear();
           runtimeState.awaitingTurnStart = false;
           runtimeState.abortRequested = false;

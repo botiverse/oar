@@ -601,10 +601,11 @@ The level persists with the session: a resume answers the level last set
 [ACP effort channel](../../packages/oar/src/shared/acp/effort.ts),
 [test](../../tests/acp/acp-session-effort.test.ts).
 
-**Live configuration (mapped).** On both KAP and the ACP fallback, `Session.configure`
+**Live configuration (mapped).** On the ACP fallback, `Session.configure`
 is present whenever the opening response reports the `model` selector
 (`configOptions` id `model`), including sessions opened on a model with no
-`thinking` option. A model change uses `session/set_model`, and an effort
+`thinking` option; on KAP (`>= 2.7.2-botiverse.1` or `>= 2.7.3`) it is always
+present. On ACP, a model change uses `session/set_model`, and an effort
 change checks the active (or newly switched) model's `thinking` selector
 (`category: "thought_level"`) before sending
 `session/set_config_option {configId: "thinking"}`. OAR waits for the
@@ -614,12 +615,13 @@ when supported) if a combined `{ model, effort }` call fails on effort, and
 refuses `configure` while a turn or held input is pending (`effort: null` is
 refused `unsupported`; adapter-held `queue` inputs submitted during
 `configure` drain once it settles). KAP sends `POST /sessions/{id}/profile`
-with `agent_config.model` and/or `agent_config.thinking`, records the HTTP
-`data.agent` readback validates the selection, while only the real WebSocket
+with `agent_config.model` and/or `agent_config.thinking` and validates the HTTP
+`data.agent` readback, while only the real WebSocket
 `agent` frame enters the record stream. OAR waits for a matching WebSocket
 frame after a change, including when the response omits it. A mismatched
 readback rejects the control. `effort: null` remains unsupported on both transports
-([contract](../spec/configure.md#kimi-acp-mapping),
+([ACP contract](../spec/configure.md#kimi-acp-mapping),
+[KAP contract](../spec/configure.md#kimi-kap-mapping),
 [unit](../../tests/acp/acp-kimi-configure.test.ts),
 [vendor](../../sea-trial/vendor/kimi-configure.vendor.test.ts),
 [KAP unit](../../tests/kimi/kimi-kap-controls.test.ts),

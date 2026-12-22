@@ -168,6 +168,22 @@ test("Kimi KAP controls report runtime_exited when WebSocket closes before child
   expect(configureResult?.response.body).toMatchObject({ kind: "rejected", code: "runtime_exited" });
 });
 
+test("Kimi KAP configure reports runtime_exited immediately if WebSocket closes while POST /profile returns 200 OK", async () => {
+  let wsClosed = false;
+  const origin = await startKapServer((_req, res) => {
+    setTimeout(() => {
+      wsClosed = true;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ code: 0, msg: "ok", data: { session: { id: "kimi-s1", cwd: "/tmp" } } }));
+    }, 10);
+  });
+  const socket = makeFakeKapSocket(() => wsClosed, () => { wsClosed = true; throw new Error("ws dropped"); });
+  const configureState = makeKapState(origin, socket);
+  configureState.activeRootTurn = null;
+  const configureResult = await createKapControls(configureState).configure?.({ model: "m2" });
+  expect(configureResult?.response.body).toMatchObject({ kind: "rejected", code: "runtime_exited" });
+});
+
 function listNonCommunityTsFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

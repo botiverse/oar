@@ -47,6 +47,9 @@ export async function waitForKapAgent(
   if (current !== null && state.agentSnapshotEpoch > afterEpoch && matches(current)) {
     return current;
   }
+  if (state.kernel.unreachable() !== null || state.socket.closed()) {
+    throw new Error("Kimi KAP WebSocket closed");
+  }
   return new Promise<JsonRecord>((resolve, reject) => {
     const timer = setTimeout(() => {
       for (const waiter of state.agentWaiters) {
