@@ -284,7 +284,8 @@ impl Server {
         }
     }
     pub async fn close(&self) -> Result<()> {
-        self.child.close().await?;
+        // The HTTP listener can stay up indefinitely after stdin EOF.
+        self.child.terminate().await?;
         Ok(())
     }
 }

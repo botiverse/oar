@@ -137,7 +137,11 @@ impl QwenProviderAuth {
                 (1,"initialize",json!({"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false}})),
                 (2,method,params)
             ]{
-                child.send(&json!({"jsonrpc":"2.0","id":id,"method":command,"params":params})).await?;
+                child.send(&json!({"jsonrpc":"2.0","id":id,"method":command,"params":params}))
+                    .await.map_err(|e| match e {
+                        Error::Io(_) | Error::Unavailable(_) => failure(method,QwenProviderAuthErrorKind::ProcessExited,None),
+                        other => other,
+                    })?;
                 loop{
                     let Some(Message::Line(line))=rx.recv().await else{return Err(failure(method,QwenProviderAuthErrorKind::ProcessExited,None))};
                     let Ok(mut message)=serde_json::from_str::<Value>(&line)else{continue};
