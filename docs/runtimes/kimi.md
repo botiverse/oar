@@ -912,8 +912,10 @@ matching native Kimi's normal "No usage data available." display in
 This means no quota configuration was exposed, not zero usage or a particular
 account plan. A missing or non-object `quota` value rejects as malformed;
 other `usages` values with no usable rows also reject.
-The direct reader preserves its existing `usage`/`limits` format. It skips
-unusable legacy rows and keeps usable quota windows; malformed present data
+The direct reader projects the same `usages` rows from the service's own field
+names (`limit_5h`, `limit_7d`, `limit_month_total`, `limit_month_code`), and
+falls back to the older `usage`/`limits` format when none is usable. It skips
+unusable rows and keeps usable quota windows; malformed present data
 rejects only when no usable window remains. An absent quota or empty `limits`
 without other quota data returns `unsupported/quota_unavailable`. The
 [native empty-response observation](../../experiments/kimi-empty-quota/README.md)
@@ -927,7 +929,11 @@ refresh token returns `unavailable/access_token_expired` without HTTP; that
 result does not assert that the refresh token is valid or ask the user to
 sign in. An expired token with no refresh token requires reauthentication.
 A fresh or unknown-expiry token uses the existing direct `/usages` and `/me`
-path, without a refresh. A malformed HTTP header is rejected without quoting
+path, without a refresh. From 2.10.0 `kimi provider list` itself renews a due
+login before OAR reads the file, also without the lock, so an expired login is
+then readable on Windows too. Two such reads at once race in Kimi: one refresh
+is refused, and its reader can answer `reauth_required/credentials_rejected`
+although the other saved a valid login. A malformed HTTP header is rejected without quoting
 it. Unknown expiry is not evidence of expiry.
 
 An absent credential is `reauth_required/credentials_missing`. A native
