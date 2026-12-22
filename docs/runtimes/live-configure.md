@@ -1,7 +1,7 @@
 # Live model and effort changes
 
 Local probes, 2026-09-29: claude 2.1.284, codex-cli 0.155.1, grok 1.0.41,
-kimi 2.0.0, pi SDK 0.84.2. Reproduction:
+kimi 2.0.0, pi SDK 0.84.2, and Antigravity ACP 1.6.2. Reproduction:
 [experiments/effort-channels.ts](../../experiments/effort-channels.ts). These
 are native facts for `Session.configure({ model?, effort? })`, which OAR ships
 for Claude (`>= 2.1.284`,
@@ -9,9 +9,11 @@ for Claude (`>= 2.1.284`,
 Codex (`>= 0.133.0`,
 [`packages/oar/src/runtimes/codex/configure.ts`](../../packages/oar/src/runtimes/codex/configure.ts)),
 Kimi KAP (when its native KAP transport is selected), Kimi's ACP fallback
-(when opening `configOptions` includes `model`), Grok ACP, and Pi SDK/RPC
+(when opening `configOptions` includes `model`), Grok ACP, Antigravity ACP,
+and Pi SDK/RPC
 ([`packages/oar/src/runtimes/kimi/session.ts`](../../packages/oar/src/runtimes/kimi/session.ts),
 [`packages/oar/src/runtimes/grok/live-configure.ts`](../../packages/oar/src/runtimes/grok/live-configure.ts),
+[`packages/oar/src/runtimes/antigravity/live-configure.ts`](../../packages/oar/src/runtimes/antigravity/live-configure.ts),
 [`packages/oar/src/runtimes/pi/live-configure.ts`](../../packages/oar/src/runtimes/pi/live-configure.ts),
 and [`packages/oar/src/shared/acp/session.ts`](../../packages/oar/src/shared/acp/session.ts);
 see [configure](../spec/configure.md),
@@ -25,12 +27,12 @@ see [configure](../spec/configure.md),
 effort of a *running* session between turns without restarting the runtime
 process, and how does that meet each adapter's queue? Where `Session.configure`
 is implemented (Claude `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi's
-ACP fallback, Grok ACP, and Pi SDK/RPC), a host can change either setting between turns in place. On the
+ACP fallback, Grok ACP, Antigravity ACP, and Pi SDK/RPC), a host can change either setting between turns in place. On the
 other surveyed runtimes, OAR applies both at open only
 (`SessionOptions.model` / `effort`, read back against the runtime's own report),
 so a host switching mid-conversation disposes the Session at a turn boundary
 and resumes the native id with new options. Claude stream-json, Kimi KAP and
-Kimi ACP keep the process alive and wait for the runtime's read-back before
+Kimi ACP and Antigravity ACP keep the process alive and wait for the runtime's read-back before
 draining held input. Restarting remains the recovery path for unsupported transports,
 and it causes a new handshake where Claude re-runs its SessionStart hooks and
 every runtime starts its MCP servers again.
@@ -44,6 +46,7 @@ every runtime starts its MCP servers again.
 | grok 1.0.41 | `session/set_model` or `session/set_config_option {configId: "model"}` | `session/set_config_option {configId: "reasoning_effort"}` | the answer's `configOptions` (current values), a `config_option_update` push, and `_x.ai/session_notification model_changed {model_id, reasoning_effort}` | adapter-held (OAR drains one prompt per turn end) |
 | kimi 2.0.0 | `session/set_model` (also a `model` config option) | `session/set_config_option {configId: "thinking"}` | the answer's `configOptions` and a `config_option_update` push | adapter-held |
 | kimi KAP `>= 2.7.2-botiverse.1` | `POST /sessions/{id}/profile {agent_config: {model}}` | `POST /sessions/{id}/profile {agent_config: {thinking}}` | `data.agent` and `agent` WebSocket readback | adapter-held |
+| antigravity ACP `>= 1.5.0` | `session/set_config_option {configId: "model"}` | `session/set_config_option` with the native `thought_level` option id | response `configOptions`, then a matching `config_option_update` when needed | adapter-held |
 | pi SDK 1.9.0 / RPC | `AgentSession.setModel(model)` / RPC `set_model {provider, modelId}` | `AgentSession.setThinkingLevel(level)` / RPC `set_thinking_level {level}` | `thinking_level_changed {level}`; `AgentSession.model` / `thinkingLevel` getters (`get_state` over RPC) | adapter-held (OAR starts the next held input at `agent_settled`) |
 | cursor `@cursor/sdk` 1.0.35 (SDK types only, not probed) | `agent.send(message, { model })`, per run | the same selection's reasoning parameter (`effort`, `reasoning` or `reasoning_effort` by model family) | `agent.model`, updated after each successful `send({ model })`; each `run.wait()` answers with the run's `model` | adapter-held (OAR sends the next held input as a new run when the current one ends) |
 
@@ -95,11 +98,13 @@ Probed, token-free:
   (live: `gpt-6-luna` came back as `gpt-6-astra`), and the rebuild stays with
   the thread even without a turn. `thread/settings/update` to the level a
   thread already runs pushes nothing.
-- **grok, kimi:** `session/set_config_option` works on an idle session, with
-  no prompt needed. A model switch re-derives the effort option's menu for
-  the new model (grok-4.5 offers high/medium/low where grok-4.7 adds xhigh;
-  kimi-k2.5 offers off/on/low where k3 offers low/high/max), keeping a level
-  the new menu still has. An unknown value is refused `-32602 Invalid params`.
+- **grok, kimi, Antigravity:** `session/set_config_option` works on an idle
+  session, with no prompt needed. A model switch re-derives the effort option's
+  menu for the new model (grok-4.5 offers high/medium/low where grok-4.7 adds
+  xhigh; kimi-k2.5 offers off/on/low where k3 offers low/high/max), keeping a
+  level the new menu still has. Antigravity 1.6.2 returns the complete
+  `configOptions` snapshot in the setter response. An unknown value is refused
+  `-32602 Invalid params`.
 - **pi:** on 0.84.2 both setters rewrote pi's *global* settings as the user's
   new default (`settingsManager.setDefaultModelAndProvider`,
   `setDefaultThinkingLevel` when the level changed). From 0.84.3 onward
