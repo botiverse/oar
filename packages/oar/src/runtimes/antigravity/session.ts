@@ -15,6 +15,7 @@ import { acpSession, type AcpSessionProfile } from "../../shared/acp/session.js"
 import { rpcErrorCode } from "../../shared/acp/failure.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
+import { configureAntigravity, supportsAntigravityLiveConfigure, validateAntigravityLiveConfigure } from "./live-configure.js";
 
 /** Native CLI ACP; a per-session worker is the vendor's required channel for HTTP MCP. */
 export function antigravityAcpArgs(env: Readonly<NodeJS.ProcessEnv> = process.env): readonly string[] {
@@ -93,6 +94,9 @@ export const antigravityAcpProfile: AcpSessionProfile = {
   modelViaConfigOption: true,
   configureModel: configureAntigravityModel,
   confirmConfigOptionUpdates: true,
+  liveConfigureSupported: ({ response }) => supportsAntigravityLiveConfigure(response),
+  validateLiveConfigure: validateAntigravityLiveConfigure,
+  liveConfigure: configureAntigravity,
 };
 
 export const antigravitySession = acpSession(antigravityAcpProfile);
