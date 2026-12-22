@@ -15,7 +15,9 @@ const end=(status='completed')=>note('turn/completed',{turn:{id:turnId,status}})
 const message=(p)=>item('userMessage',{id:'user',clientId:p.clientUserMessageId,content:p.input},'started');
 const text=()=>{item('agentMessage',{id:'reply',phase:'final_answer',text:'pong'});end()};
 function ask(id,secret=false) {
-  send({method:'item/tool/requestUserInput',id,params:{threadId,turnId,itemId:'q'+id,questions:[{id:'a',header:'input',question:'Value?',isSecret:secret},{id:'b',question:'Choice?'}]}});
+  const questions = [{id:'a',header:'input',question:'Value?',isSecret:secret},{id:'b',question:'Choice?'}];
+  if(secret) questions.push({id:'c',question:'Continue?',isSecret:true,options:[{label:'Continue now'},{label:'No'}]});
+  send({method:'item/tool/requestUserInput',id,params:{threadId,turnId,itemId:'q'+id,questions}});
 }
 log({args:process.argv.slice(2)});
 for await(const line of createInterface({input:process.stdin})){
@@ -24,6 +26,7 @@ for await(const line of createInterface({input:process.stdin})){
     if(m.id===88){
       const output=JSON.stringify({...m.result,secretField:'omit all unrecognized data'});
       note('rawResponseItem/completed',{turnId,item:{type:'function_call_output',call_id:'q88',output}});
+      note('public/label',{label:'Continue now'});
       text();
     } else if(m.id===99){
       note('approval/answered',m);text();

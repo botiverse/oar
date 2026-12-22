@@ -131,6 +131,12 @@ async fn msp_host_and_approval() {
     })
     .await
     .unwrap();
+    let invalid = serde_json::from_value(serde_json::json!({
+        "kind":"answered","answers":{"q1":{"selected":["Blue","Red"]}}
+    }))
+    .unwrap();
+    assert!(matches!(s.answer_question(&rid, invalid).await,
+        AnswerQuestionOutcome::Rejected { code, .. } if code == "unsupported"));
     let result = s
         .answer_question(
             &rid,

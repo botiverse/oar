@@ -24,6 +24,38 @@ pub struct UserQuestionItem {
 pub struct UserQuestionPrompt {
     pub questions: Vec<UserQuestionItem>,
 }
+impl UserQuestionPrompt {
+    pub(crate) fn validate_answer(&self, answer: &UserQuestionAnswer) -> Result<()> {
+        let UserQuestionAnswer::Answered { answers } = answer else {
+            return Ok(());
+        };
+        // Never echo untrusted answer text or option labels in a rejection.
+        let invalid = |reason| Error::unsupported("userQuestions", reason);
+        for (id, given) in answers {
+            let Some(item) = self.questions.iter().find(|q| q.id == *id) else {
+                return Err(invalid("the request has no question with this id"));
+            };
+            let selected = given.selected.as_deref().unwrap_or_default();
+            if !item.multi_select && selected.len() > 1 {
+                return Err(invalid("the question takes only one selected option"));
+            }
+            let options = item.options.as_deref().unwrap_or_default();
+            if selected
+                .iter()
+                .any(|label| !options.iter().any(|o| o.label == *label))
+            {
+                return Err(invalid("the question has no such option"));
+            }
+            if !item.allow_other
+                && !options.is_empty()
+                && given.text.as_ref().is_some_and(|t| !t.is_empty())
+            {
+                return Err(invalid("the question accepts only its own options"));
+            }
+        }
+        Ok(())
+    }
+}
 pub fn user_question_of(ty: &str, body: &Value) -> Option<UserQuestionPrompt> {
     let request = body.get("request").unwrap_or(body);
     let claude = ty == "can_use_tool" && request["tool_name"] == "AskUserQuestion";
@@ -94,13 +126,17 @@ pub(super) fn reply(
 ) -> (Value, Value) {
     let mut actual = json!({});
     let mut recorded = json!({});
-    let UserQuestionAnswer::Answered { answers } = answer else {
-        let response = if codec == Codec::Stream {
-            json!({"subtype":"success","response":{"behavior":"deny","message":"The user declined to answer."}})
-        } else {
-            json!({"result":{"answers":{}}})
-        };
-        return (response.clone(), response);
+    let answers = match answer {
+        UserQuestionAnswer::Answered { answers } => answers,
+        UserQuestionAnswer::Declined { reason } => {
+            let response = if codec == Codec::Stream {
+                let message = reason.as_deref().unwrap_or("The user declined to answer.");
+                json!({"subtype":"success","response":{"behavior":"deny","message":message}})
+            } else {
+                json!({"result":{"answers":{}}})
+            };
+            return (response.clone(), response);
+        }
     };
     for (id, given) in answers {
         let secret = question
@@ -109,11 +145,8 @@ pub(super) fn reply(
             .iter()
             .any(|q| q.id == *id && q.secret);
         let mut words = given.selected.clone().unwrap_or_default();
-        if secret {
-            for word in &words {
-                redactor.add(word)
-            }
-        }
+        // Option labels are public in the prompt. Scrub the selected values
+        // in this reply and its tool echo, without hiding later uses of "Yes".
         if let Some(text) = &given.text
             && !text.is_empty()
         {

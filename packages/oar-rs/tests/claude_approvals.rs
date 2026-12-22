@@ -357,8 +357,13 @@ async fn decline_is_automatic_and_questions_are_a_separate_channel() {
             )
             .await;
             assert!(matches!(
-                s.answer_question("question", UserQuestionAnswer::Declined { reason: None })
-                    .await,
+                s.answer_question(
+                    "question",
+                    UserQuestionAnswer::Declined {
+                        reason: Some("Skip this choice".into())
+                    }
+                )
+                .await,
                 AnswerQuestionOutcome::Answered { .. }
             ));
         }
@@ -375,6 +380,14 @@ async fn decline_is_automatic_and_questions_are_a_separate_channel() {
             .find(|m| m["response"]["request_id"] == "tool")
             .unwrap();
         assert_eq!(tool["response"]["response"]["behavior"], "deny");
+        if questions {
+            assert!(
+                replies
+                    .iter()
+                    .any(|r| r["response"]["request_id"] == "question"
+                        && r["response"]["response"]["message"] == "Skip this choice")
+            );
+        }
         assert_eq!(replies.len(), batch.len());
         s.dispose().await.unwrap();
     }

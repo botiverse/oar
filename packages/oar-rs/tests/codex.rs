@@ -454,7 +454,20 @@ async fn answers_redact_secret_output_and_report_withdrawn_questions() {
         s.answer_question("77", UserQuestionAnswer::Declined { reason: None }).await,
         AnswerQuestionOutcome::Rejected { code, .. } if code == "already_resolved"
     ));
-    let answer=serde_json::from_value(json!({"kind":"answered","answers":{"a":{"text":"dummy-secret-\\\"-value"},"b":{"text":"visible"}}})).unwrap();
+    for invalid in [
+        json!({"unknown":{"text":"x"}}),
+        json!({"c":{"selected":["Continue now","No"]}}),
+        json!({"c":{"selected":["Maybe"]}}),
+        json!({"c":{"text":"not an option"}}),
+    ] {
+        let answer = serde_json::from_value(json!({"kind":"answered","answers":invalid})).unwrap();
+        assert!(matches!(s.answer_question("88", answer).await,
+            AnswerQuestionOutcome::Rejected { code, .. } if code == "unsupported"));
+    }
+    let answer = serde_json::from_value(json!({"kind":"answered","answers":{
+        "a":{"text":"dummy-secret-\\\"-value"},"b":{"text":"visible"},"c":{"selected":["Continue now"]}
+    }}))
+    .unwrap();
     assert!(matches!(
         s.answer_question("88", answer).await,
         AnswerQuestionOutcome::Answered { .. }
@@ -463,6 +476,23 @@ async fn answers_redact_secret_output_and_report_withdrawn_questions() {
     let log = json!(s.records()).to_string();
     assert!(log.contains("visible") && log.contains("app_request_cancelled"));
     assert!(!log.contains("dummy-secret") && !log.contains("unrecognized data"));
+    let records = s.records();
+    assert!(records.iter().any(
+        |r| matches!(r.response(), Some(ResponseBody::Answered { native })
+        if native["result"]["answers"]["c"]["answers"] == json!(["[redacted]"]))
+    ));
+    assert!(
+        records
+            .iter()
+            .any(|r| matches!(&r.record, Record::Frame { body }
+        if body.ty == "rawResponseItem/completed" && !body.native.to_string().contains("Continue now")))
+    );
+    assert!(
+        records
+            .iter()
+            .any(|r| matches!(&r.record, Record::Frame { body }
+        if body.ty == "public/label" && body.native["label"] == "Continue now"))
+    );
     s.dispose().await.unwrap();
 }
 

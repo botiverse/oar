@@ -994,6 +994,7 @@ impl Wire {
         question: &Question,
         answer: UserQuestionAnswer,
     ) -> Result<Value> {
+        question.prompt.validate_answer(&answer)?;
         if self.options.codec == Codec::Rpc {
             return super::muse::send_answer(
                 self,

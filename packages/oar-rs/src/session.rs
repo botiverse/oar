@@ -242,12 +242,26 @@ pub trait SessionAdapter: std::any::Any + Send + Sync + 'static {
         for record in kernel.records().into_iter().rev() {
             if matches!(&record.record, Record::Request { direction: RequestDirection::ToApp, id: key, .. } if key == id)
             {
+                let prompt = match record.request() {
+                    Some(RequestBody::Native { ty, native }) => user_question_of(ty, native),
+                    _ => None,
+                };
+                let Some(prompt) = prompt else {
+                    return AnswerQuestionOutcome::rejected(
+                        id,
+                        "unknown_request",
+                        "no matching question",
+                    );
+                };
                 if resolved {
                     return AnswerQuestionOutcome::rejected(
                         id,
                         "already_resolved",
                         "question was already resolved",
                     );
+                }
+                if let Err(error) = prompt.validate_answer(&answer) {
+                    return AnswerQuestionOutcome::from_write(kernel, id, Err(error));
                 }
                 let result = self
                     .answer(id, answer)
