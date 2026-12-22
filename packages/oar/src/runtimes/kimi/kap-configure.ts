@@ -43,12 +43,12 @@ export async function waitForKapAgent(
   timeoutMs = 30_000,
 ): Promise<JsonRecord> {
   await Promise.resolve();
+  if (state.kernel.unreachable() !== null || state.socket.closed()) {
+    throw new Error("Kimi KAP WebSocket closed");
+  }
   const current = state.agentSnapshot;
   if (current !== null && state.agentSnapshotEpoch > afterEpoch && matches(current)) {
     return current;
-  }
-  if (state.kernel.unreachable() !== null || state.socket.closed()) {
-    throw new Error("Kimi KAP WebSocket closed");
   }
   return new Promise<JsonRecord>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -132,18 +132,17 @@ export function createKapConfigure(
     if (validation !== null) {
       return { request: issued, response: state.kernel.respond(issued.id, validation) };
     }
+    const unreachableAfterRequest = state.kernel.unreachable();
+    if (unreachableAfterRequest !== null) {
+      if (claimed) { state.configureBusy = false; drain(); }
+      return { request: issued, response: state.kernel.respond(issued.id, unreachableAfterRequest) };
+    }
     if (state.socket.closed()) {
       if (claimed) { state.configureBusy = false; drain(); }
       return { request: issued, response: state.kernel.respond(issued.id, WS_CLOSED_REJECTION) };
     }
     if (busy) {
       return { request: issued, response: state.kernel.respond(issued.id, { kind: "rejected", code: "busy", reason: "Kimi KAP configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }) };
-    }
-    const unreachableAfterRequest = state.kernel.unreachable();
-    if (unreachableAfterRequest !== null) {
-      state.configureBusy = false;
-      drain();
-      return { request: issued, response: state.kernel.respond(issued.id, unreachableAfterRequest) };
     }
     const alreadyMatchesCurrent = state.agentSnapshot !== null && kapAgentMatches(state.agentSnapshot, configuration);
     const agentConfig = {
@@ -157,17 +156,21 @@ export function createKapConfigure(
         `/sessions/${encodeURIComponent(state.sessionId)}/profile`,
         { method: "POST", body: { agent_config: agentConfig }, timeoutMs: 30_000 },
       );
+      const unreachableAfterPost = state.kernel.unreachable();
+      if (unreachableAfterPost !== null) {
+        return { request: issued, response: state.kernel.respond(issued.id, unreachableAfterPost) };
+      }
       const responseAgent = asRecord(data.agent);
       if (responseAgent !== null) {
         if (kapAgentHasRequestedFields(responseAgent, configuration) && !kapAgentMatches(responseAgent, configuration)) {
-          return { request: issued, response: state.kernel.respond(issued.id, { kind: "rejected", code: "runtime_refused", reason: mismatchReason(responseAgent), native: data }) };
+          return { request: issued, response: state.kernel.respond(issued.id, state.kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: mismatchReason(responseAgent), native: data }) };
         }
         if (alreadyMatchesCurrent && kapAgentMatches(responseAgent, configuration)) {
-          return { request: issued, response: state.kernel.respond(issued.id, { kind: "accepted", native: data }) };
+          return { request: issued, response: state.kernel.respond(issued.id, state.kernel.unreachable() ?? { kind: "accepted", native: data }) };
         }
       }
       await waitForKapAgent(state, epochBefore, (agent) => kapAgentMatches(agent, configuration));
-      return { request: issued, response: state.kernel.respond(issued.id, { kind: "accepted", native: data }) };
+      return { request: issued, response: state.kernel.respond(issued.id, state.kernel.unreachable() ?? { kind: "accepted", native: data }) };
     } catch (error) {
       const unreachable = state.kernel.unreachable();
       return { request: issued, response: state.kernel.respond(issued.id, unreachable ?? unavailableOr(state, refusalFor(error))) };

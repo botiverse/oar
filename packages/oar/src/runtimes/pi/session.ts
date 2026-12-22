@@ -260,29 +260,38 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       return result;
     },
     configure: async (configuration: SessionConfiguration): Promise<ControlResult> => {
-      const result = await kernel.control({ kind: "configure", configuration }, async () => {
       const validation = validatePiLiveConfigure(configuration);
-      if (validation !== null) { return validation; }
-      if (busy() || configuring || dispatching || held.length > 0 || compaction.busy()) {
-        return { kind: "rejected", code: "busy", reason: "Pi configure requires an idle session without an active turn, queued input, compaction or another configure in progress" };
+      const preBlocked = kernel.unreachable()
+        ?? validation
+        ?? (busy() || configuring || dispatching || held.length > 0 || compaction.busy()
+          ? { kind: "rejected" as const, code: "busy" as const, reason: "Pi configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }
+          : null);
+      if (preBlocked === null) { configuring = true; }
+      const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+      const postBlocked = preBlocked ?? kernel.unreachable();
+      if (postBlocked !== null) {
+        if (preBlocked === null) { configuring = false; }
+        const response = kernel.respond(issued.id, postBlocked);
+        drainHeld();
+        return { request: issued, response };
       }
-      configuring = true;
+      let decided: ResponseBody = { kind: "rejected", code: "error", reason: "configure did not settle" };
       try {
         const readback = await configurePiSdk(piAgentSession, configuration, {
           modelApplied: model => {
             if (model !== null) { kernel.frame({ type: "pi/configure/model", native: { model }, events: [{ kind: "model", model }] }); }
           },
         });
-        return { kind: "accepted", native: readback };
+        decided = kernel.unreachable() ?? { kind: "accepted", native: readback };
       } catch (error) {
-        return kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
+        decided = kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
       } finally {
         configuring = false;
       }
-      });
       // Record the configure response before admitting a held follow-up.
+      const response = kernel.respond(issued.id, kernel.unreachable() ?? decided);
       drainHeld();
-      return result;
+      return { request: issued, response };
     },
     withdraw: withdrawControl(kernel, held, drainHeld),
     abort: async (): Promise<ControlResult> => {
