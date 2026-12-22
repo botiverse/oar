@@ -31,6 +31,7 @@ const EFFORT_LEVELS = ["low", "medium", "high"];
 function effortIdForMode(mode) {
   if (mode === "antigravity") { return "thought_level"; }
   if (mode === "kimi-live") { return "thinking"; }
+  if (mode === "grok-live") { return "reasoning_effort"; }
   return EFFORT_ID;
 }
 
@@ -46,7 +47,7 @@ function effortOption(currentValue, mode, model = selectedAgyModel) {
 }
 
 function currentModelForMode(mode) {
-  return mode === "antigravity" || mode === "kimi-live" ? selectedAgyModel : EFFECTIVE_MODEL;
+  return mode === "antigravity" || mode === "kimi-live" || mode === "grok-live" ? selectedAgyModel : EFFECTIVE_MODEL;
 }
 
 /**
@@ -81,6 +82,14 @@ function pushedModel(currentValue) {
  */
 // oxlint-disable-next-line eslint/max-statements -- Native response variants stay together for the wire fixture.
 export function setModelResponse(modelId, mode) {
+  if (mode === "grok-live") {
+    selectedAgyModel = modelId;
+    const reported = process.env.FAKE_ACP_GROK_META_WRAPPED === "1" ? { Ok: modelId } : modelId;
+    return {
+      pushedUpdate: { sessionUpdate: "config_option_update", configOptions: [modelOption(modelId), effortOption("medium", mode, modelId)] },
+      response: { _meta: { model: reported } },
+    };
+  }
   if (modelId === "grok-meta") {
     return { response: { _meta: { model: "grok-applied" } } };
   }

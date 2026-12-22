@@ -1,11 +1,11 @@
-/* oxlint-disable import/max-dependencies -- Session controls compose native startup, projection, input admission, compaction and lifecycle. */
+/* oxlint-disable import/max-dependencies, eslint/max-lines, eslint/require-await -- Session controls compose native startup, projection, input admission, compaction and lifecycle. */
 import { sessionFileLocator } from "../../shared/native-session-file.js";
 import { bindPiExtensions } from "./model-requests.js";
 import { piQueueBarrier } from "./queue-barrier.js";
 import { piManualCompaction } from "./compaction.js";
 import { handledInput, refusedInput, startedInput, type PiHeldInput } from "./input-disposition.js";
 import type {
-  RequestRecord, ContextUsage, ControlResult, InputOptions, ResponseBody, Session, StartSession } from "../../contracts/session.js";
+  RequestRecord, ContextUsage, ControlResult, InputOptions, ResponseBody, Session, SessionConfiguration, StartSession } from "../../contracts/session.js";
 import type { PiProjectOptions } from "./options.js";
 import { classifyFailure } from "../../shared/failure-class.js";
 import { enqueueHeld, withdrawControl } from "../../shared/held-input.js";
@@ -20,6 +20,7 @@ import {
 import { disposePiAgentSession } from "./lifecycle.js";
 import { openPiAgentSession, piEffectiveModel } from "./open.js";
 import { snapshotPiNative } from "./snapshot.js";
+import { configurePiSdk, validatePiLiveConfigure } from "./live-configure.js";
 
 /** pi's ImageContent: base64 data and its type. */
 const piImages = (images: readonly LoadedImage[]): { type: "image"; data: string; mimeType: string }[] =>
@@ -67,9 +68,10 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
   let nativeOwner: Admission | null = null;
   const held: PiHeldInput[] = [];
   let dispatching = false;
+  let configuring = false;
   const queueBarrier = piQueueBarrier(piAgentSession, drainHeld);
   const busy = (): boolean => nativeActive || admissions.size > 0;
-  const compaction = piManualCompaction(kernel, () => busy() || dispatching || held.length > 0,
+  const compaction = piManualCompaction(kernel, () => busy() || configuring || dispatching || held.length > 0,
     async () => { await piAgentSession.compact(); }, () => { queueMicrotask(drainHeld); });
 
   // pi is authoritative on context fullness: getContextUsage() returns
@@ -140,7 +142,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     return kernel.unreachable() ?? response;
   };
   function drainHeld(): void {
-    if (dispatching || queueBarrier.pending() || busy() || compaction.busy() || kernel.unreachable() !== null) { return; }
+    if (dispatching || queueBarrier.pending() || busy() || configuring || compaction.busy() || kernel.unreachable() !== null) { return; }
     if (held[0]?.accepted !== true) { return; }
     const next = held.shift();
     if (next === undefined) { return; }
@@ -221,7 +223,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     prompt: async (input, inputOptions?: InputOptions): Promise<ControlResult> => {
       const body = { kind: "prompt" as const, input, ...inputOptions, admission: "native" as const };
       const result = await kernel.control(body, async (request) => {
-        if (busy() || dispatching || held.length > 0 || compaction.busy()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
+        if (busy() || configuring || dispatching || held.length > 0 || compaction.busy()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
         const decided = await withInputImages(capabilities, inputOptions?.images, async (images) => { const started = await start(request, input, images); return started; });
         return decided;
       });
@@ -254,6 +256,31 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
         }));
       const queued = held.find(entry => entry.request.id === result.request.id);
       if (queued !== undefined) { queued.accepted = true; }
+      drainHeld();
+      return result;
+    },
+    configure: async (configuration: SessionConfiguration): Promise<ControlResult> => {
+      const result = await kernel.control({ kind: "configure", configuration }, async () => {
+      const validation = validatePiLiveConfigure(configuration);
+      if (validation !== null) { return validation; }
+      if (busy() || configuring || dispatching || held.length > 0 || compaction.busy()) {
+        return { kind: "rejected", code: "busy", reason: "Pi configure requires an idle session without an active turn, queued input, compaction or another configure in progress" };
+      }
+      configuring = true;
+      try {
+        const readback = await configurePiSdk(piAgentSession, configuration, {
+          modelApplied: model => {
+            if (model !== null) { kernel.frame({ type: "pi/configure/model", native: { model }, events: [{ kind: "model", model }] }); }
+          },
+        });
+        return { kind: "accepted", native: readback };
+      } catch (error) {
+        return kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
+      } finally {
+        configuring = false;
+      }
+      });
+      // Record the configure response before admitting a held follow-up.
       drainHeld();
       return result;
     },

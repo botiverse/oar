@@ -30,6 +30,7 @@ import {
   type OpenedAcpSession,
 } from "./profile.js";
 import { asRecord, type JsonRecord } from "../json.js";
+import { acpReportedModel } from "./model.js";
 import { acpLaunchArgs } from "./launch-args.js";
 import { startAcpProcess, withAcpDeadline, type AcpProcess } from "./process.js";
 import { AcpError, acpProcessExitedError, acpRequestTimeoutError } from "./errors.js";
@@ -119,12 +120,20 @@ export function finishAcpSession(
   let configuring = false;
   let compaction: ReturnType<typeof manualCompaction> | null = null;
   let latestConfig: JsonRecord = opened.response;
+  const rememberConfig = (candidate: JsonRecord): void => {
+    // A model setter may report the applied model in `_meta` after an earlier
+    // config_option_update carried the refreshed effort menu. Keep both facts
+    // in the snapshot so the next configure step sees the native menu.
+    latestConfig = { ...latestConfig, ...candidate,
+      ...(candidate.configOptions === undefined && latestConfig.configOptions !== undefined ? { configOptions: latestConfig.configOptions } : {}),
+    };
+  };
   kernel.rawEvents((record) => {
     if (record.kind !== "frame" || record.sessionId !== opened.sessionId || record.agentPath.length > 0) { return; }
     const native = asRecord(record.body.native);
-    if (native?.configOptions !== undefined) { latestConfig = native; return; }
+    if (native !== null && (native.configOptions !== undefined || acpReportedModel(native) !== null)) { rememberConfig(native); return; }
     const update = asRecord(native?.update);
-    if (update?.configOptions !== undefined) { latestConfig = update; }
+    if (update !== null && (update.configOptions !== undefined || acpReportedModel(update) !== null)) { rememberConfig(update); }
   });
   const currentConfig = (): JsonRecord => latestConfig;
   const promptUsage = (response: JsonRecord): RuntimeEventBody | null => tokenUsage.prompt(response, opened.initialized);

@@ -4,7 +4,7 @@
 reasoning effort between turns without restarting its process. The member is
 present only where the runtime exposes a verified live setter; its absence is
 the capability. Current mappings cover Codex app-server, Kimi ACP fallback and
-KAP, and Claude stream-json on Claude Code `>= 2.1.284`.
+KAP, Claude stream-json on Claude Code `>= 2.1.284`, Grok ACP, and Pi SDK/RPC.
 
 ## Configuration
 
@@ -125,3 +125,41 @@ Evidence: [Claude runtime page](../runtimes/claude.md#models-instructions-and-co
 [unit](../../tests/claude/claude-configure.test.ts) and the
 [real CLI regression](../../sea-trial/vendor/claude-configure.vendor.test.ts),
 and the [control-channel probe](../../experiments/claude-live-configure-settings.md).
+
+## Grok ACP mapping
+
+`Session.configure` is present when Grok's opening response reports an effective
+model. A model change uses `session/set_model { sessionId, modelId }`, followed
+by an optional effort change through
+`session/set_config_option { configId: "reasoning_effort", value }`. OAR waits
+for the response or `config_option_update` read-back and accepts only the model
+and effort Grok reports. A model-specific effort menu is checked before the
+native request. Native refusals, missing selectors, and mismatched read-backs
+are `runtime_refused`. Grok has no verified cleared-effort value, so
+`effort: null` is `unsupported`.
+
+Combined changes roll back the prior model and effort when the effort step is
+refused. The adapter-held queue remains blocked until the configure response.
+
+Evidence: [Grok runtime page](../runtimes/grok.md#models-instructions-and-context),
+[unit](../../tests/acp/acp-grok-configure.test.ts), and
+[live-configure wire notes](../runtimes/live-configure.md).
+
+## Pi mapping
+
+Both Pi execution modes expose configure. The bundled SDK calls
+`AgentSession.setModel(model, { persist: false })` and
+`setThinkingLevel(level, { persist: false })`. Pi RPC sends `set_model` and
+`set_thinking_level`, then reads `get_state`. OAR resolves `provider/model`
+through Pi's model runtime and checks the effective model and thinking level
+after every change. `effort: null` maps to Pi's explicit `off` level, which is
+the native representation of no reasoning.
+
+Pi configure is refused while a turn, adapter-held input, compaction, or
+another configure is active. The next held input drains only after the native
+read-back. SDK setters never change global defaults, and a combined SDK change
+rolls the model back when the effort cannot be applied.
+
+Evidence: [Pi runtime page](../runtimes/pi.md#models-instructions-and-context),
+[SDK unit](../../tests/pi/pi-live-configure.test.ts), and
+[RPC unit](../../tests/pi/pi-rpc-live-configure.test.ts).

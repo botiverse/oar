@@ -1,0 +1,95 @@
+/* oxlint-disable eslint/init-declarations -- Rollback state is populated only after a native model mutation. */
+import type { AgentSession } from "@earendil-works/pi-coding-agent";
+import type { ResponseBody, SessionConfiguration } from "../../contracts/session.js";
+import { splitPiModelId } from "./resolve.js";
+import { piEffectiveModel, piThinkingLevel, type PiThinkingLevel } from "./open.js";
+
+export function validatePiLiveConfigure(configuration: SessionConfiguration): Extract<ResponseBody, { readonly kind: "accepted" | "rejected" }> | null {
+  const { model, effort } = configuration;
+  if (model === undefined && effort === undefined) {
+    return { kind: "rejected", code: "unsupported", reason: "configure needs model or effort" };
+  }
+  if (model !== undefined && (typeof model !== "string" || model.trim() === "" || model.includes("\0") || !model.includes("/"))) {
+    return { kind: "rejected", code: "unsupported", reason: "configure model must be a non-empty provider/model string without NUL characters" };
+  }
+  if (effort !== undefined && effort !== null && (typeof effort !== "string" || effort.trim() === "" || effort.includes("\0"))) {
+    return { kind: "rejected", code: "unsupported", reason: "configure effort must be a non-empty string without NUL characters" };
+  }
+  return null;
+}
+
+export function requestedPiThinkingLevel(effort: string | null): PiThinkingLevel {
+  // Pi has an explicit `off` level. It is the native representation of the
+  // contract's cleared effort value, and its readback remains truthful.
+  return piThinkingLevel(effort ?? "off");
+}
+
+export interface PiConfigureReadback {
+  readonly model: string | null;
+  readonly effort: string;
+}
+
+export interface PiConfigureHooks {
+  readonly modelApplied?: (model: string | null) => void;
+}
+
+/** Apply SDK mutations without changing Pi's global defaults, then verify both values. */
+export async function configurePiSdk(session: AgentSession, configuration: SessionConfiguration, hooks: PiConfigureHooks = {}): Promise<PiConfigureReadback> {
+  const beforeModel = session.model;
+  const beforeEffort = session.thinkingLevel;
+  const requested = configuration.effort === undefined ? undefined : requestedPiThinkingLevel(configuration.effort);
+  // Pi is an optional dependency. Keep its policy import lazy so hosts that
+  // only use other runtimes can import the published OAR package cleanly.
+  const { getSupportedThinkingLevels } = await import("@earendil-works/pi-ai");
+  let modelChanged = false;
+  try {
+    let target: NonNullable<AgentSession["model"]> | undefined;
+    if (configuration.model !== undefined) {
+      const { provider, modelId } = splitPiModelId(configuration.model);
+      target = session.modelRuntime.getModel(provider, modelId);
+      if (target === undefined) { throw new Error(`pi model ${configuration.model} is not registered`); }
+      if (requested !== undefined && !getSupportedThinkingLevels(target).includes(requested)) {
+        throw new Error(`pi model ${configuration.model} does not support thinking level ${requested}`);
+      }
+    } else if (requested !== undefined && !session.getAvailableThinkingLevels().includes(requested)) {
+      throw new Error(`pi model ${piEffectiveModel(session) ?? "no model"} does not support thinking level ${requested}`);
+    }
+    if (target !== undefined) {
+      await session.setModel(target, { persist: false });
+      modelChanged = piEffectiveModel(session) !== piEffectiveModel({ model: beforeModel });
+      if (piEffectiveModel(session) !== configuration.model) {
+        throw new Error(`pi did not apply model ${configuration.model}: the session reports ${piEffectiveModel(session) ?? "no model"}`);
+      }
+      hooks.modelApplied?.(piEffectiveModel(session));
+      // `setModel` derives a new level from Pi's defaults. An omitted effort
+      // field keeps the session's previous level when the target model allows
+      // it, while Pi still truthfully clamps it when that level is unavailable.
+      if (requested === undefined && session.getAvailableThinkingLevels().includes(beforeEffort)) {
+        session.setThinkingLevel(beforeEffort, { persist: false });
+      }
+    }
+    if (requested !== undefined) {
+      session.setThinkingLevel(requested, { persist: false });
+      if (session.thinkingLevel !== requested) {
+        throw new Error(`pi runs thinking level ${session.thinkingLevel} although ${requested} was requested`);
+      }
+    }
+    return { model: piEffectiveModel(session), effort: session.thinkingLevel };
+  } catch (error) {
+    if (modelChanged && beforeModel !== undefined) {
+      try {
+        await session.setModel(beforeModel, { persist: false });
+        hooks.modelApplied?.(piEffectiveModel(session));
+      } catch { /* Keep the original refusal and expose the native state in later events. */ }
+    }
+    if (session.thinkingLevel !== beforeEffort) {
+      try { session.setThinkingLevel(beforeEffort, { persist: false }); }
+      catch { /* Keep the original refusal and expose the native state in later events. */ }
+    }
+    throw error;
+  }
+}
+
+export function configurePiRpcModel(configuration: SessionConfiguration): { readonly provider: string; readonly modelId: string } | null {
+  return configuration.model === undefined ? null : splitPiModelId(configuration.model);
+}

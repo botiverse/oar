@@ -8,8 +8,8 @@ for Claude (`>= 2.1.284`,
 [`packages/oar/src/runtimes/claude/live-configure.ts`](../../packages/oar/src/runtimes/claude/live-configure.ts)),
 Codex (`>= 0.133.0`,
 [`packages/oar/src/runtimes/codex/configure.ts`](../../packages/oar/src/runtimes/codex/configure.ts)),
-Kimi KAP (when its native KAP transport is selected), and Kimi's ACP fallback
-(when opening `configOptions` includes `model`,
+Kimi KAP (when its native KAP transport is selected), Kimi's ACP fallback
+(when opening `configOptions` includes `model`), Grok ACP, and Pi SDK/RPC
 [`packages/oar/src/runtimes/kimi/session.ts`](../../packages/oar/src/runtimes/kimi/session.ts)
 and [`packages/oar/src/shared/acp/session.ts`](../../packages/oar/src/shared/acp/session.ts);
 see [configure](../spec/configure.md),
@@ -21,7 +21,7 @@ see [configure](../spec/configure.md),
 effort of a *running* session between turns without restarting the runtime
 process, and how does that meet each adapter's queue? Where `Session.configure`
 is implemented (Claude `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi's
-ACP fallback), a host can change either setting between turns in place. On the
+ACP fallback, Grok ACP, and Pi SDK/RPC), a host can change either setting between turns in place. On the
 other surveyed runtimes, OAR applies both at open only
 (`SessionOptions.model` / `effort`, read back against the runtime's own report),
 so a host switching mid-conversation disposes the Session at a turn boundary
