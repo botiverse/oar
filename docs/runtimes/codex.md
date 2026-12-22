@@ -722,7 +722,10 @@ notification remain separate observations, including repeated snapshots.
 Goal usage belongs to the native goal, not OAR's current-Session ledger.
 
 [env] Codex 0.165.0 exposes `get_goal`, `create_goal` and `update_goal` to the
-model whenever the feature is enabled, even without a goal. Disabled and
+model whenever the feature is enabled, even without a goal. From 0.176.0
+the three sit in a `goals` tool namespace, and a flat `update_goal` call is
+answered `unsupported call`; OAR's controls use the app-server and are
+unaffected. Disabled and
 ephemeral-thread RPC calls reject, a refused budget update leaves the saved
 state intact, resume reports the saved paused goal, and pausing an active
 goal does not interrupt the current turn. An active goal can cause native

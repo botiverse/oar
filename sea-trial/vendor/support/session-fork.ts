@@ -2,6 +2,7 @@ import { claudeRuntime, codexRuntime, type RawEvent, type Runtime } from "../../
 import { viewOf, type ViewTurn } from "../../../packages/oar/src/observe/session-view.js";
 import { asRecord } from "../../../packages/oar/src/shared/json.js";
 import { startClaudeAimock, startCodexAimock, type AimockEnv, type LLMock } from "../../harness/aimock.js";
+import { codexGoalToolOptions } from "./codex-goal-tools.js";
 
 /*
  * Shared by the SessionOptions.fork vendor tests (session-fork*.vendor.test.ts):
@@ -39,7 +40,7 @@ function fixtures(claude: boolean): (mock: LLMock) => void {
 
 export const forkSubjects: Readonly<Record<string, { readonly runtime: Runtime; readonly start: () => Promise<AimockEnv> }>> = {
   "claude-aimock": { runtime: claudeRuntime, start: async () => { const started = await startClaudeAimock(fixtures(true)); return started; } },
-  "codex-aimock": { runtime: codexRuntime, start: async () => { const started = await startCodexAimock(fixtures(false)); return started; } },
+  "codex-aimock": { runtime: codexRuntime, start: async () => { const started = await startCodexAimock(fixtures(false), await codexGoalToolOptions()); return started; } },
 };
 
 export interface Turn { readonly role: string; readonly text: string }
