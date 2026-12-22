@@ -1,6 +1,7 @@
+/* oxlint-disable eslint/max-lines, eslint/max-statements -- KAP control coverage keeps lifecycle scenarios together. */
 import { afterEach, expect, test } from "vitest";
 import { UnsupportedOptionError } from "../../packages/oar/src/contracts/errors.js";
-import type { Event, Session } from "../../packages/oar/src/contracts/session.js";
+import type { Event, RawEvent, Session } from "../../packages/oar/src/contracts/session.js";
 import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { createKapTestFixture, finishAndDispose, randomUUID, waitTurnStarted, waitUntil, type KapTestFixture } from "../fixtures/kimi-kap-support.js";
 
@@ -48,6 +49,79 @@ test("requires positive effort confirmation when agent snapshot omits thinking",
   await expect(
     fx.open("2.7.2-botiverse.1", { effort: "high", env: { FAKE_KIMI_SCENARIO: "omit_effort" } }),
   ).rejects.toThrow(UnsupportedOptionError);
+});
+
+test("configures KAP model and effort from profile readback, then drains queued input", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { env: { FAKE_KIMI_SCENARIO: "profile_delay", FAKE_KIMI_LOG: fx.logFile } });
+  const pending = session.configure?.({ model: "configured-model", effort: "high" });
+  const queued = await session.queue("AFTER_KAP_CONFIGURE", { inputId: randomUUID() });
+  expect(queued.response.body).toMatchObject({ kind: "accepted", queued: "adapter" });
+  expect(fx.readLog().some((entry) => entry.method === "POST" && typeof entry.url === "string" && entry.url.endsWith("/prompts"))).toBe(false);
+  const configured = await pending;
+  expect(configured).toMatchObject({ kind: "accepted" });
+  expect(session.model().value).toBe("configured-model");
+  expect(session.effort().value).toBe("high");
+  await waitUntil(() => fx.readLog().some((entry) => entry.method === "POST" && typeof entry.url === "string" && entry.url.endsWith("/prompts")), "queued KAP input after configure");
+  const profile = fx.readLog().find((entry) => entry.method === "POST" && typeof entry.url === "string" && entry.url.endsWith("/profile"));
+  expect(profile?.body).toEqual({ agent_config: { model: "configured-model", thinking: "high" } });
+  const drainedPrompt = session.records().find((record): record is Extract<RawEvent, { kind: "request" }> => record.kind === "request" && record.body.kind === "prompt" && record.body.input === "AFTER_KAP_CONFIGURE");
+  expect(configured?.response.seq).toBeLessThan(drainedPrompt?.seq ?? Number.POSITIVE_INFINITY);
+  await finishAndDispose(session, "KAP configure queued turn");
+});
+
+test("uses a later KAP agent WebSocket frame when profile HTTP omits its readback", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { env: { FAKE_KIMI_SCENARIO: "profile_no_agent" } });
+  expect(await session.configure?.({ model: "ws-model" })).toMatchObject({ kind: "accepted" });
+  expect(session.model().value).toBe("ws-model");
+  await session.dispose();
+});
+
+test("waits for the final KAP agent frame without effort oscillation and preserves record ordering", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { retainedRecords: 1, env: { FAKE_KIMI_SCENARIO: "profile_intermediate" } });
+  const raw: RawEvent[] = [];
+  const efforts: (string | null)[] = [];
+  session.rawEvents((record) => { raw.push(record); });
+  session.events((event) => { if (event.kind === "effort") { efforts.push(event.effort); } });
+  const configured = await session.configure?.({ model: "alternate", effort: "off" });
+  expect(configured).toMatchObject({ kind: "accepted" });
+  expect(efforts).toEqual(["on", "off"]);
+  const agentFrame = raw.find((record) => record.kind === "frame" && record.body.type === "agent" && record.body.events.some((event) => event.kind === "effort" && event.effort === "off"));
+  expect(agentFrame?.seq).toBeLessThan(configured?.response.seq ?? Number.POSITIVE_INFINITY);
+  await session.dispose();
+});
+
+test("accepts an idempotent KAP profile readback without requiring a WebSocket push", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { env: { FAKE_KIMI_SCENARIO: "profile_no_push" } });
+  expect(await session.configure?.({ model: "default-model" })).toMatchObject({ kind: "accepted" });
+  await session.dispose();
+});
+
+test("rejects KAP configure on invalid, busy, and mismatched native readback", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { env: { FAKE_KIMI_SCENARIO: "profile_mismatch" } });
+  expect(await session.configure?.({ effort: null })).toMatchObject({ kind: "rejected", code: "unsupported" });
+  expect(await session.configure?.({ model: "" })).toMatchObject({ kind: "rejected", code: "unsupported" });
+  expect(await session.configure?.({ model: "bad\0model" })).toMatchObject({ kind: "rejected", code: "unsupported" });
+  const queuedSession = await fx.open("2.7.2-botiverse.1");
+  const queuedId = randomUUID();
+  await queuedSession.queue("HELD_BEFORE_CONFIGURE", { inputId: queuedId });
+  expect(await queuedSession.configure?.({ model: "queued-model" })).toMatchObject({ kind: "rejected", code: "busy" });
+  await queuedSession.withdraw?.(queuedId);
+  await queuedSession.dispose();
+  const active = session.prompt("HOLD_FOR_CONTROLS");
+  await waitTurnStarted(session, "KAP configure busy turn");
+  expect(await session.configure?.({ model: "busy-model" })).toMatchObject({ kind: "rejected", code: "busy" });
+  await session.steer?.("release");
+  await active;
+  await waitUntil(() => session.status().value.kind === "idle", "KAP configure busy cleanup");
+  await session.dispose();
+  const mismatch = await fx.open("2.7.2-botiverse.1", { env: { FAKE_KIMI_SCENARIO: "profile_mismatch" } });
+  expect(await mismatch.configure?.({ model: "requested-model" })).toMatchObject({ kind: "rejected", code: "runtime_refused" });
+  await mismatch.dispose();
 });
 
 async function assertSlowCompactionQueue(session: Session, fx: KapTestFixture, events: Event[]): Promise<void> {

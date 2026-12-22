@@ -8,7 +8,8 @@ for Claude (`>= 2.1.284`,
 [`packages/oar/src/runtimes/claude/live-configure.ts`](../../packages/oar/src/runtimes/claude/live-configure.ts)),
 Codex (`>= 0.133.0`,
 [`packages/oar/src/runtimes/codex/configure.ts`](../../packages/oar/src/runtimes/codex/configure.ts))
-and Kimi's ACP fallback (when opening `configOptions` includes `model`,
+Kimi KAP (when its native KAP transport is selected), and Kimi's ACP fallback
+(when opening `configOptions` includes `model`,
 [`packages/oar/src/runtimes/kimi/session.ts`](../../packages/oar/src/runtimes/kimi/session.ts)
 and [`packages/oar/src/shared/acp/session.ts`](../../packages/oar/src/shared/acp/session.ts);
 see [configure](../spec/configure.md),
@@ -19,9 +20,9 @@ see [configure](../spec/configure.md),
 **The question.** Which native surface changes the model and/or reasoning
 effort of a *running* session between turns without restarting the runtime
 process, and how does that meet each adapter's queue? Where `Session.configure`
-is implemented (Claude `>= 2.1.284`, Codex `>= 0.133.0` and Kimi's ACP
-fallback), a host can change either setting between turns in place. On the
-other surveyed runtimes and Kimi KAP, OAR applies both at open only
+is implemented (Claude `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi's
+ACP fallback), a host can change either setting between turns in place. On the
+other surveyed runtimes, OAR applies both at open only
 (`SessionOptions.model` / `effort`, read back against the runtime's own report),
 so a host switching mid-conversation disposes the Session at a turn boundary
 and resumes the native id with new options. Claude stream-json and Kimi ACP
@@ -38,6 +39,7 @@ every runtime starts its MCP servers again.
 | codex 0.155.1 | `thread/settings/update {threadId, model}` (experimental API, which OAR enables; OAR already uses it at open to set a resumed thread's effort) | `thread/settings/update {threadId, effort}` | reply `{}`, then `thread/settings/updated {threadSettings: {model, effort, ...}}` | native (`thread/queue/add`): a drained submission runs the thread's current settings |
 | grok 1.0.41 | `session/set_model` or `session/set_config_option {configId: "model"}` | `session/set_config_option {configId: "reasoning_effort"}` | the answer's `configOptions` (current values), a `config_option_update` push, and `_x.ai/session_notification model_changed {model_id, reasoning_effort}` | adapter-held (OAR drains one prompt per turn end) |
 | kimi 2.0.0 | `session/set_model` (also a `model` config option) | `session/set_config_option {configId: "thinking"}` | the answer's `configOptions` and a `config_option_update` push | adapter-held |
+| kimi KAP `>= 2.7.2-botiverse.1` | `POST /sessions/{id}/profile {agent_config: {model}}` | `POST /sessions/{id}/profile {agent_config: {thinking}}` | `data.agent` and `agent` WebSocket readback | adapter-held |
 | pi SDK 1.9.0 / RPC | `AgentSession.setModel(model)` / RPC `set_model {provider, modelId}` | `AgentSession.setThinkingLevel(level)` / RPC `set_thinking_level {level}` | `thinking_level_changed {level}`; `AgentSession.model` / `thinkingLevel` getters (`get_state` over RPC) | adapter-held (OAR starts the next held input at `agent_settled`) |
 | cursor `@cursor/sdk` 1.0.35 (SDK types only, not probed) | `agent.send(message, { model })`, per run | the same selection's reasoning parameter (`effort`, `reasoning` or `reasoning_effort` by model family) | `agent.model`, updated after each successful `send({ model })`; each `run.wait()` answers with the run's `model` | adapter-held (OAR sends the next held input as a new run when the current one ends) |
 

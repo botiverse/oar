@@ -1,4 +1,4 @@
-/* oxlint-disable eslint/max-statements, eslint/max-lines-per-function, eslint/complexity, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-return, typescript/no-unsafe-argument, typescript/strict-boolean-expressions -- Standalone untyped fixture executable. */
+/* oxlint-disable eslint/max-statements, eslint/max-lines, eslint/max-lines-per-function, eslint/complexity, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-return, typescript/no-unsafe-argument, typescript/strict-boolean-expressions -- Standalone untyped fixture executable. */
 import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
@@ -99,6 +99,43 @@ function handlePostSession(ctx, res) {
   sendOk(res, { id, cwd: process.cwd() });
 }
 
+function handleProfile(ctx, res) {
+  const sid = decodeURIComponent(ctx.url.slice("/api/v1/sessions/".length, -"/profile".length));
+  const current = ctx.sessions.get(sid) ?? { id: sid, cwd: process.cwd(), model: "default-model", thinking: "off", permission_mode: "yolo" };
+  const requested = ctx.body.agent_config ?? {};
+  if (scenario === "profile_rejected") {
+    sendErr(res, 40_001, "Unsupported KAP profile");
+    return;
+  }
+  const next = {
+    ...current,
+    ...(typeof requested.model === "string" ? { model: requested.model } : {}),
+    ...(typeof requested.thinking === "string" ? { thinking: requested.thinking } : {}),
+  };
+  ctx.sessions.set(sid, next);
+  const agent = scenario === "profile_mismatch"
+    ? { status: "idle", model: "wrong-model", thinking: "wrong-effort", permission_mode: next.permission_mode }
+    : { status: "idle", model: next.model, thinking: next.thinking, permission_mode: next.permission_mode };
+  const send = () => {
+    sendOk(res, scenario === "profile_no_agent" ? { session: { id: sid, cwd: current.cwd } } : { session: { id: sid, cwd: current.cwd }, agent });
+    if (scenario === "profile_no_push") { return; }
+    if (scenario === "profile_intermediate") {
+      setTimeout(() => {
+        ctx.wsHub.broadcast({ type: "agent", session_id: sid, agent_id: "main", event_created_at: new Date().toISOString(), ...agent, thinking: "on" });
+      }, 5);
+      setTimeout(() => {
+        ctx.wsHub.broadcast({ type: "agent", session_id: sid, agent_id: "main", event_created_at: new Date().toISOString(), ...agent });
+      }, 15);
+      return;
+    }
+    setTimeout(() => {
+      ctx.wsHub.broadcast({ type: "agent", session_id: sid, agent_id: "main", event_created_at: new Date().toISOString(), ...agent });
+    }, 5);
+  };
+  if (scenario === "profile_delay") { setTimeout(send, 80); }
+  else { send(); }
+}
+
 function handleCompact(wsHub, res) {
   sendOk(res, { compacting: true });
   setTimeout(() => {
@@ -172,6 +209,7 @@ function dispatchRoute(ctx, res) {
     return;
   }
   if (ctx.method === "POST" && ctx.url === "/api/v1/sessions") { handlePostSession(ctx, res); return; }
+  if (ctx.method === "POST" && ctx.url.endsWith("/profile")) { handleProfile(ctx, res); return; }
   if (ctx.method === "GET" && ctx.url.startsWith("/api/v1/sessions/")) { handleGetSession(ctx.url, res); return; }
   if (ctx.method === "POST" && ctx.url.endsWith(":resume")) { handleResumeSession(ctx, res); return; }
   if (ctx.method === "POST" && ctx.url.endsWith("/prompts")) { handlePrompt(ctx, res); return; }

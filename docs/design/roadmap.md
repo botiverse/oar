@@ -158,8 +158,9 @@ whenever the opening response reports the `model` selector, checking the
 active or switched model's `thinking` selector before applying effort and
 rolling back combined `{ model, effort }` changes on refusal
 ([contract](../spec/configure.md#kimi-acp-mapping),
-[runtime](../runtimes/kimi.md#models-instructions-and-context)). KAP remains a
-separate transport and is not covered by this slice.
+[runtime](../runtimes/kimi.md#models-instructions-and-context)). KAP is a
+separate transport with the same control through its native
+`POST /sessions/{id}/profile` setter, with positive `agent` readback required.
 
 **Shipped for Claude stream-json:** `Session.configure({ model?, effort? })`
 uses Claude's `set_model` and `apply_flag_settings` controls, then confirms
@@ -170,8 +171,8 @@ held queue input drains only after the configure response
 [runtime](../runtimes/claude.md#models-instructions-and-context)).
 
 **Next:** the same `Session.configure` control over the remaining native live
-setters surveyed in [live-configure](../runtimes/live-configure.md) (grok,
-kimi (KAP) and pi; cursor's SDK types a model per send, not yet probed,
+setters surveyed in [live-configure](../runtimes/live-configure.md) (grok and
+pi; cursor's SDK types a model per send, not yet probed,
 and antigravity is unprobed), which would record the request, answer with the
 runtime's acknowledgement, and let the `model` and `effort` events carry the
 effect. Today a host on those runtimes switches by disposing at a turn

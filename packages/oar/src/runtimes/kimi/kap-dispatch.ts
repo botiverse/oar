@@ -2,6 +2,7 @@ import { createAbortFallback } from "../../shared/abort-fallback.js";
 import { asRecordList, type JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import { scheduleDrainHeld, type KapRuntimeState } from "./kap-controls.js";
+import { observeKapAgentSnapshot } from "./kap-configure.js";
 import { ignoreRejection } from "./kap-errors.js";
 import type { KapApprovalHandler } from "./kap-approvals.js";
 import type { KapNegotiationResult } from "./kap-open.js";
@@ -38,6 +39,10 @@ export function createRuntimeState(
     prompting: false,
     dispatching: false,
     drainScheduled: false,
+    configureBusy: false,
+    agentSnapshot: null,
+    agentSnapshotEpoch: 0,
+    agentWaiters: new Set(),
   };
 }
 
@@ -161,5 +166,8 @@ export function processWsFrame(
   }
   if (projected.skipFrame !== true) {
     state.kernel.frame(body, projected.at);
+    if (rawFrame.type === "agent" && (rawFrame.agent_id === undefined || rawFrame.agent_id === "main")) {
+      observeKapAgentSnapshot(state, rawFrame);
+    }
   }
 }

@@ -70,6 +70,10 @@ function makeKapState(origin: string, socket: KapRuntimeState["socket"]): KapRun
     prompting: false,
     dispatching: false,
     drainScheduled: false,
+    configureBusy: false,
+    agentSnapshot: null,
+    agentSnapshotEpoch: 0,
+    agentWaiters: new Set(),
   };
 }
 
@@ -127,8 +131,10 @@ test("Kimi KAP abort reports runtime_exited when child exits while :cancel is in
   const controls = createKapControls(state);
   const aborted = await controls.abort();
   const after = await controls.prompt("after");
+  const configure = await controls.configure?.({ model: "m2" });
   expect(aborted.response.body).toMatchObject({ kind: "rejected", code: "runtime_exited" });
   expect(after.response.body).toMatchObject({ kind: "rejected", code: "runtime_exited" });
+  expect(configure?.response.body).toMatchObject({ kind: "rejected", code: "runtime_exited" });
 });
 
 test("Kimi KAP keeps code error on ordinary transport failures when socket and kernel stay open", async () => {
@@ -141,6 +147,7 @@ test("Kimi KAP keeps code error on ordinary transport failures when socket and k
   expect(plainError.response.body).toMatchObject({ kind: "rejected", code: "error" });
 });
 
+/* oxlint-disable-next-line eslint/max-statements -- this lifecycle regression exercises multiple controls before child.onExit. */
 test("Kimi KAP controls report runtime_exited when WebSocket closes before child.onExit", async () => {
   let wsClosed = false;
   const origin = await startKapServer((req) => {
@@ -153,6 +160,12 @@ test("Kimi KAP controls report runtime_exited when WebSocket closes before child
   const stopResult = await controls.stopTask?.("task-1");
   expect(steerResult?.response.body).toMatchObject({ kind: "rejected", code: "runtime_exited" });
   expect(stopResult?.response.body).toMatchObject({ kind: "rejected", code: "runtime_exited" });
+
+  wsClosed = false;
+  const configureState = makeKapState(origin, socket);
+  configureState.activeRootTurn = null;
+  const configureResult = await createKapControls(configureState).configure?.({ model: "m2" });
+  expect(configureResult?.response.body).toMatchObject({ kind: "rejected", code: "runtime_exited" });
 });
 
 function listNonCommunityTsFiles(dir: string): string[] {
