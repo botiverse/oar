@@ -103,10 +103,11 @@ signal has been cancelled. Before readiness, startup failure retains the
 existing process cleanup. Failed shutdown and grace expiry fall back to the
 existing bounded process-tree termination.
 
-The grace is two seconds for the shutdown request and exit together. The
-initial 600 ms delayed-refresh controls exited naturally in 693 to 709 ms;
-two seconds gives that observed interval headroom. This is a measured local
-choice, not a limit on real OAuth response latency. The account-usage and
+The controls below ran with a two-second grace for the shutdown request and
+exit together, chosen after 600 ms delayed-refresh controls exited naturally
+in 693 to 709 ms. OAR now gives them the ordinary kill grace period (ten
+seconds, `OAR_KILL_GRACE_MS`), because the last row lost the login; the probe
+delays that row's reply past whatever grace is in force. The account-usage and
 skills answer deadlines include startup, requests and awaited cleanup. At
 expiry the caller receives its existing timeout outcome immediately, while
 owned cleanup continues; it does not kill a ready process merely to answer.

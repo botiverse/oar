@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { acquireKimiWebStartup, startKimiWeb } from "../../packages/oar/src/runtimes/kimi/web-startup.js";
 import { kimiSkills } from "../../packages/oar/src/runtimes/kimi/skills.js";
 import { kimiNativeUsage } from "../../packages/oar/src/runtimes/kimi/native-usage.js";
+import { KILL_GRACE_MS } from "../../packages/oar/src/shared/executable/process-signals.js";
 import { fakeLineProcess, type FakeLineProcess } from "../fixtures/fake-line-process.js";
 import type { LineProcessOptions } from "../../packages/oar/src/shared/executable/index.js";
 
@@ -181,7 +182,7 @@ test.each(["usage", "skills"])("%s returns at its deadline while native shutdown
   await vi.advanceTimersByTimeAsync(50);
   await (kind === "usage" ? expect(pending).resolves.toBe("Kimi account usage timed out") : expect(pending).resolves.toMatchObject({ kind: "unavailable", code: "timeout" }));
   expect(calls.at(-1)).toBe("/api/v1/shutdown"); expect(child.killed()).toBe(false);
-  await vi.advanceTimersByTimeAsync(1999); expect(child.killed()).toBe(false);
+  await vi.advanceTimersByTimeAsync(KILL_GRACE_MS - 1); expect(child.killed()).toBe(false);
   await vi.advanceTimersByTimeAsync(1); expect(child.killed()).toBe(true); await child.exited;
   expect(vi.getTimerCount()).toBe(0);
 });

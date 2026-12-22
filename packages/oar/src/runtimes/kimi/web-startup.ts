@@ -1,8 +1,6 @@
-import { canonicalHomePath } from "../../shared/native-home-initialization.js";
 import { readFileSync } from "node:fs";
-import { join, resolve as resolvePath } from "node:path";
-import { environmentHome } from "../../shared/environment-home.js";
-import { environmentValue } from "../../shared/environment.js";
+import { join } from "node:path";
+import { kimiCodeHome } from "./refresh-settle.js";
 import { spawnLineProcess, type LineProcess } from "../../shared/executable/index.js";
 import { kimiWebEndpoint, type WebEndpoint } from "./web-query.js";
 
@@ -59,9 +57,7 @@ async function acquire(home: string, signal: AbortSignal): Promise<() => void> {
 /** First token creation only, within this OAR process; the caller owns the deadline. */
 export async function acquireKimiWebStartup(env: NodeJS.ProcessEnv, cwd: string, signal: AbortSignal): Promise<() => void> {
   signal.throwIfAborted();
-  const configured = environmentValue(env, "KIMI_CODE_HOME");
-  const root = configured === undefined || configured === "" ? join(environmentHome(env), ".kimi-code") : configured;
-  const home = canonicalHomePath(resolvePath(cwd, root));
+  const home = kimiCodeHome(env, cwd);
   if (tokenExists(home)) { return () => {}; }
   const release = await acquire(home, signal);
   try {

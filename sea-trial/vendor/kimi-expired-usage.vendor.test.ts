@@ -10,6 +10,7 @@ import { kimiExpiredUsageFixture } from "./support/kimi-expired-usage.js";
 const command = process.env.OAR_KIMI_LOGIN_COMMAND ?? "kimi";
 const installation = { kind: "available", via: "executable", command, version: "2.4.1" } as const;
 const windows = process.platform === "win32";
+type Env = Readonly<Record<string, string | null>>;
 /** Only OAR's fixed error labels are retained, never native errors or response bodies. */
 function failureMessages(error: unknown): string[] {
   const labels = new Set(["Failed to read Kimi account usage", "Kimi discovery HTTP failure", "Kimi native usage query failed", "Kimi account usage timed out", "Kimi discovery stopped", "Kimi discovery exited", "Kimi Web request failed"]);
@@ -70,22 +71,39 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-login")("Kimi native expired-toke
       } finally { await f.dispose(); }
     }
   });
-  test("skill discovery leaves expired OAuth untouched before a later usage read", { timeout: 60_000 }, async () => {
+  // From 2.10.0 kimi itself renews a due login at startup, for its own /client_configs (refresh-settle.ts).
+  test("skill discovery loads no model catalog and leaves the login usable for a later usage read", { timeout: 60_000 }, async () => {
     const f = await kimiExpiredUsageFixture("success");
     try {
       const config = path.join(f.home, "config.toml"); const configBefore = await readFile(config, "utf8");
       const env = { ...f.env, KIMI_CODE_MODEL_CATALOG_REFRESH_ON_START: "1", KIMI_CODE_MODEL_CATALOG_REFRESH_INTERVAL_MS: "1" };
       const skills = await kimiRuntime.skills(installation, { env, cwd: f.dir, timeoutMs: 30_000 });
-      expect(skills.kind).toBe("ok"); expect(f.calls).toHaveLength(0);
-      expect(await readFile(f.file, "utf8")).toBe(f.before);
+      expect(skills.kind).toBe("ok");
+      expect(f.calls.filter(call => call.path !== "/api/oauth/token" && call.path !== "/client_configs")).toEqual([]);
+      const renewed = f.calls.some(call => call.path === "/api/oauth/token");
+      if (!renewed) { expect(f.calls).toHaveLength(0); expect(await readFile(f.file, "utf8")).toBe(f.before); }
       const result = await kimiRuntime.accountUsage(installation, { env, timeoutMs: 30_000 });
-      if (windows) { expect(result).toEqual({ kind: "unavailable", reason: "access_token_expired" }); expect(f.calls).toHaveLength(0); }
+      if (windows && !renewed) { expect(result).toEqual({ kind: "unavailable", reason: "access_token_expired" }); expect(f.calls).toHaveLength(0); }
       else {
         expect(result.kind).toBe("available");
         expect(f.calls.filter(call => call.path === "/api/oauth/token")).toStrictEqual([{ path: "/api/oauth/token", fresh: false, status: 200, submittedGeneration: 0, expectedGeneration: 0 }]);
         expect(await f.observe()).toMatchObject({ credential: { fresh: true, revoked: false, refreshCurrent: true, refreshEmpty: false } });
       }
       expect(await readFile(config, "utf8")).toBe(configBefore);
+    } finally { await stopped(f.trace); await f.dispose(); }
+  });
+  // The login server retires the old refresh token when it answers: a process stopped before the save loses the login.
+  test.skipIf(windows).each([
+    ["skills", async (env: Env, cwd: string) => kimiRuntime.skills(installation, { env, cwd, timeoutMs: 30_000 })],
+    ["authStatus", async (env: Env) => kimiRuntime.authStatus(installation, { env })],
+    ["listModels", async (env: Env, cwd: string) => kimiRuntime.listModels(installation, { env, cwd })],
+    ["authStatus past its deadline", async (env: Env) => kimiRuntime.authStatus(installation, { env, timeoutMs: 1500 })],
+  ] as const)("%s lets kimi save a slow login refresh before it stops the process", { timeout: 60_000 }, async (_name, query) => {
+    const f = await kimiExpiredUsageFixture("success", 4000);
+    try {
+      await query(f.env, f.dir);
+      await stopped(f.trace);
+      expect(await f.observe()).toMatchObject({ credential: { present: true, revoked: false, refreshCurrent: true } });
     } finally { await stopped(f.trace); await f.dispose(); }
   });
   test.each(["rejected", "network"] as const)("native refresh %s preserves the auth/failure distinction", { timeout: 60_000 }, async mode => {

@@ -2,7 +2,7 @@ import { client, methods, PROTOCOL_VERSION, RequestError } from "@agentclientpro
 import type { AuthStatusOptions } from "../../contracts/login.js";
 import { sessionEnvironment } from "../environment.js";
 import { asRecord, asRecordList } from "../json.js";
-import { withQueryDeadline } from "../executable/query.js";
+import { stopAfter, withQueryDeadline } from "../executable/query.js";
 import { startAcpProcess, type AcpProcess } from "./process.js";
 
 /** How an ACP auth call ended: done, a typed "sign in first", not offered by this build, or not finished. */
@@ -14,6 +14,8 @@ export type AcpAuthOptions = AuthStatusOptions & {
   readonly args?: readonly string[];
   /** A login or logout also owns the process used to confirm its result. */
   readonly joinCleanup?: boolean;
+  /** Awaited before the process is stopped: a write of the runtime's own that a stop would cut (kimi's login refresh). */
+  readonly beforeStop?: () => Promise<void>;
 };
 
 async function requestAuth(process: AcpProcess, call: AuthCall, signal: AbortSignal): Promise<AcpAuthQuery> {
@@ -50,10 +52,11 @@ export async function queryAcpAuth(command: string, call: AuthCall, name: string
   try {
     return await withQueryDeadline<AcpAuthQuery>(name, options.timeoutMs ?? 20_000, async (signal, own) => {
       try {
-        const runtime = own(startAcpProcess(command, options.args ?? ["acp"], client({ name: "oar" }), {
+        const runtime = startAcpProcess(command, options.args ?? ["acp"], client({ name: "oar" }), {
           env: sessionEnvironment(options.env), inheritStderr: false,
           redact: () => `${name} authentication query failed`,
-        }));
+        });
+        own(options.beforeStop === undefined ? runtime : stopAfter(runtime, options.beforeStop));
         cleanup = runtime.exited;
         return await requestAuth(runtime, call, signal);
       } catch { return "failed"; }
