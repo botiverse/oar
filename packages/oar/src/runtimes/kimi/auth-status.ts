@@ -1,6 +1,8 @@
 import { assertQueryTimeout } from "../../shared/executable/query.js";
 import type { AvailableInstallation } from "../../contracts/installation.js";
 import type { AuthStatus } from "../../contracts/login.js";
+import { sessionEnvironment } from "../../shared/environment.js";
+import { kimiRefreshSettled } from "./refresh-settle.js";
 import { queryAcpAuth, type AcpAuthQuery, type AcpAuthOptions } from "../../shared/acp/auth-query.js";
 
 export type KimiAuthQuery = AcpAuthQuery;
@@ -8,7 +10,8 @@ const SOURCE = "kimi acp authenticate";
 
 /** Native authenticate only checks readiness; it never drives terminal-auth or creates a session. */
 export async function queryKimiAuth(command: string, method: "authenticate" | "logout", options: AcpAuthOptions): Promise<KimiAuthQuery> {
-  const result = await queryAcpAuth(command, method === "authenticate" ? { method, methodId: "login" } : { method }, "Kimi", options);
+  const beforeStop = async (): Promise<void> => { await kimiRefreshSettled(sessionEnvironment(options.env)); };
+  const result = await queryAcpAuth(command, method === "authenticate" ? { method, methodId: "login" } : { method }, "Kimi", { beforeStop, ...options });
   return result;
 }
 

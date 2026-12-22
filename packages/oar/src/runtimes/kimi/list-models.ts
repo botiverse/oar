@@ -1,5 +1,5 @@
 /* oxlint-disable import/max-dependencies -- Model discovery combines native controls, projections and the shared query deadline. */
-import { withQueryDeadline, type OwnQueryProcess } from "../../shared/executable/query.js";
+import { stopAfter, withQueryDeadline, type OwnQueryProcess } from "../../shared/executable/query.js";
 import { sessionEnvironment } from "../../shared/environment.js";
 /* oxlint-disable typescript/promise-function-async -- Deadline callbacks deliberately return the SDK's native promises. */
 import {
@@ -15,6 +15,7 @@ import { closeAcpSession } from "../../shared/acp/profile.js";
 import { effortLevelOf } from "../../shared/effort-levels.js";
 import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import { listingCwd } from "../../shared/listing-cwd.js";
+import { kimiRefreshSettled } from "./refresh-settle.js";
 import { selectKimiAuthMethod } from "./session.js";
 
 function text(value: unknown): string | undefined {
@@ -75,7 +76,8 @@ export function projectKimiModels(response: unknown): ModelEntry[] | undefined {
 }
 
 async function readNewSession(command: string, cwd: string, timeoutMs: number, env: NodeJS.ProcessEnv, own: OwnQueryProcess): Promise<JsonRecord> {
-  const runtime = own(startAcpProcess(command, ["acp"], createClient({ name: "oar" }), { cwd, env }));
+  const runtime = startAcpProcess(command, ["acp"], createClient({ name: "oar" }), { cwd, env });
+  own(stopAfter(runtime, async () => { await kimiRefreshSettled(env, cwd); }));
   const initialize = methods.agent.initialize;
   const initialized = await withAcpDeadline(
     runtime,

@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, expect, test, vi } from "vitest";
-import { withQueryDeadline } from "../packages/oar/src/shared/executable/query.js";
+import { stopAfter, withQueryDeadline } from "../packages/oar/src/shared/executable/query.js";
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -115,4 +115,20 @@ test("one tree failing early keeps the deadline armed while another still stops"
   second.exit();
   await vi.waitFor(() => { expect(listeners).toHaveBeenCalledWith("abort", expect.any(Function)); });
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a stop that must wait answers the deadline on time and ends the child once the wait is over", async () => {
+  const tree = child(); const write = Promise.withResolvers<void>();
+  const read = withQueryDeadline("status", 20, async (_signal, own) => { own(stopAfter(tree, async () => write.promise)); await delay(5000); return "status"; }, "timed out");
+  await expect(read).resolves.toBe("timed out");
+  expect(tree.killed()).toBe(false);
+  write.resolve(); await vi.waitFor(() => { expect(tree.killed()).toBe(true); });
+  tree.exit();
+});
+
+test.each(["fails", "is outlived by the child"])("a stop whose wait %s still ends the child", async (how) => {
+  const tree = child(); const write = Promise.withResolvers<void>();
+  stopAfter(tree, async () => write.promise).kill();
+  if (how === "fails") { write.reject(new Error("unreadable")); } else { tree.exit(); }
+  await vi.waitFor(() => { expect(tree.killed()).toBe(true); });
 });

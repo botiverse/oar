@@ -964,6 +964,22 @@ creation in [upstream #5035](https://github.com/MoonshotAI/kimi-code/issues/5035
 and passes the same before/after controls, restrict or remove this gate.
 [Reproduction, warm controls and timing](../../experiments/kimi-web-startup/README.md).
 
+From 2.10.0 every `kimi web` and `kimi acp` process also refreshes a login due
+for renewal (under five minutes, or under half of its lifetime, left) as soon
+as it starts, to ask `/client_configs` for a system prompt addition. No setting
+turns this off. 2.6.3, 2.7.3 and 2.9.1 sent no request in the same skills,
+sign-in status and model queries. `kimi acp` waits at most about two seconds
+for that refresh on EOF or SIGTERM: in 2.10.2 controls a refresh answered after
+three seconds left the retired refresh token on disk, and the next usage read
+returned `reauth_required/credentials_rejected`. OAR therefore stops an ACP
+query's process only once no fresh `<home>/oauth/*.lock` remains, and gives a
+due login one second to take that lock. The wait is bounded by the kill grace
+period (ten seconds, `OAR_KILL_GRACE_MS`), and a caller's own deadline still
+answers on time. A build that does not refresh at startup pays that second only
+while a stored login is due. Not covered: a refresh slower than the grace
+period, a host that exits during the wait, and one with no lock to see (Windows,
+`KIMI_DISABLE_OAUTH_LOCK=1`) beyond that second and Kimi's own two.
+
 Both read-only Web entrypoints set
 `KIMI_CODE_MODEL_CATALOG_REFRESH_ON_START=0` and
 `KIMI_CODE_MODEL_CATALOG_REFRESH_INTERVAL_MS=0` in the child environment,
@@ -996,13 +1012,13 @@ cannot abort its own cleanup request. Usage rejects and skills return their
 timeout result at the original deadline; owned shutdown continues in the
 background. Startup failures before readiness retain bounded process cleanup.
 
-The native shutdown request and exit have a separate two-second grace period.
-The initial 2.6.3 cancellation control saved a 600 ms delayed synthetic refresh
-and exited in 693 to 709 ms; two seconds gives that measured path headroom.
-A failed request or grace expiry invokes the existing process-tree cleanup
-and its escalation bounds. This is not a remote-service latency guarantee:
-when a synthetic refresh reply took four seconds, the two-second grace expired
-and the replacement was still lost. A native crash, early exit or failed
+The native shutdown request and exit have a separate grace period, the ordinary
+kill grace (ten seconds, `OAR_KILL_GRACE_MS`). Kimi finishes a refresh in flight
+and then exits by itself: after 1.4, 2.9 and 5.9 seconds on 2.10.2 for replies
+delayed by 1.5, 3 and 6 seconds. An earlier two-second grace lost the
+replacement when a synthetic reply took four. A failed request or grace expiry
+invokes the existing process-tree cleanup and its escalation bounds. This is
+not a remote-service latency guarantee. A native crash, early exit or failed
 shutdown can also interrupt persistence within the grace period. No result
 asserts credential safety from a timer or an exit code alone.
 [Cancellation, deadlines and retained states](../../experiments/kimi-readonly-refresh/README.md#native-shutdown-and-deadlines).
