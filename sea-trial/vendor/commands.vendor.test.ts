@@ -78,8 +78,12 @@ test.skipIf(process.env.OAR_TEST !== "claude-aimock")("Claude commands come from
     const result = await runtime.commands(installation, { cwd });
     assert.deepEqual(commands(result), [{ name: "oar-command", description: "Inventory fixture (project)", argumentHint: "<topic>" }]);
     assert.equal(JSON.stringify(result).includes("PRIVATE"), false);
-    const files = await readdir(join(root, "config"));
-    assert.equal(files.includes("projects"), false);
+    // Newer builds create an empty `projects` directory at startup; no conversation may be saved in it.
+    const saved = await readdir(join(root, "config", "projects"), { recursive: true }).catch((error: unknown) => {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") { return []; }
+      throw error;
+    });
+    assert.deepEqual(saved, []);
     const other = join(root, "other");
     await mkdir(other);
     assert.deepEqual(commands(await runtime.commands(installation, { cwd: other })), []);

@@ -202,9 +202,10 @@ abort that interrupts a tool call (the saved interruption is lost). An
 aborted turn gets none in any case. An API-error failure's anchor is the
 synthetic `API Error` message claude saves (observed with a 400), and a
 fork through it carries what the source's next prompt carried. A manual
-compaction has no anchor, and after one a fork through an earlier turn
-fails the open with `No message found` (below), while a later turn forks
-normally (2.1.323). The copy keeps
+compaction has no anchor, and a turn after one forks normally (2.1.323).
+From 2.1.341 a turn before one forks too, with the history as it was then:
+neither later turns nor the summary. Earlier builds fail that open with
+`No message found` (below). The copy keeps
 the source's message uuids, so source anchors also fork the fork. Other
 options follow `resumedSessionOptions`, as on a resume. `--resume-session-at`
 is hidden and verified on 2.1.323 only. An unknown uuid ends
@@ -664,6 +665,9 @@ or its arguments.
 `get_settings.effective.fastMode` is **not** sufficient: it is configuration
 intent, and `applied` currently carries no fast-mode status. Sonnet with
 fastMode true still reports off and is correctly refused before a model call.
+From 2.1.354 so does the `opus` alias: it resolves to `claude-opus-5-6`, for
+which claude reports `off`. Name a model whose entry lists the tier, such as
+`claude-opus-5-5`, or set `serviceTierFallback`.
 
 On Claude 2.1.329, `get_settings` reported only the last `--settings`
 value when given an inline object and a settings file in either order.
