@@ -996,8 +996,15 @@ impl Wire {
         let _ = finished.wait_for(|v| *v).await;
     }
     pub async fn close(&self) -> Result<Option<ResponseBody>> {
+        self.close_session(false).await
+    }
+    pub(super) async fn close_session(&self, signal: bool) -> Result<Option<ResponseBody>> {
         self.stopping.store(true, Ordering::Release);
-        let exit = self.process.close().await?;
+        let exit = if signal {
+            self.process.terminate().await?
+        } else {
+            self.process.close().await?
+        };
         let mut finished = self.finished.clone();
         if timeout(Duration::from_secs(2), finished.wait_for(|v| *v))
             .await

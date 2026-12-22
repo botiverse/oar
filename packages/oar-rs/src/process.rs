@@ -32,6 +32,16 @@ mod windows_shim;
 const QUERY_LIMIT: usize = 8 * 1024 * 1024;
 const ERROR_TAIL: usize = 8192;
 const FRAME_LIMIT: usize = 64 * 1024 * 1024;
+
+// This is a host setting. A runtime's environment overlay cannot change
+// how long its owner or the independent guardian will wait for cleanup.
+fn kill_grace(value: Option<&str>) -> Duration {
+    value
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|ms| ms.is_finite() && *ms >= 0.0 && *ms < i64::MAX as f64)
+        .map(|ms| Duration::from_millis(ms.ceil() as u64))
+        .unwrap_or(Duration::from_secs(10))
+}
 #[derive(Clone)]
 pub(crate) struct Launch {
     pub program: PathBuf,
@@ -286,6 +296,7 @@ pub(crate) struct Process {
     family: Arc<snapshot::family::Family>,
     #[cfg(unix)]
     guardian: Arc<guardian::Guardian>,
+    closing: CancellationToken,
     terminate: CancellationToken,
 }
 impl Drop for Process {
@@ -341,6 +352,16 @@ async fn tail(mut reader: impl AsyncRead + Unpin, tail: Arc<Mutex<DiagnosticTail
 }
 impl Process {
     pub fn open(launch: &Launch) -> Result<(Arc<Self>, mpsc::UnboundedReceiver<Message>)> {
+        Self::open_with_grace(
+            launch,
+            kill_grace(std::env::var("OAR_KILL_GRACE_MS").ok().as_deref()),
+        )
+    }
+
+    fn open_with_grace(
+        launch: &Launch,
+        grace: Duration,
+    ) -> Result<(Arc<Self>, mpsc::UnboundedReceiver<Message>)> {
         let (mut child, mut group) = launch.spawn()?;
         let pid = child
             .id()
@@ -354,12 +375,14 @@ impl Process {
         #[cfg(unix)]
         let family = Arc::new(snapshot::family::Family::default());
         #[cfg(unix)]
-        let guardian = Arc::new(guardian::Guardian::start(pid, &stdin));
+        let guardian = Arc::new(guardian::Guardian::start(pid, &stdin, grace));
+        let closing = CancellationToken::new();
         let terminate = CancellationToken::new();
         let own = Arc::new(Self {
             pid,
             #[cfg(unix)]
             guardian: guardian.clone(),
+            closing: closing.clone(),
             terminate: terminate.clone(),
             stdin: tokio::sync::Mutex::new(Some(stdin)),
             cancel: cancel.clone(),
@@ -375,6 +398,13 @@ impl Process {
             let mut eof = false;
             let mut failure = None;
             let mut terminating = false;
+            // One clock for the entire shutdown. Neither more output nor a
+            // dropped close future can restart or disable the deadline.
+            let force = async {
+                closing.cancelled().await;
+                tokio::time::sleep(grace).await;
+            };
+            tokio::pin!(force);
             let status = loop {
                 tokio::select! {
                     _ = cancel.cancelled() => {
@@ -386,10 +416,9 @@ impl Process {
                         let _ = child.start_kill();
                         break child.wait().await
                     }
+                    _ = &mut force, if !cancel.is_cancelled() => cancel.cancel(),
                     _ = terminate.cancelled(), if !terminating => {
                         terminating = true;
-                        #[cfg(unix)]
-                        family.capture(pid).await;
                         group.terminate();
                     }
                     line=lines.next(),if !eof=>match line{
@@ -398,7 +427,14 @@ impl Process {
                         None=>{eof=true;let _ = send.send(Message::OutputClosed);}
                     },
                     status=child.wait()=>break status,
-                    _=tokio::time::sleep(Duration::from_millis(500)),if eof=>{failure=Some("runtime closed its output stream".into());cancel.cancel()}
+                    // A runtime may close stdout before its shutdown hooks end.
+                    // Keep the short watchdog only for unsolicited disconnects.
+                    _ = tokio::time::sleep(Duration::from_millis(500)), if eof && !closing.is_cancelled() => {
+                        if !closing.is_cancelled() {
+                            failure = Some("runtime closed its output stream".into());
+                            cancel.cancel();
+                        }
+                    }
                 }
             };
             group.kill();
@@ -489,12 +525,7 @@ impl Process {
         }
     }
     pub async fn terminate(&self) -> Result<Exit> {
-        self.terminate.cancel();
-        if let Ok(Some(exit)) = timeout(Duration::from_secs(2), self.wait()).await {
-            return Ok(exit);
-        }
-        self.stop();
-        self.close().await
+        self.shutdown(true).await
     }
     pub fn exited(&self) -> bool {
         self.exit.borrow().is_some()
@@ -503,32 +534,38 @@ impl Process {
         self.cancel.cancel()
     }
     pub async fn close(&self) -> Result<Exit> {
-        let mut done = self.exit.clone();
-        if let Some(exit) = done.borrow().clone() {
+        self.shutdown(false).await
+    }
+    async fn shutdown(&self, signal: bool) -> Result<Exit> {
+        if let Some(exit) = self.exit.borrow().clone() {
             return Ok(exit);
         }
         if !self.cancel.is_cancelled() {
             self.capture_descendants().await;
+            self.closing.cancel();
+            // Idle line protocols (including Pi) shut down through EOF alone.
+            // Active sessions can additionally request a process-group TERM.
+            if signal {
+                self.terminate.cancel();
+            }
             #[cfg(unix)]
             self.guardian.close_input().await;
-            if let Ok(mut stdin) = self.stdin.try_lock() {
-                stdin.take();
-            }
-            if timeout(Duration::from_millis(800), done.wait_for(Option::is_some))
-                .await
-                .is_err()
-            {
-                self.stop();
+            // A write already in progress must not make us lose EOF. The
+            // monitor can still stop a blocked writer at the grace deadline.
+            tokio::select! {
+                mut stdin = self.stdin.lock() => { stdin.take(); }
+                _ = self.cancel.cancelled() => {},
             }
         }
         // Capture, bounded pipe drains and identity revalidation each have
         // their own limits. Leave time for confirmed descendant shutdown.
-        let result = timeout(Duration::from_secs(5), done.wait_for(Option::is_some))
-            .await
-            .map_err(|_| Error::timeout("child termination"))?
-            .map_err(|_| Error::protocol("child monitor stopped"))?
-            .clone();
-        result.ok_or_else(|| Error::protocol("missing child exit"))
+        tokio::select! {
+            exit = self.wait() => exit.ok_or_else(|| Error::protocol("child monitor stopped")),
+            _ = async {
+                self.cancel.cancelled().await;
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            } => Err(Error::timeout("child termination")),
+        }
     }
     pub async fn resources(&self) -> Result<Option<SessionResources>> {
         if self.exit.borrow().is_some() {

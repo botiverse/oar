@@ -871,7 +871,7 @@ impl SessionAdapter for Driver {
                 )
                 .await;
         }
-        let result = self.wire.close().await;
+        let result = self.wire.close_session(true).await;
         self.files.lock().clear();
         self.cleanup.settled().await;
         self.terminals.dispose().await?;

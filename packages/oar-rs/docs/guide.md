@@ -17,6 +17,12 @@ Use a trusted working directory. Codex defaults to `approvalPolicy = "never"` an
 - `agents::create_subagents` manages child sessions, concurrency, depth, followups, reports and shutdown. `serve_mcp_tools` exposes scoped host tools over loopback HTTP. `agents::serve_subagent_mcp` serves the delegation tools over stdio.
 - `RuntimeBackend`, `SessionAdapter` and `define_runtime` support application-defined runtimes. `scripted_runtime` supplies a deterministic test harness.
 
+### Give shutdown hooks time to finish
+
+Set `OAR_KILL_GRACE_MS` in the host environment before starting a runtime. The default is 10,000 milliseconds. A runtime that exits sooner returns immediately. Set it to `0` to skip the grace period. Blank, negative or invalid values use the default.
+
+On disposal, idle Claude sessions receive stdin EOF so that `SessionEnd` hooks can finish. On POSIX, active Claude sessions also receive SIGTERM across the runtime's process group. If the host dies, the guardian sends the group SIGTERM and uses the same grace period. Windows uses a Job Object for host exit. After a forced stop, OAR allows up to five more seconds to confirm cleanup.
+
 ### Change Codex settings between turns
 
 Codex app-server 0.133.0 and later can change the model and reasoning effort on an open thread. Wait for the current turn to end and check the live session before offering this control.

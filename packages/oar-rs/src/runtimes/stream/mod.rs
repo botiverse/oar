@@ -707,10 +707,7 @@ impl SessionAdapter for Driver {
     async fn close(&self) -> Result<Option<ResponseBody>> {
         let s = &self.session;
         s.wire.clear_approvals();
-        if s.kernel.status().value.busy() {
-            s.wire.stop()
-        }
-        let result = s.wire.close().await;
+        let result = s.wire.close_session(s.kernel.status().value.busy()).await;
         let mut prepared = s.prepared.lock();
         prepared.files.clear();
         prepared.requests.take();

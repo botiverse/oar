@@ -4,6 +4,7 @@ exec 3>&1 1>/dev/null
 trap '' HUP INT
 root=$1
 host=$2
+grace_ms=$3
 identity=$(ps -p "$root" -o ppid=,pgid=,lstart= | awk -v h="$host" -v r="$root" '
   $1==h && $2==r && r>1 { $1=$2=""; sub(/^ +/,""); print }')
 [ -n "$identity" ] || exit 0
@@ -35,6 +36,9 @@ owned() {
             if (p<=1 || p==me || p==host) continue
             if (phase=="save") { print "saved",p,born[p]; continue }
             g=group[p]
+            # Send TERM only to the validated runtime group. Detached
+            # descendants are still covered by the final ownership scan.
+            if (phase=="term" && (born[root]!=start || g!=root)) continue
             if (g>1 && !(g in spare)) { if (!(g in sent)) print "group",g; sent[g]=1 }
             else print "pid",p
         }
@@ -42,13 +46,28 @@ owned() {
 }
 saved=$(table | owned save)
 [ -n "$saved" ] || exit 0
-# The root was just validated. Terminate the leader first and allow a short
-# grace period for shutdown, then revalidate the entire saved tree.
-kill -TERM "$root" 2>/dev/null
-sleep 0.3
-{ printf '%s\n' "$saved"; table; } | owned finish | while read -r kind id; do
-    case "$kind" in
-        group) kill -KILL -"$id" 2>/dev/null ;;
-        pid) kill -KILL "$id" 2>/dev/null ;;
-    esac
+signal_owned() {
+    { printf '%s\n' "$saved"; table; } | owned "$1" | while read -r kind id; do
+        case "$kind" in
+            group) kill "-$2" -"$id" 2>/dev/null ;;
+            pid) kill "-$2" "$id" 2>/dev/null ;;
+        esac
+    done
+}
+signal_owned term TERM
+runtime_alive() {
+    # kill -0 also succeeds for a zombie awaiting reaping by the new parent.
+    ps -p "$root" -o stat=,lstart= | awk -v start="$identity" '
+        $1 !~ /^Z/ { $1=""; sub(/^ +/,""); alive=($0==start) }
+        END { exit !alive }'
+}
+while [ "$grace_ms" -gt 0 ] && runtime_alive; do
+    if [ "$grace_ms" -ge 100 ]; then
+        sleep 0.1
+    else
+        sleep "0.$(printf '%03d' "$grace_ms")"
+    fi
+    grace_ms=$((grace_ms - 100))
 done
+signal_owned finish KILL
+exit 0

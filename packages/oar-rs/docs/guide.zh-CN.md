@@ -9,6 +9,12 @@
 - `Runtime::session_capabilities` 根据具体安装版本给出能力声明。并非每个运行时都能插话、分叉、压缩、处理图片、查询配额或接受人工回答。
 - 结束后执行 `session.dispose().await`。`oar-voyage/3` 记录会过滤已知敏感字段，但还可能包含源代码、图片、输入和工具输出，请妥善保管。
 
+## 给退出钩子留出时间
+
+启动运行时前，在宿主环境中设置 `OAR_KILL_GRACE_MS`，默认值为 10,000 毫秒。运行时提前退出就会结束等待。设为 `0` 可跳过等待，空值、负数或无效值会回退到默认值。
+
+关闭空闲的 Claude 会话时，OAR 会关闭标准输入，让 `SessionEnd` 钩子跑完。在 POSIX 系统上，关闭仍在执行任务的 Claude 会话时，OAR 还会向运行时所在进程组发送 SIGTERM。若宿主意外退出，守护进程也会向该进程组发送 SIGTERM 并遵循相同的等待上限。Windows 通过 Job Object 在宿主退出时清理进程。强制停止后，OAR 最多再等 5 秒确认清理结果。
+
 ## 在回合之间切换 Codex 设置
 
 Codex app-server 0.133.0 及以上版本支持在同一会话中切换模型和推理强度。等当前回合结束后，用 `session.features().configure` 检查当前版本是否支持。

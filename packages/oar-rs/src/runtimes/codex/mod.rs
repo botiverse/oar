@@ -898,10 +898,7 @@ impl SessionAdapter for Driver {
         self.wire.clear_approvals();
         let active = self.realtime.active() || !self.live.lock().turns.is_empty();
         self.realtime.exited("session disposed");
-        if active {
-            self.wire.stop()
-        }
-        let outcome = self.wire.close().await;
+        let outcome = self.wire.close_session(active).await;
         if let Some(tracker) = &self.tracker {
             tracker.settled().await
         }

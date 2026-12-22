@@ -5,16 +5,17 @@ use std::os::fd::AsFd;
 
 pub(super) struct Guardian(tokio::sync::Mutex<Option<ChildStdin>>);
 impl Guardian {
-    pub fn start(pid: u32, input: &ChildStdin) -> Self {
-        Self(tokio::sync::Mutex::new(Self::spawn(pid, input).ok()))
+    pub fn start(pid: u32, input: &ChildStdin, grace: Duration) -> Self {
+        Self(tokio::sync::Mutex::new(Self::spawn(pid, input, grace).ok()))
     }
 
-    fn spawn(pid: u32, input: &ChildStdin) -> std::io::Result<ChildStdin> {
+    fn spawn(pid: u32, input: &ChildStdin, grace: Duration) -> std::io::Result<ChildStdin> {
         let keep_alive = input.as_fd().try_clone_to_owned()?;
         let mut guard = Command::new("/bin/sh")
             .args(["-c", include_str!("guardian.sh"), "oar-guardian"])
             .arg(pid.to_string())
             .arg(std::process::id().to_string())
+            .arg(grace.as_millis().to_string())
             .env_clear()
             .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
             .env("LC_ALL", "C")
@@ -99,6 +100,87 @@ mod tests {
         })
         .await
         .expect("runtime process survived teardown");
+    }
+
+    #[tokio::test]
+    async fn close_lets_eof_hooks_finish_even_after_stdout_closes() {
+        let dir = tempfile::tempdir().unwrap();
+        let launch = Launch::new("/bin/sh")
+            .cwd(dir.path())
+            .args(["-c", "read -r line; exec 1>&-; sleep 1.2; echo done > hook"]);
+        let (process, _rx) = Process::open(&launch).unwrap();
+        let exit = timeout(Duration::from_secs(5), process.close())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(exit.code, Some(0), "{exit:?}");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("hook")).unwrap(),
+            "done\n"
+        );
+    }
+
+    #[test]
+    fn grace_is_nonnegative_milliseconds_with_a_ten_second_default() {
+        for value in [
+            None,
+            Some(""),
+            Some("-1"),
+            Some("NaN"),
+            Some("inf"),
+            Some("bad"),
+        ] {
+            assert_eq!(kill_grace(value), Duration::from_secs(10));
+        }
+        assert_eq!(kill_grace(Some(" 0 ")), Duration::ZERO);
+        assert_eq!(kill_grace(Some("1234.5")), Duration::from_millis(1235));
+    }
+
+    #[tokio::test]
+    async fn a_short_grace_bounds_a_child_that_ignores_eof() {
+        let launch = Launch::new("/bin/sleep").args(["12"]);
+        let (process, _rx) = Process::open_with_grace(&launch, Duration::from_millis(100)).unwrap();
+        let exit = timeout(Duration::from_secs(4), process.close())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(exit.code, None);
+    }
+
+    #[tokio::test]
+    async fn normal_termination_and_guardian_eof_allow_both_term_hooks_to_finish() {
+        for host_gone in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let launch = Launch::new("/bin/sh").cwd(dir.path()).args([
+                "-c",
+                r#"
+                trap 'sleep 1; : > runtime.done; wait "$tool"; exit 0' TERM
+                /bin/sh -c 'trap "sleep 1; : > tool.done; exit 0" TERM; echo ready; sleep 12' &
+                tool=$!
+                wait "$tool"
+                "#,
+            ]);
+            let (process, mut rx) =
+                Process::open_with_grace(&launch, Duration::from_secs(3)).unwrap();
+            let msg = timeout(Duration::from_secs(4), rx.recv()).await.unwrap();
+            assert!(matches!(msg, Some(Message::Line(line)) if line == "ready"));
+            if host_gone {
+                // Close the control pipe without "release", like host SIGKILL.
+                drop(process.guardian.0.lock().await.take().unwrap());
+            }
+            let exit = timeout(Duration::from_secs(5), async {
+                if host_gone {
+                    process.wait().await.unwrap()
+                } else {
+                    process.terminate().await.unwrap()
+                }
+            })
+            .await
+            .unwrap();
+            assert_eq!(exit.code, Some(0), "guardian={host_gone} {exit:?}");
+            assert!(dir.path().join("runtime.done").is_file());
+            assert!(dir.path().join("tool.done").is_file());
+        }
     }
 
     #[tokio::test]
