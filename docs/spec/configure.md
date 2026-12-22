@@ -4,7 +4,7 @@
 reasoning effort between turns without restarting its process. The member is
 present only where the runtime exposes a verified live setter; its absence is
 the capability. Current mappings cover Codex app-server, Kimi ACP fallback and
-Claude stream-json on Claude Code `>= 2.1.284`.
+KAP, and Claude stream-json on Claude Code `>= 2.1.284`.
 
 ## Configuration
 
@@ -62,8 +62,7 @@ Evidence: [Codex runtime page](../runtimes/codex.md#live-configuration),
 ## Kimi ACP mapping
 
 `Session.configure` is present on Kimi's ACP fallback whenever the opening
-response reports a `model` `configOptions` selector (`id: "model"`). KAP uses
-a separate transport and omits `configure` in this release. A model change
+response reports a `model` `configOptions` selector (`id: "model"`). A model change
 sends `session/set_model { sessionId, modelId }` and waits for the matching
 `config_option_update` push (or response read-back). An effort change checks
 that the active (or newly switched) model's `configOptions` expose `thinking`
@@ -81,6 +80,26 @@ wait in the host queue and drain after `configure` settles.
 Evidence: [Kimi runtime page](../runtimes/kimi.md#models-instructions-and-context),
 [unit](../../tests/acp/acp-kimi-configure.test.ts) and the
 [real ACP regression](../../sea-trial/vendor/kimi-configure.vendor.test.ts).
+
+## Kimi KAP mapping
+
+`Session.configure` is present on Kimi KAP sessions when the KAP transport is
+selected (`>= 2.7.2-botiverse.1` or `>= 2.7.3`). A model or effort change sends
+`POST /sessions/{id}/profile` with `agent_config.model` and/or
+`agent_config.thinking`. KAP's `data.agent` readback is recorded as an `agent`
+frame, and OAR waits for a matching `agent` WebSocket readback when the HTTP
+response omits it. A response that reports a different model or thinking level
+is rejected as `runtime_refused`.
+
+KAP does not expose a verified effort-clearing value, so `effort: null` is
+rejected as `unsupported`. Blank values and NUL characters are rejected before
+the profile request. The control is refused as `busy` while a turn, held input,
+compaction, or another configure is active. Inputs queued after configure has
+started remain in OAR's held queue and drain after the configure response.
+
+Evidence: [KAP wire capture](../../experiments/kimi-kap-wire/wire-samples.jsonl),
+[KAP unit coverage](../../tests/kimi/kimi-kap-controls.test.ts), and the
+[Kimi runtime mapping](../runtimes/kimi.md#models-instructions-and-context).
 
 ## Claude stream-json mapping
 

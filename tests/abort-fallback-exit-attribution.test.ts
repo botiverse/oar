@@ -70,6 +70,10 @@ function makeKapState(origin: string, socket: KapRuntimeState["socket"]): KapRun
     prompting: false,
     dispatching: false,
     drainScheduled: false,
+    configureBusy: false,
+    agentSnapshot: null,
+    agentSnapshotEpoch: 0,
+    agentWaiters: new Set(),
   };
 }
 

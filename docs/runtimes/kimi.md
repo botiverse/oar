@@ -601,7 +601,7 @@ The level persists with the session: a resume answers the level last set
 [ACP effort channel](../../packages/oar/src/shared/acp/effort.ts),
 [test](../../tests/acp/acp-session-effort.test.ts).
 
-**Live configuration (mapped).** On the ACP fallback, `Session.configure`
+**Live configuration (mapped).** On both KAP and the ACP fallback, `Session.configure`
 is present whenever the opening response reports the `model` selector
 (`configOptions` id `model`), including sessions opened on a model with no
 `thinking` option. A model change uses `session/set_model`, and an effort
@@ -613,11 +613,16 @@ control, records each native answer, rolls back the model (and prior effort
 when supported) if a combined `{ model, effort }` call fails on effort, and
 refuses `configure` while a turn or held input is pending (`effort: null` is
 refused `unsupported`; adapter-held `queue` inputs submitted during
-`configure` drain once it settles). KAP uses a separate native transport and
-does not expose `Session.configure` in this release
+`configure` drain once it settles). KAP sends `POST /sessions/{id}/profile`
+with `agent_config.model` and/or `agent_config.thinking`, records the HTTP
+`data.agent` readback as an `agent` frame, and waits for a matching WebSocket
+`agent` frame when the response omits it. A mismatched readback rejects the
+control. `effort: null` remains unsupported on both transports
 ([contract](../spec/configure.md#kimi-acp-mapping),
 [unit](../../tests/acp/acp-kimi-configure.test.ts),
-[vendor](../../sea-trial/vendor/kimi-configure.vendor.test.ts)).
+[vendor](../../sea-trial/vendor/kimi-configure.vendor.test.ts),
+[KAP unit](../../tests/kimi/kimi-kap-controls.test.ts),
+[KAP wire evidence](../../experiments/kimi-kap-wire/wire-samples.jsonl)).
 
 On **ACP fallback** builds (`<= 2.7.2-botiverse.0` or missing KAP
 capabilities), `session()` refuses `systemPrompt` and `appendSystemPrompt`

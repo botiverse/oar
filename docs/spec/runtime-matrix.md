@@ -277,7 +277,7 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 | opencode v2 (ACP) | yes where `initialize` advertises `_meta.steering.supported` (2.2.7 and later): `_session/steering`, `injected` is accepted into the running turn, `promptRequired` is `no_active_turn` ([mapping](../runtimes/opencode.md#v2-session-behavior); verified natively on 2.3.0, including that abort keeps an accepted steer and slash commands steer as text). Otherwise absent: concurrent native prompts are refused; `steerOrQueue` and `deliver` use the host queue | yes | no |
 
 `configure` is present only where a runtime exposes a verified between-turn
-setter: Claude stream-json `>= 2.1.284`, Codex `>= 0.133.0`, and Kimi's ACP
+setter: Claude stream-json `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi's ACP
 fallback when the opening response reports the `model` `configOptions` selector
 (`effort` checks the active or
 switched model's `thinking` selector)
@@ -285,7 +285,7 @@ switched model's `thinking` selector)
 [Codex mapping](../runtimes/codex.md#live-configuration),
 [Kimi mapping](../runtimes/kimi.md#models-instructions-and-context),
 [contract](configure.md)). It is absent on older or unreported Claude or Codex versions,
-on Kimi ACP sessions without a `model` selector, and on Kimi KAP in this release.
+on Kimi ACP sessions without a `model` selector.
 
 For ACP runtimes with `steer` (Grok, Devin, Antigravity, OpenCode v1 and v2), OAR
 rechecks the original active turn after startup waits and at SDK dispatch.

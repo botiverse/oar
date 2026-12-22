@@ -6,6 +6,7 @@ import type { SessionCredentials } from "../../shared/session-credentials.js";
 import { createKapApprovalHandler, type KapApprovalHandler } from "./kap-approvals.js";
 import { kimiKapCompaction } from "./kap-compaction.js";
 import { createKapControls, isKapTurnBusy, KAP_SESSION_CAPABILITIES, scheduleDrainHeld, type KapRuntimeState } from "./kap-controls.js";
+import { rejectKapAgentWaiters } from "./kap-configure.js";
 import { createRuntimeState, processWsFrame } from "./kap-dispatch.js";
 import { ignoreRejection } from "./kap-errors.js";
 import { openKapTransport } from "./kap-open.js";
@@ -53,6 +54,7 @@ export async function openKimiKapSession(
     if (intentionallyDisposing || unexpectedWsClose) { return; }
     unexpectedWsClose = true;
     approvals?.clear();
+    if (state !== null) { rejectKapAgentWaiters(state, new Error("Kimi KAP WebSocket closed")); }
     if (state !== null) {
       state.abortFallback.clear();
       state.awaitingTurnStart = false;
@@ -76,6 +78,15 @@ export async function openKimiKapSession(
   const compactionBusyRef: { fn: () => boolean } = { fn: alwaysFalse };
   const runtimeState = createRuntimeState(opened, activeKernel, taskAgentById, (): boolean => compactionBusyRef.fn());
   state = runtimeState;
+  runtimeState.recordAgentSnapshot = (agent): void => {
+    processWsFrame(projection, runtimeState, pendingToApp, {
+      type: "agent",
+      session_id: opened.sessionId,
+      agent_id: "main",
+      event_created_at: new Date().toISOString(),
+      ...agent,
+    }, kapApprovals);
+  };
   openedChild = opened.child;
 
   try {
@@ -83,7 +94,7 @@ export async function openKimiKapSession(
       origin: opened.endpoint.origin,
       token: opened.endpoint.token,
       sessionId: opened.sessionId,
-      busy: () => isKapTurnBusy(runtimeState) || runtimeState.held.length > 0,
+      busy: () => isKapTurnBusy(runtimeState) || runtimeState.held.length > 0 || runtimeState.configureBusy,
       released: () => { scheduleDrainHeld(runtimeState); },
       isSocketClosed: () => opened.socket.closed(),
     });
@@ -95,6 +106,7 @@ export async function openKimiKapSession(
 
     opened.child.onExit((code, reason) => {
       kapApprovals.clear();
+      rejectKapAgentWaiters(runtimeState, new Error("Kimi KAP process exited"));
       runtimeState.abortFallback.clear();
       runtimeState.awaitingTurnStart = false;
       runtimeState.abortRequested = false;
@@ -127,6 +139,7 @@ export async function openKimiKapSession(
       },
       dispose: async (): Promise<void> => {
         intentionallyDisposing = true;
+        rejectKapAgentWaiters(runtimeState, new Error("Kimi KAP session disposed"));
         await activeKernel.dispose(async () => {
           kapApprovals.clear();
           runtimeState.abortFallback.clear();
