@@ -1,11 +1,12 @@
 //! One projector owns the FIFO from bind through exit. A synchronous listener
 //! can issue another control while the projector is delivering a record.
+use super::super::host_requests;
 use super::*;
 use parking_lot::MutexGuard;
 use std::collections::VecDeque;
 
 pub(super) enum Ingress {
-    Packet(Packet),
+    Packet(Packet, Option<Vec<EventBody>>),
     Request(String, String, Value, RecordAt),
     Answer(String, Value, RecordAt),
     Cancelled(FrameBody, RecordAt),
@@ -23,6 +24,7 @@ enum StreamRequest {
 #[derive(Default)]
 struct State {
     exited: bool,
+    output_closed: bool,
     kernel: Option<SessionKernel>,
     projector: Option<Box<dyn Projector>>,
     pending: VecDeque<Ingress>,
@@ -37,10 +39,42 @@ pub(super) struct Sink(Mutex<State>);
 
 pub(super) struct Writing<'a> {
     sink: &'a Sink,
+    kernel: SessionKernel,
+    id: &'a str,
+    path: Option<Vec<String>>,
+    rollback: Option<host_requests::Pending>,
+}
+impl Writing<'_> {
+    pub(super) fn commit(mut self, native: Value, mut at: RecordAt) -> Result<RecordRef> {
+        // The peer has the reply. Never make this ID writable again, even
+        // if disposal won the race to the session log.
+        self.rollback = None;
+        if let Some(path) = self.path.take() {
+            at.agent_path = path;
+            self.sink
+                .0
+                .lock()
+                .stream_requests
+                .as_mut()
+                .unwrap()
+                .insert(self.id.to_owned(), StreamRequest::Answered);
+        }
+        self.kernel.answer_at(self.id, native, at)
+    }
 }
 impl Drop for Writing<'_> {
     fn drop(&mut self) {
         let mut state = self.sink.0.lock();
+        if let Some(request) = self.rollback.take() {
+            state.approvals.as_mut().unwrap().restore(self.id, request);
+        }
+        if let Some(path) = self.path.take() {
+            state
+                .stream_requests
+                .as_mut()
+                .unwrap()
+                .insert(self.id.to_owned(), StreamRequest::Pending(path));
+        }
         state.writing -= 1;
         self.sink.drain(state);
     }
@@ -84,8 +118,7 @@ impl Sink {
         while state.writing == 0
             && let Some(entry) = state.pending.pop_front()
         {
-            drop(state);
-            self.deliver(&kernel, projector.as_mut(), entry);
+            self.deliver(state, &kernel, projector.as_mut(), entry);
             state = self.0.lock();
             if state.exited {
                 state.pending.clear();
@@ -95,14 +128,35 @@ impl Sink {
         state.projector = Some(projector);
     }
 
-    fn deliver(&self, kernel: &SessionKernel, projector: &mut dyn Projector, entry: Ingress) {
+    fn deliver<'a>(
+        &'a self,
+        mut state: MutexGuard<'a, State>,
+        kernel: &SessionKernel,
+        projector: &mut dyn Projector,
+        entry: Ingress,
+    ) {
         match entry {
-            Ingress::Packet(mut p) => {
-                let mut events = projector.project(&mut p);
+            Ingress::Packet(mut p, projected) => {
+                let mut events = if let Some(events) = projected {
+                    events
+                } else {
+                    drop(state);
+                    let events = projector.project(&mut p);
+                    state = self.0.lock();
+                    // Projection can run user code. A reply may have claimed
+                    // the request meanwhile. Resume at observation, never
+                    // project the same packet twice.
+                    if state.writing != 0 {
+                        state.pending.push_front(Ingress::Packet(p, Some(events)));
+                        return;
+                    }
+                    events
+                };
                 if let Some(request_id) = p.cancelled_request.take() {
                     events.push(EventBody::AppRequestCancelled { request_id })
                 }
-                let cancelled = self.0.lock().observe(kernel.id(), &p, &mut events);
+                let cancelled = state.observe(kernel.id(), &p, &mut events);
+                drop(state);
                 for (frame, at) in cancelled {
                     kernel.frame_at(frame, at);
                 }
@@ -117,19 +171,17 @@ impl Sink {
                 projector.after(kernel, &p);
             }
             Ingress::Request(id, ty, native, mut at) => {
-                {
-                    let mut state = self.0.lock();
-                    if let Some(approvals) = &mut state.approvals {
-                        approvals.publish(&id);
-                    }
-                    if let Some(StreamRequest::Pending(path)) = state
-                        .stream_requests
-                        .as_ref()
-                        .and_then(|requests| requests.get(&id))
-                    {
-                        at.agent_path.clone_from(path);
-                    }
+                if let Some(approvals) = &mut state.approvals {
+                    approvals.publish(&id);
                 }
+                if let Some(StreamRequest::Pending(path)) = state
+                    .stream_requests
+                    .as_ref()
+                    .and_then(|requests| requests.get(&id))
+                {
+                    at.agent_path.clone_from(path);
+                }
+                drop(state);
                 projector.on_request(&at);
                 kernel.request_at(
                     id,
@@ -139,34 +191,35 @@ impl Sink {
                 );
             }
             Ingress::Answer(id, native, mut at) => {
+                drop(state);
                 if let Some(path) = self.answered(&id) {
                     at.agent_path = path;
                 }
                 kernel.respond_at(id, ResponseBody::Answered { native }, at);
             }
             Ingress::Cancelled(frame, at) => {
+                drop(state);
                 kernel.frame_at(frame, at);
             }
             Ingress::OutputClosed => {
+                state.output_closed = true;
+                let cancelled = state.cancel_all();
+                drop(state);
                 kernel.output_closed();
-                self.finish_approvals(kernel, false);
+                for (frame, at) in cancelled {
+                    kernel.frame_at(frame, at);
+                }
             }
             Ingress::Exit(exit) => {
-                self.finish_approvals(kernel, true);
+                state.exited = true;
+                let cancelled = state.cancel_all();
+                drop(state);
+                for (frame, at) in cancelled {
+                    kernel.frame_at(frame, at);
+                }
                 projector.on_exit(kernel);
                 kernel.process_exited(exit.code, exit.reason)
             }
-        }
-    }
-
-    fn finish_approvals(&self, kernel: &SessionKernel, exited: bool) {
-        let cancelled = {
-            let mut state = self.0.lock();
-            state.exited = exited;
-            state.cancel_all()
-        };
-        for (frame, at) in cancelled {
-            kernel.frame_at(frame, at);
         }
     }
 
@@ -224,15 +277,14 @@ impl Sink {
         }
     }
 
-    pub(super) fn claim(
-        &self,
-        id: &str,
+    pub(super) fn claim<'a>(
+        &'a self,
+        id: &'a str,
         decision: ApprovalDecision,
-    ) -> std::result::Result<(SessionKernel, ApprovalReply, Writing<'_>), AnswerApprovalOutcome>
-    {
+    ) -> std::result::Result<(ApprovalReply, Writing<'a>), AnswerApprovalOutcome> {
         use AnswerApprovalRejectionCode as Code;
         let mut state = self.0.lock();
-        if state.exited {
+        if state.exited || state.output_closed {
             return Err(AnswerApprovalOutcome::rejected(
                 id,
                 Code::RuntimeExited,
@@ -242,7 +294,6 @@ impl Sink {
         let State {
             kernel: Some(k),
             approvals: Some(approvals),
-            writing,
             ..
         } = &mut *state
         else {
@@ -252,15 +303,32 @@ impl Sink {
                 "host approvals are unavailable",
             ));
         };
-        let reply = approvals.claim(id, decision)?;
+        let (reply, request) = approvals.claim(id, decision)?;
+        let kernel = k.clone();
         // A fast child can resolve the call or end the turn in the same
         // scheduler tick as the write. Hold those frames until its outcome.
-        *writing += 1;
-        Ok((k.clone(), reply, Writing { sink: self }))
+        state.writing += 1;
+        let path = state.take_path(id);
+        Ok((
+            reply,
+            Writing {
+                sink: self,
+                kernel,
+                id,
+                path,
+                rollback: Some(request),
+            },
+        ))
     }
 }
 
 impl State {
+    fn take_path(&mut self, id: &str) -> Option<Vec<String>> {
+        match self.stream_requests.as_mut()?.remove(id)? {
+            StreamRequest::Pending(path) => Some(path),
+            StreamRequest::Answered => None,
+        }
+    }
     fn cancel_all(&mut self) -> Vec<(FrameBody, RecordAt)> {
         self.approvals.as_mut().map_or_else(Vec::new, |a| a.clear())
     }
@@ -309,6 +377,88 @@ mod tests {
     impl Projector for Pass {
         fn project(&mut self, _: &mut Packet) -> Vec<EventBody> {
             vec![]
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn claim_during_projection_orders_withdrawal_and_preserves_the_path() {
+        use std::sync::mpsc;
+        struct Boundary(mpsc::Sender<()>, mpsc::Receiver<()>);
+        impl Projector for Boundary {
+            fn project(&mut self, p: &mut Packet) -> Vec<EventBody> {
+                if p.method == "control_request" {
+                    p.at.agent_path.push("child".into());
+                    return vec![];
+                }
+                self.0.send(()).unwrap();
+                self.1.recv_timeout(Duration::from_secs(3)).unwrap();
+                vec![
+                    EventBody::AppRequestCancelled {
+                        request_id: "a".into(),
+                    },
+                    EventBody::end(TurnOutcome::Aborted),
+                ]
+            }
+        }
+        for sent in [true, false] {
+            let mut opts = WireOptions::new(Codec::Stream);
+            opts.host_approvals = true;
+            let wire = Wire::open(Launch::new("/bin/cat"), opts).unwrap();
+            let k = SessionKernel::new("s");
+            let (entered, start) = mpsc::channel();
+            let (resume, wait) = mpsc::channel();
+            wire.bind(k.clone(), Boundary(entered, wait));
+            wire.receive(json!({"type":"control_request","request_id":"a","request":{
+                "subtype":"can_use_tool","tool_name":"Read","input":{}
+            }}))
+            .await;
+            let mut rx = k.raw_events(None).unwrap();
+            let (reply, writing) = std::thread::scope(|scope| {
+                let reader = scope.spawn(|| wire.frame(Packet::new("end", Value::Null)));
+                start.recv_timeout(Duration::from_secs(3)).unwrap();
+                let held = wire.sink.claim("a", ApprovalDecision::AllowOnce).unwrap();
+                resume.send(()).unwrap();
+                reader.join().unwrap();
+                held
+            });
+            wire.sink.publish(Ingress::Exit(process::Exit {
+                code: Some(0),
+                reason: None,
+            }));
+            assert!(rx.try_recv().is_err());
+            if sent {
+                let record = writing.commit(reply.body, reply.at).unwrap();
+                assert_eq!(record.agent_path, ["child"]);
+                assert_eq!(rx.try_recv().unwrap().seq, record.seq);
+            } else {
+                drop(writing);
+            }
+            let end = rx.try_recv().unwrap();
+            assert!(
+                end.events()
+                    .iter()
+                    .any(|e| matches!(e, EventBody::TurnEnded { .. }))
+            );
+            assert_eq!(
+                end.events()
+                    .iter()
+                    .filter(|e| matches!(e, EventBody::AppRequestCancelled { .. }))
+                    .count(),
+                usize::from(!sent)
+            );
+            assert!(matches!(
+                rx.try_recv().unwrap().response(),
+                Some(ResponseBody::Exited { .. })
+            ));
+            assert!(matches!(
+                k.answer_at("a", Value::Null, RecordAt::default()),
+                Err(Error::Rejected {
+                    code: RejectionCode::RuntimeExited,
+                    ..
+                })
+            ));
+            wire.close().await.unwrap();
         }
     }
 
@@ -497,7 +647,7 @@ mod tests {
     }
 
     fn packet(ty: &str) -> Ingress {
-        Ingress::Packet(Packet::new(ty, Value::Null))
+        Ingress::Packet(Packet::new(ty, Value::Null), None)
     }
 
     #[test]

@@ -623,6 +623,34 @@ impl SessionKernel {
             at,
         )
     }
+    // A native write may finish after a concurrent disposal or exit. Check
+    // admission and append under the same lock, then notify outside it.
+    pub(crate) fn answer_at(
+        &self,
+        id: &str,
+        native: serde_json::Value,
+        at: RecordAt,
+    ) -> Result<RecordRef> {
+        let mut state = self.0.state.lock();
+        if let Some(ResponseBody::Rejected { code, reason, .. }) = state.blocked() {
+            return Err(Error::Rejected { code, reason });
+        }
+        let mut ready = vec![];
+        let response = self.push(
+            &mut state,
+            Record::Response {
+                request_id: id.into(),
+                body: ResponseBody::Answered { native },
+            },
+            at,
+            &mut ready,
+        );
+        drop(state);
+        for listener in ready {
+            listener.drain();
+        }
+        Ok(response)
+    }
     pub fn finish(&self, request: RecordRef, decision: ResponseBody) -> ControlOutcome {
         let response = self.respond_at(
             request.request_id().unwrap_or_default(),

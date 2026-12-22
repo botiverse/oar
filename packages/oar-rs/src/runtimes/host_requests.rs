@@ -67,7 +67,7 @@ fn stream_reply(native: &Value, decision: ApprovalDecision) -> Option<Value> {
     Some(json!({"subtype":"success","response":body}))
 }
 
-struct Pending {
+pub(super) struct Pending {
     route: Route,
     native: Value,
     native_id: Value,
@@ -248,7 +248,7 @@ impl Approvals {
         &mut self,
         id: &str,
         decision: ApprovalDecision,
-    ) -> std::result::Result<ApprovalReply, AnswerApprovalOutcome> {
+    ) -> std::result::Result<(ApprovalReply, Pending), AnswerApprovalOutcome> {
         use AnswerApprovalRejectionCode as Code;
         let reject = |code, reason| Err(AnswerApprovalOutcome::rejected(id, code, reason));
         let Some(request) = self.pending.get(id) else {
@@ -286,10 +286,18 @@ impl Approvals {
             Route::StreamJson => result,
             Route::Acp | Route::Codex(_) => json!({"result":result}),
         };
-        Ok(ApprovalReply {
-            native_id: request.native_id,
+        let reply = ApprovalReply {
+            native_id: request.native_id.clone(),
             body,
             at,
-        })
+        };
+        Ok((reply, request))
+    }
+
+    // The queued turn boundary still needs to withdraw an unanswered
+    // request if its native write failed.
+    pub(super) fn restore(&mut self, id: &str, request: Pending) {
+        self.resolved.remove(id);
+        self.pending.insert(id.to_owned(), request);
     }
 }

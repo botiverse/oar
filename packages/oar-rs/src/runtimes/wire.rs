@@ -313,7 +313,7 @@ impl Wire {
         self.sink.publish(Ingress::Answer(id.into(), native, at))
     }
     pub fn frame(&self, packet: Packet) {
-        self.sink.publish(Ingress::Packet(packet))
+        self.sink.publish(Ingress::Packet(packet, None))
     }
     pub async fn send(&self, msg: &Value) -> Result<()> {
         let mut owned;
@@ -929,38 +929,37 @@ impl Wire {
             if wire.process.exited() || wire.stopping.load(Ordering::Acquire) {
                 return AnswerApprovalOutcome::rejected(id, Code::RuntimeExited, "runtime exited");
             }
-            let (kernel, reply, _writing) = match wire.sink.claim(id, decision) {
+            let (reply, writing) = match wire.sink.claim(id, decision) {
                 Ok(held) => held,
                 Err(outcome) => return outcome,
             };
             let ApprovalReply {
                 native_id,
                 body,
-                mut at,
+                at,
             } = reply;
-            if let Err(error) = wire.write_reply(native_id.clone(), body.clone()).await {
-                let code = if matches!(
-                    error,
+            let reject = |error: Error| {
+                let code = match error {
                     Error::Rejected {
                         code: RejectionCode::RuntimeExited,
                         ..
-                    }
-                ) {
-                    Code::RuntimeExited
-                } else {
-                    Code::Error
+                    } => Code::RuntimeExited,
+                    Error::Rejected {
+                        code: RejectionCode::Disposed | RejectionCode::SessionReleased,
+                        ..
+                    } => Code::Disposed,
+                    _ => Code::Error,
                 };
-                return AnswerApprovalOutcome::rejected(
-                    id,
-                    code,
-                    wire.redactor.text(&error.to_string()),
-                );
-            }
-            if let Some(path) = wire.sink.answered(id) {
-                at.agent_path = path;
+                AnswerApprovalOutcome::rejected(id, code, wire.redactor.text(&error.to_string()))
+            };
+            if let Err(error) = wire.write_reply(native_id.clone(), body.clone()).await {
+                return reject(error);
             }
             let native = wire.recorded_reply(native_id, body);
-            let response = kernel.respond_at(id, ResponseBody::Answered { native }, at);
+            let response = match writing.commit(native, at) {
+                Ok(response) => response,
+                Err(error) => return reject(error),
+            };
             AnswerApprovalOutcome::Answered {
                 request_id,
                 seq: response.seq,
