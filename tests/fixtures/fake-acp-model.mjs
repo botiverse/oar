@@ -89,11 +89,13 @@ export function setModelResponse(modelId, mode) {
     grokSetModelCalls += 1;
     selectedAgyModel = modelId;
     const reported = process.env.FAKE_ACP_GROK_META_WRAPPED === "1" ? { Ok: modelId } : modelId;
+    const noEffort = process.env.FAKE_ACP_GROK_NO_EFFORT_MODEL === modelId;
+    const configOptions = [modelOption(modelId), ...(noEffort ? [] : [effortOption("medium", mode, modelId)])];
     if (process.env.FAKE_ACP_GROK_META_ONLY === "1" || (process.env.FAKE_ACP_GROK_NO_OPEN_PUSH === "1" && grokSetModelCalls === 1)) {
       return { response: { _meta: { model: reported } } };
     }
     return {
-      pushedUpdate: { sessionUpdate: "config_option_update", configOptions: [modelOption(modelId), effortOption("medium", mode, modelId)] },
+      pushedUpdate: { sessionUpdate: "config_option_update", configOptions },
       response: { _meta: { model: reported } },
     };
   }

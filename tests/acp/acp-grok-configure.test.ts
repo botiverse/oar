@@ -66,6 +66,20 @@ test("Grok ACP accepts the wrapped model readback used by newer shells", async (
   await session.dispose();
 });
 
+test("Grok ACP clears the folded effort when a model readback has no effort selector", async () => {
+  const session = await startGrok("grok-live", { FAKE_ACP_GROK_NO_EFFORT_MODEL: "requested-y" });
+  try {
+    expect(session.effort().value).toBe("medium");
+    expect(await session.configure?.({ model: "requested-y" })).toMatchObject({ kind: "accepted" });
+    expect(session.model().value).toBe("requested-y");
+    expect(session.effort().value).toBeNull();
+    const update = session.records().find(record => record.kind === "frame" && record.body.type === "config_option_update" && record.body.events.some(event => event.kind === "model" && event.model === "requested-y"));
+    expect(update?.kind === "frame" ? update.body.events : []).toContainEqual({ kind: "effort", effort: null });
+  } finally {
+    await session.dispose();
+  }
+});
+
 test("Grok ACP meta-only model switches replace stale opening models.currentModelId for subsequent rollback", async () => {
   const session = await startGrok("grok-live", { FAKE_ACP_GROK_META_ONLY: "1" });
   try {

@@ -27,8 +27,10 @@ test.skipIf(process.env.OAR_TEST !== "grok-aimock")("Grok ACP live configure swi
     const originalModel = session.model().value;
     expect(await session.configure?.({ model: "grok-4.6", effort: "high" })).toMatchObject({ kind: "accepted" });
     expect([session.model().value, session.effort().value]).toEqual(["grok-4.6", "high"]);
+    expect(await session.configure?.({ model: "aimock-model" })).toMatchObject({ kind: "accepted" });
+    expect([session.model().value, session.effort().value]).toEqual(["aimock-model", null]);
     expect(await session.configure?.({ model: originalModel ?? "aimock-model", effort: "bogus" })).toMatchObject({ kind: "rejected", code: "runtime_refused" });
-    expect([session.model().value, session.effort().value]).toEqual(["grok-4.6", "high"]);
+    expect([session.model().value, session.effort().value]).toEqual(["aimock-model", null]);
   } finally {
     await session?.dispose();
     await provider.stop();
