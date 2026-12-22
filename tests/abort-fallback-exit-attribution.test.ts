@@ -147,6 +147,7 @@ test("Kimi KAP keeps code error on ordinary transport failures when socket and k
   expect(plainError.response.body).toMatchObject({ kind: "rejected", code: "error" });
 });
 
+/* oxlint-disable-next-line eslint/max-statements -- this lifecycle regression exercises multiple controls before child.onExit. */
 test("Kimi KAP controls report runtime_exited when WebSocket closes before child.onExit", async () => {
   let wsClosed = false;
   const origin = await startKapServer((req) => {
