@@ -23,7 +23,7 @@ function qoderPermissionMode(approvals: SessionOptions["approvals"]): string {
 /** Process-scoped files and one-shot MCP handoffs keep credentials and system prompts out of argv. */
 export async function launchQoder(command: string, sessionId: string, options: SessionOptions, version?: string, query?: { readonly signal: AbortSignal; readonly own: OwnQueryProcess }, credentials?: Pick<CredentialRedactor, "add" | "redact">): Promise<LineProcess & { readonly qoderVersion: string; releaseMcpConfig?(): void }> {
   refuseSessionOptions(qoderRefusedSessionOptions, options);
-  checkQoderLaunchArgs(options.launchArgs);
+  checkQoderLaunchArgs(options.launchArgs, options.approvals);
   const env = { ...sessionEnvironment(options.env), QODER_EXPOSE_TOKEN_USAGE: "1" };
   if (credentials !== undefined) { rememberEnvironmentCredentials(credentials, env, QODER_CREDENTIAL_ENV); }
   checkMcpServerNames(options.mcpServers ?? []);

@@ -10,12 +10,16 @@ Codex (`>= 0.133.0`,
 [`packages/oar/src/runtimes/codex/configure.ts`](../../packages/oar/src/runtimes/codex/configure.ts)),
 Kimi KAP (when its native KAP transport is selected), Kimi's ACP fallback
 (when opening `configOptions` includes `model`), Grok ACP, and Pi SDK/RPC
-[`packages/oar/src/runtimes/kimi/session.ts`](../../packages/oar/src/runtimes/kimi/session.ts)
+([`packages/oar/src/runtimes/kimi/session.ts`](../../packages/oar/src/runtimes/kimi/session.ts),
+[`packages/oar/src/runtimes/grok/live-configure.ts`](../../packages/oar/src/runtimes/grok/live-configure.ts),
+[`packages/oar/src/runtimes/pi/live-configure.ts`](../../packages/oar/src/runtimes/pi/live-configure.ts),
 and [`packages/oar/src/shared/acp/session.ts`](../../packages/oar/src/shared/acp/session.ts);
 see [configure](../spec/configure.md),
 [claude](claude.md#models-instructions-and-context),
-[codex](codex.md#live-configuration) and
-[kimi](kimi.md#models-instructions-and-context)).
+[codex](codex.md#live-configuration),
+[grok](grok.md),
+[kimi](kimi.md#models-instructions-and-context), and
+[pi](pi.md)).
 
 **The question.** Which native surface changes the model and/or reasoning
 effort of a *running* session between turns without restarting the runtime

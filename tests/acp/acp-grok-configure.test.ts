@@ -65,3 +65,26 @@ test("Grok ACP accepts the wrapped model readback used by newer shells", async (
   expect(session.model().value).toBe("requested-y");
   await session.dispose();
 });
+
+test("Grok ACP meta-only model switches replace stale opening models.currentModelId for subsequent rollback", async () => {
+  const session = await startGrok("grok-live", { FAKE_ACP_GROK_META_ONLY: "1" });
+  try {
+    expect(await session.configure?.({ model: "requested-y" })).toMatchObject({ kind: "accepted" });
+    expect([session.model().value, session.effort().value]).toEqual(["requested-y", "medium"]);
+    expect(await session.configure?.({ model: "requested-z", effort: "bogus" })).toMatchObject({ kind: "rejected", code: "runtime_refused" });
+    expect([session.model().value, session.effort().value]).toEqual(["requested-y", "medium"]);
+  } finally {
+    await session.dispose();
+  }
+});
+
+test("Grok ACP open-time _meta model updates preserved configOptions model row for configure rollback", async () => {
+  const session = await startGrok("grok-live", { FAKE_ACP_GROK_NO_OPEN_PUSH: "1" }, { model: "requested-y" });
+  try {
+    expect(session.model().value).toBe("requested-y");
+    expect(await session.configure?.({ model: "requested-z", effort: "bogus" })).toMatchObject({ kind: "rejected", code: "runtime_refused" });
+    expect([session.model().value, session.effort().value]).toEqual(["requested-y", "medium"]);
+  } finally {
+    await session.dispose();
+  }
+});
