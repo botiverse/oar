@@ -128,6 +128,18 @@ test.each(["1.1.78", "1.1.79", "1.1.80"])("legacy %s keeps the worker and stdio 
   resumed.end(0);
 });
 
+test.each([
+  [undefined, "bypass_permissions"],
+  ["host", "default"],
+  ["decline", "default"],
+] as const)("approvals %s selects --permission-mode %s", async (approvals, mode) => {
+  const child = fakeLineProcess(); spawned.spawnLineProcess.mockReturnValue(child);
+  await launchQoder("qoder", "session", { cwd: tmpdir(), ...(approvals === undefined ? {} : { approvals }) }, "1.1.80");
+  const args: unknown = spawned.spawnLineProcess.mock.calls[0]?.[1];
+  expect(args).toEqual(expect.arrayContaining(["--permission-mode", mode, "--permission-prompt-tool", "stdio"]));
+  child.end(0);
+});
+
 test("1.1.81 sends private launch files inside open_session, not daemon argv, and removes them on failure", async () => {
   let file = "";
   let mcpFile = "";

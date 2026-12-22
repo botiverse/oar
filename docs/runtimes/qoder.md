@@ -98,12 +98,35 @@ Authentication travels only in the private handshake, never argv or records.
 The native permission regression explicitly switches a replay session to the
 native default permission mode to trigger `can_use_tool`, proves the tool has
 not run before the response, and uses the production stdio response policy to
-allow it. Normal OAR sessions retain `bypass_permissions`. The synthetic login
+allow it. Normal OAR sessions retain `bypass_permissions`; explicit
+`SessionOptions.approvals` switches to `--permission-mode default` with the
+same stdio channel ([approvals](#approvals)). The synthetic login
 fixture depends on the native credential storage format; a format change must
 fail native CI explicitly rather than silently substituting a real login.
 Unknown daemon frames without a session id remain verbatim in records. A frame
 for another session stops the owned daemon with an explanatory `exited.reason`;
 its foreign content is not attributed to the current conversation.
+
+## Approvals
+
+OAR opens sessions with `--permission-mode bypass_permissions` and
+`--permission-prompt-tool stdio` by default. `SessionOptions.approvals: "host"`
+or `"decline"` switches to `--permission-mode default` and keeps the stdio
+channel. `"host"` holds `can_use_tool` for `Session.answerApproval`:
+`allow_once` or option `allow` sends `{ behavior: "allow", updatedInput }`,
+while `reject` or option `deny` sends `{ behavior: "deny", message }`;
+`cancel` and unknown options are unsupported. `"decline"` answers every
+request that reaches OAR with a native deny at once and exposes no
+`answerApproval`. Omitted keeps `bypass_permissions` and the automatic allow
+response. Native cancellation, turn completion, exit and disposal withdraw
+pending approvals. `approvalOf("can_use_tool", native)` keeps the tool name,
+call id and input with the native behavior options `allow` and `deny`.
+`launchArgs` cannot override `--permission-mode` or `--permission-prompt-tool`.
+The [native permission regression](../../sea-trial/vendor/qoder-permission.vendor.test.ts)
+and [approval regression](../../sea-trial/vendor/qoder-approvals.vendor.test.ts)
+cover the real worker; the host channel applies to the daemon line from
+1.1.81, while its permission prompt was not re-run there
+([unit](../../tests/qoder/approvals.test.ts)).
 
 ## Shared-process admission boundary
 
