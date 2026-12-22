@@ -15,6 +15,11 @@ import { handOverQoderMcpConfig, sweepAbandonedQoderMcpConfigs, type McpConfigHa
 import { QODER_CREDENTIAL_ENV, qoderVersionInfo, qoderStartupError } from "./protocol.js";
 import { checkQoderLaunchArgs, qoderRefusedSessionOptions } from "./options.js";
 
+/** Explicit approvals use Qoder's native non-bypass permission mode instead of bypass_permissions. */
+function qoderPermissionMode(approvals: SessionOptions["approvals"]): string {
+  return approvals === undefined ? "bypass_permissions" : "default";
+}
+
 /** Process-scoped files and one-shot MCP handoffs keep credentials and system prompts out of argv. */
 export async function launchQoder(command: string, sessionId: string, options: SessionOptions, version?: string, query?: { readonly signal: AbortSignal; readonly own: OwnQueryProcess }, credentials?: Pick<CredentialRedactor, "add" | "redact">): Promise<LineProcess & { readonly qoderVersion: string; releaseMcpConfig?(): void }> {
   refuseSessionOptions(qoderRefusedSessionOptions, options);
@@ -52,7 +57,7 @@ export async function launchQoder(command: string, sessionId: string, options: S
     const promptArgs = promptBundle?.args ?? [];
     const args = [
       "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--replay-user-messages",
-      "--permission-mode", "bypass_permissions", "--permission-prompt-tool", "stdio",
+      "--permission-mode", qoderPermissionMode(options.approvals), "--permission-prompt-tool", "stdio",
       options.resume === undefined ? `--session-id=${sessionId}` : `--resume=${sessionId}`,
       ...(options.model === undefined ? [] : ["--model", options.model]),
       ...(options.effort === undefined ? [] : ["--reasoning-effort", options.effort]),
