@@ -8,7 +8,7 @@ import { describe, expect, test, vi } from "vitest";
 import { reportedProcess, alive, fixtureIdentityPath } from "../../tests/fixtures/process-tree.js";
 import { versionAtLeast } from "../../packages/oar/src/shared/update.js";
 import { sessionEnvironment } from "../../packages/oar/src/shared/environment.js";
-import { spawnLineProcess } from "../../packages/oar/src/shared/executable/index.js";
+import { killGraceMs, spawnLineProcess } from "../../packages/oar/src/shared/executable/index.js";
 import { asRecord, parseJson, type JsonRecord } from "../../packages/oar/src/shared/json.js";
 import { kimiRuntime } from "../../packages/oar/src/runtimes/kimi/index.js";
 
@@ -117,15 +117,16 @@ describe.skipIf(!["kimi-skills", "kimi-login"].includes(process.env.OAR_TEST ?? 
         expect(await readFile(join(f.data, "config.toml"), "utf8")).toBe(f.config);
       } else { expect(result).toMatchObject({ kind: "unavailable", code: mode === "timeout" ? "timeout" : "query_failed" }); }
       // The answer owns the query deadline; native shutdown and bounded kill
-      // continue afterward. Retain the same process and listener assertions.
+      // continue afterward across up to two killGraceMs() stages. Retain the
+      // same process and listener assertions.
       await (mode === "timeout"
-        ? vi.waitFor(async () => { await assertStopped(f.trace); }, { timeout: 15_000, interval: 100 })
+        ? vi.waitFor(async () => { await assertStopped(f.trace); }, { timeout: killGraceMs() * 2 + 10_000, interval: 100 })
         : assertStopped(f.trace));
     } finally {
       vi.restoreAllMocks();
       await rm(f.root, { recursive: true, force: true });
     }
-  }, 45_000);
+  }, Math.max(60_000, killGraceMs() * 2 + 40_000));
   // oxlint-disable-next-line max-statements -- Keep the two native registrations and cleanup assertions in one control.
   test("discovery preserves an existing user workspace with the same root", async () => {
     const f = await fixture();
