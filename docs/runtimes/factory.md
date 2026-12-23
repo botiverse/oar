@@ -244,7 +244,7 @@ reported.
 |---|---|
 | `model`, `effort` | `modelId`, `reasoningEffort`, read back (above) |
 | `systemPrompt` | `systemPrompt` (a string replaces droid's prompt); refused on resume |
-| `appendSystemPrompt` | `systemPrompt: { type: "preset", preset: "droid", append }`; with `systemPrompt`, appended to it; refused on resume |
+| `appendSystemPrompt` | `systemPrompt: { type: "preset", preset: "droid", append }`; with `systemPrompt`, appended to it; refused on resume. From 1.26.0 droid puts the global `~/.factory/AGENTS.md` in the system prompt after the append; before, in the first user message, where a project `AGENTS.md` still is |
 | `mcpServers` | `mcpServers` on open and resume (below) |
 | `env` | the process environment |
 | `launchArgs` | after OAR's own arguments; OAR reserves the protocol, session, fork, cwd, file (`-f`/`--file`) and `--` flags (including `--flag=value` and attached short flags; see [options.ts](../../packages/oar/src/runtimes/factory/options.ts)) |
@@ -258,8 +258,10 @@ the tool. The delay was added by the control.
 
 droid takes stdio servers (`env` as a record) and streamable HTTP servers
 (`headers` as name/value pairs) on `initialize_session` and `load_session`.
-The model reaches a server's tools as `<server>___<tool>`; droid offers them
-through its `ToolSearch` tool and they are callable directly. droid's open
+The model reaches a server's tools as `<server>___<tool>`, from 1.32.2 as
+`<server>__<tool>` (the old name then answers `Not found`); droid offers them
+through its `ToolSearch` tool. They were callable directly too; from 1.32.2 a
+model must load one with `ToolSearch` first. droid's open
 answer echoes the servers, `env` included: the record keeps them only through
 OAR's credential redaction. How a running session takes a server's tool-list
 change is not measured, and what happens to a same-named server from the

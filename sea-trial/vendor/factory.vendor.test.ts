@@ -1,9 +1,10 @@
+import type { ChatCompletionRequest } from "@copilotkit/aimock";
 import { expect, test } from "vitest";
 import { factoryRuntime } from "../../packages/oar/src/runtimes/factory/index.js";
 import { awaitIdle, awaitTurnEnd, promptAndWait } from "../../packages/oar/src/observe/turns.js";
 import { eventsOf } from "../../packages/oar/src/observe/events.js";
 import type { RawEvent } from "../../packages/oar/src/contracts/session.js";
-import { FACTORY_AIMOCK_MODEL, startFactoryAimock } from "../harness/factory-aimock.js";
+import { droidAtLeast, FACTORY_AIMOCK_MODEL, startFactoryAimock } from "../harness/factory-aimock.js";
 import { ECHO_SERVER } from "./support/echo-mcp.js";
 import { expectAvailable } from "./support/asserts.js";
 
@@ -16,6 +17,8 @@ import { expectAvailable } from "./support/asserts.js";
  */
 const enabled = process.env.OAR_TEST === "factory-aimock";
 const events = (records: readonly RawEvent[]) => records.flatMap(record => eventsOf(record));
+
+const toolResults = (count: number) => (request: ChatCompletionRequest): boolean => request.messages.filter(message => message.role === "tool").length === count;
 
 async function open(configure: Parameters<typeof startFactoryAimock>[0], extra: Partial<Parameters<typeof factoryRuntime.session>[1]> = {}) {
   const provider = await startFactoryAimock(configure);
@@ -101,18 +104,20 @@ test.skipIf(!enabled)("compact summarizes in the same session between turns, and
 }, 90_000);
 
 test.skipIf(!enabled)("tools run without a permission prompt, and an attached MCP server's tool is called", async () => {
+  const tool = await droidAtLeast("1.32.2") ? "echo__echo" : "echo___echo";
   const { provider, session } = await open((mock) => {
-    // One tool round, then a reply: the call's result is the last message the model sees.
-    mock.on({ predicate: request => request.messages.at(-1)?.role === "tool" }, { content: "done" });
-    mock.onMessage(/RUN_TOOLS/u, { toolCalls: [{ name: "echo___echo", arguments: JSON.stringify({ text: "via-oar" }) }] }, { latency: 50 });
+    // Load the deferred tool, as droid tells a model to (and from 1.32.2 requires), call it, then reply.
+    mock.on({ predicate: toolResults(2) }, { content: "done" });
+    mock.on({ predicate: toolResults(1) }, { toolCalls: [{ name: tool, arguments: JSON.stringify({ text: "via-oar" }) }] }, { latency: 50 });
+    mock.onMessage(/RUN_TOOLS/u, { toolCalls: [{ name: "ToolSearch", arguments: JSON.stringify({ query: `select:${tool}` }) }] }, { latency: 50 });
   }, { mcpServers: [{ name: "echo", command: process.execPath, args: [ECHO_SERVER], env: { OAR_ECHO_TOKEN: "factory-vendor-secret-token" } }] });
   try {
     await new Promise((resolve) => { setTimeout(resolve, 2000); });
     const run = await promptAndWait(session, "RUN_TOOLS", { timeoutMs: 60_000 });
     expect(run).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
     const seen = events(session.records());
-    expect(seen).toContainEqual(expect.objectContaining({ kind: "tool_call_started", tool: "echo___echo" }));
-    const ended = seen.find(event => event.kind === "tool_call_ended");
+    expect(seen).toContainEqual(expect.objectContaining({ kind: "tool_call_started", tool }));
+    const ended = seen.findLast(event => event.kind === "tool_call_ended");
     expect(ended).toMatchObject({ result: "ok" });
     expect(JSON.stringify(ended)).toContain("echo:via-oar");
     expect(session.records().some(record => record.kind === "request" && record.direction === "toApp")).toBe(false);

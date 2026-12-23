@@ -1,12 +1,22 @@
+import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LLMock } from "@copilotkit/aimock";
 import type { AimockEnv } from "./aimock.js";
+import { factoryRuntime } from "../../packages/oar/src/runtimes/factory/index.js";
+import { versionAtLeast } from "../../packages/oar/src/shared/update.js";
 import { startRawCapture } from "./raw-capture.js";
 
 /** The custom (BYOK) model droid lists for the fixture's settings: `custom:<displayName>-<index>`. */
 export const FACTORY_AIMOCK_MODEL = "custom:Aimock-0";
+
+/** Whether the droid under test is `floor` or later: vendor cases gate on the release that changed a behavior. */
+export async function droidAtLeast(floor: string): Promise<boolean> {
+  const installation = await factoryRuntime.installation();
+  assert.ok(installation.kind === "available" && installation.via === "executable" && installation.version !== undefined);
+  return versionAtLeast(installation.version, floor);
+}
 
 /**
  * Factory droid's real stream-jsonrpc against a scripted OpenAI-compatible
