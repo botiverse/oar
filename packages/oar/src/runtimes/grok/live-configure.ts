@@ -70,9 +70,9 @@ export async function configureGrok(context: AcpLiveConfigureContext): Promise<E
     // config_option_update. Do not accept the bare setter envelope before
     // that snapshot when the opening response proved a model selector.
     if (openingHasModelOption) {
-      return modelOption(response)?.currentValue === modelId ? response : wait(AbortSignal.timeout(30_000));
+      return modelOption(response)?.currentValue === modelId ? response : wait();
     }
-    return reportedModel(response) === modelId ? response : wait(AbortSignal.timeout(30_000));
+    return reportedModel(response) === modelId ? response : wait();
   });
   const setEffort = async (effortLevel: string): Promise<JsonRecord> => {
     const current = effortOption(context.currentConfig());
@@ -83,7 +83,7 @@ export async function configureGrok(context: AcpLiveConfigureContext): Promise<E
       const response = await context.request("session/set_config_option", {
         sessionId: context.sessionId, configId: "reasoning_effort", value: effortLevel,
       });
-      return reportedEffort(response) === effortLevel ? response : wait(AbortSignal.timeout(30_000));
+      return reportedEffort(response) === effortLevel ? response : wait();
     });
   };
   try {
@@ -97,6 +97,7 @@ export async function configureGrok(context: AcpLiveConfigureContext): Promise<E
     }
     return { kind: "accepted", native: { ...(modelResponse === undefined ? {} : { model: modelResponse }), ...(effortResponse === undefined ? {} : { effort: effortResponse }) } };
   } catch (error) {
+    if (error instanceof AcpError || (error instanceof Error && error.message === "ACP connection closed")) { throw error; }
     let rollbackError: unknown;
     if (modelChanged && previousModel !== null) {
       try {
@@ -105,8 +106,7 @@ export async function configureGrok(context: AcpLiveConfigureContext): Promise<E
       } catch (restoreError) { rollbackError = restoreError; }
     }
     if (rollbackError instanceof AcpError) { throw rollbackError; }
-    if (error instanceof AcpError) { throw error; }
-    if (error instanceof Error && error.message === "ACP connection closed") { throw error; }
+    if (rollbackError instanceof Error && rollbackError.message === "ACP connection closed") { throw rollbackError; }
     const rollback = rollbackError === undefined ? "" : `; rollback failed: ${acpErrorReason(rollbackError)}`;
     return { kind: "rejected", code: "runtime_refused", reason: `${acpErrorReason(error)}${rollback}` };
   }

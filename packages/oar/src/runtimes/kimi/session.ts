@@ -89,7 +89,7 @@ async function configureKimi(context: AcpLiveConfigureContext): Promise<Extract<
     const result = await context.confirmOption("model", modelId, async wait => {
       const response = await context.request("session/set_model", { sessionId: context.sessionId, modelId });
       const current = kimiConfigOption(response, "model")?.currentValue;
-      return current === modelId ? response : wait(AbortSignal.timeout(30_000));
+      return current === modelId ? response : wait();
     });
     return result;
   };
@@ -99,7 +99,7 @@ async function configureKimi(context: AcpLiveConfigureContext): Promise<Extract<
       const current = kimiConfigOption(response, "thinking")?.currentValue;
       if (current === effortLevel) { return response; }
       if (thinkingOption(response) === null) { throw new Error(`Kimi ACP model has no thinking option, so effort ${effortLevel} cannot be applied`); }
-      return wait(AbortSignal.timeout(30_000));
+      return wait();
     });
     return result;
   };
@@ -119,6 +119,7 @@ async function configureKimi(context: AcpLiveConfigureContext): Promise<Extract<
     }
     return { kind: "accepted", native: { ...(modelResponse === undefined ? {} : { model: modelResponse }), ...(effortResponse === undefined ? {} : { effort: effortResponse }) } };
   } catch (error) {
+    if (error instanceof AcpError || (error instanceof Error && error.message === "ACP connection closed")) { throw error; }
     let rollbackError: unknown = undefined;
     if (modelChanged && previousModel !== null) {
       const restoredModelId = previousModel;
@@ -130,8 +131,7 @@ async function configureKimi(context: AcpLiveConfigureContext): Promise<Extract<
       }
     }
     if (rollbackError instanceof AcpError) { throw rollbackError; }
-    if (error instanceof AcpError) { throw error; }
-    if (error instanceof Error && error.message === "ACP connection closed") { throw error; }
+    if (rollbackError instanceof Error && rollbackError.message === "ACP connection closed") { throw rollbackError; }
     const reason = acpErrorReason(error);
     const rollback = rollbackError === undefined ? "" : `; rollback failed: ${acpErrorReason(rollbackError)}`;
     return { kind: "rejected", code: "runtime_refused", reason: `${reason}${rollback}` };

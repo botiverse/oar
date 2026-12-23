@@ -4,7 +4,7 @@ import { acpReportedEffort } from "./model.js";
 import { AcpError } from "./errors.js";
 
 /** Resolves with the `config_option_update` that reported the requested value. */
-export type WaitForConfirmation = (signal: AbortSignal) => Promise<JsonRecord>;
+export type WaitForConfirmation = (signal?: AbortSignal) => Promise<JsonRecord>;
 
 export interface AcpConfigUpdates {
   observe(notification: unknown): void;
@@ -35,19 +35,19 @@ export function createAcpConfigUpdates(): AcpConfigUpdates {
       listeners.add(listener);
       try {
         return await run(async signal => {
-          signal.throwIfAborted();
+          signal?.throwIfAborted();
           if (state.observed && state.current === value && state.update !== undefined) { return state.update; }
           do {
-            signal.throwIfAborted();
+            signal?.throwIfAborted();
             const matched = Promise.withResolvers<void>();
             // oxlint-disable-next-line eslint/no-loop-func -- Native callbacks update state; each iteration owns its own deferred.
             state.changed = (): void => { if (state.current === value) { matched.resolve(); } };
-            const aborted = (): void => { matched.reject(signal.reason); };
-            signal.addEventListener("abort", aborted, { once: true });
+            const aborted = (): void => { matched.reject(signal?.reason); };
+            signal?.addEventListener("abort", aborted, { once: true });
             // Recheck after draining the notification callback: another update
             // in the same batch may already have replaced the matching value.
             try { await matched.promise; }
-            finally { signal.removeEventListener("abort", aborted); }
+            finally { signal?.removeEventListener("abort", aborted); }
           // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- Notifications update the observed state while awaiting.
           } while (state.current !== value || state.update === undefined);
           return state.update;
