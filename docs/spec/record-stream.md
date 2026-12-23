@@ -1487,9 +1487,12 @@ The rules that make this a projection and not a second source of truth:
   `exited` for the exit. `open`, `opened` and `cleanup` stay record-only. A
   response names only its `requestId`, so the reading takes the toRuntime
   requests seen before it (the internal `controlActionsOf(records)` reference builds them from a
-  log). `events()` is `rawEvents()` with `eventsOf` applied to every
-  record, so a retained log replays into exactly the events the live
-  subscription delivered.
+  log). The session kernel associates the action or withdrawn input id
+  with the response before publishing it. This lets `events()` start at the
+  cursor and still identify a retained rejection or withdrawal after
+  `retainedRecords` evicts its request. Evicted responses stay outside
+  replay. For offline replay, persist the matching requests too. A saved
+  response alone cannot identify the action or input.
 - **Several events, one seq.** Events read from one frame share its `seq`,
   `agentPath`, `spanId` and `receivedAt`; `seq` is how a consumer gets back
   to the frame. A record oar read nothing from yields no event.

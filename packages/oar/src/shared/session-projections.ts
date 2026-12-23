@@ -2,6 +2,7 @@ import type { SessionPlacement } from "../contracts/placement.js";
 import type {
   AgentStatus,
   ContextUsage,
+  Event,
   QueryResult,
   RawEvent,
   RequestBody,
@@ -13,6 +14,7 @@ import type {
 import { initialStatus, reduceStatus, statusValue, type StatusState } from "../observe/agent-status.js";
 import { initialConversation, type ConversationInput, type ConversationState } from "../observe/conversation.js";
 import { derivedFrom } from "../observe/graph.js";
+import { createEventProjection } from "../observe/events.js";
 import { findCarriedInput, invalidCarriedInput } from "../observe/input-carries.js";
 import { exitTurnOutcome, releaseTurnOutcome } from "../observe/turn-stop.js";
 import { foldSessionTokens, usageFromSessions, type SessionTokens } from "../observe/usage-totals.js";
@@ -22,6 +24,7 @@ export interface SessionProjections {
   readonly sessionId: string;
   onRecord(record: RawEvent, minRetainedSeq?: number): void;
   onRetain(minRetainedSeq: number): void;
+  events(record: RawEvent): readonly Event[];
   placement(): SessionPlacement | null;
   status(): QueryResult<AgentStatus>;
   statusCheckpoint(): {
@@ -103,10 +106,13 @@ export function createSessionProjections(sessionId: string): SessionProjections 
   let cachedUsage: QueryResult<SessionUsage> = { value: { total: null }, seq: -1 };
 
   let conversation: ConversationState = initialConversation();
+  const flat = createEventProjection();
 
   return {
     sessionId,
+    events: flat.events,
     onRecord(record, minRetainedSeq) {
+      flat.onRecord(record);
       const inOwnSession = record.sessionId === sessionId;
       const root = inOwnSession && record.agentPath.length === 0;
       if (root && openedPlacement === null && record.kind === "response" && record.body.kind === "opened") {
