@@ -15,7 +15,8 @@ import type { ProbeTimeoutBudget } from "./installation-timeout.js";
  * path or its stat identity (device, inode, size, mtime, ctime). A same-size
  * replacement that reuses the inode within one filesystem clock tick can
  * retain the entire identity and return the cached version. Version-manager
- * shims are never cached (their file stays put across upgrades). OAR's own
+ * shims are never cached (their file stays put across upgrades), nor is a
+ * runtime with its own version reader unless it sets `readVersionKey`. OAR's own
  * install and upgrade clear the cache explicitly. Lookups follow the caller's
  * environment: the command is resolved first, the key covers the whole
  * environment (a readiness check can depend on HOME or a runtime's own home
@@ -72,8 +73,8 @@ function fileIdentity(command: string): string | null {
 }
 
 function runKey(command: string, readiness: readonly string[] | undefined, options: ExecutableInstallationOptions, env: Readonly<NodeJS.ProcessEnv>): string | null {
-  // A custom version reader is a closure whose identity cannot be keyed safely.
-  if (options.readVersion !== undefined) {
+  // A custom reader is a closure, and some of its commands are launchers that outlive an upgrade: kept only when the runtime names it.
+  if (options.readVersion !== undefined && options.readVersionKey === undefined) {
     return null;
   }
   // The whole environment: a readiness check can depend on HOME, a runtime's own home variable or NODE_OPTIONS, not only PATH.
@@ -81,7 +82,7 @@ function runKey(command: string, readiness: readonly string[] | undefined, optio
   const identityKey = options.identity === undefined ? null : [options.identity.vendor, options.identity.help?.source ?? null, options.identity.help?.flags ?? null, options.identity.version?.source ?? null, options.identity.version?.flags ?? null];
   // parseVersion and formatReason are keyed by the label: their closures can be rebuilt per call.
   const policyKey = options.versionPolicy === undefined ? null : [options.versionPolicy.label, options.versionPolicy.required, options.versionPolicy.lines];
-  return JSON.stringify([command, options.argsPrefix ?? null, readiness ?? null, identityKey, policyKey, environment]);
+  return JSON.stringify([command, options.argsPrefix ?? null, readiness ?? null, options.readVersionKey ?? null, identityKey, policyKey, environment]);
 }
 
 /** One located executable to probe, and the caller's environment and budget. */
