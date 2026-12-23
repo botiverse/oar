@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { reportedProcess, gone } from "../../tests/fixtures/process-tree.js";
 import { kimiRuntime } from "../../packages/oar/src/runtimes/kimi/index.js";
+import { killGraceMs } from "../../packages/oar/src/shared/executable/index.js";
 import { parseJson, asRecord } from "../../packages/oar/src/shared/json.js";
 import { resolveRunDir } from "../harness/trace.js";
 import { kimiExpiredUsageFixture } from "./support/kimi-expired-usage.js";
@@ -34,9 +35,10 @@ function renewed(calls: readonly { readonly path: string }[]): boolean {
 async function stopped(trace: string): Promise<void> {
   const content = await readFile(trace, "utf8");
   const rows = content.trim().split("\n");
+  const timeoutMs = killGraceMs() * 2 + 10_000;
   await Promise.all(rows.map(async row => {
     const child = reportedProcess(parseJson(row));
-    expect(await gone(child, 15_000)).toBe(true);
+    expect(await gone(child, timeoutMs)).toBe(true);
   }));
 }
 describe.skipIf(process.env.OAR_TEST !== "kimi-login")("Kimi native expired-token usage", () => {
@@ -136,7 +138,7 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-login")("Kimi native expired-toke
       expect(f.calls.some(call => call.path === "/usages")).toBe(false);
     } finally { await stopped(f.trace); await f.dispose(); }
   });
-  test.skipIf(windows)("a native refresh timeout preserves the deadline and stops the owned processes", { timeout: 45_000 }, async () => {
+  test.skipIf(windows)("a native refresh timeout preserves the deadline and stops the owned processes", { timeout: Math.max(60_000, killGraceMs() * 2 + 40_000) }, async () => {
     const f = await kimiExpiredUsageFixture("hang");
     try {
       const failure: unknown = await kimiRuntime.accountUsage(installation, { env: f.env, timeoutMs: 15_000 }).catch((error: unknown) => error);
