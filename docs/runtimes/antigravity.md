@@ -168,8 +168,10 @@ Google-login account tests:
   produce warning text followed by `end_turn`. OAR records `completed` and
   retains the original warning in its records. For the account-level notice,
   see [Gemini quota notices](#gemini-quota-notices-and-whole-turn-usage).
-  The provider failures are tracked in
-  [antigravity-cli#1570](https://github.com/google-antigravity/antigravity-cli/issues/1570).
+  The provider failures were reported in
+  [antigravity-cli#1570](https://github.com/google-antigravity/antigravity-cli/issues/1570)
+  (consolidated as a duplicate into
+  [antigravity-cli#1485](https://github.com/google-antigravity/antigravity-cli/issues/1485)).
 - **Background completion is absent from the observed ACP stream.** A
   `run_command` outlived `end_turn`, finished, and triggered another model
   request. Its completion and later model reply did not reach ACP during
