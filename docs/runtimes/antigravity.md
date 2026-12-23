@@ -135,7 +135,14 @@ Each root receipt counted the three root model replies (660 tokens total).
 The child used another 517 tokens, which the root receipt excluded. With
 `IsDaemon: true`, a seven-second command returned `end_turn` after 0.59
 seconds. Its tool completion and subsequent model output arrived while OAR
-was idle. [Upstream background-task report](https://github.com/google-antigravity/antigravity-cli/issues/1698).
+was idle ([antigravity-cli#1698](https://github.com/google-antigravity/antigravity-cli/issues/1698)).
+Upstream closed [antigravity-cli#1461](https://github.com/google-antigravity/antigravity-cli/issues/1461)
+citing 1.5.10 (immediate background delivery), 1.5.15 (`session/prompt` stays
+open across non-daemon background work), and 1.5.28 (step-keyed `messageId` on
+`agent_message_chunk` and `agent_thought_chunk`); a Linux 1.6.2 local-provider
+control re-verified both the non-daemon single-turn completion (`step-*`
+`messageId` on pre- and post-wakeup chunks) and the immediate `end_turn` on
+`IsDaemon: true`.
 
 ## Unsolicited activity in CLI 1.5.10 and 1.5.11
 
@@ -182,9 +189,11 @@ Google-login account tests:
   the command result and background reply before the later user prompt.
   The [reducer test](../../tests/outside-turn-activity.test.ts) shows how the
   tool result amends its original turn while the text appears as activity.
-  Related
-  upstream report:
-  [antigravity-cli#1461](https://github.com/google-antigravity/antigravity-cli/issues/1461).
+  From 1.5.15, non-daemon background commands and subagent wake-ups keep
+  `session/prompt` open until completion (see
+  [Background commands and subagents in CLI 1.5.15](#background-commands-and-subagents-in-cli-1515);
+  [antigravity-cli#1461](https://github.com/google-antigravity/antigravity-cli/issues/1461),
+  closed).
 
 Product OAR reads ACP, not the CLI's internal SQLite/protobuf storage.
 Database inspection here is experiment-only and does not establish a

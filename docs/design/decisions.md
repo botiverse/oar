@@ -1065,14 +1065,17 @@ the reason in the earlier entry
 OAR therefore records what ACP says, keeps the warning text in the record,
 and states the gap on the [Antigravity page](../runtimes/antigravity.md),
 with the 2026-11-15 Antigravity experiment as evidence. The fix belongs in the
-runtime's own interface, and both gaps are reported upstream:
+runtime's own interface, and both gaps were reported upstream:
 [antigravity-cli#1570](https://github.com/google-antigravity/antigravity-cli/issues/1570)
-(failures over ACP) and
+(failures over ACP, still open on 1.6.2) and
 [antigravity-cli#1461](https://github.com/google-antigravity/antigravity-cli/issues/1461)
-(updates after `end_turn`). The 1.5.9 changelog promises more specific
+(updates after `end_turn`, closed after ACP fixes in 1.5.10, 1.5.15 and
+1.5.28 kept `session/prompt` open across non-daemon background commands and
+subagent wake-ups while `IsDaemon: true` completions remain tracked in
+[antigravity-cli#1698](https://github.com/google-antigravity/antigravity-cli/issues/1698)). The 1.5.9 changelog promises more specific
 failed-turn reporting; the measured ACP answer did not change.
 
-**What would reopen it:** Antigravity closing either issue without an ACP
+**What would reopen it:** Antigravity closing `#1570` without an ACP
 fix, a host reporting real harm from a failed turn shown as completed or a
 session shown idle while work continues, or a signed-in provider path that
 behaves differently. A reader would then be version-gated to the schema it
