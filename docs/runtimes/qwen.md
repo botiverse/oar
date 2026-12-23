@@ -270,6 +270,8 @@ In the Linux loopback [comparison](../../experiments/runtime-version-checks/2026
 0.30.1 made zero HTTP requests during setup, model listing and session open.
 With the same custom OpenAI-compatible provider, 0.30.2 and 0.30.3 sent
 `GET /v1/models` and `GET /props`, both with an `Authorization` header.
+0.31.0 still does; its source limits the reads to a provider on a private
+host, where it looks for the model's context window.
 The endpoint returned 401 to every GET. Both initial configuration and
 reconnection still succeeded, so neither result establishes key validity.
 The probes also ran during `listProviders()`, `listModels()` and session open.

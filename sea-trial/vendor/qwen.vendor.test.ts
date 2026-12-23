@@ -5,7 +5,7 @@ import { describe, expect, test, onTestFailed } from "vitest";
 import { promptAndWait, qwenRuntime } from "../../packages/oar/src/index.js";
 import { readQwenModels } from "../../packages/oar/src/runtimes/qwen/list-models.js";
 import { asRecord } from "../../packages/oar/src/shared/json.js";
-import { QWEN_AUTO_MEMORY_CATALOG_REMINDER, startQwenAimock } from "../harness/qwen-aimock.js";
+import { QWEN_AUTO_MEMORY_CATALOG_REMINDER, qwenMetadataPaths, qwenModelRequests, startQwenAimock } from "../harness/qwen-aimock.js";
 import type { Session, SessionOptions } from "../../packages/oar/src/contracts/session.js";
 import { echoServers, echoesReceived, expectedEchoes, leakedCredentials, currentTurnSays, startHttpEcho, STDIO_TOKEN, HTTP_AUTHORIZATION } from "./support/echo-mcp.js";
 
@@ -126,7 +126,7 @@ describe.skipIf(process.env.OAR_TEST !== "qwen-aimock")("Qwen stream-json 0.26.0
         expect(costs.map(cost => cost.providerRequests)).toEqual([0, 0, 0]);
         expect(JSON.stringify(env.raw.at(-1)?.body)).toContain("historical_marker");
       } finally { await resumed.dispose(); }
-      expect(env.raw).toHaveLength(3);
+      expect(qwenModelRequests(env.raw)).toHaveLength(3);
     } finally { await env.stop(); }
   }, 90_000);
 
@@ -138,7 +138,8 @@ describe.skipIf(process.env.OAR_TEST !== "qwen-aimock")("Qwen stream-json 0.26.0
       expect(await readQwenModels(installation.command, env.cwd, 15_000, env.env)).toEqual([
         { id: "gpt-5.1", displayName: "Local reasoning model", effortLevels: ["low", "medium", "high"], defaultEffort: "medium" },
       ]);
-      expect(env.raw).toEqual([]);
+      expect(qwenModelRequests(env.raw)).toEqual([]);
+      expect([...new Set(env.raw.map((request) => request.path))].toSorted()).toEqual(qwenMetadataPaths(installation.version ?? ""));
       const session = await open(env, { effort: "high" });
       try {
         expect(session.effort().value).toBe("high");
@@ -230,7 +231,7 @@ describe.skipIf(process.env.OAR_TEST !== "qwen-aimock")("Qwen stream-json 0.26.0
         if (outcome.kind !== "failed") { throw new Error("Expected native startup failure"); }
         expect(outcome.failure).toBe("unknown");
         expect(outcome.reason).toContain("Extension store is busy");
-        expect(env.raw).toEqual([]);
+        expect(qwenModelRequests(env.raw)).toEqual([]);
       } finally { await session.dispose(); }
     } finally { await env.stop(); }
   }, 60_000);
