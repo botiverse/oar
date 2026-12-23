@@ -118,8 +118,11 @@ export function createRetainedLog(
       minRetainedSeq: () => null,
       records: () => log,
       replayAfter(afterSeq, receive) {
-        for (const record of log) {
-          if (record.seq > afterSeq) { receive(record); }
+        // Without record eviction, seq is the array index even after byte
+        // elision. A replay callback can append more records synchronously.
+        for (let index = Math.max(0, Math.floor(afterSeq) + 1); index < log.length; index += 1) {
+          const record = log[index];
+          if (record !== undefined) { receive(record); }
         }
       },
     };
