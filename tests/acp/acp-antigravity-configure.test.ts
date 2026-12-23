@@ -1,5 +1,8 @@
 /* oxlint-disable eslint/max-statements -- Native Antigravity configure ordering and rollback are one protocol contract. */
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import type { Session, SessionOptions } from "../../packages/oar/src/contracts/session.js";
@@ -100,5 +103,75 @@ test("Antigravity ACP rejects contradictory or missing config_option_update noti
     });
   } finally {
     await missing.dispose();
+  }
+});
+
+async function writeStaleResponseAgent(dir: string): Promise<string> {
+  const agentPath = path.join(dir, "agy-stale-response.mjs");
+  await writeFile(agentPath, [
+    'import { createInterface } from "node:readline";',
+    'const m1 = [{ id: "model", category: "model", type: "select", currentValue: "m1", options: [{ value: "m1" }, { value: "m2" }, { value: "m3" }] },',
+    '  { id: "thought_level", category: "thought_level", type: "select", currentValue: "low", options: [{ value: "low" }, { value: "medium" }] }];',
+    'const m2Stale = process.env.STALE_KIND === "omit"',
+    '  ? [{ id: "model", category: "model", type: "select", currentValue: "m2", options: [{ value: "m1" }, { value: "m2" }, { value: "m3" }] }]',
+    '  : [{ id: "model", category: "model", type: "select", currentValue: "m2", options: [{ value: "m1" }, { value: "m2" }, { value: "m3" }] },',
+    '     { id: "thought_level", category: "thought_level", type: "select", currentValue: "low", options: [{ value: "low" }, { value: "medium" }] }];',
+    'const m2Fresh = (effort) => [{ id: "model", category: "model", type: "select", currentValue: "m2", options: [{ value: "m1" }, { value: "m2" }, { value: "m3" }] },',
+    '  { id: "thought_level", category: "thought_level", type: "select", currentValue: effort, options: [{ value: "low" }, { value: "xhigh" }] }];',
+    'const m3Stale = [{ id: "model", category: "model", type: "select", currentValue: "m3", options: [{ value: "m1" }, { value: "m2" }, { value: "m3" }] },',
+    '  { id: "thought_level", category: "thought_level", type: "select", currentValue: "low", options: [{ value: "low" }, { value: "medium" }] }];',
+    'const m3Fresh = [{ id: "model", category: "model", type: "select", currentValue: "m3", options: [{ value: "m1" }, { value: "m2" }, { value: "m3" }] }];',
+    String.raw`const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");`,
+    'const push = (configOptions) => send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "sess-1", update: { sessionUpdate: "config_option_update", configOptions } } });',
+    'createInterface({ input: process.stdin }).on("line", (line) => {',
+    '  if (!line.trim()) { return; }',
+    '  const { id, method, params } = JSON.parse(line);',
+    '  if (method === "initialize") { send({ jsonrpc: "2.0", id, result: { protocolVersion: 1, agentInfo: { name: "agy", version: "1.6.3" }, agentCapabilities: {} } }); return; }',
+    '  if (method === "session/new") { send({ jsonrpc: "2.0", id, result: { sessionId: "sess-1", configOptions: m1 } }); return; }',
+    '  if (method === "session/set_config_option" && params.configId === "model") {',
+    '    const [reply, confirmed] = params.value === "m2" ? [m2Stale, m2Fresh("low")] : (params.value === "m3" ? [m3Stale, m3Fresh] : [m1, m1]);',
+    '    send({ jsonrpc: "2.0", id, result: { configOptions: reply } });',
+    '    setTimeout(() => { push(confirmed); }, 20); return;',
+    '  }',
+    '  if (method === "session/set_config_option" && params.configId === "thought_level") {',
+    '    const opts = params.value === "xhigh" ? m2Fresh("xhigh") : m1;',
+    '    send({ jsonrpc: "2.0", id, result: { configOptions: opts } }); push(opts);',
+    '  }',
+    '});',
+  ].join("\n"));
+  return agentPath;
+}
+
+test("Antigravity ACP prefers confirmed config_option_update over stale RPC response on live configure and open", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "oar-agy-confirmed-options-"));
+  try {
+    const agentPath = await writeStaleResponseAgent(dir);
+    const start = async (extra?: Partial<SessionOptions>, env?: Record<string, string>) =>
+      acpSession({ ...antigravityAcpProfile, args: [agentPath], sessionStartTimeoutMs: 15_000 })(
+        installation,
+        { cwd: dir, ...(env === undefined ? {} : { env }), ...extra },
+      );
+
+    // Live configure: RPC reply has old thought_level menu (low/medium); confirmed update brings (low/xhigh).
+    const live = await start();
+    try {
+      expect(await live.configure?.({ model: "m2", effort: "xhigh" })).toMatchObject({ kind: "accepted" });
+      expect([live.model().value, live.effort().value]).toEqual(["m2", "xhigh"]);
+      // Inverse: RPC reply still carries stale thought_level; confirmed update omits it for m3.
+      expect(await live.configure?.({ model: "m3", effort: "low" })).toMatchObject({ kind: "rejected", code: "runtime_refused" });
+      expect([live.model().value, live.effort().value]).toEqual(["m2", "xhigh"]);
+    } finally {
+      await live.dispose();
+    }
+
+    // Open-time startSession: RPC reply omits thought_level; confirmed update delivers (low/xhigh).
+    const opened = await start({ model: "m2", effort: "xhigh" }, { STALE_KIND: "omit" });
+    try {
+      expect([opened.model().value, opened.effort().value]).toEqual(["m2", "xhigh"]);
+    } finally {
+      await opened.dispose();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
