@@ -2,11 +2,33 @@ import { copyFile, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LLMock } from "@copilotkit/aimock";
-import { startRawCapture, type ResponseRewrite } from "./raw-capture.js";
+import { versionAtLeast } from "../../packages/oar/src/shared/update.js";
+import { startRawCapture, type RawProviderRequest, type ResponseRewrite } from "./raw-capture.js";
 import type { AimockEnv } from "./aimock.js";
 
 /** Matches Qwen's managed auto-memory prompt injection across both pre-0.28.6 and 0.28.6+ (where an empty catalog omits the user-message snapshot). */
 export const QWEN_AUTO_MEMORY_CATALOG_REMINDER = /# auto memory|# Current auto-memory catalog|The auto-memory catalog is empty\./u;
+
+/**
+ * From 0.30.2 Qwen reads the context window of a model served on a private
+ * host with these two GETs, at startup and around provider setup. They run no
+ * model, so checks that OAR causes no model request leave them out.
+ */
+const QWEN_METADATA_PATHS: readonly string[] = ["/props", "/v1/models"];
+
+/** The metadata paths this Qwen version reads: none before 0.30.2. */
+export function qwenMetadataPaths(version: string): readonly string[] {
+  return versionAtLeast(version, "0.30.2") ? QWEN_METADATA_PATHS : [];
+}
+
+export function isQwenMetadataRequest(method: string | undefined, url: string | undefined): boolean {
+  return method === "GET" && url !== undefined && QWEN_METADATA_PATHS.includes(url);
+}
+
+/** The captured requests without Qwen's metadata reads. A GET has no body, and the capture keeps that as null. */
+export function qwenModelRequests(raw: readonly RawProviderRequest[]): readonly RawProviderRequest[] {
+  return raw.filter(({ path: url, body }) => !(body === null && isQwenMetadataRequest("GET", url)));
+}
 
 /** Qwen's real stream-json harness, with all home/project state isolated from local logins. */
 export async function startQwenAimock(configure?: (mock: LLMock) => void, rewriteResponse?: ResponseRewrite): Promise<AimockEnv & { readonly cwd: string; readonly env: Readonly<Record<string, string>> }> {
