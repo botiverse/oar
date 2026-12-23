@@ -961,7 +961,8 @@ runtime-native additions around the replaced text: the append seam, then the
 project context files (`<project_context>`, AGENTS.md bodies), then the skills
 catalog (`<available_skills>`: the agent dir's skills and the host's
 `~/.agents/skills` via `package-manager.js` `loadSkills`, when the read tool
-is present), then the `Current working directory:` line. The adapter leaves
+is present), then, from 1.9.1, a `<model>` section that names the session's
+model and provider, then the working directory. The adapter leaves
 those in place, like codex's skills catalog around `baseInstructions`: the
 resource-loader `noSkills` can drop every skill (project ones too),
 which is more than a prompt replacement. Excluding `instructions` uses that

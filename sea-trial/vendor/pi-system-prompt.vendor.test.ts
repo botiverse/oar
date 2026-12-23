@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { isPiBackend, piSession, piChildCwd, piTestInstallation } from "./support/pi-runtime.js";
+import { isPiBackend, piAtLeast, piSession, piChildCwd, piTestInstallation } from "./support/pi-runtime.js";
 import { startPiAimock } from "../harness/aimock.js";
 import { runTurn } from "./support/asserts.js";
 import { APPEND_MARKER, REPLACE_MARKER, lastAgentSystem, scrubSystem, systemCapture } from "./support/system-prompt.js";
@@ -12,7 +12,7 @@ import { APPEND_MARKER, REPLACE_MARKER, lastAgentSystem, scrubSystem, systemCapt
  * SessionOptions.systemPrompt replaces pi's base prompt TEXT, not the whole
  * system prompt: pi 0.87.1 (core/system-prompt.js) keeps its runtime-native
  * additions around the replaced prompt: the append seam, project context
- * files, the skills catalog, the cwd line. The skills catalog lists the
+ * files, the skills catalog, the model (from 1.9.1), the cwd line. The skills catalog lists the
  * HOST's ~/.agents/skills (package-manager.js loadSkills), present or absent
  * per machine, so that block is cut before the snapshot; the cwd line stays
  * (masked by scrubSystem). The seam is documented in docs/runtimes/pi.md;
@@ -69,7 +69,10 @@ describe.skipIf(!isPiBackend)("Pi system prompt boundary", () => {
       // summarization or the post-compaction turn) must still carry both
       // markers and none of pi's own base prompt.
       const system = withoutHostSkills(scrubSystem(lastAgentSystem(capture.systems), piChildCwd(cwd)));
-      expect(system).toMatchInlineSnapshot(`
+      // From 1.9.1 pi names the session's model in a section of its own.
+      const model = /\n\n<model>\n(?<text>[\s\S]*?)\n<\/model>/u.exec(system);
+      expect(model?.groups?.text ?? null).toBe(await piAtLeast("1.9.1") ? "You are powered by the model aimock (id: aimock-model, provider: aimock)." : null);
+      expect(system.replace(model?.[0] ?? "", "")).toMatchInlineSnapshot(`
         "OAR-SYSTEM-REPLACE-MARKER you are the oar probe agent
 
         <addendum>
