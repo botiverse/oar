@@ -23,7 +23,6 @@ import type { PendingRequest, ViewPart } from "./session-view.js";
  * their meaning live in `session-view.ts`; grouping rules in the doc header
  * there (docs/design/chat-ui.md).
  */
-
 export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy?: string): void {
   // Lineage is folded before root attribution. Native echoes are ConversationInput observations.
   if (event.kind === "session_linked" || event.kind === "user_message" || event.kind === "input_dropped" || event.kind === "input_queued" || event.kind === "input_handled") {
@@ -204,7 +203,8 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
       sealTurn(draft);
       return;
     case "usage":
-      draft.usageBySession.set(event.sessionId, foldSessionTokens(draft.usageBySession.get(event.sessionId), event.agentPath, event.usage));
+      draft.updatedUsage ??= new Map(draft.previous.usageBySession);
+      draft.updatedUsage.set(event.sessionId, foldSessionTokens(draft.updatedUsage.get(event.sessionId), event.agentPath, event.usage));
       if (event.sessionId === scope && event.usage.context !== undefined && event.agentPath.length === 0) {
         draft.context = event.usage.context;
       }
