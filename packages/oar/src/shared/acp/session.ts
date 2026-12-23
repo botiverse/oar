@@ -325,7 +325,12 @@ export function finishAcpSession(
               const deadline = new AbortController();
               const timer = setTimeout(() => { deadline.abort(acpRequestTimeoutError(`session/configure ${configId}`, profile.requestTimeoutMs ?? 15_000)); }, profile.requestTimeoutMs ?? 15_000);
               try {
-                return await configUpdates.confirm(opened.sessionId, configId, value, wait => run(signal => wait(AbortSignal.any([signal, runtime.connection.signal, deadline.signal, disposed.signal]))));
+                return await configUpdates.confirm(opened.sessionId, configId, value, wait => run(signal => wait(AbortSignal.any([
+                  ...(signal === undefined ? [] : [signal]),
+                  runtime.connection.signal,
+                  deadline.signal,
+                  disposed.signal,
+                ]))));
               } finally {
                 clearTimeout(timer);
               }
