@@ -450,3 +450,26 @@ async fn unverified_versions_and_managed_flag_overrides_fail_before_spawn() {
     }
     assert!(!peer.dir.path().join("wire.jsonl").exists());
 }
+
+#[tokio::test]
+async fn stream_json_question_ids_must_be_strings() {
+    let peer = Peer::new();
+    let malformed = json!({"type":"control_request","request_id":42,"request":{
+        "subtype":"can_use_tool","tool_name":"AskUserQuestion",
+        "input":{"questions":[{"question":"Which color?","options":[{"label":"Red"}],"multiSelect":false}]}
+    }});
+    let s = peer
+        .run(
+            ApprovalPolicy::Host,
+            true,
+            json!({"batch":[malformed],"replies":0}),
+        )
+        .await;
+    assert!(matches!(
+        s.answer_question("42", UserQuestionAnswer::Declined { reason: None })
+            .await,
+        AnswerQuestionOutcome::Rejected { code, .. } if code == "unknown_request"
+    ));
+    wait(&s, ended).await;
+    s.dispose().await.unwrap();
+}

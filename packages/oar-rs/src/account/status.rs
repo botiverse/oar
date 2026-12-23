@@ -292,7 +292,11 @@ async fn inspect(id: &str, ins: &Installation, q: &QueryOptions) -> Result<AuthS
             } else {
                 unknown()
             };
-            w.close().await?;
+            if id == "kimi" {
+                w.close_session(true).await?;
+            } else {
+                w.close().await?;
+            }
             return Ok(status);
         }
         "muse" => {
