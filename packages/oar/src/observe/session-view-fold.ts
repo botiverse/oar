@@ -17,16 +17,13 @@ import type {
 } from "./session-view.js";
 
 /**
- * Per-record fold internals for `session-view.ts`. Every reduction works on
- * a `Draft`: the message array copied once per record, the open turn and its
- * sections cloned lazily on first write, everything else shared until
- * touched. Nothing here is exported from the package; the public folds call
- * `draftOf` → `foldEvent`/`upsertInput`/`recordFacts` → `assemble`.
+ * Per-record fold internals for `session-view.ts`. Messages, the open turn
+ * and its sections are cloned lazily on first write.
  */
-
 export interface Draft {
   readonly released: boolean;
-  messages: ViewMessage[];
+  messages: readonly ViewMessage[];
+  ownedMessages: ViewMessage[] | undefined;
   pendingInputs: ConversationInput[];
   openTurn: number;
   /** The clone of `messages[openTurn]` once written this record; null before. */
@@ -45,10 +42,19 @@ export interface Draft {
   rootProvided: boolean;
 }
 
-export function draftOf(state: SessionView): Draft {
+export function messagesForWrite(draft: Draft): ViewMessage[] {
+  if (draft.ownedMessages === undefined) {
+    draft.ownedMessages = [...draft.messages];
+    draft.messages = draft.ownedMessages;
+  }
+  return draft.ownedMessages;
+}
+
+export function draftOf(state: SessionView, ownedMessages?: ViewMessage[]): Draft {
   return {
     released: state.status.kind === "idle" && state.status.released === true,
-    messages: [...state.messages],
+    messages: ownedMessages ?? state.messages,
+    ownedMessages,
     pendingInputs: [...state.pendingInputs],
     openTurn: state.openTurn,
     turn: null,
@@ -145,7 +151,7 @@ export function turnForWrite(draft: Draft): MutableTurn | null {
       return null;
     }
     const clone: MutableTurn = { ...current, sections: [...current.sections] };
-    draft.messages[draft.openTurn] = clone;
+    messagesForWrite(draft)[draft.openTurn] = clone;
     draft.turn = clone;
   }
   return draft.turn;
@@ -157,7 +163,7 @@ export function contentForWrite(draft: Draft): MutableTurn | MutableActivity | n
   const last = draft.messages.at(-1);
   if (last?.kind !== "activity") { return null; }
   const clone: MutableActivity = { ...last, sections: [...last.sections] };
-  draft.messages[draft.messages.length - 1] = clone;
+  messagesForWrite(draft)[draft.messages.length - 1] = clone;
   return clone;
 }
 
@@ -178,7 +184,7 @@ export function beginTurn(draft: Draft, id: string, openedBy?: string): void {
     ...(openedBy === undefined ? {} : { openedBy }),
     sections: [],
   };
-  draft.messages.push(turn);
+  messagesForWrite(draft).push(turn);
   draft.openTurn = draft.messages.length - 1;
   draft.turn = turn;
 }
@@ -221,7 +227,7 @@ export function laneFor(draft: Draft, event: Event, streamId: string): MutableSe
   if (draft.openTurn === -1) {
     if (continuesTurn(draft)) { beginTurn(draft, `turn:${streamId}:${event.sessionId}:${event.seq}`); }
     else if (draft.messages.at(-1)?.kind !== "activity") {
-      draft.messages.push({ kind: "activity", id: `activity:${streamId}:${event.sessionId}:${event.seq}`, sections: [] });
+      messagesForWrite(draft).push({ kind: "activity", id: `activity:${streamId}:${event.sessionId}:${event.seq}`, sections: [] });
     }
   }
   return sectionFor(draft, event.sessionId, event.agentPath);
@@ -254,7 +260,7 @@ export function updateRequestPart(draft: Draft, requestId: string, change: (part
       parts[partIndex] = change(part);
       const sections = [...message.sections];
       sections[s] = { ...section, parts };
-      draft.messages[m] = { ...message, sections };
+      messagesForWrite(draft)[m] = { ...message, sections };
       if (m === draft.openTurn) {
         draft.turn = null;
       }
@@ -288,7 +294,7 @@ export function removeEmptyTurn(draft: Draft, requestId: string): void {
   }
   const message = draft.messages[draft.openTurn];
   if (message?.kind === "turn" && message.openedBy === requestId && message.sections.length === 0) {
-    draft.messages.splice(draft.openTurn, 1);
+    messagesForWrite(draft).splice(draft.openTurn, 1);
     draft.openTurn = -1;
   }
 }

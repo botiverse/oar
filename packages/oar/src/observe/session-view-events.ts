@@ -6,6 +6,7 @@ import {
   laneFor,
   markRequestAnswered,
   markRequestCancelled,
+  messagesForWrite,
   noticePart,
   removeEmptyTurn,
   sameLane,
@@ -169,7 +170,7 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
           reason: event.reason,
         });
       } else {
-        draft.messages.push({
+        messagesForWrite(draft).push({
           kind: "notice",
           id: `nt:${streamId}:${event.sessionId}:${event.seq}`,
           notice: { cause: "control_rejected", action: event.action, reason: event.reason },
@@ -182,7 +183,7 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
       }
       draft.pendingRequests.splice(0);
       sealTurn(draft);
-      draft.messages.push({ kind: "notice", id: `nt:${streamId}:${event.sessionId}:${event.seq}`,
+      messagesForWrite(draft).push({ kind: "notice", id: `nt:${streamId}:${event.sessionId}:${event.seq}`,
         notice: { cause: "released", reason: event.reason } });
       return;
     case "exited":
@@ -195,7 +196,7 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
       // Whoever asked is gone with the process: nobody is waited on any more.
       draft.pendingRequests.splice(0);
       draft.exited = { code: event.code };
-      draft.messages.push({
+      messagesForWrite(draft).push({
         kind: "notice",
         id: `nt:${streamId}:${event.sessionId}:${event.seq}`,
         notice: { cause: "exited", code: event.code },
@@ -267,8 +268,7 @@ function appendMessageText(draft: Draft, event: Extract<Event, { kind: "text_del
   return false;
 }
 
-// ─── Record-level facts the flat event reading does not carry ─────────────
-
+/** Record-level facts the flat event reading does not carry. */
 export function recordFacts(draft: Draft, record: RawEvent, streamId: string): void {
   if (record.kind === "request" && record.direction === "toApp") {
     const entry: PendingRequest = {

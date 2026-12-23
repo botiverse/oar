@@ -1,5 +1,5 @@
 import type { Event } from "../contracts/session.js";
-import { sameLane, type Draft } from "./session-view-fold.js";
+import { messagesForWrite, sameLane, type Draft } from "./session-view-fold.js";
 import type { ViewPart, ViewSection } from "./session-view.js";
 
 /**
@@ -16,7 +16,7 @@ export function endRootTools(draft: Draft, sessionId: string, allActivity = fals
     if (!allActivity && message.kind === "turn" && index !== draft.openTurn && message.outcome !== undefined) { break; }
     const sections = message.sections.map((section) => endRootSectionTools(section, sessionId));
     if (sections.some((section, s) => section !== message.sections[s])) {
-      draft.messages[index] = { ...message, sections };
+      messagesForWrite(draft)[index] = { ...message, sections };
       if (index === draft.openTurn) { draft.turn = null; }
     }
     if (!allActivity && message.kind === "turn" && message.openedBy !== undefined) { break; }
@@ -162,7 +162,7 @@ function replaceToolPart(
       parts[partIndex] = next(part);
       const sections = [...message.sections];
       sections[s] = { ...section, parts };
-      draft.messages[m] = { ...message, sections };
+      messagesForWrite(draft)[m] = { ...message, sections };
       if (m === draft.openTurn) {
         draft.turn = null;
       }

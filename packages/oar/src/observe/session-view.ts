@@ -234,11 +234,15 @@ export function reduceSessionView(
   record: RawEvent,
   streamId = "",
 ): SessionView {
+  return foldRecord(previous, record, streamId);
+}
+
+function foldRecord(previous: SessionView, record: RawEvent, streamId: string, ownedMessages?: ViewMessage[]): SessionView {
   if (record.seq <= (previous.conversation.cursors.get(streamId) ?? -1)) {
     // Already folded in this stream (an overlapping history and live push): a no-op.
     return { ...previous, conversation: { ...previous.conversation, updates: [] } };
   }
-  const draft = draftOf(previous);
+  const draft = draftOf(previous, ownedMessages);
   prepareViewRoot(draft, record.sessionId, rootEvidence(record), record.kind === "frame" ? record.body.events : []);
   const priorStatus = previous.rootSessionId === draft.rootSessionId ? previous.statusState ?? previous.status : initialStatus;
   const status = reduceStatus(priorStatus, record, draft.rootSessionId);
@@ -280,7 +284,9 @@ export function reduceSessionViewInput(previous: SessionView, input: Conversatio
 /** Replay a whole record log into a view. One `streamId` per call. */
 export function viewOf(records: readonly RawEvent[], streamId = "", rootSessionId?: string): SessionView {
   const start = initialSessionView(rootSessionId ?? recordedRoot(records));
-  const result = records.reduce((state, record) => reduceSessionView(state, record, streamId), start);
+  // Only the final view escapes, so this replay owns one message array throughout.
+  const messages: ViewMessage[] = [];
+  const result = records.reduce((state, record) => foldRecord(state, record, streamId, messages), start);
   if (rootSessionId !== undefined) { return result; }
   const { rootProvided: _provided, ...inferred } = result;
   return inferred;
