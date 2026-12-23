@@ -2,7 +2,7 @@ import type { Event } from "../contracts/session.js";
 import { awaitsEcho } from "./input-delivery.js";
 import type { ConversationInput, ConversationState } from "./conversation.js";
 import { findCarriedInput } from "./input-carries.js";
-import { removeEmptyTurn, sealTurn, type Draft } from "./session-view-fold.js";
+import { messagesForWrite, removeEmptyTurn, sealTurn, type Draft } from "./session-view-fold.js";
 
 /**
  * Where a user input enters the session view: the INPUT rule in the
@@ -24,7 +24,7 @@ export function upsertInput(draft: Draft, input: ConversationInput, awaitEcho: b
     return;
   }
   if (index !== -1 && !awaitEcho) {
-    draft.messages[index] = { kind: "input", id, input };
+    messagesForWrite(draft)[index] = { kind: "input", id, input };
     return;
   }
   if (index !== -1) {
@@ -42,7 +42,7 @@ export function upsertInput(draft: Draft, input: ConversationInput, awaitEcho: b
   if (pending !== -1) {
     draft.pendingInputs.splice(pending, 1);
   }
-  draft.messages.push({ kind: "input", id, input });
+  messagesForWrite(draft).push({ kind: "input", id, input });
   sealTurn(draft);
 }
 
@@ -55,7 +55,7 @@ export function upsertInput(draft: Draft, input: ConversationInput, awaitEcho: b
  */
 function withdrawInput(draft: Draft, input: ConversationInput, index: number): void {
   if (index !== -1) {
-    draft.messages.splice(index, 1);
+    messagesForWrite(draft).splice(index, 1);
     if (draft.openTurn > index) {
       draft.openTurn -= 1;
     }
@@ -72,7 +72,7 @@ function withdrawInput(draft: Draft, input: ConversationInput, index: number): v
  * that segment opens again instead of splitting at an input no longer there.
  */
 function removeInput(draft: Draft, index: number): void {
-  draft.messages.splice(index, 1);
+  messagesForWrite(draft).splice(index, 1);
   if (draft.openTurn > index) {
     draft.openTurn -= 1;
     return;
@@ -117,12 +117,12 @@ function detachHandledTurn(draft: Draft, requestId: string, streamId: string): v
   const message = draft.messages[index];
   if (message?.kind !== "turn") { return; }
   if (message.sections.length === 0 && message.outcome === undefined) {
-    draft.messages.splice(index, 1);
+    messagesForWrite(draft).splice(index, 1);
     if (draft.openTurn === index) { draft.openTurn = -1; }
     else if (draft.openTurn > index) { draft.openTurn -= 1; }
   } else {
     const { openedBy: _openedBy, ...native } = message;
-    draft.messages[index] = native;
+    messagesForWrite(draft)[index] = native;
   }
   draft.turn = null;
 }
