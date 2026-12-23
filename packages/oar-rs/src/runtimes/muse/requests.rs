@@ -124,6 +124,7 @@ fn automatic(
 }
 pub(super) fn options(live: Arc<Mutex<Live>>, o: &SessionOptions) -> WireOptions {
     let mut opts = WireOptions::new(Codec::Rpc);
+    opts.sync_exit = true;
     opts.ack_as_notification =
         Some(|method| matches!(method, "approval/request" | "userInput/request"));
     let host = o.user_questions.is_some();
@@ -236,4 +237,18 @@ pub(in crate::runtimes) async fn send_answer(
     };
     wire.begin_call(method, data).await?;
     Ok(recorded)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn muse_wire_orders_stdout_closure_before_exit() {
+        let opts = options(
+            Arc::new(Mutex::new(Live::default())),
+            &SessionOptions::default(),
+        );
+        assert!(opts.sync_exit);
+    }
 }

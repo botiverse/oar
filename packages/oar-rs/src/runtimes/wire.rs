@@ -829,6 +829,7 @@ impl Wire {
             &params
         };
         if self.options.host_questions
+            && (self.options.codec != Codec::Stream || id.is_string())
             && let Some(prompt) = super::user_question_of(&method, data)
         {
             let question = Question::new(id, prompt, data);
@@ -1032,7 +1033,7 @@ impl Wire {
     pub async fn close(&self) -> Result<Option<ResponseBody>> {
         self.close_session(false).await
     }
-    pub(super) async fn close_session(&self, signal: bool) -> Result<Option<ResponseBody>> {
+    pub(crate) async fn close_session(&self, signal: bool) -> Result<Option<ResponseBody>> {
         self.stopping.store(true, Ordering::Release);
         let exit = if signal {
             self.process.terminate().await?

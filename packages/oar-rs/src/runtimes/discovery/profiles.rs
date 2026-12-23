@@ -375,7 +375,7 @@ pub(super) async fn catalog(
     if let Some(sid) = &sid {
         cleanup(id, &w, &init, sid).await
     }
-    w.close().await?;
+    w.close_session(true).await?;
     if id == "antigravity"
         && let Some(sid) = sid
     {

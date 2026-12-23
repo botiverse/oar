@@ -46,7 +46,11 @@ async fn native(
             let w = Wire::open(launch, WireOptions::new(Codec::Rpc))?;
             let init = w.call("initialize", acp_init(false)).await?;
             if init["agentCapabilities"]["auth"].get("logout").is_none() {
-                w.close().await?;
+                if matches!(id, "kimi" | "antigravity") {
+                    w.close_session(true).await?;
+                } else {
+                    w.close().await?;
+                }
                 if id == "factory" {
                     return Ok(failed(
                         Failure::ProcessFailed,
@@ -77,7 +81,11 @@ async fn native(
         } else {
             result
         };
-        w.close().await?;
+        if matches!(id, "kimi" | "antigravity") {
+            w.close_session(true).await?;
+        } else {
+            w.close().await?;
+        }
         return Ok(answer);
     }
     let mut launch = query_launch(ins, q)?;

@@ -248,7 +248,11 @@ pub(super) async fn read(id: &str, ins: &Installation, o: &SessionOptions) -> Re
                 (w, "qwen/status/workspace/skills", json!({}))
             };
             let reply = w.call(method, p).await;
-            w.close().await?;
+            if id == "qwen" {
+                w.close_session(true).await?;
+            } else {
+                w.close().await?;
+            }
             if reply.as_ref().is_err_and(|e| e.native["code"] == -32601) {
                 return unsupported(
                     NativeQueryUnavailable,

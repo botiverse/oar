@@ -332,8 +332,9 @@ pub(super) async fn answer(
                     .accept(&request, key(&sent, "commandId"));
                 if let Some(at) = at {
                     let native = json!({"method":"approval/decide","params":sent});
-                    let record = kernel.respond_at(request, ResponseBody::Answered { native }, at);
-                    let _ = tx.send(record);
+                    if let Ok(record) = kernel.answer_at(&request, native, at) {
+                        let _ = tx.send(record);
+                    }
                 }
             })
             .await;
