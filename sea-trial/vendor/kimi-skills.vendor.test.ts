@@ -161,7 +161,9 @@ describe.skipIf(!["kimi-skills", "kimi-login"].includes(process.env.OAR_TEST ?? 
       const remaining = await control.query("/workspaces");
       assert.ok(Array.isArray(remaining.items));
       const rows = remaining.items.map((item: unknown) => asRecord(item));
-      expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({ id: user.id, root: f.cwd, name: "user-owned" })]));
+      const preserved = rows.find((row) => row?.id === user.id);
+      expect(preserved).toMatchObject({ id: user.id, name: "user-owned" });
+      expect(typeof preserved?.root === "string" ? resolvePath(preserved.root) : preserved?.root).toBe(resolvePath(f.cwd));
       expect(rows.some((row) => row?.id === created[0])).toBe(mode === "reuse");
     } finally {
       vi.restoreAllMocks();
