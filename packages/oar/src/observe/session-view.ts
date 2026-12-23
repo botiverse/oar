@@ -18,13 +18,8 @@ import type {
 import { prepareViewRoot, recordedRoot, rootEvidence } from "./session-view-root.js";
 import type { SessionTokens } from "./usage-totals.js";
 import { initialStatus, reduceStatus, type AgentStatus, type StatusState } from "./agent-status.js";
-import {
-  initialConversation,
-  reduceConversation,
-  type ConversationInput,
-  type ConversationState,
-} from "./conversation.js";
-import { assemble, draftOf, stampTurnOutcome } from "./session-view-fold.js";
+import { initialConversation, reduceConversation, type ConversationInput, type ConversationState } from "./conversation.js";
+import { assemble, draftOf, stampTurnOutcome, ViewReplay } from "./session-view-fold.js";
 import { deferWaitingInputs, foldInputUpdate, turnOpenedBy, upsertInput } from "./session-view-inputs.js";
 import { foldEvent, recordFacts } from "./session-view-events.js";
 import { upgradeLegacyEvent } from "./legacy.js";
@@ -237,19 +232,19 @@ export function reduceSessionView(
   return foldRecord(previous, record, streamId);
 }
 
-function foldRecord(previous: SessionView, record: RawEvent, streamId: string, ownedMessages?: ViewMessage[]): SessionView {
+function foldRecord(previous: SessionView, record: RawEvent, streamId: string, replay?: ViewReplay): SessionView {
   if (record.seq <= (previous.conversation.cursors.get(streamId) ?? -1)) {
     // Already folded in this stream (an overlapping history and live push): a no-op.
     return { ...previous, conversation: { ...previous.conversation, updates: [] } };
   }
-  const draft = draftOf(previous, ownedMessages);
+  const draft = draftOf(previous, replay);
   prepareViewRoot(draft, record.sessionId, rootEvidence(record), record.kind === "frame" ? record.body.events : []);
   const priorStatus = previous.rootSessionId === draft.rootSessionId ? previous.statusState ?? previous.status : initialStatus;
   const status = reduceStatus(priorStatus, record, draft.rootSessionId);
   if (record.kind === "response" && (record.body.kind === "exited" || record.body.kind === "released") && previous.status.kind === "running" && status.kind === "idle" && status.lastTurnOutcome !== undefined) {
     stampTurnOutcome(draft, `turn:${streamId}:${record.sessionId}:${record.seq}`, status.lastTurnOutcome);
   }
-  const conversation = reduceConversation(previous.conversation, record, streamId);
+  const conversation = replay?.conversation(record, streamId) ?? reduceConversation(previous.conversation, record, streamId);
   for (const update of conversation.updates) {
     if (update.kind === "input") {
       foldInputUpdate(draft, update.input, conversation);
@@ -284,9 +279,9 @@ export function reduceSessionViewInput(previous: SessionView, input: Conversatio
 /** Replay a whole record log into a view. One `streamId` per call. */
 export function viewOf(records: readonly RawEvent[], streamId = "", rootSessionId?: string): SessionView {
   const start = initialSessionView(rootSessionId ?? recordedRoot(records));
-  // Only the final view escapes, so this replay owns one message array throughout.
-  const messages: ViewMessage[] = [];
-  const result = records.reduce((state, record) => foldRecord(state, record, streamId, messages), start);
+  // Only the final view escapes. Each replay owns its messages and conversation maps.
+  const replay = new ViewReplay();
+  const result = records.reduce((state, record) => foldRecord(state, record, streamId, replay), start);
   if (rootSessionId !== undefined) { return result; }
   const { rootProvided: _provided, ...inferred } = result;
   return inferred;
