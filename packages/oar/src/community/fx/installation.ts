@@ -38,6 +38,7 @@ export const fxInstallation = executableInstallation(
   ["acp", "--help"],
   {
     readVersion: readFxVersion,
+    readVersionKey: "fx",
     identity: { vendor: "fx", help: /Start an ACP server over stdio[\s\S]*--permission-mode <mode>/u, version: FX_VERSION },
   },
 );
