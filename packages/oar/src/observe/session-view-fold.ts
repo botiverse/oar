@@ -37,7 +37,9 @@ export interface Draft {
   serviceTier: string | null;
   context: ContextUsage | null;
   exited: { readonly code: number | null } | null;
-  usageBySession: Map<string, SessionTokens>;
+  readonly previous: SessionView;
+  /** Copy the prior ledger only on the first usage report in this record. */
+  updatedUsage: Map<string, SessionTokens> | null;
   sessionGraph: SessionGraph;
   rootSessionId: string | undefined;
   rootProvided: boolean;
@@ -56,7 +58,8 @@ export function draftOf(state: SessionView): Draft {
     serviceTier: state.serviceTier,
     context: state.context,
     exited: state.exited,
-    usageBySession: new Map(state.usageBySession),
+    previous: state,
+    updatedUsage: null,
     sessionGraph: state.sessionGraph,
     rootSessionId: state.rootSessionId,
     rootProvided: state.rootProvided === true,
@@ -68,8 +71,14 @@ export function assemble(
   conversation: ConversationState,
   status: StatusState,
 ): SessionView {
-  const usage = usageFromSessions(draft.usageBySession, draft.rootSessionId ?? "", draft.sessionGraph);
-  const own = draft.usageBySession.get(draft.rootSessionId ?? "");
+  const { previous, updatedUsage, rootSessionId, sessionGraph } = draft;
+  const usageBySession = updatedUsage ?? previous.usageBySession;
+  const sameRootUsage = updatedUsage === null && rootSessionId === previous.rootSessionId;
+  // Only edges affect reachability. A new, unlinked node leaves the totals alone.
+  const usage = sameRootUsage && sessionGraph.edges === previous.sessionGraph.edges
+    ? previous.usage
+    : usageFromSessions(usageBySession, rootSessionId ?? "", sessionGraph);
+  const own = sameRootUsage ? undefined : usageBySession.get(rootSessionId ?? "");
   return {
     messages: draft.messages,
     pendingInputs: draft.pendingInputs,
@@ -84,12 +93,12 @@ export function assemble(
     pendingRequests: (status.kind === "idle" && status.released === true) ? [] : draft.pendingRequests,
     exited: draft.exited,
     conversation,
-    rootSessionId: draft.rootSessionId,
+    rootSessionId,
     ...(draft.rootProvided ? { rootProvided: true as const } : {}),
-    usageBySession: draft.usageBySession,
-    sessionGraph: draft.sessionGraph,
-    usageByAgent: own?.agents ?? new Map(),
-    usageTotal: own?.total ?? null,
+    usageBySession,
+    sessionGraph,
+    usageByAgent: sameRootUsage ? previous.usageByAgent : own?.agents ?? new Map(),
+    usageTotal: sameRootUsage ? previous.usageTotal : own?.total ?? null,
   };
 }
 
