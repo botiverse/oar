@@ -193,8 +193,10 @@ and adapter-held queue preserve ordering across the native process
 [unit](../../tests/acp/acp-antigravity-configure.test.ts),
 [vendor trial](../../sea-trial/vendor/antigravity-configure.vendor.test.ts)).
 
-**Remaining evidence gap:** Cursor's SDK types a model per send and has no
-verified idle session setter.
+**Cursor deliberately omits `Session.configure`.** `@cursor/sdk` 1.5.3 takes a
+model per run. Revisit this decision when the SDK can apply and confirm a
+selection before the next input is sent
+([SDK review](../runtimes/cursor.md#models-instructions-and-context)).
 
 **Gate:** a host whose restart cost is measured (hook reruns, MCP startup,
 lost prompt cache), an idle or between-turn ordering rule that does not

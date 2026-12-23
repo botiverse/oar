@@ -54,7 +54,7 @@ every runtime starts its MCP servers again.
 | kimi KAP `>= 2.7.2-botiverse.1` | `POST /sessions/{id}/profile {agent_config: {model}}` | `POST /sessions/{id}/profile {agent_config: {thinking}}` | `data.agent` and `agent` WebSocket readback | adapter-held |
 | antigravity ACP `>= 1.5.0` | `session/set_config_option {configId: "model"}` | `session/set_config_option` with the native `thought_level` option id | response `configOptions` and a matching `config_option_update` | adapter-held |
 | pi SDK 1.9.0 / RPC | `AgentSession.setModel(model)` / RPC `set_model {provider, modelId}` | `AgentSession.setThinkingLevel(level)` / RPC `set_thinking_level {level}` | `thinking_level_changed {level}`; `AgentSession.model` / `thinkingLevel` getters (`get_state` over RPC) | adapter-held (OAR starts the next held input at `agent_settled`) |
-| cursor `@cursor/sdk` 1.0.35 (SDK types only, not probed) | `agent.send(message, { model })`, per run | the same selection's reasoning parameter (`effort`, `reasoning` or `reasoning_effort` by model family) | `agent.model`, updated after each successful `send({ model })`; each `run.wait()` answers with the run's `model` | adapter-held (OAR sends the next held input as a new run when the current one ends) |
+| cursor [`@cursor/sdk` 1.5.3](cursor.md#models-instructions-and-context) (SDK inspection) | `agent.send(message, { model })` starts a run, so OAR omits `Session.configure` | the same selection's reasoning parameter (`effort`, `reasoning` or `reasoning_effort` by model family) | `agent.model` updates after a successful send with a model. `run.wait()` reports the run's selection. | adapter-held (OAR sends the next held input as a new run when the current one ends) |
 
 Probed, token-free:
 

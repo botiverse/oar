@@ -279,11 +279,10 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 
 `configure` is present only where a runtime exposes a verified between-turn
 setter: Claude stream-json `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi's ACP
-fallback when the opening response reports the `model` `configOptions` selector,
+fallback when the opening response reports the `model` `configOptions` selector
+(`effort` checks the active or switched model's `thinking` selector on Kimi ACP),
 Grok ACP when its opening response reports an effective model, Antigravity ACP
 when its opening response reports a `model` selector and native model read-back, and Pi SDK/RPC
-(`effort` checks the active or
-switched model's `thinking` selector)
 ([Claude mapping](../runtimes/claude.md#models-instructions-and-context),
 [Codex mapping](../runtimes/codex.md#live-configuration),
 [Kimi mapping](../runtimes/kimi.md#models-instructions-and-context),
@@ -291,8 +290,10 @@ switched model's `thinking` selector)
 [Antigravity mapping](../runtimes/antigravity.md#between-turn-live-configuration),
 [Pi mapping](../runtimes/pi.md#models-instructions-and-context),
 [contract](configure.md)). It is absent on older or unreported Claude or Codex versions,
-on Kimi ACP sessions without a `model` selector, on Antigravity sessions without a `model` selector and model read-back, or on the
-unprobed Cursor transport.
+on Kimi ACP sessions without a `model` selector, on Grok sessions without an
+effective model, and on Antigravity sessions missing either opening requirement.
+[Cursor](../runtimes/cursor.md#models-instructions-and-context) omits the member
+because its SDK can only confirm a new selection after sending input.
 
 ### `Session.configure` summary
 
