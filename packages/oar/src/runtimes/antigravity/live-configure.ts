@@ -23,11 +23,6 @@ function optionValues(option: JsonRecord): string[] {
     : [];
 }
 
-function reportedOptions(response: JsonRecord, confirmed: JsonRecord, configId: string, value: string): JsonRecord {
-  const answered = asRecordList(response.configOptions).find(option => option.id === configId);
-  return answered?.currentValue === value ? response : confirmed;
-}
-
 export function supportsAntigravityLiveConfigure(response: JsonRecord): boolean {
   // Antigravity's live setter is only useful when the opening snapshot proves
   // a model selector and a native model read-back.
@@ -64,13 +59,12 @@ export async function configureAntigravity(context: AcpLiveConfigureContext): Pr
   let effortResponse: JsonRecord | undefined;
   const neverAborts = new AbortController().signal;
   const setModel = async (modelId: string): Promise<JsonRecord> => context.confirmOption("model", modelId, async wait => {
-    const response = await context.request("session/set_config_option", { sessionId: context.sessionId, configId: "model", value: modelId });
+    await context.request("session/set_config_option", { sessionId: context.sessionId, configId: "model", value: modelId });
     const confirmed = await wait(neverAborts);
-    const reported = reportedOptions(response, confirmed, "model", modelId);
-    if (modelOption(reported)?.currentValue !== modelId) {
-      throw new Error(`Antigravity ACP left model at ${acpReportedModel(reported) ?? "unreported"} although ${modelId} was requested`);
+    if (modelOption(confirmed)?.currentValue !== modelId) {
+      throw new Error(`Antigravity ACP left model at ${acpReportedModel(confirmed) ?? "unreported"} although ${modelId} was requested`);
     }
-    return reported;
+    return confirmed;
   });
   const setEffort = async (effortLevel: string, snapshot: JsonRecord): Promise<JsonRecord> => {
     const option = effortOption(snapshot);
@@ -83,13 +77,12 @@ export async function configureAntigravity(context: AcpLiveConfigureContext): Pr
     }
     const optionId = option.id;
     return context.confirmOption(optionId, effortLevel, async wait => {
-      const response = await context.request("session/set_config_option", { sessionId: context.sessionId, configId: optionId, value: effortLevel });
+      await context.request("session/set_config_option", { sessionId: context.sessionId, configId: optionId, value: effortLevel });
       const confirmed = await wait(neverAborts);
-      const reported = reportedOptions(response, confirmed, optionId, effortLevel);
-      if (acpReportedEffort(reported) !== effortLevel) {
-        throw new Error(`Antigravity ACP left ${optionId} at ${acpReportedEffort(reported) ?? "unreported"} although ${effortLevel} was requested`);
+      if (acpReportedEffort(confirmed) !== effortLevel) {
+        throw new Error(`Antigravity ACP left ${optionId} at ${acpReportedEffort(confirmed) ?? "unreported"} although ${effortLevel} was requested`);
       }
-      return reported;
+      return confirmed;
     });
   };
   try {
