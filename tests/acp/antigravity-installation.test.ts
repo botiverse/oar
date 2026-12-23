@@ -1,4 +1,4 @@
-/* oxlint-disable eslint/max-statements -- Each migration control keeps the discovered executable, plan and execution assertions together. */
+/* oxlint-disable eslint/max-statements, import/max-dependencies -- Each migration control keeps the discovered executable, plan and execution assertions together. */
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,10 +9,12 @@ import type { ExecutableRunner } from "../../packages/oar/src/shared/executable/
 import { antigravityEnvironment } from "../../packages/oar/src/runtimes/antigravity/environment.js";
 import { antigravityInstallation, antigravityInstalledExecutableCandidates, readAntigravityVersion } from "../../packages/oar/src/runtimes/antigravity/installation.js";
 import { antigravityReleaseSource } from "../../packages/oar/src/runtimes/antigravity/update.js";
+import { clearInstallationCache } from "../../packages/oar/src/shared/installation.js";
 
 const runExecutable = vi.hoisted(() => vi.fn<ExecutableRunner>());
 vi.mock("../../packages/oar/src/shared/executable/run.js", () => ({ runExecutable }));
-afterEach(() => { runExecutable.mockReset(); vi.unstubAllEnvs(); });
+// The cases give one unchanged file different outputs.
+afterEach(() => { clearInstallationCache(); runExecutable.mockReset(); vi.unstubAllEnvs(); });
 
 const AGY_HELP = "Usage of agy:\n  --conversation\n  --print-timeout\nAvailable subcommands:\n  acp             Start the Agent Client Protocol (ACP) stdio server\n";
 
