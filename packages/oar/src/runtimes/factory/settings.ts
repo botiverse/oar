@@ -1,7 +1,8 @@
 import type { SessionOptions } from "../../contracts/session.js";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { ModelConfirmationError } from "../../contracts/model-confirmation-error.js";
-import { asRecord, type JsonRecord } from "../../shared/json.js";
+import { effortLevelsOf } from "../../shared/effort-levels.js";
+import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import type { DroidClient, DroidOutcome } from "./client.js";
 
 const SETTINGS_REPORT_MS = 10_000;
@@ -16,8 +17,8 @@ export function effortRefusal(error: unknown, options: SessionOptions): Unsuppor
 
 /**
  * Why droid's reported settings refuse the open: it ran another model or
- * effort than requested (an unknown model falls back, an unlisted effort is
- * clamped). No catalog is read for this check.
+ * effort than requested (an unknown model falls back, and before 1.28.0 an
+ * unlisted effort is clamped). No catalog is read for this check.
  */
 export function settingsRefusal(options: SessionOptions, settings: JsonRecord | null, when: string): Error | null {
   if (options.model !== undefined && settings?.modelId !== options.model) {
@@ -31,12 +32,30 @@ export function settingsRefusal(options: SessionOptions, settings: JsonRecord | 
 }
 
 /**
+ * An effort the session's model does not list, by the `availableModels` of
+ * droid's own open answer. From 1.28.0 droid no longer clamps one: it reports
+ * the level as applied, and its provider request carries another or none.
+ */
+function unlistedEffort(options: SessionOptions, opened: JsonRecord, settings: JsonRecord | null): UnsupportedOptionError | null {
+  const { effort } = options;
+  if (effort === undefined) { return null; }
+  const model = options.model ?? settings?.modelId;
+  const levels = effortLevelsOf(asRecordList(opened.availableModels).find(entry => entry.id === model)?.supportedReasoningEfforts);
+  return levels === undefined || levels.includes(effort) ? null
+    : new UnsupportedOptionError("effort", `droid lists no effort ${JSON.stringify(effort)} for ${JSON.stringify(model)}; it lists ${levels.length === 0 ? "no level" : levels.join(", ")}`);
+}
+
+/**
  * Confirm the model and effort droid runs. A resumed session runs what it
  * saved: when the request differs, set it with `update_session_settings`
  * (its reply recorded by `record`) and take droid's next pushed settings, which
  * `listen` receives, as its word.
  */
-export async function confirmSettings(client: DroidClient, options: SessionOptions, settings: JsonRecord | null, record: (outcome: DroidOutcome) => void, listen: (waiter: ((pushed: JsonRecord) => void) | null) => void): Promise<void> {
+export async function confirmSettings(client: DroidClient, options: SessionOptions, opened: JsonRecord, record: (outcome: DroidOutcome) => void, listen: (waiter: ((pushed: JsonRecord) => void) | null) => void): Promise<void> {
+  const settings = asRecord(opened.settings);
+  // Before a resumed session's saved settings are changed.
+  const unlisted = unlistedEffort(options, opened, settings);
+  if (unlisted !== null) { throw unlisted; }
   const differs = (options.model !== undefined && settings?.modelId !== options.model) || (options.effort !== undefined && settings?.reasoningEffort !== options.effort);
   if (options.resume === undefined || !differs) {
     const refusal = settingsRefusal(options, settings, "");

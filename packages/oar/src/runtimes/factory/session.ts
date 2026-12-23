@@ -216,7 +216,7 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
       exitSettled = (async (): Promise<void> => { try { await frameQueue.drain(); } finally { finishExit(code, reason); } })();
     });
 
-    await confirmSettings(client, options, settings, recordReply("droid.update_session_settings"), (waiter) => { settingsWaiter = waiter; });
+    await confirmSettings(client, options, opened, recordReply("droid.update_session_settings"), (waiter) => { settingsWaiter = waiter; });
     contextReadback.readBackground();
 
     const session: Session = credentials.seal({

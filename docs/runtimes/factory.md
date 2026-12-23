@@ -99,12 +99,18 @@ Unmatched JSON responses use `response` and non-JSON stdout lines use `stdout`.
   `skipPermissionsUnsafe: true` (OAR's YOLO default, contracts/session.ts).
   `Session.id` is droid's `sessionId`.
 - **Model and effort.** droid's reported `settings` decide. droid runs its
-  default model in place of an unknown one and clamps an effort the model does
-  not list, without an error, so OAR compares the reported `modelId` and
+  default model in place of an unknown one and, before 1.28.0, clamps an effort
+  the model does not list, without an error, so OAR compares the reported `modelId` and
   `reasoningEffort` with the request and refuses the open on a difference: a
   model is `ModelConfirmationError` (`requested`, `reported`; no catalog is
   read for this check), an effort `UnsupportedOptionError` on `effort`, and so
-  is droid's own -32602 refusal of an effort outside its enum.
+  is droid's own -32602 refusal of an effort outside its enum. From 1.28.0
+  droid no longer clamps: it reports an unlisted effort as applied, while its
+  provider request carries another level or none (1.40.0: `xhigh` on a custom
+  model listing up to `high` sent `reasoning_effort: "high"`). So OAR also
+  refuses an effort missing from the model's `supportedReasoningEfforts` in the
+  open answer's `availableModels`, on a resume before it changes the saved
+  settings.
   `model` and `effort` events come from the open answer and every
   `settings_updated`.
 - **Resume.** `load_session` in a new process. An unknown id is
