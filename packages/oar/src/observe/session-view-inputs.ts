@@ -2,7 +2,7 @@ import type { Event } from "../contracts/session.js";
 import { awaitsEcho } from "./input-delivery.js";
 import type { ConversationInput, ConversationState } from "./conversation.js";
 import { findCarriedInput } from "./input-carries.js";
-import { messagesForWrite, removeEmptyTurn, sealTurn, type Draft } from "./session-view-fold.js";
+import { messagesForWrite, removeEmptyTurn, removeMessage, sealTurn, type Draft } from "./session-view-fold.js";
 
 /**
  * Where a user input enters the session view: the INPUT rule in the
@@ -18,7 +18,8 @@ import { messagesForWrite, removeEmptyTurn, sealTurn, type Draft } from "./sessi
  */
 export function upsertInput(draft: Draft, input: ConversationInput, awaitEcho: boolean): void {
   const id = `in:${input.id}`;
-  const index = draft.messages.findIndex((message) => message.id === id);
+  const positions = draft.replay?.inputPositions;
+  const index = positions === undefined ? draft.messages.findIndex((message) => message.id === id) : positions.get(id) ?? -1;
   if (input.state === "withdrawn") {
     withdrawInput(draft, input, index);
     return;
@@ -42,6 +43,7 @@ export function upsertInput(draft: Draft, input: ConversationInput, awaitEcho: b
   if (pending !== -1) {
     draft.pendingInputs.splice(pending, 1);
   }
+  positions?.set(id, draft.messages.length);
   messagesForWrite(draft).push({ kind: "input", id, input });
   sealTurn(draft);
 }
@@ -55,7 +57,7 @@ export function upsertInput(draft: Draft, input: ConversationInput, awaitEcho: b
  */
 function withdrawInput(draft: Draft, input: ConversationInput, index: number): void {
   if (index !== -1) {
-    messagesForWrite(draft).splice(index, 1);
+    removeMessage(draft, index);
     if (draft.openTurn > index) {
       draft.openTurn -= 1;
     }
@@ -72,7 +74,7 @@ function withdrawInput(draft: Draft, input: ConversationInput, index: number): v
  * that segment opens again instead of splitting at an input no longer there.
  */
 function removeInput(draft: Draft, index: number): void {
-  messagesForWrite(draft).splice(index, 1);
+  removeMessage(draft, index);
   if (draft.openTurn > index) {
     draft.openTurn -= 1;
     return;
@@ -117,7 +119,7 @@ function detachHandledTurn(draft: Draft, requestId: string, streamId: string): v
   const message = draft.messages[index];
   if (message?.kind !== "turn") { return; }
   if (message.sections.length === 0 && message.outcome === undefined) {
-    messagesForWrite(draft).splice(index, 1);
+    removeMessage(draft, index);
     if (draft.openTurn === index) { draft.openTurn = -1; }
     else if (draft.openTurn > index) { draft.openTurn -= 1; }
   } else {
@@ -129,12 +131,11 @@ function detachHandledTurn(draft: Draft, requestId: string, streamId: string): v
 
 /** Split a provisional prompt only when native activity actually belongs to another turn. */
 export function deferWaitingInputs(draft: Draft, event: Event, conversation: ConversationState): void {
-  if (event.kind !== "turn_active" || event.sessionId !== draft.rootSessionId || event.agentPath.length > 0) { return; }
+  if (event.kind !== "turn_active" || event.sessionId !== draft.rootSessionId || event.agentPath.length > 0 || draft.replay?.queued.size === 0) { return; }
   for (const input of conversation.inputs.values()) {
-    if (hiddenAggregate(input, conversation)) { continue; }
     const request = input.attempts.at(-1)?.request;
     if (input.turn?.state !== "queued" || input.inputId === event.inputId
-      || request?.sessionId !== event.sessionId || request.agentPath.length > 0) { continue; }
+      || request?.sessionId !== event.sessionId || request.agentPath.length > 0 || hiddenAggregate(input, conversation)) { continue; }
     if (request.body.kind === "prompt") { removeEmptyTurn(draft, request.id); }
     sealTurn(draft);
     upsertInput(draft, input, true);

@@ -150,13 +150,18 @@ function replaceToolPart(
     const requireRunning = scope === "input" && crossedSealedBoundary;
     for (let s = message.sections.length - 1; s >= 0; s -= 1) {
       const section = message.sections[s];
-      const partIndex =
-        section === undefined || !sameLane(section, event.sessionId, event.agentPath)
-          ? -1
-          : section.parts.findIndex((part) => part.kind === "tool" && part.callId === event.callId && (!requireRunning || part.result === "running") && accepts(part));
-      const part = partIndex === -1 ? undefined : section?.parts[partIndex];
-      if (section === undefined || part?.kind !== "tool") {
-        continue;
+      if (section === undefined || !sameLane(section, event.sessionId, event.agentPath)) { continue; }
+      const eligible = (part: ViewPart | undefined): part is ToolPart =>
+        part?.kind === "tool" && part.callId === event.callId && (!requireRunning || part.result === "running") && accepts(part);
+      const replay = draft.replay;
+      const partIndex = replay?.tail === section
+        ? replay.toolPositions(event.callId).find(position => eligible(section.parts[position])) ?? -1
+        : section.parts.findIndex(eligible);
+      const part = section.parts[partIndex];
+      if (part?.kind !== "tool") { continue; }
+      if (replay?.tail === section) {
+        replay.tail.parts[partIndex] = next(part);
+        return true;
       }
       const parts = [...section.parts];
       parts[partIndex] = next(part);

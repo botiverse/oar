@@ -1,20 +1,11 @@
-import type {
-  ContextUsage,
-  Event,
-  SessionGraph,
-  TurnOutcome,
-} from "../contracts/session.js";
+import type { ContextUsage, Event, SessionGraph, TurnOutcome } from "../contracts/session.js";
+import type { ViewReplay, MutableSection } from "./session-view-replay.js";
 import { usageFromSessions, type SessionTokens } from "./usage-totals.js";
 import { statusValue, type StatusState } from "./agent-status.js";
 import type { ConversationInput, ConversationState } from "./conversation.js";
-import type {
-  PendingRequest,
-  SessionView,
-  ViewMessage,
-  ViewNotice,
-  ViewPart,
-  ViewSection,
-} from "./session-view.js";
+import type { PendingRequest, SessionView, ViewMessage, ViewNotice, ViewPart, ViewSection } from "./session-view.js";
+
+export { ViewReplay } from "./session-view-replay.js";
 
 /**
  * Per-record fold internals for `session-view.ts`. Messages, the open turn
@@ -22,6 +13,7 @@ import type {
  */
 export interface Draft {
   readonly released: boolean;
+  readonly replay: ViewReplay | undefined;
   messages: readonly ViewMessage[];
   ownedMessages: ViewMessage[] | undefined;
   pendingInputs: ConversationInput[];
@@ -50,11 +42,17 @@ export function messagesForWrite(draft: Draft): ViewMessage[] {
   return draft.ownedMessages;
 }
 
-export function draftOf(state: SessionView, ownedMessages?: ViewMessage[]): Draft {
+export function removeMessage(draft: Draft, index: number): void {
+  const [removed] = messagesForWrite(draft).splice(index, 1);
+  draft.replay?.removed(index, removed);
+}
+
+export function draftOf(state: SessionView, replay?: ViewReplay): Draft {
   return {
     released: state.status.kind === "idle" && state.status.released === true,
-    messages: ownedMessages ?? state.messages,
-    ownedMessages,
+    replay,
+    messages: replay?.messages ?? state.messages,
+    ownedMessages: replay?.messages,
     pendingInputs: [...state.pendingInputs],
     openTurn: state.openTurn,
     turn: null,
@@ -124,12 +122,6 @@ interface MutableActivity {
   readonly kind: "activity";
   readonly id: string;
   sections: ViewSection[];
-}
-
-interface MutableSection {
-  readonly sessionId: string;
-  readonly agentPath: readonly string[];
-  parts: ViewPart[];
 }
 
 export function sameLane(section: ViewSection, sessionId: string, agentPath: readonly string[]): boolean {
@@ -213,12 +205,15 @@ function sectionFor(draft: Draft, sessionId: string, agentPath: readonly string[
   }
   const last = turn.sections.at(-1);
   if (last !== undefined && sameLane(last, sessionId, agentPath)) {
+    if (draft.replay?.tail === last) { return draft.replay.tail; }
     const cloned: MutableSection = { ...last, parts: [...last.parts] };
     turn.sections[turn.sections.length - 1] = cloned;
+    draft.replay?.own(cloned);
     return cloned;
   }
   const created: MutableSection = { sessionId, agentPath, parts: [] };
   turn.sections.push(created);
+  draft.replay?.own(created);
   return created;
 }
 
@@ -294,7 +289,7 @@ export function removeEmptyTurn(draft: Draft, requestId: string): void {
   }
   const message = draft.messages[draft.openTurn];
   if (message?.kind === "turn" && message.openedBy === requestId && message.sections.length === 0) {
-    messagesForWrite(draft).splice(draft.openTurn, 1);
+    removeMessage(draft, draft.openTurn);
     draft.openTurn = -1;
   }
 }

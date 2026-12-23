@@ -60,10 +60,6 @@ export interface ConversationState {
 export function initialConversation(): ConversationState {
   return { drops: new Map(), inputs: new Map(), requests: new Map(), actions: new Map(), cursors: new Map(), updates: [] };
 }
-/** One ordered stream per streamId. Use a new streamId after runtime resume (seq restarts).
- * Input UUIDs/native message IDs can still connect observations across those streams.
- * Missing IDs never fall back to text matching. Unlinked user messages remain event updates.
- */
 /** A map copied on its first write: a record that changes nothing keeps the previous map, and its identity. Copying every map on every record made a long session's fold quadratic (#300). */
 interface CopyOnWrite<K, V> {
   get(key: K): V | undefined;
@@ -81,13 +77,49 @@ function copyOnWrite<K, V>(previous: ReadonlyMap<K, V>): CopyOnWrite<K, V> {
     current: () => own ?? previous,
   };
 }
+interface ConversationDraft {
+  inputs: CopyOnWrite<string, ConversationInput>;
+  drops: CopyOnWrite<string, InputDrop>;
+  requests: CopyOnWrite<string, string>;
+  actions: CopyOnWrite<string, KnownControl>;
+  // Every admitted record advances its stream.
+  cursors: Map<string, number>;
+}
+function draftOf(previous: ConversationState): ConversationDraft {
+  return {
+    inputs: copyOnWrite(previous.inputs), drops: copyOnWrite(previous.drops),
+    requests: copyOnWrite(previous.requests), actions: copyOnWrite(previous.actions),
+    cursors: new Map(previous.cursors),
+  };
+}
+
+/** One ordered stream per streamId. Use a new streamId after runtime resume (seq restarts).
+ * Input UUIDs/native message IDs can still connect observations across those streams.
+ * Missing IDs never fall back to text matching. Unlinked user messages remain event updates.
+ */
 export function reduceConversation(previous: ConversationState, record: RawEvent, streamId = ""): ConversationState {
-  if (record.seq <= (previous.cursors.get(streamId) ?? -1)) {return { ...previous, updates: [] };}
-  const inputs = copyOnWrite(previous.inputs);
-  const drops = copyOnWrite(previous.drops);
-  const requests = copyOnWrite(previous.requests);
-  const actions = copyOnWrite(previous.actions);
-  const cursors = new Map([...previous.cursors, [streamId, record.seq] as const]);
+  if (record.seq <= (previous.cursors.get(streamId) ?? -1)) { return { ...previous, updates: [] }; }
+  const draft = draftOf(previous);
+  return stateOf(draft, applyRecord(draft, record, streamId));
+}
+
+/** Private to a synchronous whole-log fold. Only its final state can escape
+ * because every step shares the same five maps. Always start empty. */
+export function createConversationReplay(): (record: RawEvent, streamId: string) => ConversationState {
+  const draft = draftOf(initialConversation());
+  return (record, streamId) => stateOf(draft, replayRecord(draft, record, streamId));
+}
+
+function replayRecord(draft: ConversationDraft, record: RawEvent, streamId: string): ConversationUpdate[] {
+  return record.seq <= (draft.cursors.get(streamId) ?? -1) ? [] : applyRecord(draft, record, streamId);
+}
+
+function stateOf({ inputs, drops, requests, actions, cursors }: ConversationDraft, updates: ConversationUpdate[]): ConversationState {
+  return { drops: drops.current(), inputs: inputs.current(), requests: requests.current(), actions: actions.current(), cursors, updates };
+}
+
+function applyRecord({ inputs, drops, requests, actions, cursors }: ConversationDraft, record: RawEvent, streamId: string): ConversationUpdate[] {
+  cursors.set(streamId, record.seq);
   const updates: ConversationUpdate[] = [];
   const operationKey = (id: string): string => identity(record, id, streamId);
   const carriedInput = (id: string): ConversationInput | undefined => findCarriedInput(inputs, record, id, streamId);
@@ -244,10 +276,13 @@ export function reduceConversation(previous: ConversationState, record: RawEvent
     }
   }
   if (record.kind === "response") {actions.delete(operationKey(record.requestId));}
-  return { drops: drops.current(), inputs: inputs.current(), requests: requests.current(), actions: actions.current(), cursors, updates };
+  return updates;
 }
 export function conversationOf(records: readonly RawEvent[]): ConversationState {
-  return records.reduce((state, record) => reduceConversation(state, record), initialConversation());
+  const draft = draftOf(initialConversation());
+  let updates: ConversationUpdate[] = [];
+  for (const record of records) { updates = replayRecord(draft, record, ""); }
+  return stateOf(draft, updates);
 }
 export function observeConversation(session: Session, observer: (state: ConversationState) => void, cursor?: Cursor): Unsubscribe {
   return observeState(session, cursor, initialConversation(), reduceConversation, observer);
