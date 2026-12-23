@@ -3,11 +3,13 @@ import type { SessionConfiguration } from "../contracts/configure.js";
 import type {
   ControlOutcome,
   ControlResult,
+  EventObserver,
   InputOptions,
   PromptOptions,
   AdapterSession,
   Session,
   SteerOrQueueResult,
+  Unsubscribe,
 } from "../contracts/session.js";
 import { observeWithPrefix } from "../observe/cursor.js";
 import { createStatusFold } from "../observe/status-fold.js";
@@ -118,13 +120,22 @@ export function sealSession(adapterSession: AdapterSession): Session {
     ...(configure === undefined ? {} : { configure }),
     abort,
     events: (observer, options = {}) => {
+      const subscribe = (emit: EventObserver): Unsubscribe => {
+        const { cursor } = options;
+        // Custom logs need their own prefix fold. Keep the original comparison
+        // semantics for non-index cursors instead of seeking into a buffer.
+        if (kernelProjections === undefined || (cursor !== undefined && !Number.isSafeInteger(cursor.afterSeq))) {
+          return observeWithPrefix(adapterSession, cursor, afterSeq => eventsReader(emit, afterSeq));
+        }
+        return adapterSession.rawEvents(record => {
+          for (const event of kernelProjections.events(record)) { emit(event); }
+        }, cursor);
+      };
       const coalesce = options.coalesceText ?? false;
-      if (coalesce === false) {
-        return observeWithPrefix(adapterSession, options.cursor, afterSeq => eventsReader(observer, afterSeq));
-      }
+      if (coalesce === false) { return subscribe(observer); }
       const coalescer = createTextCoalescer(observer, coalesce === true ? {} : { maxHoldMs: coalesce.maxHoldMs });
       try {
-        const unsubscribe = observeWithPrefix(adapterSession, options.cursor, afterSeq => eventsReader(coalescer.observe, afterSeq));
+        const unsubscribe = subscribe(coalescer.observe);
         return () => {
           coalescer.cancel();
           unsubscribe();

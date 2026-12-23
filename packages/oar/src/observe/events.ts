@@ -5,6 +5,7 @@ import type {
   RawEvent,
   RawEventObserver,
   RequestBody,
+  ResponseRecord,
 } from "../contracts/session.js";
 import { assertNonNegativeTimerMs } from "../shared/timer.js";
 import { upgradeLegacyBody } from "./legacy.js";
@@ -38,6 +39,10 @@ export function knownControl(body: RequestBody): KnownControl | null {
  * into exactly the events the live subscription delivered.
  */
 export function eventsOf(record: RawEvent, actions: ReadonlyMap<string, KnownControl> = new Map()): readonly Event[] {
+  return projectEvents(record, record.kind === "response" ? actions.get(record.requestId) : undefined);
+}
+
+function projectEvents(record: RawEvent, known: KnownControl | undefined): readonly Event[] {
   const { sessionId, agentPath, seq, receivedAt } = record;
   const envelope = { sessionId, agentPath, seq, receivedAt, ...(record.spanId === undefined ? {} : { spanId: record.spanId }) };
   switch (record.kind) {
@@ -65,7 +70,6 @@ export function eventsOf(record: RawEvent, actions: ReadonlyMap<string, KnownCon
       if (record.body.kind === "answered") {
         return [{ kind: "app_answered", requestId: record.requestId, ...envelope }];
       }
-      const known = actions.get(record.requestId);
       if (record.body.kind === "rejected") {
         return known === undefined
           ? []
@@ -78,6 +82,34 @@ export function eventsOf(record: RawEvent, actions: ReadonlyMap<string, KnownCon
     }
   }
   return [];
+}
+
+/**
+ * A kernel sees every request before eviction. Keep only its action while it
+ * is pending, then associate the evidence needed by flat events with the
+ * response itself. Eviction can release that evidence with the response.
+ */
+export function createEventProjection(): {
+  onRecord(record: RawEvent): void;
+  events(this: void, record: RawEvent): readonly Event[];
+} {
+  const pending = new Map<string, KnownControl>();
+  const resolved = new WeakMap<ResponseRecord, KnownControl>();
+  return {
+    onRecord(record: RawEvent): void {
+      if (record.kind === "request") { remember(pending, record); }
+      if (record.kind !== "response") { return; }
+      const control = pending.get(record.requestId);
+      if (control === undefined) { return; }
+      pending.delete(record.requestId);
+      if (record.body.kind === "rejected" || (record.body.kind === "accepted" && typeof control !== "string")) {
+        resolved.set(record, control);
+      }
+    },
+    events(record: RawEvent): readonly Event[] {
+      return projectEvents(record, record.kind === "response" ? resolved.get(record) : undefined);
+    },
+  };
 }
 
 /** Every toRuntime request in a log as `eventsOf` reads its response, by request id: the `actions` input `eventsOf` needs for rejections and withdrawals. */
