@@ -32,14 +32,14 @@ import {
 import { asRecord, type JsonRecord } from "../json.js";
 import { acpReportedModel } from "./model.js";
 import { acpLaunchArgs } from "./launch-args.js";
-import { startAcpProcess, withAcpDeadline, type AcpProcess } from "./process.js";
-import { AcpError, acpProcessExitedError, acpRequestTimeoutError } from "./errors.js";
+import { startAcpProcess, type AcpProcess } from "./process.js";
+import { AcpError, acpProcessExitedError } from "./errors.js";
 import { createAcpTurns, type ActiveTurn } from "./turns.js";
 import { acpTakesImages } from "./prompt.js";
 import { createAcpSessionState, type AcpSessionState } from "./session-state.js";
 import { acpTurnTerminals } from "./turn-terminals.js";
 import { sendAcpSteerRequest } from "./steer-request.js";
-import type { WaitForConfirmation } from "./config-updates.js";
+import { acpConfigureTransport } from "./configure-transport.js";
 
 export type { AcpLiveConfigureContext, AcpSessionProfile } from "./profile.js";
 export { createAcpSessionState, type AcpSessionState } from "./session-state.js";
@@ -110,7 +110,7 @@ export function finishAcpSession(
   sessionState: AcpSessionState,
   shared?: SharedAcpSessionOwnership,
 ): Session {
-  const { terminalHost, recorder, usageGate, tokenUsage, nativeTurns, configUpdates } = sessionState;
+  const { terminalHost, recorder, usageGate, tokenUsage, nativeTurns } = sessionState;
   const kernel = credentials.kernel(opened.sessionId, shared?.redact);
   const approvals = options.approvals === "host" ? sessionState.approvalState.bind(kernel) : undefined;
 
@@ -276,66 +276,29 @@ export function finishAcpSession(
     ? {}
     : {
       configure: async (configuration: SessionConfiguration): Promise<ControlResult> => {
-        const admit = (): { readonly refused: ResponseBody | null; readonly claimed: boolean } => {
-          const blocked = kernel.unreachable();
-          if (blocked !== null) { return { refused: blocked, claimed: false }; }
-          const validation = profile.validateLiveConfigure?.(configuration);
-          if (validation !== undefined && validation !== null) { return { refused: validation, claimed: false }; }
+        const admit = (): ResponseBody | null => {
+          const refusal = kernel.unreachable() ?? profile.validateLiveConfigure?.(configuration);
+          if (refusal !== undefined && refusal !== null) { return refusal; }
           if (turns.active() !== null || turns.queued() || turns.pendingCancellation() !== null || compaction?.busy() === true || configuring) {
-            return { refused: configureBusy, claimed: false };
+            return configureBusy;
           }
           configuring = true;
-          return { refused: null, claimed: true };
+          return null;
         };
-        const openConfigure = async (): Promise<{ readonly issued: RequestRecord; readonly refused: ResponseBody | null; readonly claimed: boolean }> => {
-          if (ownership === undefined && !(runtime.closed && kernel.unreachable() === null)) {
-            // Reserve before publishing so synchronous request observers see configuring busy.
-            const admission = admit();
-            const issued = kernel.request("toRuntime", { kind: "configure", configuration });
-            if (admission.claimed && kernel.unreachable() !== null) {
-              configuring = false;
-              return { issued, refused: kernel.unreachable(), claimed: false };
-            }
-            return { issued, ...admission };
-          }
-          const issued = kernel.request("toRuntime", { kind: "configure", configuration });
-          const admission = await serial(async () => {
-            if (runtime.closed && kernel.unreachable() === null) { await runtime.exited; }
-            return admit();
-          });
-          return { issued, ...admission };
-        };
-        const openedConfigure = await openConfigure();
-        if (!openedConfigure.claimed) {
-          return { request: openedConfigure.issued, response: kernel.respond(openedConfigure.issued.id, openedConfigure.refused ?? configureBusy) };
-        }
+        // Claim the idle slot (or our place behind earlier shared controls)
+        // before a synchronous request observer can submit work on this root.
+        const admission = serial(() => runtime.closed && kernel.unreachable() === null
+          ? (async (): Promise<ResponseBody | null> => { await runtime.exited; return admit(); })()
+          : admit());
+        const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+        const refused = await admission;
+        if (refused !== null) { return { request: issued, response: kernel.respond(issued.id, refused) }; }
         const runConfigure = async (): Promise<ResponseBody> => {
           try {
-            const request = async (method: string, params: JsonRecord): Promise<JsonRecord> => {
-              const response = asRecord(await withAcpDeadline(
-                runtime,
-                method,
-                profile.requestTimeoutMs ?? 15_000,
-                requestOptions => runtime.connection.agent.request(method, params, requestOptions),
-              )) ?? {};
-              recorder.step(method, response);
-              return response;
-            };
-            const confirmOption = async <T>(configId: string, value: string, run: (wait: WaitForConfirmation) => Promise<T>): Promise<T> => {
-              const deadline = new AbortController();
-              const timer = setTimeout(() => { deadline.abort(acpRequestTimeoutError(`session/configure ${configId}`, profile.requestTimeoutMs ?? 15_000)); }, profile.requestTimeoutMs ?? 15_000);
-              try {
-                return await configUpdates.confirm(opened.sessionId, configId, value, wait => run(signal => wait(AbortSignal.any([
-                  ...(signal === undefined ? [] : [signal]),
-                  runtime.connection.signal,
-                  deadline.signal,
-                  disposed.signal,
-                ]))));
-              } finally {
-                clearTimeout(timer);
-              }
-            };
-            return await liveConfigure({ configuration, sessionId: opened.sessionId, initialized: opened.initialized, response: opened.response, currentConfig, request, confirmOption });
+            return await liveConfigure({
+              configuration, sessionId: opened.sessionId, initialized: opened.initialized, response: opened.response, currentConfig,
+              ...acpConfigureTransport(runtime, sessionState, opened.sessionId, profile.requestTimeoutMs ?? 15_000, disposed.signal),
+            });
           } catch (error) {
             const beforeExit = kernel.unreachable();
             if (beforeExit !== null) { return beforeExit; }
@@ -343,11 +306,11 @@ export function finishAcpSession(
             return kernel.unreachable() ?? { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
           }
         };
-        const decided = await runConfigure();
+        const decided = kernel.unreachable() ?? await runConfigure();
         configuring = false;
-        const response = kernel.respond(openedConfigure.issued.id, kernel.unreachable() ?? decided);
+        const response = kernel.respond(issued.id, kernel.unreachable() ?? decided);
         turns.drain();
-        return { request: openedConfigure.issued, response };
+        return { request: issued, response };
       },
     };
 

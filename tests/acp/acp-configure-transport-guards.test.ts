@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
+import { antigravityAcpProfile } from "../../packages/oar/src/runtimes/antigravity/session.js";
 import { grokAcpProfile } from "../../packages/oar/src/runtimes/grok/session.js";
 import { kimiAcpProfile } from "../../packages/oar/src/runtimes/kimi/session.js";
 import { acpSession, type AcpSessionProfile } from "../../packages/oar/src/shared/acp/session.js";
@@ -57,6 +58,33 @@ async function loggedMethods(logPath: string): Promise<string[]> {
   const text = await readFile(logPath, "utf8");
   return text.trim().split("\n");
 }
+
+test.each([...adapters, { name: "Antigravity", profile: antigravityAcpProfile, effortId: "thought_level" }])(
+  "$name ACP sends no setter when disposed between admission and the transport write",
+  async ({ profile, effortId }) => {
+    const dir = await mkdtemp(path.join(tmpdir(), "oar-acp-configure-dispose-"));
+    try {
+      const agentPath = await writeTransportAgent(dir, effortId);
+      const log = path.join(dir, "methods.log");
+      const session = await acpSession({ ...profile, args: [agentPath] })(installation, { cwd: dir, env: { TEST_LOG_PATH: log } });
+      try {
+        const pending = session.configure?.({ model: "m2", effort: "medium" });
+        // Let admission settle. The transport still has to await process.spawned.
+        await Promise.resolve();
+        await session.dispose();
+        expect(await pending).toMatchObject({ kind: "rejected", code: "disposed" });
+        const methods = await loggedMethods(log);
+        expect(methods).toContain("session/new");
+        expect(methods).not.toContain("session/set_model");
+        expect(methods).not.toContain("session/set_config_option");
+      } finally {
+        await session.dispose();
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
 
 test.each(adapters)("$name ACP skips rollback when effort configure times out or session disposes", async ({ profile, effortId }) => {
   const dir = await mkdtemp(path.join(tmpdir(), "oar-acp-configure-guards-"));
