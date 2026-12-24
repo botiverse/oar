@@ -15,12 +15,14 @@ export interface TaskView {
   readonly agentPath: readonly string[];
   readonly taskType: TaskType;
   readonly nativeType?: string;
+  readonly subagentType?: string;
   readonly description?: string;
   readonly status: TaskStatus;
   readonly background?: boolean;
   readonly ambient?: boolean;
   readonly toolCallId?: string;
   readonly childSessionId?: string;
+  readonly childAgentPath?: readonly string[];
   /** Initial selection reported by the native task start. */
   readonly model?: string;
   readonly summary?: string;
@@ -50,6 +52,10 @@ function reopened(view: TaskView): TaskView {
   return open;
 }
 
+function sameAgentPath(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((segment, index) => segment === right[index]);
+}
+
 function apply(previous: TaskView | undefined, event: TaskEvent): TaskView {
   switch (event.kind) {
     case "task_started": {
@@ -57,7 +63,12 @@ function apply(previous: TaskView | undefined, event: TaskEvent): TaskView {
       // A start after an earlier start is the task beginning again (claude re-registers a resumed
       // subagent); a row made from reports that came before the start keeps what they said.
       const early = previous !== undefined && previous.startedAt === undefined;
-      return early ? { ...previous, ...fields, startedAt: receivedAt } : { ...fields, status: "running", startedAt: receivedAt };
+      const inherited = fields.childAgentPath === undefined && previous?.childAgentPath !== undefined
+        ? { childAgentPath: previous.childAgentPath }
+        : {};
+      return early
+        ? { ...previous, ...fields, ...inherited, startedAt: receivedAt }
+        : { ...fields, ...inherited, status: "running", startedAt: receivedAt };
     }
     case "task_updated": {
       const { kind: _kind, receivedAt: _receivedAt, taskId: _taskId, sessionId: _sessionId, agentPath: _agentPath, ...patch } = event;
@@ -68,9 +79,16 @@ function apply(previous: TaskView | undefined, event: TaskEvent): TaskView {
     case "task_ended": {
       const { kind: _kind, receivedAt, taskId: _taskId, sessionId, agentPath, ...fields } = event;
       const base = previous ?? placeholder(event);
-      // A placeholder made from a child thread's reopening update (post-resume without task_started)
-      // initially carries the child as sessionId; adopt the reporting parent once task_ended arrives.
-      const owner = previous !== undefined && previous.startedAt === undefined && previous.sessionId === event.taskId && sessionId !== event.taskId
+      // A placeholder made from a child thread's reopening update or a child-attributed link update
+      // (mid-session / post-resume without task_started) carries the child as owner; adopt the
+      // reporting parent once task_ended arrives.
+      const childSessionOwner = previous !== undefined && previous.startedAt === undefined
+        && previous.sessionId === event.taskId && sessionId !== event.taskId;
+      const childPathOwner = previous !== undefined && previous.startedAt === undefined
+        && previous.childAgentPath !== undefined
+        && sameAgentPath(previous.agentPath, previous.childAgentPath)
+        && !sameAgentPath(agentPath, previous.childAgentPath);
+      const owner = childSessionOwner || childPathOwner
         ? { sessionId, agentPath }
         : {};
       return { ...base, ...owner, ...fields, endedAt: receivedAt };

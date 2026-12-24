@@ -41,21 +41,40 @@ function flag(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? value : undefined;
 }
 
-function started(message: JsonRecord, taskId: string): TaskEventBody {
+function sameAgentPath(known: readonly string[] | undefined, next: readonly string[]): boolean {
+  return known !== undefined && known.length === next.length && known.every((segment, index) => segment === next[index]);
+}
+
+function started(
+  message: JsonRecord,
+  taskId: string,
+  agentSpawnPaths: ReadonlyMap<string, readonly string[]>,
+  taskChildAgentPaths: ReadonlyMap<string, readonly string[]>,
+): { event: TaskEventBody; childAgentPath?: readonly string[] } {
   const nativeType = text(message.task_type);
+  const taskType: TaskType = nativeType === undefined ? "other" : TASK_TYPES[nativeType] ?? "other";
+  const subagentType = text(message.subagent_type);
   const description = text(message.description);
   const toolCallId = text(message.tool_use_id);
   const background = flag(message.is_backgrounded);
   const ambient = flag(message.ambient);
+  const childAgentPath = taskType === "agent"
+    ? ((toolCallId !== undefined ? agentSpawnPaths.get(toolCallId) : undefined) ?? taskChildAgentPaths.get(taskId))
+    : undefined;
   return {
-    kind: "task_started",
-    taskId,
-    taskType: nativeType === undefined ? "other" : TASK_TYPES[nativeType] ?? "other",
-    ...(nativeType === undefined ? {} : { nativeType }),
-    ...(description === undefined ? {} : { description }),
-    ...(toolCallId === undefined ? {} : { toolCallId }),
-    ...(background === undefined ? {} : { background }),
-    ...(ambient === undefined ? {} : { ambient }),
+    event: {
+      kind: "task_started",
+      taskId,
+      taskType,
+      ...(nativeType === undefined ? {} : { nativeType }),
+      ...(subagentType === undefined ? {} : { subagentType }),
+      ...(description === undefined ? {} : { description }),
+      ...(toolCallId === undefined ? {} : { toolCallId }),
+      ...(childAgentPath === undefined ? {} : { childAgentPath }),
+      ...(background === undefined ? {} : { background }),
+      ...(ambient === undefined ? {} : { ambient }),
+    },
+    ...(childAgentPath === undefined ? {} : { childAgentPath }),
   };
 }
 
@@ -91,38 +110,65 @@ function ended(message: JsonRecord, taskId: string): TaskEventBody[] {
   }];
 }
 
-function taskEvents(message: JsonRecord, previousDescription: string | undefined): TaskEventBody[] {
+function taskEvents(
+  message: JsonRecord,
+  previousDescription: string | undefined,
+  agentSpawnPaths: ReadonlyMap<string, readonly string[]>,
+  taskChildAgentPaths: ReadonlyMap<string, readonly string[]>,
+): { events: TaskEventBody[]; childAgentPath?: readonly string[]; taskId?: string } {
   const taskId = text(message.task_id);
   if (taskId === undefined) {
-    return [];
+    return { events: [] };
   }
   switch (message.subtype) {
-    case "task_started":
-      return [started(message, taskId)];
+    case "task_started": {
+      const result = started(message, taskId, agentSpawnPaths, taskChildAgentPaths);
+      return {
+        events: [result.event],
+        taskId,
+        ...(result.childAgentPath === undefined ? {} : { childAgentPath: result.childAgentPath }),
+      };
+    }
     case "task_updated":
-      return [updated(message, taskId)];
+      return { events: [updated(message, taskId)] };
     case "task_progress":
-      return typeof message.description === "string" && message.description !== previousDescription
-        ? [{ kind: "task_updated", taskId, description: message.description }]
-        : [];
+      return {
+        events: typeof message.description === "string" && message.description !== previousDescription
+          ? [{ kind: "task_updated", taskId, description: message.description }]
+          : [],
+      };
     case "task_notification":
-      return ended(message, taskId);
+      return { events: ended(message, taskId) };
     default:
-      return [];
+      return { events: [] };
   }
 }
 
-/** Progress repeats often; remember each task's last reported description across turns. */
+/** Progress repeats often; remember each task's last reported description and child path across turns. */
 export function claudeTaskViews(
   message: JsonRecord,
   descriptions: ReadonlyMap<string, string>,
   agentPath: readonly string[],
-): { events: TaskEventBody[]; descriptions: ReadonlyMap<string, string> } {
+  agentSpawnPaths: ReadonlyMap<string, readonly string[]>,
+  taskChildAgentPaths: ReadonlyMap<string, readonly string[]>,
+): {
+  events: TaskEventBody[];
+  descriptions: ReadonlyMap<string, string>;
+  taskChildAgentPaths: ReadonlyMap<string, readonly string[]>;
+} {
   const key = JSON.stringify([...agentPath, message.task_id]);
-  const events = taskEvents(message, descriptions.get(key));
+  const { events, childAgentPath, taskId } = taskEvents(
+    message,
+    descriptions.get(key),
+    agentSpawnPaths,
+    taskChildAgentPaths,
+  );
   const description = events.find((event) => event.kind !== "task_ended" && event.description !== undefined);
-  if (description?.kind !== "task_ended" && description?.description !== undefined && description.description !== descriptions.get(key)) {
-    return { events, descriptions: new Map([...descriptions, [key, description.description]]) };
-  }
-  return { events, descriptions };
+  const nextDescriptions = description?.kind !== "task_ended" && description?.description !== undefined && description.description !== descriptions.get(key)
+    ? new Map([...descriptions, [key, description.description]])
+    : descriptions;
+  const nextChildPaths = taskId !== undefined && childAgentPath !== undefined && !sameAgentPath(taskChildAgentPaths.get(taskId), childAgentPath)
+    ? new Map([...taskChildAgentPaths, [taskId, childAgentPath]])
+    : taskChildAgentPaths;
+  return { events, descriptions: nextDescriptions, taskChildAgentPaths: nextChildPaths };
 }

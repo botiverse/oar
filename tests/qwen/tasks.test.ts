@@ -7,7 +7,7 @@ import { foldStreamJsonStdout } from "../../packages/oar/src/shared/stream-json/
 test("Qwen native task fields are read from data without fabricated child identity or usage", () => {
   const events = capture.frames.flatMap(native => foldStreamJsonStdout(qwenProjectionProfile, initialQwenProjection(), native).commands.flatMap(command => command.kind === "frame" ? command.body.events : []));
   expect(events).toEqual([
-    { kind: "task_started", taskId: "general-purpose-spawn", taskType: "agent", nativeType: "general-purpose", description: "Qwen native child", toolCallId: "spawn" },
+    { kind: "task_started", taskId: "general-purpose-spawn", taskType: "agent", nativeType: "general-purpose", subagentType: "general-purpose", description: "Qwen native child", toolCallId: "spawn" },
     { kind: "task_ended", taskId: "general-purpose-spawn", status: "completed" },
   ]);
   expect(qwenTaskViews({ subtype: "task_started", task_id: "wrong-level" })).toEqual([]);
