@@ -54,7 +54,7 @@ test.skipIf(!posix)("host exit after OAR closed the pipes ends a holder still th
     import { spawn } from "node:child_process";
     import { writeFileSync } from "node:fs";
     import { spawnLineProcess } from ${JSON.stringify(processModule)};
-    import { captureProcess, reportedProcess, signalFixture } from ${JSON.stringify(new URL("fixtures/process-tree.ts", import.meta.url).href)};
+    import { captureProcess, gone, reportedProcess, signalFixture } from ${JSON.stringify(new URL("fixtures/process-tree.ts", import.meta.url).href)};
     const leave = async () => {
       const child = spawnLineProcess("sh", ["-c", ${JSON.stringify(`sleep 60 & ${reportShellChild}; exit 0`)}], { killTree: true });
       const holder = await new Promise((resolve) => { child.onLine((line) => { resolve(reportedProcess(JSON.parse(line))); }); });
@@ -63,8 +63,10 @@ test.skipIf(!posix)("host exit after OAR closed the pipes ends a holder still th
     };
     const [kept, ended] = await Promise.all([leave(), leave()]);
     // The second holder exits; its root's pid and group id are free, and an
-    // unrelated process (a group of its own) now has that number.
+    // unrelated process (a group of its own) now has that number. While the
+    // holder is still in the process table, the exit hook rightly signals its group.
     signalFixture(ended.holder);
+    if (!await gone(ended.holder)) { throw new Error("The ended holder is still in the process table"); }
     const reused = spawn("sleep", ["60"], { detached: true, stdio: "ignore" });
     const replacement = captureProcess(reused.pid);
     reused.unref();
