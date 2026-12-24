@@ -1649,11 +1649,20 @@ machine is logged out until someone signs in again
 2.1.328, `claude -p` waits up to `2000 ms` on a normal exit for an in-flight
 OAuth refresh and then exits without waiting further, leaving the retired
 refresh token on disk if the exchange takes longer; only subcommands such as
-`auth status` enable the longer 8.5 s startup deadline. OAR closes its
-short-lived `claude -p` queries (`listModels`, `accountUsage`, and inventory
-reads) and idle Claude sessions on `dispose()` through `stdin` EOF, escalating
-to process-tree kill only after `KILL_GRACE_MS` (default 10 s); disposing a
-session with an active turn still kills immediately so dispose stays prompt.
+`auth status` enable the longer 8.5 s startup deadline (2.1.354 gave about
+four seconds on the same fixture). While it refreshes, claude holds
+`<config>/.oauth_refresh.lock` until the new pair is saved. Before stopping a
+short-lived query (`listModels`, `accountUsage`, and inventory reads), OAR
+waits for that lock to be released, bounded by `KILL_GRACE_MS` (default
+10 s); a due file-store login (under five minutes left) first gets one second
+for the refresh to take the lock. Only that file's expiry is read; the macOS
+Keychain is not, so there only a refresh already holding the lock is awaited.
+A caller's deadline still answers on time and the wait continues behind it.
+OAR closes those queries and idle Claude sessions on `dispose()` through
+`stdin` EOF, escalating to process-tree kill only after the grace period;
+disposing a session with an active turn still kills immediately so dispose
+stays prompt. Side questions and one-shot `authStatus` runs end by natural
+exit and keep the native bound.
 On Windows this replaces an immediate `taskkill /T /F` that killed `claude` at
 0 ms before its shutdown refresh wait could run at all. On POSIX, 2.1.328
 already gives `SIGTERM` the same `2000 ms` refresh wait bound as a normal
@@ -1661,8 +1670,8 @@ already gives `SIGTERM` the same `2000 ms` refresh wait bound as a normal
 through `stdin` EOF mainly removes the race between EOF and `SIGTERM` (and
 avoids truncating any longer normal-exit wait if upstream raises it) rather
 than eliminating POSIX refresh losses. A host that runs many sessions or polls
-those queries still meets the upstream 2000 ms bound more often than one
-person at a terminal.
+those queries still meets the upstream bound more often than one person at a
+terminal.
 
 claude's own way around it is a long-lived token: `claude setup-token` (a
 browser sign-in, like `auth login`) prints an OAuth token valid for a year,

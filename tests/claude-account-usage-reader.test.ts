@@ -171,8 +171,8 @@ test("operational failures stay errors instead of unsupported or zero usage", as
 test("usage timeout releases the subprocess", async () => {
   const fake = fakeLineProcess();
   spawnLineProcess.mockReturnValue(fake);
-  await expect(claudeAccountUsage(installation, { timeoutMs: 20 })).rejects.toThrow("timed out");
-  expect(fake.killed()).toBe(true);
+  await expect(claudeAccountUsage(installation, { timeoutMs: 20, env: { HOME: "no-home" } })).rejects.toThrow("timed out");
+  await vi.waitFor(() => { expect(fake.killed()).toBe(true); });
 });
 
 test("exit after initialize cannot leave the next query waiting forever", async () => {

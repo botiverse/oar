@@ -3,9 +3,11 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { CommandEntry, InventoryReader, InventoryResult, InventoryScope, McpServerEntry, SkillEntry, ToolEntry } from "../../contracts/inventory.js";
 import { spawnLineProcess } from "../../shared/executable/index.js";
+import { stopAfter } from "../../shared/executable/query.js";
 import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
 import { inventoryOk, inventoryRead, named, nativeRows, skillScope, textField, unsupportedInventory, workspaceScope, type NativeInventoryRequest } from "../../shared/inventory.js";
 import { claudeEnv } from "./environment.js";
+import { claudeRefreshSettled } from "./refresh-settle.js";
 import { skillFileDeclaration, type SkillFileDeclaration } from "./skill-file.js";
 
 const CLAUDE_SKILL_SOURCES = { "built-in": "builtin", userSettings: "user", projectSettings: "project", localSettings: "project", policySettings: "managed", plugin: "other", flagSettings: "other", memoryStore: "other", syncedSkills: "other" } as const;
@@ -189,9 +191,11 @@ function reader<T>(read: (request: NativeInventoryRequest, scope: InventoryScope
     }
     const scope = workspaceScope(options);
     const answer = await inventoryRead(async (_signal, own) => {
-      const child = own(spawnLineProcess(installation.command, [
+      const childEnv = claudeEnv(options.env);
+      const child = spawnLineProcess(installation.command, [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
-      ], { cwd: scope.cwd, env: claudeEnv(options.env), killTree: true, shutdown: "stdin" }));
+      ], { cwd: scope.cwd, env: childEnv, killTree: true, shutdown: "stdin" });
+      own(stopAfter(child, async () => { await claudeRefreshSettled(childEnv, scope.cwd); }));
       let pending: { id: string; resolve(value: JsonRecord): void; reject(error: Error): void } | null = null;
       let closed = false;
       child.onLine((line) => {

@@ -131,4 +131,20 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("Claude excludes user 
       await resumeAcrossModes(fixture, installation.command, id);
     } finally { await fixture.close(); }
   }, 120_000);
+
+  test("short-lived probes let a due login finish its refresh before stopping", async () => {
+    const installation = await claudeInstallation();
+    assert.ok(installation.kind === "available" && installation.via === "executable");
+    const fixture = await claudeConfigurationFixture(installation.command, { refreshDelayMs: 5000 });
+    try {
+      await fixture.expire();
+      expect(await claudeRuntime.listModels(installation, { cwd: fixture.cwd, env: fixture.env, timeoutMs: 30_000 })).toMatchObject({ kind: "ok" });
+      expect(fixture.oauth.seen).toMatchObject({ exchanges: 1, verified: true });
+      expect(await fixture.readCredentials()).toMatchObject({ claudeAiOauth: { accessToken: TOKEN, refreshToken: ROTATED } });
+      await fixture.expire();
+      expect(await claudeRuntime.skills(installation, { cwd: fixture.cwd, env: fixture.env, timeoutMs: 30_000 })).toMatchObject({ kind: "ok" });
+      expect(fixture.oauth.seen.exchanges).toBe(2);
+      expect(await fixture.readCredentials()).toMatchObject({ claudeAiOauth: { accessToken: TOKEN, refreshToken: ROTATED } });
+    } finally { await fixture.close(); }
+  }, 120_000);
 });
