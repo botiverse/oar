@@ -848,8 +848,8 @@ interface FrameBody {
 //   compaction_started {compactionId?, trigger?} |
 //   compaction_ended {outcome: completed | aborted | failed, compactionId?, requestId?, trigger?, reason?} |
 //   retry {attempt, maxAttempts?, delayMs?, reason?} |
-//   task_started {taskId, taskType, nativeType?, description?, toolCallId?, childSessionId?, model?, background?, ambient?} |
-//   task_updated {taskId, status?, background?, description?, error?} |   // status: pending | running | paused | completed | failed | stopped
+//   task_started {taskId, taskType, nativeType?, subagentType?, description?, toolCallId?, childSessionId?, childAgentPath?, model?, background?, ambient?} |
+//   task_updated {taskId, status?, background?, description?, error?, childAgentPath?} |   // status: pending | running | paused | completed | failed | stopped
 //   task_ended {taskId, status: completed | failed | stopped, summary?, output?, outputFile?}
 // TurnOutcome: {kind: completed, structuredOutput?: unknown} | {kind: aborted} | FailedTurn, tagged by `failure`:
 //   {kind: failed, failure: auth, reason, status?, credential?} |
@@ -1334,9 +1334,20 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   `remote_agent`, `in_process_teammate` → agent), workflow runs
   (`local_workflow` → workflow), and MCP calls moved to the background
   (`mcp_task` → tool), with
-  `tool_use_id` as `toolCallId`, `is_backgrounded` as `background` and
+  `tool_use_id` as `toolCallId`, `subagent_type` as `subagentType` (keeping
+  `nativeType` as `task_type`), `is_backgrounded` as `background` and
   `killed` read as `stopped`; `background_tasks_changed` repeats the live
   set and maps to nothing (a change of `ambient` alone shows only there).
+  For a Claude agent task spawned by an `Agent` or `Task` call, `task_started`
+  populates `childAgentPath` (`[...agentPath, toolCallId]`) and caches it per
+  `taskId` so in-session `SendMessage` wakes carry the original
+  `childAgentPath` while keeping `toolCallId` as the wake call. After a
+  `--resume`, a `SendMessage` `task_started` omits `childAgentPath` until the
+  first attributed child `assistant` or `user` frame carrying `agent_id`,
+  which prepends `task_updated` (`childAgentPath`) before its own events.
+  Same-session hosts join child frames to a task via `task.childAgentPath`
+  (falling back to `[...task.agentPath, task.toolCallId ?? task.taskId]` when
+  absent) without inspecting `native.agent_id`.
   For any Claude task type, `task_progress` emits a `task_updated` only when
   its description changes. Nested `workflow_progress` remains native; its
   agent/phase summaries are not child events, and task `total_tokens` is not
@@ -1354,16 +1365,19 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   interrupted turn, is not a parent task completion: that child can take
   another native follow-up. `stop_task` acceptance is not a task event
   ([control semantics](subagents.md#native-single-task-stop)).
-  Qoder 1.1.83 maps `system/task_started` (`local_agent` → agent), changed
+  Qoder 1.1.83 maps `system/task_started` (`local_agent` → agent, with
+  `subagent_type` as `subagentType` when present), changed
   progress descriptions, `task_updated.patch` (`killed` → stopped), and
   `task_notification`. Native duplicate endings stay distinct records;
   absent background and child-session fields stay absent.
   Grok 1.0.77 maps parent `_x.ai/session_notification` updates
-  `subagent_spawned` and `subagent_finished`, with `subagent_id` as task ID
+  `subagent_spawned` and `subagent_finished`, with `subagent_id` as task ID,
+  `subagent_type` as both `nativeType` and `subagentType`,
   and the explicitly reported `child_session_id` on starts. These events
   keep the parent's envelope; child usage is not counted again.
   Qwen 0.26.8 maps `system/task_started` and `task_notification` from
-  their nested `data`; a reported `subagent_type` marks an agent, otherwise
+  their nested `data`; a reported `subagent_type` marks an agent and sets
+  both `nativeType` and `subagentType`, otherwise
   the type is other. Child identity, background flags, and spend are not
   inferred from task notifications. Unknown native status values remain
   raw.
@@ -1382,7 +1396,8 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   ([mapping and completion boundaries](../runtimes/dsh.md#root-completion-and-background-work)).
   Kimi KAP (`>= 2.7.2-botiverse.1`) projects `task` WebSocket frames to
   `task_started` (`subagent` → agent, `shell` → shell, else other, with
-  `toolCallId` and `background: detached`), `task_updated`, and `task_ended`
+  `toolCallId`, `childAgentPath` when `child_agent_id` is present, and
+  `background: detached`), `task_updated`, and `task_ended`
   (`summary: result_summary`, `killed` → stopped), and exposes `stopTask(taskId)`
   via WebSocket `task.stop`.
   Muse Code projects MSP `subagent` `item/started` (`taskType: "agent"`,

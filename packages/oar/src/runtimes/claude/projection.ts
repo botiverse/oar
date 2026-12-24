@@ -9,7 +9,7 @@ import { foldModelUsage, freshModelUsage, resumedModelUsage, withBaseline, withM
 import { claudeTaskViews } from "./tasks.js";
 import { foldStreamJsonStdout, type ProjectionCommand } from "../../shared/stream-json/projection.js";
 import { initialStreamJsonProjection, streamJsonAbortRequested, type StreamJsonProjectionState } from "../../shared/stream-json/state.js";
-import type { StreamJsonProjectionProfile } from "../../shared/stream-json/profile.js";
+import type { StreamJsonProjectionProfile, StreamJsonUpdate } from "../../shared/stream-json/profile.js";
 import { contentBlocks } from "../../shared/stream-json/content.js";
 
 export type { ProjectionCommand } from "../../shared/stream-json/projection.js";
@@ -20,6 +20,10 @@ export interface ClaudeProjectionState extends StreamJsonProjectionState {
   readonly modelUsage: ClaudeModelUsage;
   readonly context: ClaudeContextReading;
   readonly taskDescriptions: ReadonlyMap<string, string>;
+  /** Spawn child agentPath per Agent/Task tool call ID seen in this process (not SendMessage). */
+  readonly agentSpawnPaths: ReadonlyMap<string, readonly string[]>;
+  /** Known same-session child agentPath per Claude task ID (survives in-session SendMessage wakes). */
+  readonly taskChildAgentPaths: ReadonlyMap<string, readonly string[]>;
   /** Last error or refusal per agent, cleared on settlement or a later ordinary assistant. */
   readonly assistantFailures: ReadonlyMap<string, JsonRecord>;
   readonly limitResetsAt: UtcInstant | null;
@@ -46,6 +50,8 @@ export const initialClaudeProjection: ClaudeProjectionState = {
   modelUsage: freshModelUsage,
   context: initialClaudeContext,
   taskDescriptions: new Map(),
+  agentSpawnPaths: new Map(),
+  taskChildAgentPaths: new Map(),
   assistantFailures: new Map(),
   limitResetsAt: null,
   lastAssistantUuid: null,
@@ -126,20 +132,60 @@ function assistantAnchor(previous: string | null, message: JsonRecord): string |
   return typeof message.uuid === "string" && message.uuid.length > 0 ? message.uuid : previous;
 }
 
+function sameAgentPath(known: readonly string[] | undefined, next: readonly string[]): boolean {
+  return known !== undefined && known.length === next.length && known.every((segment, index) => segment === next[index]);
+}
+
+function rememberAgentSpawns(
+  existing: ReadonlyMap<string, readonly string[]>,
+  message: JsonRecord,
+  agentPath: readonly string[],
+): ReadonlyMap<string, readonly string[]> {
+  let next: Map<string, readonly string[]> | null = null;
+  for (const block of contentBlocks(message)) {
+    if (block.type !== "tool_use" || typeof block.id !== "string" || block.id.length === 0) { continue; }
+    if (block.name !== "Agent" && block.name !== "Task") { continue; }
+    const childPath = [...agentPath, block.id];
+    if (sameAgentPath(existing.get(block.id), childPath)) { continue; }
+    next ??= new Map(existing);
+    next.set(block.id, childPath);
+  }
+  return next ?? existing;
+}
+
+function linkChildTask(
+  state: ClaudeProjectionState,
+  message: JsonRecord,
+  agentPath: readonly string[],
+): StreamJsonUpdate<ClaudeProjectionState> {
+  if (agentPath.length === 0) { return { state, events: [] }; }
+  const taskId = typeof message.agent_id === "string" && message.agent_id.length > 0 ? message.agent_id : null;
+  if (taskId === null || sameAgentPath(state.taskChildAgentPaths.get(taskId), agentPath)) {
+    return { state, events: [] };
+  }
+  const taskChildAgentPaths = new Map([...state.taskChildAgentPaths, [taskId, agentPath]]);
+  return {
+    state: { ...state, taskChildAgentPaths },
+    events: [{ kind: "task_updated", taskId, childAgentPath: agentPath }],
+  };
+}
+
 export const claudeProjectionProfile: StreamJsonProjectionProfile<ClaudeProjectionState> = {
   name: "claude",
   childAssistantModel: true,
   compactingStatus: true,
   duplicateReason: "claude ignored the input: its inputId was already used in this session",
   isAssistantError: claudeSyntheticAssistant,
+  beforeChildFrame: linkChildTask,
   assistant: (state, message, agentPath) => {
     const key = pathKey(agentPath);
     const failed = claudeSyntheticAssistant(message) || typeof message.error === "string" || asRecord(message.message)?.stop_reason === "refusal";
     let assistantFailures = state.assistantFailures;
     if (failed) { assistantFailures = new Map(assistantFailures).set(key, message); }
     else if (assistantFailures.has(key)) { const remaining = new Map(assistantFailures); remaining.delete(key); assistantFailures = remaining; }
-    return agentPath.length === 0 ? { ...state, assistantFailures, context: claudeContextSent(state.context, message),
-      lastAssistantUuid: assistantAnchor(state.lastAssistantUuid, message) } : { ...state, assistantFailures };
+    const agentSpawnPaths = failed ? state.agentSpawnPaths : rememberAgentSpawns(state.agentSpawnPaths, message, agentPath);
+    return agentPath.length === 0 ? { ...state, assistantFailures, agentSpawnPaths, context: claudeContextSent(state.context, message),
+      lastAssistantUuid: assistantAnchor(state.lastAssistantUuid, message) } : { ...state, assistantFailures, agentSpawnPaths };
   },
   user: (state, message, root) => root && state.lastAssistantUuid !== null && contentBlocks(message).some((block) => block.type === "tool_result") ? { ...state, lastAssistantUuid: null } : state,
   result: (state, message, agentPath) => {
@@ -168,13 +214,14 @@ export const claudeProjectionProfile: StreamJsonProjectionProfile<ClaudeProjecti
   init: claudeServiceTierEvents,
   compacted: (state, root) => root ? { ...state, context: claudeContextCompacted(state.context) } : state,
   system: (state, message, agentPath) => {
-    const task = claudeTaskViews(message, state.taskDescriptions, agentPath);
+    const task = claudeTaskViews(message, state.taskDescriptions, agentPath, state.agentSpawnPaths, state.taskChildAgentPaths);
     const events = [...task.events, ...claudeServiceTierEvents(message)];
     if (message.subtype === "status" && message.compact_result === "failed") {
       events.push({ kind: "compaction_ended", outcome: "failed", ...(typeof message.compact_error === "string" ? { reason: message.compact_error } : {}) });
     }
+    const unchanged = task.descriptions === state.taskDescriptions && task.taskChildAgentPaths === state.taskChildAgentPaths;
     return { events,
-      state: task.descriptions === state.taskDescriptions ? state : { ...state, taskDescriptions: task.descriptions } };
+      state: unchanged ? state : { ...state, taskDescriptions: task.descriptions, taskChildAgentPaths: task.taskChildAgentPaths } };
   },
   other: (state, message) => ({ events: [], state: message.type === "rate_limit_event" ? { ...state, limitResetsAt: claudeLimitReset(asRecord(message.rate_limit_info)) } : state }),
 };

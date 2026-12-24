@@ -125,7 +125,7 @@ export function projectTaskEvents(
 ): void {
   const taskId = asString(rawFrame.task_id);
   if (taskId === undefined) { return; }
-  const parentToolCallId = recordTaskAgent(state, agentPath, rawFrame, taskId, subscribeAgents);
+  const { toolCallId: parentToolCallId, childAgentPath } = recordTaskAgent(state, agentPath, rawFrame, taskId, subscribeAgents);
   const status = asString(rawFrame.status);
   const nativeType = asString(rawFrame.kind);
   const description = asString(rawFrame.description);
@@ -139,6 +139,7 @@ export function projectTaskEvents(
       ...(nativeType === undefined ? {} : { nativeType }),
       ...(description === undefined ? {} : { description }),
       ...(parentToolCallId === undefined ? {} : { toolCallId: parentToolCallId }),
+      ...(childAgentPath === undefined ? {} : { childAgentPath }),
       ...(detached === undefined ? {} : { background: detached }),
     };
     events.push(started);
@@ -147,6 +148,7 @@ export function projectTaskEvents(
       kind: "task_updated",
       taskId,
       status: "running" satisfies TaskStatus,
+      ...(childAgentPath === undefined ? {} : { childAgentPath }),
       ...(detached === undefined ? {} : { background: detached }),
       ...(description === undefined ? {} : { description }),
     };

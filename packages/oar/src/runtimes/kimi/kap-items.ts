@@ -21,7 +21,13 @@ export function recordChildAgent(
 }
 
 /** Task snapshots and live notices describe the same child as the spawning tool item's agent_refs. */
-export function recordTaskAgent(state: KapProjectionState, parentPath: readonly string[], task: JsonRecord, taskId: string, subscribeAgents: string[]): string | undefined {
+export function recordTaskAgent(
+  state: KapProjectionState,
+  parentPath: readonly string[],
+  task: JsonRecord,
+  taskId: string,
+  subscribeAgents: string[],
+): { readonly toolCallId?: string; readonly childAgentPath?: readonly string[] } {
   const childId = asString(task.child_agent_id);
   const reported = asString(task.parent_tool_call_id);
   const previous = childId === undefined ? undefined : state.agentPaths.get(childId)?.at(-1);
@@ -33,7 +39,11 @@ export function recordTaskAgent(state: KapProjectionState, parentPath: readonly 
     state.lastEffortByAgent.delete(childId);
   }
   recordChildAgent(state, parentPath, toolCallId ?? taskId, childId, subscribeAgents);
-  return toolCallId;
+  const childAgentPath = childId === undefined || childId === "main" ? undefined : state.agentPaths.get(childId);
+  return {
+    ...(toolCallId === undefined ? {} : { toolCallId }),
+    ...(childAgentPath === undefined ? {} : { childAgentPath: [...childAgentPath] }),
+  };
 }
 
 export function registerChildAgentsFromRefs(

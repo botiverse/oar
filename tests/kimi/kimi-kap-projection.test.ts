@@ -135,7 +135,7 @@ test("projectKapFrame projects subagent task subscription and child agentPath fr
   const state = createKapProjection("sess-1");
   const taskFrame = projectKapFrame(state, frame({ type: "task", agent_id: "main", task_id: "task-1", kind: "subagent", status: "running", detached: false, description: "subagent work", child_agent_id: "agent-child-1", parent_tool_call_id: "call-agent-1" }), DEFAULT_OPTS);
   expect(taskFrame.subscribeAgents).toEqual(["agent-child-1"]);
-  expect(taskFrame.body.events).toEqual([{ kind: "task_started", taskId: "task-1", taskType: "agent", nativeType: "subagent", description: "subagent work", toolCallId: "call-agent-1", background: false }]);
+  expect(taskFrame.body.events).toEqual([{ kind: "task_started", taskId: "task-1", taskType: "agent", nativeType: "subagent", description: "subagent work", toolCallId: "call-agent-1", childAgentPath: ["call-agent-1"], background: false }]);
 
   const childSnapshot = projectKapFrame(state, frame({ type: "turns", agent_id: "agent-child-1", turns: [{ turn_id: "ct-1", kind: "agent", status: "ended", outcome: "completed", items: [{ type: "assistant_message", item_id: "cm-1", status: "ended", text: "child done" }] }] }), DEFAULT_OPTS);
   expect(childSnapshot.at.agentPath).toEqual(["call-agent-1"]);
@@ -188,7 +188,7 @@ test.each([false, true])("child model joins its task id without a parent tool ID
   const task = { task_id: "task-7", child_agent_id: "worker-3", kind: "subagent", status: "running" };
   if (snapshot) { projectKapFrame(state, { type: "task.list", agent_id: "main", tasks: [task] }, DEFAULT_OPTS); }
   const start = projectKapFrame(state, { type: "task", agent_id: "main", ...task }, DEFAULT_OPTS);
-  expect(start.body.events).toEqual([{ kind: "task_started", taskId: "task-7", taskType: "agent", nativeType: "subagent" }]);
+  expect(start.body.events).toEqual([{ kind: "task_started", taskId: "task-7", taskType: "agent", nativeType: "subagent", childAgentPath: ["task-7"] }]);
   const meta = { type: "agent", agent_id: "worker-3", model: "child-model" };
   const child = projectKapFrame(state, meta, DEFAULT_OPTS);
   expect(child).toMatchObject({ at: { agentPath: ["task-7"] }, body: { events: [{ kind: "model", model: "child-model" }] } });
@@ -201,7 +201,7 @@ test("a KAP tool item's child reference supplies the call ID when the task omits
     type: "tool_call", item_id: "call", tool_name: "Agent", agent_refs: [{ agent_id: "worker", role: "child" }],
   } }, DEFAULT_OPTS);
   const started = projectKapFrame(state, { type: "task", agent_id: "main", task_id: "task", kind: "subagent", status: "running", child_agent_id: "worker" }, DEFAULT_OPTS);
-  expect(started.body.events).toEqual([{ kind: "task_started", taskId: "task", taskType: "agent", nativeType: "subagent", toolCallId: "call" }]);
+  expect(started.body.events).toEqual([{ kind: "task_started", taskId: "task", taskType: "agent", nativeType: "subagent", toolCallId: "call", childAgentPath: ["call"] }]);
   expect(projectKapFrame(state, { type: "agent", agent_id: "worker", model: "fixture" }, DEFAULT_OPTS))
     .toMatchObject({ at: { agentPath: ["call"] }, body: { events: [{ kind: "model", model: "fixture" }] } });
 });
@@ -213,8 +213,16 @@ test("a live spawning call refines an initial KAP task-list fallback", () => {
   projectKapFrame(state, { type: "task.list", agent_id: "main", tasks: [task] }, DEFAULT_OPTS);
   expect(projectKapFrame(state, meta, DEFAULT_OPTS).at.agentPath).toEqual(["fallback"]);
   const bound = projectKapFrame(state, { type: "task", agent_id: "main", ...task, parent_tool_call_id: "native-call" }, DEFAULT_OPTS);
-  expect(bound.body.events[0]).toMatchObject({ kind: "task_started", toolCallId: "native-call" });
+  expect(bound.body.events[0]).toMatchObject({ kind: "task_started", toolCallId: "native-call", childAgentPath: ["native-call"] });
   expect(projectKapFrame(state, meta, DEFAULT_OPTS)).toMatchObject({ at: { agentPath: ["native-call"] }, body: { events: [{ kind: "model", model: "m" }] } });
+});
+
+test("a second live KAP task frame refining parent_tool_call_id updates childAgentPath on task_updated", () => {
+  const state = createKapProjection("sess");
+  const base = { type: "task", agent_id: "main", task_id: "fallback", child_agent_id: "agent", kind: "subagent", status: "running" };
+  expect(projectKapFrame(state, base, DEFAULT_OPTS).body.events).toEqual([{ kind: "task_started", taskId: "fallback", taskType: "agent", nativeType: "subagent", childAgentPath: ["fallback"] }]);
+  expect(projectKapFrame(state, { ...base, parent_tool_call_id: "native-call" }, DEFAULT_OPTS).body.events).toEqual([{ kind: "task_updated", taskId: "fallback", status: "running", childAgentPath: ["native-call"] }]);
+  expect(projectKapFrame(state, { type: "agent", agent_id: "agent", model: "m" }, DEFAULT_OPTS).at.agentPath).toEqual(["native-call"]);
 });
 
 function projectToRecord(state: KapProjectionState, raw: JsonRecord, seq: number): Frame {

@@ -253,7 +253,7 @@ test.skipIf(process.env.OAR_TEST !== "qwen-aimock")("native background task noti
     expect(await turn(session, "TASK_ROOT_QWEN")).toEqual({ kind: "completed" });
     const facts = () => session.records().flatMap(record => record.kind === "frame" ? record.body.events.filter(event => event.kind.startsWith("task_")) : []);
     await expect.poll(() => facts(), { timeout: 15_000 }).toEqual([
-      { kind: "task_started", taskId: "general-purpose-spawn", taskType: "agent", nativeType: "general-purpose", description: "Qwen native child", toolCallId: "spawn" },
+      { kind: "task_started", taskId: "general-purpose-spawn", taskType: "agent", nativeType: "general-purpose", subagentType: "general-purpose", description: "Qwen native child", toolCallId: "spawn" },
       { kind: "task_ended", taskId: "general-purpose-spawn", status: "completed" },
     ]);
     expect(Object.hasOwn(session, "stopTask")).toBe(false);

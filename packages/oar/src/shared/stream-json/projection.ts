@@ -95,16 +95,19 @@ export function foldStreamJsonStdout<S extends StreamJsonProjectionState>(
     case "assistant":
     case "stream_event": {
       if (message.type === "assistant" && profile.isAssistantError?.(message) === true) {
-        return event({ events: [] }, profile.assistant(state, message, agentPath));
+        const before = profile.beforeChildFrame?.(state, message, agentPath) ?? { state, events: [] };
+        return event({ events: before.events }, profile.assistant(before.state, message, agentPath));
       }
       const content = streamJsonContent(state.partials, message, agentPath, profile.assistantAfterMessageStop, profile.partialMessageIds, profile.assistantFollowsBlockStop);
       const next = rememberToolUses({ ...state, partials: content.partials }, message, agentPath);
       if (message.type !== "assistant") { return event({ events: content.events }, next); }
+      const before = profile.beforeChildFrame?.(next, message, agentPath) ?? { state: next, events: [] };
       const selection = profile.childAssistantModel === true && agentPath.length > 0
-        ? childModel(next, agentPath, asRecord(message.message)?.model) : { state: next, events: [] };
-      return event({ events: [...selection.events, ...content.events] }, profile.assistant(selection.state, message, agentPath));
+        ? childModel(before.state, agentPath, asRecord(message.message)?.model) : { state: before.state, events: [] };
+      return event({ events: [...before.events, ...selection.events, ...content.events] }, profile.assistant(selection.state, message, agentPath));
     }
     case "user": {
+      const before = profile.beforeChildFrame?.(state, message, agentPath) ?? { state, events: [] };
       const views = [...streamJsonToolResults(message)];
       const body = asRecord(message.message);
       if (message.isReplay === true && typeof message.uuid === "string" && Array.isArray(body?.content)) {
@@ -112,8 +115,8 @@ export function foldStreamJsonStdout<S extends StreamJsonProjectionState>(
         views.push({ kind: "user_message", input, inputId: message.uuid, nativeMessageId: message.uuid, evidence: "acknowledged" });
       }
       const duplicate = message.isReplay === true && typeof message.uuid === "string"
-        ? streamJsonDuplicateInput(state, message.uuid, agentPath.length === 0, profile.duplicateReason) : { state, events: [] };
-      return event({ events: [...views, ...duplicate.events] }, profile.user?.(duplicate.state, message, agentPath.length === 0) ?? duplicate.state);
+        ? streamJsonDuplicateInput(before.state, message.uuid, agentPath.length === 0, profile.duplicateReason) : { state: before.state, events: [] };
+      return event({ events: [...before.events, ...views, ...duplicate.events] }, profile.user?.(duplicate.state, message, agentPath.length === 0) ?? duplicate.state);
     }
     case "result": {
       const result = profile.result(state, message, agentPath);

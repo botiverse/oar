@@ -40,6 +40,8 @@ export interface StreamJsonProjectionProfile<S extends StreamJsonProjectionState
   /** CLI-generated errors have native records but no model content. */
   readonly isAssistantError?: (message: JsonRecord) => boolean;
   readonly assistant: (state: S, message: JsonRecord, agentPath: readonly string[]) => S;
+  /** Optional hook run before child `assistant` or `user` frame events are assembled, to prepend dialect task links. */
+  readonly beforeChildFrame?: (state: S, message: JsonRecord, agentPath: readonly string[]) => StreamJsonUpdate<S>;
   /** A `user` frame (tool results, replayed prompts), after the shared fold read it; absent leaves the state as is. */
   readonly user?: (state: S, message: JsonRecord, root: boolean) => S;
   readonly result: (state: S, message: JsonRecord, agentPath: readonly string[]) => {
