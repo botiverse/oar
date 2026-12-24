@@ -1035,13 +1035,23 @@ delta, so a host rebuilding that view persists live records from seq 0
   `deliver(..., { when: "interrupt" })` continue from that live state.
   `createStatusFold` likewise preserves its checkpoint across front-trimmed
   `records()` views rather than restarting from `initialStatus`.
+- **Waiting for a queued input**. On reconnect, `awaitTurnEnd(session, afterSeq,
+  inputId)` uses the root agent's queue state at the start of the retained
+  window. If `input_queued` was evicted, an intervening turn's end still
+  belongs to that other turn, even when the matching `turn_active` is already
+  in the window. Child sessions and nested agents may reuse the same input ID.
+  The kernel keeps up to 256 recent root request identities and 256 native
+  queue identities separately, without storing their input text in this
+  checkpoint. An unscoped wait still takes the next root end. For older
+  evidence or an evicted outcome, use `turnEndAfter` on the host's full log.
 - **Cursor replay across trimmed logs**: a cursor replay across elided frames
   receives them marked `elided: true`. When `retainedRecords` has dropped
-  records after `cursor.afterSeq`, `rawEvents(observer, cursor)` and
-  `events(observer, { cursor })` replay every retained record with
-  `seq > cursor.afterSeq` (starting at `records()[0]?.seq`) and then continue
-  live; a caller detects the gap by comparing the first delivered `seq` against
-  `cursor.afterSeq + 1`.
+  records after `cursor.afterSeq`, `rawEvents(observer, cursor)` replays the
+  retained records with `seq > cursor.afterSeq` and continues live. Check
+  **each raw record** against the next expected sequence number, starting
+  at `cursor.afterSeq + 1`. A pinned terminal response can precede a gap.
+  `events(observer, { cursor })` projects the same records into zero or more
+  events per record, so event sequence numbers alone cannot establish a gap.
 
 [Why payload elision and bounded record counts](../design/decisions.md#bounded-record-count-and-incremental-projections-2026-12-21).
 

@@ -18,9 +18,9 @@ import { createEventProjection } from "../observe/events.js";
 import { findCarriedInput, invalidCarriedInput } from "../observe/input-carries.js";
 import { exitTurnOutcome, releaseTurnOutcome } from "../observe/turn-stop.js";
 import { foldSessionTokens, usageFromSessions, type SessionTokens } from "../observe/usage-totals.js";
-import { foldRetainedConversation, pruneRetainedConversationWindow } from "./retained-inputs.js";
+import { createInputHead, foldRetainedConversation, pruneRetainedConversationWindow, type RetainedInputHead } from "./retained-inputs.js";
 
-export interface SessionProjections {
+export interface SessionProjections extends RetainedInputHead {
   readonly sessionId: string;
   onRecord(record: RawEvent, minRetainedSeq?: number): void;
   onRetain(minRetainedSeq: number): void;
@@ -109,6 +109,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
   const flat = createEventProjection();
 
   return {
+    ...createInputHead(sessionId, flat.events),
     sessionId,
     events: flat.events,
     onRecord(record, minRetainedSeq) {

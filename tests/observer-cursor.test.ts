@@ -16,6 +16,22 @@ function fixture(retainedRecords?: number, copyLog = false) {
   return { kernel, session };
 }
 
+test.each([0.5, 1.25, Number.NaN, Infinity, -Infinity])("bounded raw replay matches append-only seeking at %s and then follows live records", afterSeq => {
+  function replay(retainedRecords?: number): number[] {
+    const { kernel, session } = fixture(retainedRecords);
+    const tick = (): void => { kernel.frame({ type: "tick", native: {}, events: [] }); };
+    tick();
+    tick();
+    tick();
+    const seen: number[] = [];
+    const stop = session.rawEvents(record => { seen.push(record.seq); }, { sessionId: session.id, afterSeq });
+    tick();
+    stop();
+    return seen;
+  }
+  expect(replay(3)).toEqual(replay());
+});
+
 test.each(["replay", "live", "omitted"] as const)("events keeps pre-cursor controls for %s responses", (mode) => {
   const { session, rejected, withdrawn, respond } = controls();
   const events: Event[] = [];

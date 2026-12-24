@@ -81,7 +81,7 @@ export function seededDispatchFloor(seeded: SeededInputWait | undefined, afterSe
 
 /** Per-attempt admission and adapter delivery facts, shared by retained/live waits. */
 // oxlint-disable-next-line max-params -- Seeded state is passed only when prefix eviction trimmed earlier records.
-export function inputWait(afterSeq: number, inputId?: string, boundRequest?: string, seeded?: SeededInputWait): {
+export function inputWait(afterSeq: number, inputId?: string, boundRequest?: string, seeded?: SeededInputWait, queuedAtHead = false): {
   waiting(): boolean;
   read(record: RawEvent): TurnOutcome | InputHandled | null;
 } {
@@ -97,7 +97,7 @@ export function inputWait(afterSeq: number, inputId?: string, boundRequest?: str
     && seedInput.state !== "withdrawn"
     && seedInput.state !== "rejected";
   let waitingForAdapter = seededAdapterHold;
-  let waitingForInput = seededAdapterHold || seededNativeQueue;
+  let waitingForInput = seededAdapterHold || seededNativeQueue || queuedAtHead;
   const nativeAdmissions = new Set<string>(
     seedInput?.attempts
       .filter(attempt => attempt.state === "pending" && attempt.request.body.kind === "prompt" && attempt.request.body.admission === "native")
