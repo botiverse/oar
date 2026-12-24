@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, expectTypeOf, test } from "vitest";
 import type { Frame, RawEvent, RequestRecord, ResponseRecord, RuntimeEventBody } from "../packages/oar/src/contracts/session.js";
 import { conversationOf, initialConversation, reduceConversation } from "../packages/oar/src/observe/conversation.js";
 import { initialSessionView, reduceSessionView, viewOf } from "../packages/oar/src/observe/session-view.js";
@@ -30,7 +30,72 @@ function checkPrefixes(records: readonly RawEvent[]): void {
     expect(conversationOf(prefix)).toStrictEqual(conversation);
     expect(viewOf(prefix, "stream", root.sessionId)).toStrictEqual(view);
   }
+  checkReconnects(records);
 }
+
+function checkReconnects(records: readonly RawEvent[]): void {
+  // A reconnect can start at any checkpoint, including inside a tool call
+  // or between request and response. Replay one overlapping record too.
+  for (let cut = 0; cut <= records.length; cut += 1) {
+    const start = viewOf(records.slice(0, cut), "stream", root.sessionId);
+    const saved = structuredClone(start);
+    const tail = records.slice(Math.max(0, cut - 1));
+    const expected = tail.reduce((state, record) => reduceSessionView(state, record, "stream"), start);
+    expect(reduceSessionView(start, tail, "stream")).toStrictEqual(expected);
+    expect(start).toStrictEqual(saved);
+  }
+}
+
+test("empty batches preserve updates, duplicate tails clear them and metadata shares the transcript", () => {
+  expectTypeOf<Parameters<typeof reduceSessionView>[1]>().toEqualTypeOf<RawEvent>();
+  const start = viewOf([input(0, "p")]);
+  const next = frame(1, { kind: "model", model: "m" });
+  const metadata = reduceSessionView(start, [next, frame(2, { kind: "effort", effort: "high" })]);
+  expect(reduceSessionView(start, [])).toBe(start);
+  expect(start.conversation.updates).toHaveLength(1);
+  expect(metadata.messages).toBe(start.messages);
+  expect(metadata.conversation.inputs).toBe(start.conversation.inputs);
+  expect(metadata.conversation.updates).toMatchObject([{ event: { kind: "effort" } }]);
+  expect(reduceSessionView(start, [next, next]).conversation.updates).toEqual([]);
+});
+
+test("a checkpoint's queue evidence survives a conflicting turn in the next batch", () => {
+  const seed = [input(0, "p"), accepted(1, "p"), frame(2, { kind: "input_queued", inputId: "p" })];
+  const conflict = [frame(3, { kind: "turn_active" }), frame(4, { kind: "text_delta", text: "other" })];
+  const start = structuredClone(viewOf(seed));
+  const deferred = reduceSessionView(start, conflict);
+  expect(deferred.pendingInputs).toMatchObject([{ inputId: "p" }]);
+  expect(start.pendingInputs).toEqual([]);
+  checkPrefixes([...seed, ...conflict, frame(5, { kind: "turn_ended", outcome: { kind: "completed" } }),
+    frame(6, { kind: "turn_active", inputId: "p" })]);
+});
+
+test("a resumed batch preserves old stream identity and follows incremental root correction", () => {
+  const child = { ...frame(0, { kind: "model", model: "child model" }), sessionId: "child" };
+  const first = reduceSessionView(initialSessionView(), child, "one");
+  const records = [frame(0, { kind: "session_linked", parent: "s", child: "child", via: "tool_call" }),
+    frame(1, { kind: "model", model: "root model" })] as const;
+  const second = reduceSessionView(first, records, "two");
+  expect(second).toStrictEqual(records.reduce((view, record) => reduceSessionView(view, record, "two"), first));
+  expect(second).toMatchObject({ rootSessionId: "s", model: "root model" });
+  expect(second.conversation.cursors).toEqual(new Map([["one", 0], ["two", 1]]));
+  expect(first).toMatchObject({ rootSessionId: "child", model: "child model" });
+});
+
+test("two batches writing the same frozen section produce independent branches", () => {
+  const start = viewOf([frame(0, { kind: "turn_active" }, { kind: "text_delta", text: "start" })]);
+  const [turn] = start.messages;
+  if (turn?.kind !== "turn") { throw new Error("missing turn"); }
+  Object.freeze(turn.sections[0]?.parts);
+  Object.freeze(turn.sections);
+  Object.freeze(start.messages);
+  const branch = (text: string) => reduceSessionView(start, [
+    frame(1, { kind: "text_delta", text }), frame(2, { kind: "text_delta", text }),
+  ]);
+  expect([branch("a"), branch("b"), start].map(view => view.messages[0])).toMatchObject(
+    ["startaa", "startbb", "start"].map(text => ({ sections: [{ parts: [{ text }] }] })),
+  );
+});
 
 test("withdrawing an earlier input and detaching a provisional turn both shift later inputs", () => {
   const withdraw: RequestRecord = { ...root, seq: 4, kind: "request", direction: "toRuntime", id: "w", body: { kind: "withdraw", inputId: "a" } };

@@ -123,6 +123,22 @@ test.each([observeConversation, observeSessionView])("state observers respect ex
   expect(() => observe(session, () => {}, { sessionId: "other", afterSeq: -1 })).toThrow(/cursor/u);
 });
 
+test.each([observeConversation, observeSessionView])("a throwing first listener cannot make later records rewrite its snapshot", observe => {
+  const { kernel, session } = fixture();
+  const request = kernel.request("toRuntime", { kind: "prompt", input: "start" });
+  kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: "first" }] });
+  const seen: unknown[] = [];
+  const stop = observe(session, state => {
+    seen.push(state);
+    if (seen.length === 1) { throw new Error("observer failure"); }
+  }, { sessionId: session.id, afterSeq: request.seq });
+  const saved = structuredClone(seen[0]);
+  kernel.respond(request.id, { kind: "accepted" });
+  kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: " more" }] });
+  stop();
+  expect(seen).toStrictEqual([saved, expect.any(Object), expect.any(Object)]);
+});
+
 test.each([observeConversation, observeSessionView])("empty state subscriptions wait for the first record", observe => {
   const { kernel, session } = fixture();
   const counts: number[] = [];

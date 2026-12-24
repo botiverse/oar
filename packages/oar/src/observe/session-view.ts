@@ -1,19 +1,7 @@
 import { observeState } from "./cursor.js";
 import type {
-  ContextUsage,
-  ControlAction,
-  Cursor,
-  Event,
-  RawEvent,
-  ReasoningContent,
-  Session,
-  SessionUsage,
-  SessionGraph,
-  TokenTotals,
-  FileChange,
-  ToolOutputPart,
-  TurnOutcome,
-  Unsubscribe,
+  ContextUsage, ControlAction, Cursor, Event, RawEvent, ReasoningContent, Session,
+  SessionUsage, SessionGraph, TokenTotals, FileChange, ToolOutputPart, TurnOutcome, Unsubscribe,
 } from "../contracts/session.js";
 import { prepareViewRoot, recordedRoot, rootEvidence } from "./session-view-root.js";
 import type { SessionTokens } from "./usage-totals.js";
@@ -220,16 +208,32 @@ export function initialSessionView(rootSessionId?: string): SessionView {
 }
 
 /**
- * Fold one record into the view. `streamId` scopes input/request identity the
- * same way it does for `reduceConversation`: one value per native stream,
- * changed across resume so restarted seq domains never collide.
+ * Fold one record or an ordered batch from a single stream. A batch returns
+ * only the last checkpoint, including just the last record's conversation
+ * updates. An empty batch returns the previous view. Change `streamId` across
+ * resume so restarted seq domains never collide.
  */
-export function reduceSessionView(
-  previous: SessionView,
-  record: RawEvent,
-  streamId = "",
-): SessionView {
-  return foldRecord(previous, record, streamId);
+export function reduceSessionView(previous: SessionView, records: readonly RawEvent[], streamId?: string): SessionView;
+// oxlint-disable-next-line typescript/unified-signatures -- Keep Parameters<typeof reduceSessionView>[1] a RawEvent for existing hosts.
+export function reduceSessionView(previous: SessionView, record: RawEvent, streamId?: string): SessionView;
+export function reduceSessionView(previous: SessionView, record: RawEvent | readonly RawEvent[], streamId = ""): SessionView {
+  if (!isBatch(record)) { return foldRecord(previous, record, streamId); }
+  if (record.length === 0) { return previous; }
+  const [first] = record;
+  if (record.length === 1 && first !== undefined) { return foldRecord(previous, first, streamId); }
+  const fold = replayFrom(previous, streamId);
+  let view = previous;
+  for (const item of record) { view = fold(view, item); }
+  return view;
+}
+
+function isBatch(record: RawEvent | readonly RawEvent[]): record is readonly RawEvent[] {
+  return Array.isArray(record);
+}
+
+function replayFrom(previous: SessionView, streamId: string): (state: SessionView, record: RawEvent) => SessionView {
+  const replay = new ViewReplay(previous);
+  return (state, record) => foldRecord(state, record, streamId, replay);
 }
 
 function foldRecord(previous: SessionView, record: RawEvent, streamId: string, replay?: ViewReplay): SessionView {
@@ -279,9 +283,7 @@ export function reduceSessionViewInput(previous: SessionView, input: Conversatio
 /** Replay a whole record log into a view. One `streamId` per call. */
 export function viewOf(records: readonly RawEvent[], streamId = "", rootSessionId?: string): SessionView {
   const start = initialSessionView(rootSessionId ?? recordedRoot(records));
-  // Only the final view escapes. Each replay owns its messages and conversation maps.
-  const replay = new ViewReplay();
-  const result = records.reduce((state, record) => foldRecord(state, record, streamId, replay), start);
+  const result = reduceSessionView(start, records, streamId);
   if (rootSessionId !== undefined) { return result; }
   const { rootProvided: _provided, ...inferred } = result;
   return inferred;
@@ -289,6 +291,7 @@ export function viewOf(records: readonly RawEvent[], streamId = "", rootSessionI
 
 /** Observe the current view and live updates, or resume delivering views after an explicit cursor. */
 export function observeSessionView(session: Session, observer: (view: SessionView) => void, cursor?: Cursor): Unsubscribe {
-  return observeState(session, cursor, initialSessionView(session.id),
-    (state, record) => reduceSessionView(state, record, session.id), observer);
+  const initial = initialSessionView(session.id);
+  return observeState(session, cursor, initial,
+    (state, record) => reduceSessionView(state, record, session.id), observer, replayFrom(initial, session.id));
 }

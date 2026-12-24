@@ -38,6 +38,7 @@ export function messagesForWrite(draft: Draft): ViewMessage[] {
   if (draft.ownedMessages === undefined) {
     draft.ownedMessages = [...draft.messages];
     draft.messages = draft.ownedMessages;
+    if (draft.replay !== undefined) { draft.replay.messages = draft.ownedMessages; }
   }
   return draft.ownedMessages;
 }
