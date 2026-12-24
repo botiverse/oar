@@ -145,7 +145,7 @@ export function createSessionKernel(
       publishing = false;
     }
     // Only after every observer has the complete records.
-    log.retain();
+    log.retain(projections.onEvict);
     const minSeq = log.minRetainedSeq();
     if (minSeq !== null) { projections.onRetain(minSeq); }
   };

@@ -131,10 +131,14 @@ stream is uniquely determined by `seq`; identity and positioning rest on
 process lives, a cursor within the retained window continues in memory without
 loss or duplication; with
 [`retainedBytes` and `retainedRecords`](record-stream.md#bounding-retained-records),
-frames replayed past `retainedBytes` arrive marked `elided`, and a cursor whose
-`afterSeq` predates `retainedRecords` eviction replays from the earliest
-retained record (`records()[0]?.seq`, where `first.seq > cursor.afterSeq + 1`
-marks the dropped prefix). After the process dies, the replay source is the host's own persisted log of
+frames replayed past `retainedBytes` arrive marked `elided`. Check every
+`rawEvents` record against the expected successor of the last consumed
+`seq`. For example, a host resuming after 0 may receive a pinned root
+`exited` at 1 followed by the retained tail at 4. Fill the gap at 2 and 3
+from the host's archive before folding 4 into a checkpoint. If the archive
+is incomplete, the host cannot reconstruct a complete view from that tail.
+
+After the process dies, the replay source is the host's own persisted log of
 those records, never the runtime's history: native storage is not isomorphic
 to the wire and cannot reproduce it, so a rebuild from it is not implemented
 and was refused as a readback

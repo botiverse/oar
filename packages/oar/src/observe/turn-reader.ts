@@ -13,6 +13,7 @@ export interface TurnReaderSeed {
     readonly terminalOutcomes: ReadonlyMap<number, TurnOutcome | null>;
   } | undefined;
   readonly seededInput?: SeededInputWait | undefined;
+  readonly queuedAtHead?: boolean;
 }
 
 export function handledInRecords(records: readonly RawEvent[], sessionId: string, requestId: string): InputHandled | undefined {
@@ -56,14 +57,18 @@ export function resolveWatchTurnBinding(
   const checkpoint = projections?.statusCheckpoint();
   const hasEvictedRecords = checkpoint !== undefined && checkpoint.seq + 1 > retained.length;
   const retainedInputs = hasEvictedRecords ? projections?.retainedInputs() : undefined;
-  const boundRequest = requestId ?? inputRequestAt(retained, afterSeq, session.id, inputId, retainedInputs);
+  // promptAndWait already buffered the entire attempt, including the evicted prefix.
+  const head = hasEvictedRecords && requestId === undefined && inputId !== undefined ? projections?.inputAtHead(inputId) : undefined;
+  const boundRequest = requestId ?? inputRequestAt(retained, afterSeq, session.id, inputId, retainedInputs) ?? head?.requestId;
   const seedCandidate = hasEvictedRecords && inputId !== undefined && retainedInputs !== undefined
-    && !retained.some(record => record.kind === "request" && record.direction === "toRuntime" && "input" in record.body && record.body.inputId === inputId)
+    && !retained.some(record => record.sessionId === session.id && record.agentPath.length === 0
+      && record.kind === "request" && record.direction === "toRuntime" && "input" in record.body && record.body.inputId === inputId)
     ? findCarriedInput(retainedInputs, { sessionId: session.id, agentPath: [] }, inputId)
     : undefined;
   const seed: TurnReaderSeed | undefined = hasEvictedRecords
     ? {
         checkpoint,
+        queuedAtHead: head?.queued === true && seedCandidate === undefined,
         ...(seedCandidate === undefined ? {} : { seededInput: { input: seedCandidate, throughSeq: checkpoint.seq, neverSentDropSeq: checkpoint.neverSentDropSeq } }),
       }
     : undefined;
@@ -85,7 +90,7 @@ export function createTurnEndReader(
   const checkpointSeq = seed?.checkpoint?.seq ?? -1;
   let maxSeenSeq = -1;
   const turnAfterSeq = seededDispatchFloor(seed?.seededInput, afterSeq);
-  const input = inputWait(afterSeq, inputId, boundRequest, seed?.seededInput);
+  const input = inputWait(afterSeq, inputId, boundRequest, seed?.seededInput, seed?.queuedAtHead);
   return (record) => {
     if (record.seq <= maxSeenSeq) { return null; }
     maxSeenSeq = record.seq;

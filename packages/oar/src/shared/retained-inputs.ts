@@ -1,8 +1,90 @@
-import type { RawEvent } from "../contracts/session.js";
+import type { Event, RawEvent } from "../contracts/session.js";
 import { reduceConversation, type ConversationInput, type ConversationState } from "../observe/conversation.js";
 import { heldQueueAttempt } from "../observe/input-delivery.js";
 
 const MAX_RETAINED_NON_ADAPTER_INPUTS = 256;
+
+export interface RetainedInputHead {
+  readonly onEvict: (record: RawEvent) => void;
+  inputAtHead(inputId: string): { readonly requestId: string | undefined; readonly queued: boolean } | undefined;
+}
+
+/**
+ * The queue state just BEFORE the retained suffix. Using the latest status
+ * here would lose the gate if a matching start is still in the suffix, after
+ * an unrelated end. Keep only IDs, never the prompt or the evicted records.
+ */
+export function createInputHead(sessionId: string, events: (record: RawEvent) => readonly Event[]): RetainedInputHead {
+  // Unrelated prompts must not displace a queued input during a long wait.
+  const recent = new Map<string, string>();
+  const queued = new Map<string, string | undefined>();
+  function remember<T>(inputs: Map<string, T>, id: string, requestId: T): void {
+    inputs.delete(id);
+    inputs.set(id, requestId);
+    if (inputs.size > MAX_RETAINED_NON_ADAPTER_INPUTS) {
+      const oldest = inputs.keys().next().value;
+      if (oldest !== undefined) { inputs.delete(oldest); }
+    }
+  }
+  function takeRequest(requestId: string): string | undefined {
+    for (const inputs of [recent, queued]) {
+      for (const [id, request] of inputs) {
+        if (request === requestId) { inputs.delete(id); return id; }
+      }
+    }
+    return undefined;
+  }
+  function forget(id: string): void {
+    recent.delete(id);
+    queued.delete(id);
+  }
+  return {
+    inputAtHead(id) {
+      if (queued.has(id)) { return { requestId: queued.get(id), queued: true }; }
+      const requestId = recent.get(id);
+      return requestId === undefined ? undefined : { requestId, queued: false };
+    },
+    onEvict(record) {
+      if (record.sessionId !== sessionId || record.agentPath.length > 0) { return; }
+      if (record.kind === "request") {
+        const { body } = record;
+        if (record.direction !== "toRuntime") { return; }
+        if (body.kind === "prompt") {
+          // The carried attempt now owns dispatch and its response.
+          for (const id of body.carries ?? []) { queued.delete(id); }
+        }
+        if ((body.kind === "prompt" || body.kind === "queue") && body.inputId !== undefined) {
+          queued.delete(body.inputId);
+          remember(recent, body.inputId, record.id);
+        }
+      } else if (record.kind === "response") {
+        if (record.body.kind === "exited" || record.body.kind === "released") { recent.clear(); queued.clear(); }
+        if (record.body.kind === "rejected") { takeRequest(record.requestId); }
+        if (record.body.kind === "accepted" && record.body.queued === "adapter") {
+          // A drop or handled receipt in the suffix can already have removed
+          // the live adapter hold. Replay must still wait up to that receipt.
+          const id = takeRequest(record.requestId);
+          if (id !== undefined) { remember(queued, id, record.requestId); }
+        } else if (record.body.kind === "accepted" && queued.size > 0) {
+          const event = events(record)[0];
+          if (event?.kind === "input_withdrawn") { forget(event.inputId); }
+        }
+      } else {
+        for (const event of record.body.events) {
+          if (event.kind === "input_queued") {
+            remember(queued, event.inputId, recent.get(event.inputId) ?? queued.get(event.inputId));
+            recent.delete(event.inputId);
+          } else if (event.kind === "turn_active" && event.inputId !== undefined) {
+            forget(event.inputId);
+          } else if (event.kind === "input_handled" || event.kind === "input_dropped") {
+            if (event.requestId !== undefined) { takeRequest(event.requestId); }
+            else if (event.inputId !== undefined) { forget(event.inputId); }
+          }
+        }
+      }
+    },
+  };
+}
 
 function touchesInputs(record: RawEvent): boolean {
   if (record.kind === "request") {
