@@ -91,5 +91,5 @@ test("a stale lock left behind by a process that died lets a due login give up a
 test("the config directory follows CLAUDE_CONFIG_DIR and otherwise the native home", async () => {
   const root = path.join(await realpath(directory), "home");
   expect(claudeConfigDirectory({ CLAUDE_CONFIG_DIR: path.join(root, "custom") }, directory)).toBe(path.join(root, "custom"));
-  expect(claudeConfigDirectory({ HOME: root }, directory)).toBe(path.join(root, ".claude"));
+  expect(claudeConfigDirectory(process.platform === "win32" ? { USERPROFILE: root } : { HOME: root }, directory)).toBe(path.join(root, ".claude"));
 });
