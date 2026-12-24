@@ -1,4 +1,5 @@
-import { readFile, readdir, stat } from "node:fs/promises";
+import { readFileSync, readdirSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { join, resolve as resolvePath } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { canonicalHomePath } from "../../shared/native-home-initialization.js";
@@ -6,6 +7,7 @@ import { environmentHome } from "../../shared/environment-home.js";
 import { environmentValue } from "../../shared/environment.js";
 import { killGraceMs } from "../../shared/executable/process-signals.js";
 import { asRecord, parseJson } from "../../shared/json.js";
+import { kimiUsageHasNativeLock } from "./usage-environment.js";
 
 /*
  * From 2.10.0 every kimi server or ACP process refreshes a login due for
@@ -45,12 +47,11 @@ async function refreshing(directory: string): Promise<boolean> {
 }
 
 /** Whether kimi would renew a login stored here: under 5 minutes, or under half of its lifetime, left. */
-async function renewalDue(directory: string): Promise<boolean> {
+function renewalDue(directory: string): boolean {
   try {
-    const names = await readdir(directory);
-    const files = await Promise.all(names.filter((name) => name.endsWith(".json")).map(async (name) => { const text = await readFile(join(directory, name), "utf8"); return text; }));
-    return files.some((file) => {
-      const token = asRecord(parseJson(file));
+    return readdirSync(directory).filter((name) => name.endsWith(".json")).some((name) => {
+      const text = readFileSync(join(directory, name), "utf8");
+      const token = asRecord(parseJson(text));
       if (typeof token?.refresh_token !== "string" || token.refresh_token === "" || typeof token.expires_at !== "number") { return false; }
       const lifetime = typeof token.expires_in === "number" ? token.expires_in : 0;
       return token.expires_at - Date.now() / 1000 < Math.max(300, lifetime / 2);
@@ -61,16 +62,77 @@ async function renewalDue(directory: string): Promise<boolean> {
   }
 }
 
+/**
+ * Homes whose due login a query of this OAR process may be renewing without
+ * kimi's lock. Meanwhile OAR must not open the login file: kimi saves by renaming
+ * over it once, which Windows refuses while the file is open, and the old login
+ * is already retired by then (2.10.2, 2.11.0).
+ */
+const renewing = new Map<string, symbol>();
+
+function homeKey(env: NodeJS.ProcessEnv, cwd: string): string {
+  const home = kimiCodeHome(env, cwd);
+  return process.platform === "win32" ? home.toLowerCase() : home;
+}
+
 /** Resolves once no kimi process is refreshing, or about to refresh, a login under this home; at the latest after the kill grace period. */
 export async function kimiRefreshSettled(env: NodeJS.ProcessEnv, cwd = process.cwd()): Promise<void> {
+  if (!kimiUsageHasNativeLock(env)) {
+    // Nothing shows the refresh, and looking at the login could break its save.
+    if (renewing.has(homeKey(env, cwd))) { await delay(START_MS); }
+    return;
+  }
   const home = kimiCodeHome(env, cwd);
   const asked = Date.now();
   let started = false;
   while (Date.now() - asked < killGraceMs()) {
     /* oxlint-disable no-await-in-loop -- Polling files another process owns. */
     if (await refreshing(join(home, "oauth"))) { started = true; }
-    else if (started || Date.now() - asked >= START_MS || !await renewalDue(join(home, "credentials"))) { return; }
+    else if (started || Date.now() - asked >= START_MS || !renewalDue(join(home, "credentials"))) { return; }
     await delay(POLL_MS);
     /* oxlint-enable no-await-in-loop */
   }
+}
+
+/**
+ * Call before starting a kimi process for a query, and call the result once
+ * that process has exited.
+ *
+ * Without its lock (Windows, KIMI_DISABLE_OAUTH_LOCK=1) two kimi processes send
+ * the same refresh token. The login host refuses the second, and unless the
+ * first has saved its new login within 100 ms, kimi marks the login as rejected,
+ * sometimes over the saved one. So while a login is due, one query goes first
+ * and the others start together once its process has exited. They wait for that
+ * one process only, and at most the kill grace period: a build that does not
+ * refresh at startup, or a login host that does not answer, must not queue every
+ * query.
+ */
+export async function kimiRefreshTurn(env: NodeJS.ProcessEnv, cwd: string, signal: AbortSignal): Promise<() => void> {
+  if (kimiUsageHasNativeLock(env)) { return () => {}; }
+  const key = homeKey(env, cwd);
+  if (!renewing.has(key) && !renewalDue(join(kimiCodeHome(env, cwd), "credentials"))) { return () => {}; }
+  signal.throwIfAborted();
+  if (!renewing.has(key)) {
+    const own = Symbol("turn");
+    renewing.set(key, own);
+    return () => { if (renewing.get(key) === own) { renewing.delete(key); } };
+  }
+  const asked = Date.now();
+  while (renewing.has(key) && Date.now() - asked < killGraceMs()) {
+    // oxlint-disable-next-line no-await-in-loop -- Waits for another query of this process.
+    await delay(POLL_MS, undefined, { signal });
+  }
+  return () => {};
+}
+
+/** Start a query's kimi process in its turn (`kimiRefreshTurn`), and end the turn when the process exits. */
+export async function startInKimiRefreshTurn<P extends { readonly exited: Promise<unknown> }>(env: NodeJS.ProcessEnv, cwd: string, signal: AbortSignal, start: () => P): Promise<P> {
+  const release = await kimiRefreshTurn(env, cwd, signal);
+  try {
+    signal.throwIfAborted();
+    const child = start();
+    // oxlint-disable-next-line promise/prefer-await-to-then -- The turn ends behind the caller, which owns the process and its failure.
+    void child.exited.then(release, release);
+    return child;
+  } catch (error) { release(); throw error; }
 }

@@ -16,6 +16,8 @@ export type AcpAuthOptions = AuthStatusOptions & {
   readonly joinCleanup?: boolean;
   /** Awaited before the process is stopped: a write of the runtime's own that a stop would cut (kimi's login refresh). */
   readonly beforeStop?: () => Promise<void>;
+  /** Calls `spawn` once the process may start: for a runtime whose processes must not all start at once (kimi's login refresh). */
+  readonly start?: (signal: AbortSignal, spawn: () => AcpProcess) => Promise<AcpProcess>;
 };
 
 async function requestAuth(process: AcpProcess, call: AuthCall, signal: AbortSignal): Promise<AcpAuthQuery> {
@@ -52,10 +54,11 @@ export async function queryAcpAuth(command: string, call: AuthCall, name: string
   try {
     return await withQueryDeadline<AcpAuthQuery>(name, options.timeoutMs ?? 20_000, async (signal, own) => {
       try {
-        const runtime = startAcpProcess(command, options.args ?? ["acp"], client({ name: "oar" }), {
+        const spawn = (): AcpProcess => startAcpProcess(command, options.args ?? ["acp"], client({ name: "oar" }), {
           env: sessionEnvironment(options.env), inheritStderr: false,
           redact: () => `${name} authentication query failed`,
         });
+        const runtime = options.start === undefined ? spawn() : await options.start(signal, spawn);
         own(options.beforeStop === undefined ? runtime : stopAfter(runtime, options.beforeStop));
         cleanup = runtime.exited;
         return await requestAuth(runtime, call, signal);
