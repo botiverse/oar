@@ -75,6 +75,12 @@ function renewalDue(directory: string): boolean {
   return login !== null && login.refreshable && login.expiresAt !== undefined && login.expiresAt - Date.now() <= RENEWAL_DUE_MS;
 }
 
+/** `CLAUDE_CODE_OAUTH_TOKEN` bypasses the stored OAuth file; `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` still refresh a due file store in the background (2.1.357, measured). */
+function usesEnvironmentOAuthToken(env: NodeJS.ProcessEnv): boolean {
+  const token = environmentValue(env, "CLAUDE_CODE_OAUTH_TOKEN");
+  return token !== undefined && token.trim() !== "";
+}
+
 function refreshingSync(directory: string): boolean {
   try {
     const lock = statSync(join(directory, ".oauth_refresh.lock"));
@@ -94,16 +100,18 @@ async function refreshing(directory: string): Promise<boolean> {
 }
 
 /** Resolves once no claude process is refreshing, or about to refresh, the login under this config directory; at the latest after the kill grace period. */
-export async function claudeRefreshSettled(env: NodeJS.ProcessEnv, cwd = process.cwd()): Promise<void> {
+export async function claudeRefreshSettled(env: NodeJS.ProcessEnv, cwd = process.cwd(), signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted === true) { return; }
   const directory = claudeConfigDirectory(env, cwd);
   const asked = Date.now();
   let started = refreshingSync(directory);
-  if (!started && !renewalDue(directory)) { return; }
+  if (!started && (usesEnvironmentOAuthToken(env) || !renewalDue(directory))) { return; }
   while (Date.now() - asked < killGraceMs()) {
     /* oxlint-disable no-await-in-loop -- Polling files another process owns. */
     if (await refreshing(directory)) { started = true; }
     else if (started || Date.now() - asked >= START_MS) { return; }
-    await delay(POLL_MS);
+    try { await delay(POLL_MS, undefined, signal === undefined ? undefined : { signal }); }
+    catch { return; }
     /* oxlint-enable no-await-in-loop */
   }
 }

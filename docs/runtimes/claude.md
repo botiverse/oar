@@ -1655,7 +1655,10 @@ four seconds on the same fixture). While it refreshes, claude holds
 short-lived query (`listModels`, `accountUsage`, and inventory reads), OAR
 waits for that lock to be released, bounded by `KILL_GRACE_MS` (default
 10 s); a due file-store login (under five minutes left) first gets one second
-for the refresh to take the lock. Only that file's expiry is read; the macOS
+for the refresh to take the lock unless `CLAUDE_CODE_OAUTH_TOKEN` is set (which
+bypasses the file store; 2.1.357 still refreshes a due file store in the
+background under `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`). Only that
+file's expiry is read; the macOS
 Keychain is not, so there only a refresh already holding the lock is awaited.
 A caller's deadline still answers on time and the wait continues behind it.
 OAR closes those queries and idle Claude sessions on `dispose()` through

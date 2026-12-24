@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { setImmediate as tick } from "node:timers/promises";
 import { readerEnvironment, expectReaderEnvironment } from "./fixtures/reader-environment.js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -171,8 +174,24 @@ test("operational failures stay errors instead of unsupported or zero usage", as
 test("usage timeout releases the subprocess", async () => {
   const fake = fakeLineProcess();
   spawnLineProcess.mockReturnValue(fake);
-  await expect(claudeAccountUsage(installation, { timeoutMs: 20, env: { HOME: "no-home" } })).rejects.toThrow("timed out");
+  await expect(claudeAccountUsage(installation, { timeoutMs: 20, env: { HOME: "no-home", USERPROFILE: "no-home", CLAUDE_CONFIG_DIR: null } })).rejects.toThrow("timed out");
   await vi.waitFor(() => { expect(fake.killed()).toBe(true); });
+});
+
+test("an exited usage subprocess does not wait for a due file-store refresh", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "claude-usage-due-"));
+  try {
+    await writeFile(path.join(home, ".credentials.json"), JSON.stringify({
+      claudeAiOauth: { accessToken: "synthetic-access", refreshToken: "synthetic-refresh", expiresAt: Date.now() - 60_000 },
+    }));
+    const fake = fakeLineProcess((_text, self) => { self.end(1); });
+    spawnLineProcess.mockReturnValue(fake);
+    const started = Date.now();
+    await expect(claudeAccountUsage(installation, { env: { CLAUDE_CONFIG_DIR: home } })).rejects.toThrow("exited");
+    expect(Date.now() - started).toBeLessThan(500);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
 test("exit after initialize cannot leave the next query waiting forever", async () => {
