@@ -53,8 +53,7 @@ export function createInputHead(sessionId: string, events: (record: RawEvent) =>
           // The carried attempt now owns dispatch and its response.
           for (const id of body.carries ?? []) { queued.delete(id); }
         }
-        if ((body.kind === "prompt" || body.kind === "queue") && body.inputId !== undefined) {
-          queued.delete(body.inputId);
+        if ((body.kind === "prompt" || body.kind === "queue" || body.kind === "steer") && body.inputId !== undefined) {
           remember(recent, body.inputId, record.id);
         }
       } else if (record.kind === "response") {
@@ -125,6 +124,14 @@ function isSettledCarriedPrompt(input: ConversationInput): boolean {
     && isCarriedPromptAttempt(input, latest);
 }
 
+function isRejectedNativePrompt(input: ConversationInput): boolean {
+  const latest = input.attempts.at(-1);
+  return latest !== undefined
+    && latest.state === "rejected"
+    && latest.request.body.kind === "prompt"
+    && latest.request.body.admission === "native";
+}
+
 function isBoundedQueueOrSettled(input: ConversationInput): boolean {
   const latest = input.attempts.at(-1);
   if (input.state === "withdrawn" && latest?.request.body.kind === "withdraw" && latest.state === "accepted") {
@@ -133,7 +140,10 @@ function isBoundedQueueOrSettled(input: ConversationInput): boolean {
   if (input.state === "dropped" && input.reason === "never_sent") {
     return true;
   }
-  if (isSettledCarriedPrompt(input)) {
+  if (input.disposition?.kind === "handled") {
+    return true;
+  }
+  if (isSettledCarriedPrompt(input) || isRejectedNativePrompt(input)) {
     return true;
   }
   if (latest?.request.body.kind !== "queue" || latest.state !== "accepted") {
