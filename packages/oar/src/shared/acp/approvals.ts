@@ -3,6 +3,7 @@ import type { RequestPermissionRequest, RequestPermissionResponse } from "@agent
 import type { AnswerApprovalOutcome, AnswerApprovalRejectionCode, ApprovalDecision, ApprovalPrompt } from "../../contracts/approvals.js";
 import type { SessionKernel } from "../session-kernel.js";
 import { approvalOf } from "../../observe/approvals.js";
+import { captureApproval } from "../approval-answer.js";
 
 interface Pending { readonly request: RequestPermissionRequest; readonly resolve: (response: RequestPermissionResponse) => void; }
 function rejected(requestId: string, code: AnswerApprovalRejectionCode, reason: string): AnswerApprovalOutcome { return { kind: "rejected", requestId, code, reason }; }
@@ -40,13 +41,14 @@ export function createAcpApprovals(
   const clear = (): void => { for (const [requestId, held] of pending) { cancel(requestId, held); } };
   return {
     request: (requestId, request) => new Promise(resolve => { resolved.delete(requestId); pending.set(requestId, { request, resolve }); }),
-    // oxlint-disable-next-line typescript/promise-function-async, eslint/require-await -- The public control is asynchronous even though resolution is synchronous.
     answer: async (requestId, decision) => {
+      const current = captureApproval(requestId, pending, resolved);
       await Promise.resolve();
       const unreachable = kernel.unreachable();
       if (unreachable !== null) { clear(); return rejected(requestId, unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", unreachable.reason); }
-      const held = pending.get(requestId);
-      if (held === undefined) { return resolved.has(requestId) ? rejected(requestId, "already_resolved", "the approval was already answered or withdrawn") : rejected(requestId, "unknown_request", "no approval with this request id waits for an answer"); }
+      const target = current();
+      if (target.kind === "rejected") { return target; }
+      const { held } = target;
       const response = responseFor(held.request, decision);
       if (response === null) { return rejected(requestId, "unsupported", "the requested approval option is unavailable or ambiguous"); }
       pending.delete(requestId); resolved.add(requestId); held.resolve(response);

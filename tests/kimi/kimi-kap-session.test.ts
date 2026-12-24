@@ -209,6 +209,25 @@ test("host approvals hold KAP interactions until the host answers", async () => 
   await finishAndDispose(session, "host approval turn");
 });
 
+/* oxlint-disable-next-line eslint/max-statements -- Check both the recorded outcome and the native POST for a single interaction. */
+test("KAP posts the original host decision when the caller reuses an option before HTTP dispatch", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  try {
+    await session.prompt("INTERACT");
+    const approval = () => session.records().find(r => r.kind === "request" && r.direction === "toApp");
+    await waitUntil(() => approval() !== undefined, "waiting for host approval");
+    const held = approval();
+    if (held?.kind !== "request") { throw new Error("missing KAP request"); }
+    const decision = { kind: "option" as const, optionId: "rejected" };
+    const pending = session.answerApproval?.(held.id, decision);
+    decision.optionId = "approved";
+    expect(await pending).toMatchObject({ kind: "answered", response: { body: { native: { decision: "rejected" } } } });
+    expect(fx.readLog().filter(entry => typeof entry.url === "string" && entry.url.includes("/interactions/")).map(entry => entry.body))
+      .toEqual([{ kind: "approval", decision: "rejected" }]);
+  } finally { await session.dispose(); }
+});
+
 test("decline approvals use KAP's rejected decision and expose no host control", async () => {
   const fx = useFixture();
   const session = await fx.open("2.7.2-botiverse.1", { approvals: "decline", env: { FAKE_KIMI_LOG: fx.logFile } });

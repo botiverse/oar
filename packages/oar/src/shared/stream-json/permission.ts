@@ -18,10 +18,12 @@ export function streamJsonAppRequest(
   approvals?: StreamJsonApprovalHandler,
   at?: RecordAt,
 ): void {
-  kernel.request("toApp", { kind: "native", type, native: message }, { id, ...at });
   const request = asRecord(message.request);
   const { appRequestResponse, questionReply } = profile;
   const prompt = questions === undefined || questionReply === undefined || request === null || typeof message.request_id !== "string" ? null : userQuestionOf(type, message);
+  const held = prompt === null && typeof message.request_id === "string" && request !== null && approvals?.hold(type, id, request, at) === true;
+  kernel.request("toApp", { kind: "native", type, native: message }, { id, ...at });
+  if (held) { return; }
   if (prompt !== null && questions !== undefined && questionReply !== undefined && request !== null) {
     questions.hold(id, prompt, (answer): NativeReply => {
       const reply = questionReply(id, request, answer);
@@ -29,7 +31,6 @@ export function streamJsonAppRequest(
     });
     return;
   }
-  if (typeof message.request_id === "string" && request !== null && approvals?.hold(type, id, request, at) === true) { return; }
   const reply = typeof message.request_id === "string" && request !== null
     ? appRequestResponse?.(type, message.request_id, request)
     : undefined;

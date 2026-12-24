@@ -1,6 +1,7 @@
 import type { AnswerApprovalOutcome, AnswerApprovalRejectionCode, ApprovalDecision } from "../../contracts/approvals.js";
 import { asRecord, type JsonRecord } from "../json.js";
 import type { RecordAt, SessionKernel } from "../session-kernel.js";
+import { captureApproval } from "../approval-answer.js";
 
 /** A stream-json runtime's host approval state, bound to one session kernel. */
 export interface StreamJsonApprovalHandler {
@@ -62,20 +63,17 @@ export function createStreamJsonApprovals(runtime: string): StreamJsonApprovalFa
         for (const id of ids) { pending.delete(id); resolved.add(id); }
         return ids;
       },
-      // oxlint-disable-next-line typescript/require-await -- The public control is asynchronous like every runtime answer.
       async answer(requestId, decision) {
+        const current = captureApproval(requestId, pending, resolved);
         await Promise.resolve();
         const unreachable = kernel.unreachable();
         if (unreachable !== null) {
           pending.clear();
           return rejected(requestId, unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", unreachable.reason);
         }
-        const held = pending.get(requestId);
-        if (held === undefined) {
-          return resolved.has(requestId)
-            ? rejected(requestId, "already_resolved", "the approval was already answered or withdrawn")
-            : rejected(requestId, "unknown_request", "no approval with this request id waits for an answer");
-        }
+        const target = current();
+        if (target.kind === "rejected") { return target; }
+        const { held } = target;
         const native = replyFor(requestId, held.request, decision);
         if (native === null) { return rejected(requestId, "unsupported", `${runtime} can_use_tool offers only one-time allow and deny responses`); }
         try {

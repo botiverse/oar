@@ -38,16 +38,17 @@ export function codexServerRequests(kernel: SessionKernel, client: AppServerClie
     if (approvals !== undefined && CODEX_APPROVAL_METHODS.has(method)) {
       const threadId = stringField(params.threadId);
       const turnId = stringField(params.turnId);
-      kernel.request("toApp", { kind: "native", type: method, native: params }, {
-        id,
-        ...(threadId !== undefined && threadId !== kernel.sessionId ? { sessionId: threadId } : {}),
-        ...(turnId === undefined ? {} : { spanId: turnId }),
-      });
+      // A synchronous request observer can submit an answer immediately.
       approvals.hold(id, params, (decision): NativeApprovalReply | null => {
         const result = codexApprovalResult(method, params, decision);
         if (result === null) { return null; }
         const reply = { result };
         return { send: () => { client.respond(id, reply); }, recorded: reply };
+      });
+      kernel.request("toApp", { kind: "native", type: method, native: params }, {
+        id,
+        ...(threadId !== undefined && threadId !== kernel.sessionId ? { sessionId: threadId } : {}),
+        ...(turnId === undefined ? {} : { spanId: turnId }),
       });
       return;
     }

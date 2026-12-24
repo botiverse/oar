@@ -34,7 +34,10 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("Claude host approvals
       expect(request?.kind === "request" && request.body.kind === "native" ? approvalOf(request.body.type, request.body.native) : null).toMatchObject({
         action: { toolName: "Bash" }, options: [{ optionId: "allow", kind: "allow" }, { optionId: "deny", kind: "deny" }],
       });
-      expect(await session.answerApproval?.(request?.id ?? "", { kind: "allow_once" })).toMatchObject({ kind: "answered" });
+      const decision: { kind: "reject" | "allow_once" } = { kind: "allow_once" };
+      const submitted = session.answerApproval?.(request?.id ?? "", decision);
+      decision.kind = "reject";
+      expect(await submitted).toMatchObject({ kind: "answered" });
       expect(await awaitTurnEnd(session, prompt.request.seq)).toMatchObject({ kind: "completed" });
       const records = session.records();
       const toolResults = records.filter(record => record.kind === "frame"
