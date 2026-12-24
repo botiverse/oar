@@ -12,7 +12,7 @@ const SOURCE = "kimi acp authenticate";
 export async function queryKimiAuth(command: string, method: "authenticate" | "logout", options: AcpAuthOptions): Promise<KimiAuthQuery> {
   const env = sessionEnvironment(options.env);
   const beforeStop = async (): Promise<void> => { await kimiRefreshSettled(env); };
-  const start: AcpAuthOptions["start"] = async (signal, spawn) => { const child = await startInKimiRefreshTurn(env, process.cwd(), signal, spawn); return child; };
+  const start: AcpAuthOptions["start"] = async (signal, launch) => { const child = await startInKimiRefreshTurn(env, process.cwd(), signal, launch); return child; };
   const result = await queryAcpAuth(command, method === "authenticate" ? { method, methodId: "login" } : { method }, "Kimi", { beforeStop, start, ...options });
   return result;
 }
