@@ -85,8 +85,10 @@ export function sealSession(adapterSession: AdapterSession): Session {
   const stopTask = adapterStopTask === undefined ? undefined
     : async (taskId: string): Promise<ControlOutcome> => controlOutcomeOf(await adapterStopTask(taskId));
   const adapterConfigure = adapterSession.configure?.bind(adapterSession);
+  // Keep validation, native writes, read-back and the recorded request on
+  // the same selection even if the caller immediately reuses its object.
   const configure = adapterConfigure === undefined ? undefined
-    : async (configuration: SessionConfiguration): Promise<ControlOutcome> => controlOutcomeOf(await adapterConfigure(configuration));
+    : async (configuration: SessionConfiguration): Promise<ControlOutcome> => controlOutcomeOf(await adapterConfigure({ ...configuration }));
   const abort = async (): Promise<ControlOutcome> => controlOutcomeOf(await adapterSession.abort());
   const steerOrQueue = async (input: string, options?: InputOptions): Promise<SteerOrQueueResult> => {
     const identified = identify(options);

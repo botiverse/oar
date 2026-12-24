@@ -278,8 +278,18 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       let decided: ResponseBody = { kind: "rejected", code: "error", reason: "configure did not settle" };
       try {
         const readback = await configurePiSdk(piAgentSession, configuration, {
+          reachable: () => kernel.unreachable() === null,
           modelApplied: model => {
             if (model !== null) { kernel.frame({ type: "pi/configure/model", native: { model }, events: [{ kind: "model", model }] }); }
+          },
+          // A setter or its rollback can throw after a write but before its
+          // notification. Publish only missing facts from the SDK itself.
+          readback: ({ model, effort }) => {
+            const events = [
+              ...(model !== null && model !== session.model().value ? [{ kind: "model" as const, model }] : []),
+              ...(effort !== session.effort().value ? [{ kind: "effort" as const, effort }] : []),
+            ];
+            if (events.length > 0) { kernel.frame({ type: "pi/configure/readback", native: { model, effort }, events }); }
           },
         });
         decided = kernel.unreachable() ?? { kind: "accepted", native: readback };

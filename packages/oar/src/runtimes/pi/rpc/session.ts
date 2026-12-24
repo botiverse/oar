@@ -14,7 +14,8 @@ import { foldPiEvent, initialPiProjection, piPrompted } from "../projection.js";
 import { resolvePiRpcInstallation } from "../installation.js";
 import type { PiRuntimeOptions } from "../options.js";
 import { openPiRpc } from "./open.js";
-import { configurePiRpcModel, requestedPiThinkingLevel, validatePiLiveConfigure } from "../live-configure.js";
+import { validatePiLiveConfigure } from "../live-configure.js";
+import { configurePiRpc } from "./configure.js";
 
 const nativeImages = (images: readonly LoadedImage[]): { type: "image"; data: string; mimeType: string }[] => images.map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mediaType }));
 
@@ -27,7 +28,6 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
   let receive = (message: Record<string, unknown>): void => { buffered.push(message); };
   const rpc = await openPiRpc(options, credentials, (message) => { receive(message); }, resolved.runtime);
   const kernel = credentials.kernel(rpc.state.sessionId);
-  let currentState: RpcSessionState = rpc.state;
   const capabilities = { queue: { durable: false }, attribution: "none", images: true } as const;
   let projection = initialPiProjection;
   interface Admission { readonly request: RequestRecord; readonly queued: boolean; abort: boolean }
@@ -102,13 +102,11 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
   }
   const processMessage = async (message: Record<string, unknown>): Promise<void> => {
     if (message.type === "response") {
-      if (message.command === "get_state" && message.success === true && typeof message.data === "object" && message.data !== null) {
-        currentState = message.data as RpcSessionState;
-      }
-      const events: RuntimeEventBody[] = message.command === "get_state" && message.success === true
-        ? [...(currentState.model === undefined ? [] : [{ kind: "model" as const, model: `${currentState.model.provider}/${currentState.model.id}` }]),
-          { kind: "effort" as const, effort: currentState.thinkingLevel }]
-        : [];
+      const state = message.command === "get_state" && message.success === true && typeof message.data === "object" && message.data !== null
+        ? message.data as RpcSessionState : undefined;
+      const events: RuntimeEventBody[] = [];
+      if (state?.model !== undefined) { events.push({ kind: "model", model: `${state.model.provider}/${state.model.id}` }); }
+      if (state !== undefined) { events.push({ kind: "effort", effort: state.thinkingLevel }); }
       const command = typeof message.id === "string" ? commands.get(message.id) : undefined;
       if (command !== undefined) {
         const data = typeof message.data === "object" && message.data !== null && "disposition" in message.data ? message.data.disposition : undefined;
@@ -230,71 +228,17 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
         drain();
         return { request: issued, response };
       }
-      const beforeState = currentState;
-      let requested: ReturnType<typeof requestedPiThinkingLevel> | undefined;
-      let modelChanged = false;
-      let effortChanged = false;
-      let decided: ResponseBody = { kind: "rejected", code: "error", reason: "configure did not settle" };
-      const availableThinkingLevels = (model: RpcSessionState["model"]): readonly string[] => model === undefined ? [] : getSupportedThinkingLevels(model);
-      const readState = async (): Promise<RpcSessionState> => {
-        const response = await rpc.control.request({ type: "get_state" });
-        await pump;
-        if (!response.success || response.command !== "get_state") { throw new Error(response.success ? "Pi returned a different command" : response.error); }
-        currentState = response.data;
-        return currentState;
-      };
+      let decided: ResponseBody;
       try {
-        requested = configuration.effort === undefined ? undefined : requestedPiThinkingLevel(configuration.effort);
-        const target = configurePiRpcModel(configuration);
-        if (target !== null) {
-          const response = await rpc.control.request({ type: "set_model", provider: target.provider, modelId: target.modelId });
+        decided = await configurePiRpc(configuration, async command => {
+          const blocked = kernel.unreachable();
+          if (blocked !== null) { throw new Error(blocked.reason); }
+          if (busy() && command.type !== "get_state") { throw new Error("Pi became busy during configure"); }
+          const result = await rpc.control.request(command);
           await pump;
-          if (!response.success) { throw new Error(response.error); }
-          modelChanged = true;
-          await readState();
-          const levels = availableThinkingLevels(currentState.model);
-          if (requested === undefined && levels.includes(beforeState.thinkingLevel)) {
-            effortChanged = true;
-            const effortResponse = await rpc.control.request({ type: "set_thinking_level", level: beforeState.thinkingLevel });
-            await pump;
-            if (!effortResponse.success) { throw new Error(effortResponse.error); }
-          }
-        }
-        if (requested !== undefined) {
-          const levels = availableThinkingLevels(currentState.model);
-          if (!levels.includes(requested)) {
-            throw new Error(`pi does not support thinking level ${requested} for the selected model`);
-          }
-          effortChanged = true;
-          const response = await rpc.control.request({ type: "set_thinking_level", level: requested });
-          await pump;
-          if (!response.success) { throw new Error(response.error); }
-        }
-        await readState();
-        const effectiveModel = currentState.model === undefined ? null : `${currentState.model.provider}/${currentState.model.id}`;
-        if (configuration.model !== undefined && effectiveModel !== configuration.model) {
-          throw new Error(`pi did not apply model ${configuration.model}: the session reports ${effectiveModel ?? "no model"}`);
-        }
-        if (requested !== undefined && currentState.thinkingLevel !== requested) { throw new Error(`pi runs thinking level ${currentState.thinkingLevel} although ${requested} was requested`); }
-        decided = kernel.unreachable() ?? { kind: "accepted", native: { model: effectiveModel, effort: currentState.thinkingLevel } };
+          return result;
+        }, getSupportedThinkingLevels);
       } catch (error) {
-        if (modelChanged && beforeState.model !== undefined) {
-          try {
-            await rpc.control.request({ type: "set_model", provider: beforeState.model.provider, modelId: beforeState.model.id });
-            await pump;
-          } catch { /* Keep the original refusal and expose the next native state. */ }
-        }
-        if (effortChanged || modelChanged) {
-          try {
-            await rpc.control.request({ type: "set_thinking_level", level: beforeState.thinkingLevel });
-            await pump;
-          } catch { /* Keep the original refusal and expose the next native state. */ }
-          try {
-            const restored = await rpc.control.request({ type: "get_state" });
-            await pump;
-            if (restored.success && restored.command === "get_state") { currentState = restored.data; }
-          } catch { /* Exit attribution below reports the unreachable state. */ }
-        }
         await exitSettled;
         decided = kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
       } finally {

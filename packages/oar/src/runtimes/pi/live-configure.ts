@@ -31,18 +31,26 @@ export interface PiConfigureReadback {
 
 export interface PiConfigureHooks {
   readonly modelApplied?: (model: string | null) => void;
+  readonly reachable?: () => boolean;
+  readonly readback?: (selection: PiConfigureReadback) => void;
 }
 
 /** Apply SDK mutations without changing Pi's global defaults, then verify both values. */
 export async function configurePiSdk(session: AgentSession, configuration: SessionConfiguration, hooks: PiConfigureHooks = {}): Promise<PiConfigureReadback> {
-  const beforeModel = session.model;
-  const beforeEffort = session.thinkingLevel;
   const requested = configuration.effort === undefined ? undefined : requestedPiThinkingLevel(configuration.effort);
   // Pi is an optional dependency. Keep its policy import lazy so hosts that
   // only use other runtimes can import the published OAR package cleanly.
   const { getSupportedThinkingLevels } = await import("@earendil-works/pi-ai");
-  let modelChanged = false;
+  const beforeModel = session.model;
+  const beforeEffort = session.thinkingLevel;
+  // Pi updates its in-memory model before writing the transcript and
+  // awaiting extensions. A rejected setter can have changed both fields.
+  let attemptedModel = false;
+  const checkReachable = (): void => {
+    if (hooks.reachable?.() === false) { throw new Error("Pi session closed during configure"); }
+  };
   try {
+    checkReachable();
     let target: NonNullable<AgentSession["model"]> | undefined;
     if (configuration.model !== undefined) {
       const { provider, modelId } = splitPiModelId(configuration.model);
@@ -55,38 +63,42 @@ export async function configurePiSdk(session: AgentSession, configuration: Sessi
       throw new Error(`pi model ${piEffectiveModel(session) ?? "no model"} does not support thinking level ${requested}`);
     }
     if (target !== undefined) {
+      attemptedModel = true;
       await session.setModel(target, { persist: false });
-      modelChanged = piEffectiveModel(session) !== piEffectiveModel({ model: beforeModel });
+      checkReachable();
       if (piEffectiveModel(session) !== configuration.model) {
         throw new Error(`pi did not apply model ${configuration.model}: the session reports ${piEffectiveModel(session) ?? "no model"}`);
       }
       hooks.modelApplied?.(piEffectiveModel(session));
-      // `setModel` derives a new level from Pi's defaults. An omitted effort
-      // field keeps the session's previous level when the target model allows
-      // it, while Pi still truthfully clamps it when that level is unavailable.
-      if (requested === undefined && session.getAvailableThinkingLevels().includes(beforeEffort)) {
-        session.setThinkingLevel(beforeEffort, { persist: false });
-      }
+      checkReachable();
     }
-    if (requested !== undefined) {
-      session.setThinkingLevel(requested, { persist: false });
-      if (session.thinkingLevel !== requested) {
-        throw new Error(`pi runs thinking level ${session.thinkingLevel} although ${requested} was requested`);
+    // setModel derives a new level from Pi's defaults. Keep the live level
+    // when supported and accept the native clamp only when it is unavailable.
+    const level = requested ?? (session.getAvailableThinkingLevels().includes(beforeEffort) ? beforeEffort : undefined);
+    if (level !== undefined && session.thinkingLevel !== level) {
+      session.setThinkingLevel(level, { persist: false });
+      if (session.thinkingLevel !== level) {
+        throw new Error(`pi runs thinking level ${session.thinkingLevel} although ${level} was requested`);
       }
     }
     return { model: piEffectiveModel(session), effort: session.thinkingLevel };
   } catch (error) {
-    if (modelChanged && beforeModel !== undefined) {
+    if (hooks.reachable?.() === false) { throw error; }
+    const original = piEffectiveModel({ model: beforeModel });
+    if (attemptedModel && beforeModel !== undefined && piEffectiveModel(session) !== original) {
       try {
         await session.setModel(beforeModel, { persist: false });
-        hooks.modelApplied?.(piEffectiveModel(session));
-      } catch { /* Keep the original refusal and expose the native state in later events. */ }
+      } catch { /* Final read-back reports any residual change. */ }
     }
-    if (session.thinkingLevel !== beforeEffort) {
+    if (hooks.reachable?.() !== false && piEffectiveModel(session) === original && session.thinkingLevel !== beforeEffort) {
       try { session.setThinkingLevel(beforeEffort, { persist: false }); }
-      catch { /* Keep the original refusal and expose the native state in later events. */ }
+      catch { /* Preserve the original refusal. */ }
     }
     throw error;
+  } finally {
+    if (hooks.reachable?.() !== false) {
+      hooks.readback?.({ model: piEffectiveModel(session), effort: session.thinkingLevel });
+    }
   }
 }
 

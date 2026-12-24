@@ -83,6 +83,64 @@ test("Pi SDK validates before busy gating and rolls back a model when effort is 
   await session.dispose();
 });
 
+test("Pi SDK reports a silent native effort clamp on a model-only switch", async () => {
+  const { session, pi } = await open();
+  vi.spyOn(pi, "getAvailableThinkingLevels").mockReturnValue(["off"]);
+  expect(await session.configure?.({ model: "fixture/y" })).toMatchObject({ kind: "accepted" });
+  expect(pi.setThinkingOptions).toHaveLength(0);
+  expect(session.effort().value).toBe("off");
+  await session.dispose();
+});
+
+test("Pi SDK uses the configuration supplied at call time throughout an asynchronous switch", async () => {
+  const { session, pi } = await open();
+  const selection = { model: "fixture/y", effort: "high" };
+  const pending = session.configure?.(selection);
+  selection.model = "fixture/x";
+  selection.effort = "low";
+  const result = await pending;
+  expect(result?.kind).toBe("accepted");
+  expect(pi.model?.id).toBe("y");
+  expect(pi.thinkingLevel).toBe("high");
+  expect(result?.request.body).toEqual({ kind: "configure", configuration: { model: "fixture/y", effort: "high" } });
+  await session.dispose();
+});
+
+test("Pi SDK restores the actual selection when setModel fails after writing the model", async () => {
+  const { session, pi } = await open();
+  const setter = vi.spyOn(pi, "setModel").mockImplementationOnce(async model => {
+    pi.model = model;
+    pi.thinkingLevel = "off";
+    throw new Error("fixture transcript write failed");
+  });
+  const result = await session.configure?.({ model: "fixture/y", effort: "high" });
+  expect(result).toMatchObject({ kind: "rejected", code: "runtime_refused", reason: "fixture transcript write failed" });
+  expect(setter).toHaveBeenCalledTimes(2);
+  expect(pi.model?.id).toBe("x");
+  expect(pi.thinkingLevel).toBe("medium");
+  expect(session.model().value).toBe("fixture/x");
+  expect(session.effort().value).toBe("medium");
+  await session.dispose();
+});
+
+test("Pi SDK publishes residual native state before refusal when rollback also fails", async () => {
+  const { session, pi } = await open();
+  vi.spyOn(pi, "setModel").mockImplementationOnce(async model => {
+    pi.model = model;
+    pi.thinkingLevel = "off";
+    throw new Error("original setter failure");
+  }).mockRejectedValueOnce(new Error("rollback failure"));
+  const result = await session.configure?.({ model: "fixture/y" });
+  expect(result).toMatchObject({ kind: "rejected", code: "runtime_refused", reason: "original setter failure" });
+  expect(session.model().value).toBe("fixture/y");
+  expect(session.effort().value).toBe("off");
+  expect(pi.setThinkingOptions).toHaveLength(0);
+  assert.ok(result !== undefined);
+  const frame = session.records().findLast(record => record.kind === "frame" && record.body.events.some(event => event.kind === "model"));
+  assert.ok(frame !== undefined && result.request.seq < frame.seq && frame.seq < result.response.seq);
+  await session.dispose();
+});
+
 test("Pi SDK reserves configure before synchronous observers and rejects disposed races", async () => {
   const { session } = await open();
   const observerPrompts: ReturnType<typeof session.prompt>[] = [];
@@ -109,5 +167,7 @@ test("Pi SDK reserves configure before synchronous observers and rejects dispose
   const disposal = disposedMidFlight.dispose();
   gate.resolve();
   expect(await pending).toMatchObject({ kind: "rejected", code: "disposed" });
+  expect(pi.setThinkingOptions).toHaveLength(0);
+  expect(pi.setModelOptions).toHaveLength(1);
   await disposal;
 });
