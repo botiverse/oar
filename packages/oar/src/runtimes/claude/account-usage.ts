@@ -233,7 +233,9 @@ export const claudeAccountUsage: AccountUsageReader = async (installation, optio
       return planDisplayName === undefined ? snapshot : { ...snapshot, plan: planDisplayName };
     } finally {
       signal.removeEventListener("abort", stop);
-      await claudeRefreshSettled(env);
+      const settle = new AbortController();
+      try { await Promise.race([claudeRefreshSettled(env, process.cwd(), settle.signal), child.exited]); }
+      finally { settle.abort(); }
       child.kill();
       await child.exited;
     }

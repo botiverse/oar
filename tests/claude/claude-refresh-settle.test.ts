@@ -24,9 +24,9 @@ async function login(expiresAt: number, refreshToken = "synthetic-refresh", refr
   }));
 }
 /** How long the wait took, in ms. */
-async function waited(): Promise<number> {
+async function waited(extraEnv: NodeJS.ProcessEnv = {}): Promise<number> {
   const from = Date.now();
-  await claudeRefreshSettled(env());
+  await claudeRefreshSettled({ ...env(), ...extraEnv });
   return Date.now() - from;
 }
 
@@ -86,6 +86,12 @@ test("a stale lock left behind by a process that died lets a due login give up a
   const ms = await waited();
   expect(ms).toBeGreaterThanOrEqual(990);
   expect(ms).toBeLessThan(3000);
+});
+
+test("CLAUDE_CODE_OAUTH_TOKEN skips the due-file start wait while API key overrides still wait", async () => {
+  await login(Date.now() - 60_000);
+  expect(await waited({ CLAUDE_CODE_OAUTH_TOKEN: "synthetic-oauth-token" })).toBeLessThan(500);
+  expect(await waited({ ANTHROPIC_API_KEY: "synthetic-api-key" })).toBeGreaterThanOrEqual(990);
 });
 
 test("the config directory follows CLAUDE_CONFIG_DIR and otherwise the native home", async () => {
