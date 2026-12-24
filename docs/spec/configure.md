@@ -27,6 +27,11 @@ interface SessionConfiguration {
   an active goal is held, or a native compaction or another configure is in
   progress. A change never mutates an input admitted before it; callers
   re-apply settings after the boundary they want.
+- An idle session reserves the change before publishing its request. A
+  synchronous `rawEvents` observer that calls `configure` again on the same
+  session receives `busy`, even for a change that would keep the same model.
+  The [shared behavior case](../../sea-trial/cases/session-configure.ts)
+  exercises this ordering wherever the control is available.
 - The call snapshots the configuration when invoked. Reusing or changing
   the caller's object cannot alter a pending request or its native writes.
   The call records a `configure` request (its `configuration` verbatim) and a
@@ -61,6 +66,19 @@ drain them after `configure` settles.
 Evidence: [Codex runtime page](../runtimes/codex.md#live-configuration),
 [unit](../../tests/codex/codex-configure.test.ts) and the
 [real app-server regression](../../sea-trial/vendor/codex-configure.vendor.test.ts).
+
+## ACP session lifetime
+
+Kimi ACP, Grok ACP and Antigravity ACP stop sending configuration commands
+when the session is disposed. This includes a pending effort step and any
+rollback. If a setter is already on the wire, OAR requests cancellation and
+settles the control locally. Cancellation cannot undo a native write that
+already ran.
+
+On a shared Grok connection the reservation and cancellation apply only to
+the session being configured. Other sessions on the same process can still
+accept work. See the [two-session tests](../../tests/acp/acp-shared-configure.test.ts)
+and [transport tests](../../tests/acp/acp-configure-transport-guards.test.ts).
 
 ## Kimi ACP mapping
 

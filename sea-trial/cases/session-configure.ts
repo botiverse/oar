@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { Session, SessionConfiguration } from "../../packages/oar/src/contracts/session.js";
+import type { ControlOutcome, Session, SessionConfiguration } from "../../packages/oar/src/contracts/session.js";
 import { awaitIdle } from "../../packages/oar/src/observe/turns.js";
 import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { accepted } from "../harness/session-controls.js";
@@ -47,15 +47,12 @@ export const sessionConfigureCases: readonly TrialCase[] = [
       }
       const effort = session.effort().value;
       const configuration: SessionConfiguration = { model, ...(effort === null ? {} : { effort }) };
-      const selection = { ...configuration };
-      const pending = configure(selection);
-      delete selection.model;
-      const changed = await pending;
+      const changed = await configureWithObserver(session, configure, configuration);
       assert.equal(changed.response.body.kind, "accepted", `native read-back refused a no-op configure: ${JSON.stringify(changed.response.body)}`);
       assert.equal(session.model().value, model, "configure echoed a model that the runtime did not confirm");
       if (effort !== null) { assert.equal(session.effort().value, effort, "configure echoed an effort that the runtime did not confirm"); }
 
-      const configureRequest = session.records().findLast(record => record.kind === "request" && record.body.kind === "configure");
+      const configureRequest = session.records().find(record => record.kind === "request" && record.id === changed.request.id);
       if (configureRequest === undefined || configureRequest.kind !== "request" || configureRequest.body.kind !== "configure") {
         throw new Error("configure request was not recorded");
       }
@@ -88,3 +85,30 @@ export const sessionConfigureCases: readonly TrialCase[] = [
     },
   },
 ];
+
+// A request observer runs synchronously, so it can probe the admission
+// boundary even on a backend that confirms a no-op without a round trip.
+async function configureWithObserver(
+  session: Session, configure: NonNullable<Session["configure"]>, configuration: SessionConfiguration,
+): Promise<ControlOutcome> {
+  const attempts: Promise<ControlOutcome>[] = [];
+  const unsubscribe = session.rawEvents(record => {
+    if (record.kind === "request" && record.body.kind === "configure") {
+      unsubscribe();
+      attempts.push(configure(configuration));
+    }
+  });
+  try {
+    const selection = { ...configuration };
+    const pending = configure(selection);
+    delete selection.model;
+    const changed = await pending;
+    assert.equal(attempts.length, 1, "configure did not publish its request to the observer");
+    const competing = await attempts[0];
+    assert.ok(competing !== undefined && competing.kind === "rejected" && competing.code === "busy", "a second configure overtook the first");
+    assert.ok(changed.request.seq < competing.request.seq && competing.request.seq < changed.response.seq, "the observer missed the in-flight configure");
+    return changed;
+  } finally {
+    unsubscribe();
+  }
+}
