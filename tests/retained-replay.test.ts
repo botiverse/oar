@@ -103,6 +103,23 @@ test("a request-only drop still identifies a queued prompt across eviction and c
   expect(await scoped).toEqual(expected);
 });
 
+test.each(["request", "input", "handled"])("replay waits for the adapter receipt in the retained tail (%s)", async by => {
+  const { kernel, session, log, frame } = fixture(3);
+  const request = await session.queue("held", { inputId });
+  const requestId = request.request.id;
+  frame({ kind: "turn_active" }, otherEnd);
+  frame();
+  if (by === "handled") { frame({ kind: "input_handled", requestId, inputId }); }
+  else {
+    frame({ kind: "input_dropped", reason: "runtime_refused", message: "refused", ...(by === "input" ? { inputId } : { requestId }) });
+  }
+  const scoped = awaitTurnEnd(session, request.seq, inputId);
+  kernel.processExited(0);
+  const expected = turnEndAfter(log, request.seq, session.id, inputId);
+  expect(expected?.kind).toBe(by === "handled" ? "handled" : "failed");
+  expect(await scoped).toEqual(expected);
+});
+
 test("evicted child starts and drops cannot release an id-only root queue", async () => {
   const { kernel, session, log, frame } = fixture(1);
   frame(queued);

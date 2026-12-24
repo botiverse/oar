@@ -26,12 +26,13 @@ export function createInputHead(sessionId: string, events: (record: RawEvent) =>
       if (oldest !== undefined) { inputs.delete(oldest); }
     }
   }
-  function forgetRequest(requestId: string): void {
+  function takeRequest(requestId: string): string | undefined {
     for (const inputs of [recent, queued]) {
       for (const [id, request] of inputs) {
-        if (request === requestId) { inputs.delete(id); return; }
+        if (request === requestId) { inputs.delete(id); return id; }
       }
     }
+    return undefined;
   }
   function forget(id: string): void {
     recent.delete(id);
@@ -47,14 +48,24 @@ export function createInputHead(sessionId: string, events: (record: RawEvent) =>
       if (record.sessionId !== sessionId || record.agentPath.length > 0) { return; }
       if (record.kind === "request") {
         const { body } = record;
-        if (record.direction === "toRuntime" && (body.kind === "prompt" || body.kind === "queue") && body.inputId !== undefined) {
+        if (record.direction !== "toRuntime") { return; }
+        if (body.kind === "prompt") {
+          // The carried attempt now owns dispatch and its response.
+          for (const id of body.carries ?? []) { queued.delete(id); }
+        }
+        if ((body.kind === "prompt" || body.kind === "queue") && body.inputId !== undefined) {
           queued.delete(body.inputId);
           remember(recent, body.inputId, record.id);
         }
       } else if (record.kind === "response") {
         if (record.body.kind === "exited" || record.body.kind === "released") { recent.clear(); queued.clear(); }
-        if (record.body.kind === "rejected") { forgetRequest(record.requestId); }
-        if (record.body.kind === "accepted" && queued.size > 0) {
+        if (record.body.kind === "rejected") { takeRequest(record.requestId); }
+        if (record.body.kind === "accepted" && record.body.queued === "adapter") {
+          // A drop or handled receipt in the suffix can already have removed
+          // the live adapter hold. Replay must still wait up to that receipt.
+          const id = takeRequest(record.requestId);
+          if (id !== undefined) { remember(queued, id, record.requestId); }
+        } else if (record.body.kind === "accepted" && queued.size > 0) {
           const event = events(record)[0];
           if (event?.kind === "input_withdrawn") { forget(event.inputId); }
         }
@@ -66,7 +77,7 @@ export function createInputHead(sessionId: string, events: (record: RawEvent) =>
           } else if (event.kind === "turn_active" && event.inputId !== undefined) {
             forget(event.inputId);
           } else if (event.kind === "input_handled" || event.kind === "input_dropped") {
-            if (event.requestId !== undefined) { forgetRequest(event.requestId); }
+            if (event.requestId !== undefined) { takeRequest(event.requestId); }
             else if (event.inputId !== undefined) { forget(event.inputId); }
           }
         }

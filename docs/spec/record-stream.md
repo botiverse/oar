@@ -1040,8 +1040,8 @@ delta, so a host rebuilding that view persists live records from seq 0
   window. If `input_queued` was evicted, an intervening turn's end still
   belongs to that other turn, even when the matching `turn_active` is already
   in the window. Child sessions and nested agents may reuse the same input ID.
-  The kernel keeps up to 256 recent root request identities and 256 native
-  queue identities separately, without storing their input text in this
+  The kernel keeps up to 256 recent root request identities and 256 queued
+  input identities separately, without storing their input text in this
   checkpoint. An unscoped wait still takes the next root end. For older
   evidence or an evicted outcome, use `turnEndAfter` on the host's full log.
 - **Cursor replay across trimmed logs**: a cursor replay across elided frames
