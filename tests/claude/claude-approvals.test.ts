@@ -74,6 +74,41 @@ test("host approvals answer allow_once and reject without persisting a broader d
   } finally { await session.dispose(); }
 });
 
+test("Claude keeps the submitted denial and feedback when the host reuses its decision", async () => {
+  const { session, child } = await open("host");
+  try {
+    child.emit(`${JSON.stringify(request("first"))}\n`);
+    child.emit(`${JSON.stringify(request("second"))}\n`);
+    const decision: { kind: "reject" | "allow_once"; reason: string } = { kind: "reject", reason: "first denied" };
+    const first = session.answerApproval?.("first", decision);
+    decision.reason = "unrelated";
+    decision.kind = "allow_once";
+    const second = session.answerApproval?.("second", decision);
+    expect(await first).toMatchObject({ kind: "answered", response: { body: { native: reply("first", { behavior: "deny", message: "first denied" }) } } });
+    expect(await second).toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toEqual([
+      reply("first", { behavior: "deny", message: "first denied" }),
+      reply("second", { behavior: "allow", updatedInput: { command: "echo approval" } }),
+    ]);
+  } finally { await session.dispose(); }
+});
+
+test("Claude never sends a withdrawn approval to a replacement with the same ID", async () => {
+  const { session, child } = await open("host");
+  try {
+    const early = session.answerApproval?.("reuse", { kind: "allow_once" });
+    child.emit(`${JSON.stringify(request("reuse"))}\n`);
+    const submitted = session.answerApproval?.("reuse", { kind: "allow_once" });
+    child.emit(`${JSON.stringify({ type: "control_cancel_request", request_id: "reuse" })}\n`);
+    child.emit(`${JSON.stringify(requestWith("reuse", { input: { command: "echo replacement" } }))}\n`);
+    expect(await early).toMatchObject({ kind: "rejected", code: "unknown_request" });
+    expect(await submitted).toMatchObject({ kind: "rejected", code: "already_resolved" });
+    expect(writtenReplies(child)).toEqual([]);
+    expect(await session.answerApproval?.("reuse", { kind: "reject", reason: "second denied" })).toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toEqual([reply("reuse", { behavior: "deny", message: "second denied" })]);
+  } finally { await session.dispose(); }
+});
+
 test("Claude approval projection keeps the native option kinds and excludes AskUserQuestion", async () => {
   const { session, child } = await open("host");
   try {

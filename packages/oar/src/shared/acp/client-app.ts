@@ -132,17 +132,20 @@ export function createRoutedAcpClientApp(routing: {
     .onRequest(methods.client.session.requestPermission, async (context): Promise<RequestPermissionResponse> => {
       const id = requestIdOf(context);
       const { hooks, receivedAt, active } = await routing.target(methods.client.session.requestPermission, context.params, context.requestId);
+      // Register before publishing so a synchronous host answer captures this
+      // request. Pre-aborted and inactive routes still record their request.
+      const available = !context.signal.aborted && active?.() !== false;
+      const pending = available && hooks.approvals === "host" ? hooks.approvalRequest?.(id, context.params) : undefined;
       hooks.requested(id, methods.client.session.requestPermission, context.params, receivedAt);
       let wasCancelled = false;
       const cancelled = (): void => { if (!wasCancelled && hooks.approvalCancelled !== undefined) { wasCancelled = true; hooks.approvalCancelled(id, context.params); } };
-      const approvalRequest = hooks.approvalRequest;
       context.signal.addEventListener("abort", cancelled, { once: true });
       try {
         if (context.signal.aborted) { cancelled(); context.signal.throwIfAborted(); }
-        if (active?.() === false) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
+        if (!available) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
         if (hooks.approvals === "host") {
-          if (approvalRequest === undefined) { throw new Error("approval handler is not ready"); }
-          return await approvalRequest(id, context.params);
+          if (pending === undefined) { throw new Error("approval handler is not ready"); }
+          return await pending;
         }
         const reply = hooks.approvals === "decline" ? answerPermission(context.params, "inherit") : answerPermission(context.params, hooks.nativePermissions);
         hooks.answered(id, reply);

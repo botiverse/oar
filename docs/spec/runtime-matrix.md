@@ -210,8 +210,12 @@ decision)` chooses a current native option. `allow_once` and `reject` require
 one nonblank, unambiguous one-time allow or reject option. `cancel` uses the
 runtime's one-time cancellation outcome when it has one, such as ACP's
 `cancelled` outcome or Muse's `abort` choice. `option` accepts only one exact
-option ID from that request. Unsupported or ambiguous choices do not send a
-native response. Runtime withdrawal, turn closure, exit and disposal make
+option ID from that request. OAR captures the decision and pending request
+at call time. The caller can reuse the decision object immediately. An answer
+cannot grant a future request, even if the runtime reuses a withdrawn ID.
+Malformed decisions and unsupported or ambiguous choices return `unsupported`
+without sending a native response or consuming the pending request.
+Runtime withdrawal, turn closure, exit and disposal make
 later answers report `already_resolved`, `runtime_exited` or `disposed`.
 
 | Runtime | `approvals` |

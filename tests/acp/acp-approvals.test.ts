@@ -126,6 +126,22 @@ test("ACP host mode keeps the reverse request pending until Session.answerApprov
   } finally { await session.dispose(); }
 });
 
+test("ACP keeps the host's one-time selection when the caller reuses the option object", async () => {
+  const open = acpSession({ args: [agent, "session"], capabilities: { queue: { durable: false }, attribution: "nested" } });
+  const session = await open({ kind: "available", via: "executable", command: process.execPath }, { cwd: process.cwd(), approvals: "host" });
+  try {
+    const selection = { kind: "option" as const, optionId: "once" };
+    session.rawEvents(record => {
+      if (record.kind !== "request" || record.direction !== "toApp") { return; }
+      void session.answerApproval?.(record.id, selection);
+      selection.optionId = "always";
+    });
+    expect(await promptAndWait(session, "permission")).toMatchObject({ kind: "ended", text: "permission:once" });
+    expect(session.records().find(record => record.kind === "response" && record.body.kind === "answered"))
+      .toMatchObject({ body: { native: { outcome: { outcome: "selected", optionId: "once" } } } });
+  } finally { await session.dispose(); }
+});
+
 test("approval control is absent when omitted or declined, and decline selects reject_once on ACP requests", async () => {
   const open = acpSession({ args: [agent, "session"], capabilities: { queue: { durable: false }, attribution: "nested" } });
   const omitted = await open({ kind: "available", via: "executable", command: process.execPath }, { cwd: process.cwd() });

@@ -145,6 +145,21 @@ test.each([
   await session.dispose();
 });
 
+test("Codex preserves the submitted choice even if the caller changes it to a session grant", async () => {
+  const { session, child, replies } = await open("host");
+  try {
+    ask(child, 0);
+    // @ts-expect-error An untyped caller must explicitly select "option" to grant a session.
+    expect(await session.answerApproval?.("0", { kind: "unknown", optionId: "acceptForSession" }))
+      .toMatchObject({ kind: "rejected", code: "unsupported" });
+    const decision = { kind: "option" as const, optionId: "decline" };
+    const pending = session.answerApproval?.("0", decision);
+    decision.optionId = "acceptForSession";
+    expect(await pending).toMatchObject({ kind: "answered", response: { body: { native: { result: { decision: "decline" } } } } });
+    expect(replies).toEqual([{ id: 0, result: { decision: "decline" } }]);
+  } finally { await session.dispose(); }
+});
+
 test("an unavailable or unoffered fine-grained option writes nothing and leaves the approval pending", async () => {
   const { session, replies, child } = await open("host");
   const params = approvalParams({ availableDecisions: ["decline", { acceptWithExecpolicyAmendment: { execpolicy_amendment: ["rm"] } }] });

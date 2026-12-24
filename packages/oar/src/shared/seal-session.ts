@@ -1,5 +1,6 @@
 import type { SessionPlacement } from "../contracts/placement.js";
 import type { SessionConfiguration } from "../contracts/configure.js";
+import { approvalControl } from "./approval-answer.js";
 import type {
   ControlOutcome,
   ControlResult,
@@ -120,6 +121,7 @@ export function sealSession(adapterSession: AdapterSession): Session {
     ...(withdraw === undefined ? {} : { withdraw }),
     ...(stopTask === undefined ? {} : { stopTask }),
     ...(configure === undefined ? {} : { configure }),
+    ...approvalControl(adapterSession),
     abort,
     events: (observer, options = {}) => {
       const subscribe = (emit: EventObserver): Unsubscribe => {

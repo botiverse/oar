@@ -2,6 +2,7 @@ import type { AnswerApprovalOutcome, AnswerApprovalRejectionCode, ApprovalDecisi
 import type { JsonRecord } from "../../shared/json.js";
 import type { SessionOptions } from "../../contracts/session.js";
 import type { RecordAt, SessionKernel } from "../../shared/session-kernel.js";
+import { captureApproval } from "../../shared/approval-answer.js";
 import { KapApiError, kapRequest } from "./kap-protocol.js";
 import type { KapEndpoint } from "./kap-errors.js";
 import type { KapPendingInteraction } from "./kap-projection-state.js";
@@ -12,7 +13,6 @@ interface PendingApproval {
   readonly interaction: KapPendingInteraction;
   readonly at: RecordAt;
   inFlightDecision: KapApprovalDecisionValue | null;
-  cancelled: boolean;
 }
 
 export interface KapApprovalTransport {
@@ -128,7 +128,7 @@ export function createKapApprovalHandler(
       const requestId = interaction.interactionId;
       if (interaction.kind === "approval" && policy === "host") {
         resolved.delete(requestId);
-        pending.set(requestId, { interaction, at, inFlightDecision: null, cancelled: false });
+        pending.set(requestId, { interaction, at, inFlightDecision: null });
         pendingToApp.add(requestId);
         kernel.request("toApp", {
           kind: "native",
@@ -159,7 +159,6 @@ export function createKapApprovalHandler(
       if (held.inFlightDecision !== null && (!isCancelledOutcome(outcome) || held.inFlightDecision === "cancelled")) {
         return false;
       }
-      held.cancelled = true;
       pending.delete(requestId);
       resolved.add(requestId);
       pendingToApp.delete(requestId);
@@ -168,8 +167,6 @@ export function createKapApprovalHandler(
     clear: () => {
       const ids = [...pending.keys()];
       for (const id of ids) {
-        const held = pending.get(id);
-        if (held !== undefined) { held.cancelled = true; }
         pending.delete(id);
         resolved.add(id);
         pendingToApp.delete(id);
@@ -177,15 +174,13 @@ export function createKapApprovalHandler(
       return ids;
     },
     answer: async (requestId, decision) => {
+      const current = captureApproval(requestId, pending, resolved);
       await Promise.resolve();
       const blocked = await unreachableOutcome(requestId);
       if (blocked !== null) { return blocked; }
-      const held = pending.get(requestId);
-      if (held === undefined) {
-        return resolved.has(requestId)
-          ? rejected(requestId, "already_resolved", "the approval was already answered or withdrawn")
-          : rejected(requestId, "unknown_request", "no approval with this request id waits for an answer");
-      }
+      const target = current();
+      if (target.kind === "rejected") { return target; }
+      const { held } = target;
       if (held.inFlightDecision !== null) { return rejected(requestId, "error", "an approval answer is already in flight"); }
       const nativeDecision = approvalDecisionValue(decision);
       if (nativeDecision === null) { return rejected(requestId, "unsupported", "Kimi KAP exposes only approved, rejected and cancelled approval decisions"); }
@@ -195,9 +190,8 @@ export function createKapApprovalHandler(
         await postInteraction(endpoint, sessionId, held.interaction, body);
         const unreachableAfterPost = await unreachableOutcome(requestId);
         if (unreachableAfterPost !== null) { return unreachableAfterPost; }
-        if (held.cancelled) {
-          return rejected(requestId, "already_resolved", "the approval was already answered or withdrawn");
-        }
+        const afterPost = current();
+        if (afterPost.kind === "rejected") { return afterPost; }
         pending.delete(requestId);
         resolved.add(requestId);
         pendingToApp.delete(requestId);
@@ -206,7 +200,9 @@ export function createKapApprovalHandler(
       } catch (error) {
         const unreachableAfterFailure = await unreachableOutcome(requestId);
         if (unreachableAfterFailure !== null) { return unreachableAfterFailure; }
-        if (held.cancelled || !pending.has(requestId) || (error instanceof KapApiError && error.code === 40_902)) {
+        const afterFailure = current();
+        if (afterFailure.kind === "rejected") { return afterFailure; }
+        if (error instanceof KapApiError && error.code === 40_902) {
           pending.delete(requestId);
           resolved.add(requestId);
           pendingToApp.delete(requestId);

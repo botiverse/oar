@@ -141,14 +141,34 @@ test("ACP answerApproval succeeds when called synchronously from a rawEvents obs
   const kernel = createSessionKernel("acp-1");
   const approvals = createAcpApprovals(kernel);
   const probe = attachSyncAnswer(kernel, async (id) => approvals.answer(id, { kind: "allow_once" }));
-  kernel.request("toApp", { kind: "native", type: "session/request_permission", native: acpRequest }, { id: "acp-req-1" });
   const wirePromise = approvals.request("acp-req-1", acpRequest);
+  kernel.request("toApp", { kind: "native", type: "session/request_permission", native: acpRequest }, { id: "acp-req-1" });
 
   expect(await probe.outcome()).toMatchObject({ kind: "answered", requestId: "acp-req-1" });
   expect(await wirePromise).toEqual({ outcome: { outcome: "selected", optionId: "allow-once" } });
   expect(probe.seen).toEqual(["request:acp-req-1", "response:acp-req-1"]);
   expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
   expect(await approvals.answer("acp-req-1", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+});
+
+/* oxlint-disable-next-line max-statements -- Observe one request, replace it before dispatch, then answer the replacement. */
+test("Codex never sends an observer's approval to a replacement with the same ID", async () => {
+  const kernel = createSessionKernel("thread-1");
+  const approvals = createCodexApprovals(kernel);
+  const { client, replies } = stubCodexClient();
+  const receive = codexServerRequests(kernel, client, undefined, undefined, approvals);
+  const submitted: ReturnType<typeof approvals.answer>[] = [];
+  const stop = kernel.rawEvents(record => {
+    if (record.kind === "request" && record.direction === "toApp") { submitted.push(approvals.answer(record.id, { kind: "allow_once" })); }
+  });
+  receive("0", "item/commandExecution/requestApproval", { command: "echo first" });
+  stop();
+  expect(approvals.withdraw("0")).toBe(true);
+  receive("0", "item/commandExecution/requestApproval", { command: "echo replacement" });
+  expect(await submitted[0]).toMatchObject({ kind: "rejected", code: "already_resolved" });
+  expect(replies).toEqual([]);
+  expect(await approvals.answer("0", { kind: "reject" })).toMatchObject({ kind: "answered" });
+  expect(replies).toEqual([{ id: "0", reply: { result: { decision: "decline" } } }]);
 });
 
 /* oxlint-disable-next-line max-statements -- The synchronous observer regression keeps the full request/response assertions together. */
