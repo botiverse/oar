@@ -148,25 +148,30 @@ function replaceToolPart(
       break;
     }
     const requireRunning = scope === "input" && crossedSealedBoundary;
-    for (let s = message.sections.length - 1; s >= 0; s -= 1) {
+    const replay = draft.replay;
+    const groups = replay?.toolGroups(message.sections, event.callId);
+    for (let i = (groups?.length ?? message.sections.length) - 1; i >= 0; i -= 1) {
+      const group = groups?.[i];
+      const s = group?.section ?? i;
       const section = message.sections[s];
       if (section === undefined || !sameLane(section, event.sessionId, event.agentPath)) { continue; }
       const eligible = (part: ViewPart | undefined): part is ToolPart =>
         part?.kind === "tool" && part.callId === event.callId && (!requireRunning || part.result === "running") && accepts(part);
-      const replay = draft.replay;
-      const partIndex = replay?.tail === section
-        ? replay.toolPositions(event.callId).find(position => eligible(section.parts[position])) ?? -1
-        : section.parts.findIndex(eligible);
+      const partIndex = group === undefined
+        ? section.parts.findIndex(eligible)
+        : group.positions.find(position => eligible(section.parts[position])) ?? -1;
       const part = section.parts[partIndex];
       if (part?.kind !== "tool") { continue; }
-      if (replay?.tail === section) {
-        replay.tail.parts[partIndex] = next(part);
+      if (replay !== undefined && replay.owns(section)) {
+        section.parts[partIndex] = next(part);
         return true;
       }
       const parts = [...section.parts];
       parts[partIndex] = next(part);
-      const sections = [...message.sections];
-      sections[s] = { ...section, parts };
+      const sections = replay?.sectionsForWrite(message.sections) ?? [...message.sections];
+      const updated = { ...section, parts };
+      replay?.own(updated);
+      sections[s] = updated;
       messagesForWrite(draft)[m] = { ...message, sections };
       if (m === draft.openTurn) {
         draft.turn = null;

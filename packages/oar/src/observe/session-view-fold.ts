@@ -143,7 +143,7 @@ export function turnForWrite(draft: Draft): MutableTurn | null {
     if (current?.kind !== "turn") {
       return null;
     }
-    const clone: MutableTurn = { ...current, sections: [...current.sections] };
+    const clone: MutableTurn = { ...current, sections: draft.replay?.sectionsForWrite(current.sections) ?? [...current.sections] };
     messagesForWrite(draft)[draft.openTurn] = clone;
     draft.turn = clone;
   }
@@ -155,7 +155,7 @@ export function contentForWrite(draft: Draft): MutableTurn | MutableActivity | n
   if (draft.openTurn !== -1) { return turnForWrite(draft); }
   const last = draft.messages.at(-1);
   if (last?.kind !== "activity") { return null; }
-  const clone: MutableActivity = { ...last, sections: [...last.sections] };
+  const clone: MutableActivity = { ...last, sections: draft.replay?.sectionsForWrite(last.sections) ?? [...last.sections] };
   messagesForWrite(draft)[draft.messages.length - 1] = clone;
   return clone;
 }
@@ -206,7 +206,7 @@ function sectionFor(draft: Draft, sessionId: string, agentPath: readonly string[
   }
   const last = turn.sections.at(-1);
   if (last !== undefined && sameLane(last, sessionId, agentPath)) {
-    if (draft.replay?.tail === last) { return draft.replay.tail; }
+    if (draft.replay !== undefined && draft.replay.owns(last)) { return last; }
     const cloned: MutableSection = { ...last, parts: [...last.parts] };
     turn.sections[turn.sections.length - 1] = cloned;
     draft.replay?.own(cloned);

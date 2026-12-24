@@ -181,3 +181,60 @@ test("named text rewrites and a new turn cannot redirect a late result to a stal
     { sections: [{ parts: [{ callId: "new", output: "still running" }] }] },
   ]);
 });
+
+test("an indexed section can grow before a lane switch and keep multiple eligible positions", () => {
+  const records = [
+    frame(0, { kind: "turn_active" }, { kind: "tool_call_started", tool: "initial", callId: "x" }),
+    frame(1, { kind: "tool_call_progress", callId: "x", outputDelta: "first" }),
+    frame(2, { kind: "tool_call_input_delta", callId: "y", delta: "a" }),
+    { ...frame(3, { kind: "tool_call_started", tool: "child", callId: "x" }), sessionId: "child" },
+    { ...frame(4, { kind: "tool_call_started", tool: "agent", callId: "x" }), agentPath: ["agent"] },
+    frame(5, { kind: "tool_call_started", tool: "placeholder", callId: "y" }),
+    frame(6, { kind: "tool_call_started", tool: "new", callId: "x" }, { kind: "tool_call_started", tool: "duplicate", callId: "x" }),
+    { ...frame(7, { kind: "tool_call_ended", callId: "x", result: "failed" }), sessionId: "child" },
+    frame(8, { kind: "tool_call_ended", callId: "x", result: "ok" }, { kind: "tool_call_input_delta", callId: "y", delta: "b" }),
+    { ...frame(9, { kind: "tool_call_progress", callId: "x", outputDelta: "agent output" }), agentPath: ["agent"] },
+  ];
+  checkPrefixes(records);
+  expect(viewOf(records).messages).toMatchObject([{ sections: [
+    { parts: [{ tool: "initial", output: "first" }, { tool: "placeholder", input: "ab" }] },
+    { parts: [{ tool: "child", result: "failed" }] },
+    { parts: [{ tool: "agent", output: "agent output" }] },
+    { parts: [{ tool: "new", result: "ok" }, { tool: "duplicate", result: "running" }] },
+  ] }]);
+});
+
+function frozenToolCheckpoint(kind: string) {
+  const records = [
+    frame(0, ...(kind === "turn" ? [{ kind: "turn_active" } as const] : []), { kind: "tool_call_started", tool: "root", callId: "x" }),
+    { ...frame(1, { kind: "tool_call_started", tool: "worker", callId: "x" }), agentPath: ["worker"] },
+  ] as const;
+  const start = viewOf(records, "", root.sessionId);
+  const [message] = start.messages;
+  if (message?.kind !== "turn" && message?.kind !== "activity") { throw new Error("missing message"); }
+  for (const section of message.sections) { Object.freeze(section.parts); Object.freeze(section); }
+  Object.freeze(message.sections);
+  return { start, message, overlap: records[1] };
+}
+
+test.each(["turn", "activity"])("late tool updates in different lanes leave a published %s and its branches independent", kind => {
+  const { start, message, overlap } = frozenToolCheckpoint(kind);
+  function branch(text: string) {
+    const tail = [
+      overlap,
+      frame(2, { kind: "tool_call_progress", callId: "x", outputDelta: text }),
+      { ...frame(3, { kind: "tool_call_input", callId: "x", input: text }), agentPath: ["worker"] },
+      frame(4, { kind: "tool_call_progress", callId: "x", outputDelta: text }),
+      frame(5, { kind: "text_delta", text }),
+    ];
+    const result = reduceSessionView(start, tail);
+    expect(result).toStrictEqual(tail.reduce((state, record) => reduceSessionView(state, record), start));
+    return result;
+  }
+  const left = branch("a");
+  const right = branch("b");
+  expect([left, right].map(view => view.messages[0])).toMatchObject(["a", "b"].map(text => ({ kind, sections: [
+    { parts: [{ output: text + text }] }, { parts: [{ input: text }] }, { parts: [{ text }] },
+  ] })));
+  expect(start.messages[0]).toBe(message);
+});
