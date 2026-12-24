@@ -925,11 +925,13 @@ none restores the recorded one (live 2026-09-29: opened at `low`, resumed at
 through `Session.configure({ model?, effort? })` in both SDK and RPC modes.
 SDK uses `setModel(model, { persist: false })` and
 `setThinkingLevel(level, { persist: false })`, while RPC uses `set_model`,
-`set_thinking_level`, and a `get_state` readback. Pi's explicit `off` level is
+`set_thinking_level`, and `get_state` before and after writes. Pi's explicit `off` level is
 the native representation of `effort: null`. Configure is available only at
-an idle boundary. A model-only change accepts Pi's native effort clamp because
-the returned `thinkingLevel` is the value Pi will use. Combined changes verify
-the requested effort and restore the previous model when the effort is refused
+an idle boundary. A model-only change preserves the current session effort
+when the target supports it and reports Pi's native clamp otherwise. If a
+setter fails after making a change, OAR tries to restore the model and effort
+in use immediately before the call. Check `session.model()` and `session.effort()`
+for the latest confirmed state after a refusal
 ([contract](../spec/configure.md#pi-mapping),
 [SDK unit](../../tests/pi/pi-live-configure.test.ts),
 [RPC unit](../../tests/pi/pi-rpc-live-configure.test.ts)).

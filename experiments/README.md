@@ -4,7 +4,7 @@
 
 - [Claude live model and effort configuration](claude-live-configure-settings.md) verifies on Claude Code 2.1.346 and 2.1.352 (unauthenticated aliases plus local `claude-aimock`) how `set_model` and `apply_flag_settings` acknowledgements compare with `get_settings.applied` read-backs, including non-alias 1-token `/v1/messages` model validation, `xhigh` clamping, `null` clearing on Haiku 4.5, retained `flagSettings` revival, wire delivery, and zero `settings.json` writes.
 
-- [Pi live configure persistence](pi-live-configure-settings.ts) verifies on Pi 1.9.0 that embedded SDK setters (default omitted options and `persist: false`) and subprocess RPC `set_model` and `set_thinking_level` leave `settings.json` byte-identical, `setModel` re-reads configured thinking defaults unless re-applied, and explicit `persist: true` writes both model and effort defaults.
+- [Pi live configure persistence](pi-live-configure-settings.ts) verifies on Pi 1.9.0 that embedded SDK setters (default omitted options and `persist: false`) and subprocess RPC `set_model` and `set_thinking_level` leave `settings.json` byte-identical, `setModel` re-reads configured thinking defaults unless re-applied, and explicit `persist: true` writes both model and effort defaults. An injected transcript failure also verifies that OAR restores the SDK model and thinking level after a partial write.
 
 - [Codex configure and queue order](codex-configure-queue-order.md) verifies on Codex CLI 0.177.4 with aimock that a mid-turn `thread/settings/update` applies retroactively to an already accepted `thread/queue/add` follow-up.
 

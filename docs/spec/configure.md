@@ -27,7 +27,9 @@ interface SessionConfiguration {
   an active goal is held, or a native compaction or another configure is in
   progress. A change never mutates an input admitted before it; callers
   re-apply settings after the boundary they want.
-- The call records a `configure` request (its `configuration` verbatim) and a
+- The call snapshots the configuration when invoked. Reusing or changing
+  the caller's object cannot alter a pending request or its native writes.
+  The call records a `configure` request (its `configuration` verbatim) and a
   response: `accepted` or `rejected` with a typed `code` and prose `reason`.
   Reachability refusals (`runtime_exited`, `disposed`, `session_released`)
   come from the session kernel like every control.
@@ -179,17 +181,22 @@ Evidence: [Antigravity runtime page](../runtimes/antigravity.md#between-turn-liv
 
 Both Pi execution modes expose configure. The bundled SDK calls
 `AgentSession.setModel(model, { persist: false })` and
-`setThinkingLevel(level, { persist: false })`. Pi RPC sends `set_model` and
-`set_thinking_level`, then reads `get_state`. OAR resolves `provider/model`
+`setThinkingLevel(level, { persist: false })`. Pi RPC reads `get_state` before
+the first write and after each `set_model` or `set_thinking_level`. The first
+read captures changes made by extensions between turns. OAR resolves `provider/model`
 through Pi's model runtime and checks the effective model and thinking level
 after every change. `effort: null` maps to Pi's explicit `off` level, which is
 the native representation of no reasoning.
 
 Pi configure is refused while a turn, adapter-held input, compaction, or
-another configure is active. The next held input drains only after the native
-read-back. SDK setters never change global defaults, and a combined SDK change
-rolls the model back when the effort cannot be applied.
+another configure is active. A setter may fail after a partial write.
+Both modes check the resulting state and attempt to restore the previous
+model before restoring its thinking level. If restoration fails, the original
+refusal stands and the latest confirmed native values remain visible.
+Held input drains only after read-back and the configure response.
 
 Evidence: [Pi runtime page](../runtimes/pi.md#models-instructions-and-context),
 [SDK unit](../../tests/pi/pi-live-configure.test.ts), and
-[RPC unit](../../tests/pi/pi-rpc-live-configure.test.ts).
+[RPC unit](../../tests/pi/pi-rpc-live-configure.test.ts),
+[provider requests](../../sea-trial/vendor/effort.vendor.test.ts), and
+[SDK transcript failure probe](../../experiments/pi-live-configure-settings.ts).

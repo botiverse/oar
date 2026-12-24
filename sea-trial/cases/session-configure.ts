@@ -47,7 +47,10 @@ export const sessionConfigureCases: readonly TrialCase[] = [
       }
       const effort = session.effort().value;
       const configuration: SessionConfiguration = { model, ...(effort === null ? {} : { effort }) };
-      const changed = await configure(configuration);
+      const selection = { ...configuration };
+      const pending = configure(selection);
+      delete selection.model;
+      const changed = await pending;
       assert.equal(changed.response.body.kind, "accepted", `native read-back refused a no-op configure: ${JSON.stringify(changed.response.body)}`);
       assert.equal(session.model().value, model, "configure echoed a model that the runtime did not confirm");
       if (effort !== null) { assert.equal(session.effort().value, effort, "configure echoed an effort that the runtime did not confirm"); }
