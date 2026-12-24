@@ -60,8 +60,9 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-login")("Kimi native expired-toke
     try {
       const results = await Promise.all(pending);
       if (windows && renewed(f.calls)) {
-        // Unlocked, kimi's two refreshes race: one is refused, and its reader may meet that before the other is saved.
-        expect(results.some(result => result.kind === "available")).toBe(true);
+        // Unlocked, two kimi refreshes would race; OAR lets one reader's process renew the login first.
+        for (const result of results) { expect(result).toMatchObject(available); }
+        expect(f.calls.filter(call => call.path === "/api/oauth/token")).toHaveLength(1);
         expect(await f.observe()).toMatchObject({ credential: { fresh: true, refreshCurrent: true } });
       } else if (windows) {
         expect(results).toEqual(Array.from({ length: count }, () => ({ kind: "unavailable", reason: "access_token_expired" })));
@@ -86,6 +87,22 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-login")("Kimi native expired-toke
         await stopped(f.trace);
       } finally { await f.dispose(); }
     }
+  });
+  // Without its lock, two kimi processes that renew one login can leave it marked as rejected, and the user signed out.
+  test("a host's first queries, run at once without the native lock, renew the login once", { timeout: 60_000 }, async () => {
+    const f = await kimiExpiredUsageFixture("success");
+    try {
+      const env = { ...f.env, KIMI_DISABLE_OAUTH_LOCK: "1" };
+      const [status, models, skills, usage] = await Promise.all([
+        kimiRuntime.authStatus(installation, { env, timeoutMs: 30_000 }), kimiRuntime.listModels(installation, { env, cwd: f.dir }),
+        kimiRuntime.skills(installation, { env, cwd: f.dir, timeoutMs: 30_000 }), kimiRuntime.accountUsage(installation, { env, timeoutMs: 30_000 }),
+      ]);
+      await stopped(f.trace);
+      const refreshed = renewed(f.calls);
+      expect([status.kind, models.kind, skills.kind, usage.kind]).toEqual(["logged_in", "ok", "ok", refreshed ? "available" : "unavailable"]);
+      expect(f.calls.filter(call => call.path === "/api/oauth/token").map(call => call.status)).toEqual(refreshed ? [200] : []);
+      expect(await f.observe()).toMatchObject({ credential: { revoked: false, refreshCurrent: true } });
+    } finally { await stopped(f.trace); await f.dispose(); }
   });
   // From 2.10.0 every kimi process also asks /client_configs, renewing a due login for it (refresh-settle.ts).
   test("skill discovery loads no model catalog and leaves the login usable for a later usage read", { timeout: 60_000 }, async () => {

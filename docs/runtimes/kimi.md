@@ -931,10 +931,20 @@ sign in. An expired token with no refresh token requires reauthentication.
 A fresh or unknown-expiry token uses the existing direct `/usages` and `/me`
 path, without a refresh. From 2.10.0 `kimi provider list` itself renews a due
 login before OAR reads the file, also without the lock, so an expired login is
-then readable on Windows too. Two such reads at once race in Kimi: one refresh
-is refused, and its reader can answer `reauth_required/credentials_rejected`
-although the other saved a valid login. A malformed HTTP header is rejected without quoting
+then readable on Windows too. A malformed HTTP header is rejected without quoting
 it. Unknown expiry is not evidence of expiry.
+
+Without the lock, two Kimi processes that start while a login is due send the
+same refresh token. The login host refuses the second; Kimi (2.10.2, 2.11.0)
+waits 100 ms, re-reads the file and, if the first has not saved its login by
+then, marks the login as rejected, sometimes over the saved one, which signs the
+user out. Kimi also saves with a single rename, which Windows refuses while
+another process has the login file open; the old login is retired by then. So
+while a login is due and Kimi takes no lock, OAR's account usage, authentication,
+model and skill queries in one host process let one of them start Kimi first,
+and do not open the login file until that process has exited. Then, or after the
+kill grace period, the others start together. Sessions, other hosts and the
+user's own `kimi` are not covered.
 
 An absent credential is `reauth_required/credentials_missing`. A native
 persisted revocation marker, or a usage endpoint's explicit 401/403, is
