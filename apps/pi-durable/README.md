@@ -4,7 +4,7 @@ A small OAR host that runs the real Pi Durable Harness inside a browser.
 It uses `MemoryStorage`, the native Anthropic fetch provider, and OAR's
 portable browser core and the separate `@botiverse/oar/pi-durable` entry.
 `reduceSessionView` folds each record once and supplies the rendered
-`SessionView`; closing the session cancels the subscription.
+`SessionView`. Closing the session cancels the subscription and pending paint.
 There is no tool registry, filesystem access or server-side agent.
 
 From the repository root, with Node.js 24+ and pnpm installed:
@@ -29,7 +29,11 @@ cleanup matters because an OAR Durable controller's `dispose()` alone only
 stops observing; it does not stop shared execution.
 
 `app.ts` owns the Harness and the same Models instance given to
-`createPiDurableRuntime`, and subscribes to `rawEvents()` and folds them with `reduceSessionView`.
+`createPiDurableRuntime`. `transcript.ts` subscribes to `rawEvents()` and
+groups frames containing only text or reasoning until the next animation
+frame. It flushes at 32 records even if background paints are suspended.
+Any other record flushes immediately with the earlier frames in order,
+including turn boundaries and control responses.
 `render.ts` renders each supplied view with `textContent`.
 `host.ts` bundles the portable entry and
 serves static assets on loopback. The source import keeps this repository

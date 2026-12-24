@@ -103,10 +103,10 @@ export function reduceConversation(previous: ConversationState, record: RawEvent
   return stateOf(draft, applyRecord(draft, record, streamId));
 }
 
-/** Private to a synchronous whole-log fold. Only its final state can escape
- * because every step shares the same five maps. Always start empty. */
-export function createConversationReplay(): (record: RawEvent, streamId: string) => ConversationState {
-  const draft = draftOf(initialConversation());
+/** Copy each changed map once from the published checkpoint. Only the final
+ * state can escape because subsequent steps share the same private draft. */
+export function createConversationReplay(previous: ConversationState): (record: RawEvent, streamId: string) => ConversationState {
+  const draft = draftOf(previous);
   return (record, streamId) => stateOf(draft, replayRecord(draft, record, streamId));
 }
 
@@ -285,5 +285,7 @@ export function conversationOf(records: readonly RawEvent[]): ConversationState 
   return stateOf(draft, updates);
 }
 export function observeConversation(session: Session, observer: (state: ConversationState) => void, cursor?: Cursor): Unsubscribe {
-  return observeState(session, cursor, initialConversation(), reduceConversation, observer);
+  const initial = initialConversation();
+  const replay = createConversationReplay(initial);
+  return observeState(session, cursor, initial, reduceConversation, observer, (_state, record) => replay(record, ""));
 }

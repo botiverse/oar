@@ -649,6 +649,13 @@ session.rawEvents(record => {
 await session.prompt("Hello", { inputId: crypto.randomUUID() });
 ```
 
+For one render per batch, call `reduceSessionView(view, records, session.id)`
+with an ordered array of records from one stream. The result is the final
+checkpoint, with only the last record's `conversation.updates`. An empty
+array returns the same view. Keep the single-record call when every update
+matters. The [browser demo](https://github.com/botiverse/oar/blob/main/apps/pi-durable/transcript.ts)
+buffers text and reasoning only, flushing controls immediately.
+
 The host owns its Pi Durable 1.9.0 Harness, providers, credentials, extensions
 and storage. `resume: session.id` attaches to that storage's conversation and
 resumes unfinished work. Queue and input-id deduplication are native and

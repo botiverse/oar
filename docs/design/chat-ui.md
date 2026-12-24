@@ -38,13 +38,31 @@ framework:
   `context`, `usage`, `usageByAgent`, `pendingRequests`, `exited`, and the
   underlying `conversation` fold.
 - `initialSessionView(session.id)` creates the initial view with the known root. Pass the root when replaying cross-session slices; without it the initial root is provisional.
-  `reduceSessionView(view, record, streamId?)` folds each raw record, including
-  when replaying a saved log.
+  `reduceSessionView(view, record, streamId?)` folds one raw record. Pass an
+  ordered array from the same stream as the second argument when the host
+  only needs the next checkpoint.
 
 The framework binding (a React hook, an assistant-ui runtime) is the
 application's, and is small: rowrow folds its timeline with
 `reduceSessionView` and renders from the view. Everything above the binding
 stays pure, replayable from a recorded log, and testable without a DOM.
+
+## Publishing a checkpoint
+
+`reduceSessionView(view, records, streamId)` has the same result as folding
+the records one at a time in array order. It keeps the starting view intact
+and can reuse its private copies until the batch returns. An empty batch
+returns the original view. An overlapping sequence number still counts as
+a duplicate, including at the end of a batch where it clears
+`conversation.updates`. That field always describes the last record only.
+Fold individually when consuming each record's updates.
+
+Keep the whole view between batches. Change the stream ID at resume, and
+start a new batch there. A batch uses the checkpoint's root and any later
+root corrections. It does no lookahead or sorting. The host controls when
+to flush. The [Pi Durable demo](../../apps/pi-durable/transcript.ts) groups
+text and reasoning until the next paint, bounds the number of queued records
+and flushes controls immediately. Session subscriptions remain synchronous.
 
 ## Mapping: events to the view
 

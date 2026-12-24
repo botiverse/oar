@@ -18,7 +18,7 @@ import { messagesForWrite, removeEmptyTurn, removeMessage, sealTurn, type Draft 
  */
 export function upsertInput(draft: Draft, input: ConversationInput, awaitEcho: boolean): void {
   const id = `in:${input.id}`;
-  const positions = draft.replay?.inputPositions;
+  const positions = draft.replay?.inputPositions(draft.messages);
   const index = positions === undefined ? draft.messages.findIndex((message) => message.id === id) : positions.get(id) ?? -1;
   if (input.state === "withdrawn") {
     withdrawInput(draft, input, index);
@@ -131,7 +131,7 @@ function detachHandledTurn(draft: Draft, requestId: string, streamId: string): v
 
 /** Split a provisional prompt only when native activity actually belongs to another turn. */
 export function deferWaitingInputs(draft: Draft, event: Event, conversation: ConversationState): void {
-  if (event.kind !== "turn_active" || event.sessionId !== draft.rootSessionId || event.agentPath.length > 0 || draft.replay?.queued.size === 0) { return; }
+  if (event.kind !== "turn_active" || event.sessionId !== draft.rootSessionId || event.agentPath.length > 0 || draft.replay?.hasQueued(conversation) === false) { return; }
   for (const input of conversation.inputs.values()) {
     const request = input.attempts.at(-1)?.request;
     if (input.turn?.state !== "queued" || input.inputId === event.inputId
