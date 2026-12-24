@@ -76,7 +76,13 @@ export function seededDispatchFloor(seeded: SeededInputWait | undefined, afterSe
     && attempt.request.seq > afterSeq
     && attempt.request.body.carries?.some(id => id === seedInput.inputId || seedInput.attempts.some(prior => prior.request.id === id)) === true,
   );
-  return acceptedCarry === undefined ? afterSeq : Math.max(afterSeq, acceptedCarry.response?.seq ?? acceptedCarry.request.seq);
+  let floor = acceptedCarry === undefined ? afterSeq : Math.max(afterSeq, acceptedCarry.response?.seq ?? acceptedCarry.request.seq);
+  if (seedInput.turn?.state === "active" && seedInput.turn.seq > floor) {
+    // Allow text_delta or turn_ended in the same frame as turn_active
+    // (createTurnEndReader checks record.seq > turnAfterSeq).
+    floor = Math.max(floor, seedInput.turn.seq - 1);
+  }
+  return floor;
 }
 
 /** Per-attempt admission and adapter delivery facts, shared by retained/live waits. */
