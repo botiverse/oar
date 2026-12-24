@@ -171,6 +171,10 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       for (const admission of admissions.values()) { admission.abort = false; }
       if (nativeOwner !== null) { admissions.delete(nativeOwner.request.id); }
       abortStarted = aborted;
+    } else if (event.type === "compaction_start" && event.reason !== "manual" && !nativeActive) {
+      const aborted = [...admissions.values()].some(admission => admission.abort);
+      for (const admission of admissions.values()) { admission.abort = false; }
+      abortStarted = aborted;
     }
     const extra = event.type === "agent_settled" ? { context: contextOf() } : { overflow: overflowOf(event) };
     const { state: nextProjection, commands } = foldPiEvent(projection, event, extra);
