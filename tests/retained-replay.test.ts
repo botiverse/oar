@@ -53,6 +53,47 @@ test("reconnect can detect a gap after a pinned exit and fill it from the host l
   expect(reduceSessionView(checkpoint, restored)).toEqual(viewOf(archive, "", session.id));
 });
 
+test("overlapping reconnects restore elided tool payloads and missing controls without reissuing them", async () => {
+  const { kernel, session, log, frame } = fixture(4);
+  let decisions = 0;
+  await kernel.control({ kind: "prompt", input: "start", inputId }, () => {
+    decisions += 1;
+    return { kind: "accepted" };
+  });
+  frame(active, { kind: "tool_call_started", callId: "same", tool: "root", input: "root args" });
+  const start = viewOf(log, session.id, session.id);
+  const child = { agentPath: ["worker"] };
+  kernel.frame({ type: "start", native: {}, events: [{ kind: "tool_call_started", callId: "same", tool: "child", input: "args" }] }, child);
+  frame({ kind: "tool_call_progress", callId: "same", outputDelta: "partial" });
+  const received: RawEvent[] = [];
+  const stop = session.rawEvents(record => { received.push(record); }, { sessionId: session.id, afterSeq: 1 });
+  kernel.frame({ type: "end", native: {}, events: [{ kind: "tool_call_ended", callId: "same", result: "failed" }] }, child);
+  stop();
+  expect(received.map(record => record.seq)).toEqual([2, 3, 4, 5]);
+  expect(received[1]).toMatchObject({ body: { elided: true } });
+  const restored = received.map(record => record.kind === "frame" && record.body.elided === true ? log[record.seq] ?? record : record);
+  const mid = reduceSessionView(start, restored, session.id);
+  expect(mid).toStrictEqual(viewOf(log, session.id, session.id));
+  await kernel.control({ kind: "queue", input: "held", inputId: "q" }, () => {
+    decisions += 1;
+    return { kind: "accepted", queued: "adapter" };
+  });
+  await kernel.control({ kind: "withdraw", inputId: "q" }, () => {
+    decisions += 1;
+    return { kind: "accepted" };
+  });
+  frame({ kind: "tool_call_ended", callId: "same", result: "ok" }, ownEnd);
+  const tail: RawEvent[] = [];
+  session.rawEvents(record => { tail.push(record); }, { sessionId: session.id, afterSeq: 5 })();
+  expect(tail.map(record => record.seq)).toEqual([7, 8, 9, 10]);
+  const end = reduceSessionView(mid, [...log.slice(6, 7), ...tail], session.id);
+  expect(end).toStrictEqual(viewOf(log, session.id, session.id));
+  expect(end.conversation.inputs.size).toBe(2);
+  expect(decisions).toBe(3);
+  expect(log.filter(record => record.kind === "request")).toHaveLength(3);
+  expect(received).toHaveLength(4);
+});
+
 test.each(["before", "between", "after"])("reconnect %s the intervening end and matching start with an evicted input_queued", async position => {
   const { kernel, session, log, frame } = fixture();
   const request = await session.prompt("own", { inputId });

@@ -43,7 +43,7 @@ The heap estimate is the change in V8 `heapUsed` across forced collections with 
 
 - Whole-log folds keep one private set of conversation maps. Only the final state escapes. Incremental reductions still copy changed maps to protect published checkpoints.
 - Input positions are indexed during replay. Removing a message repairs the shifted suffix. With no queued inputs, a native start can skip scanning the conversation. When a queue is present, the fold still visits inputs in conversation order.
-- The latest writable section tracks tool positions by call ID. The fold still checks lane, turn boundaries and eligibility, including the order of repeated IDs. A replaced section or a late update to another section uses the ordinary lookup.
+- A private batch tracks tool positions across the sections of one turn or activity at a time. Lookup checks the newest matching section first and parts in insertion order within that section. The fold still checks session, agent path, turn boundaries and eligibility. The index is discarded when the batch ends.
 - Live text still copies the top-level message array for each published transcript write. This experiment establishes no consistent speedup for that path.
 
 [Replay tests](../../tests/session-view-replay.test.ts) compare full prefixes with incremental reductions. The tests intentionally avoid host-dependent timing thresholds.
@@ -83,3 +83,86 @@ once on the first write in each batch. The 10,000-message batch times
 ranged from 38.55 to 59.96 ms. A host that holds only the newest view
 already releases older arrays and should not expect the retain-all heap
 delta. The single-record reducer continues to publish independent views.
+
+## Interleaved tools and reconnects
+
+Run each command in its own Node 24 process at the repository root.
+
+```sh
+node --expose-gc --import tsx experiments/session-view-replay/interleaved.ts
+node --expose-gc --import tsx experiments/session-view-replay/reconnect.ts compare 6400
+node --expose-gc --import tsx experiments/session-view-replay/reconnect.ts heap 12800
+```
+
+### One long turn
+
+[interleaved.ts](interleaved.ts) cycles between the root, an agent, a
+child session and a nested agent. Each round deliberately reuses a call ID
+across all four lanes. Each round records four starts, four progress
+updates and then four completions.
+The timer covers `viewOf` alone. The script then checks the section order,
+call IDs, results and lane-specific end timestamps. Pass round counts on
+the command line to select sizes.
+
+On `df743860`, each lane switch copied the growing section array, and a
+new tool start could search every previous section for a placeholder.
+During private replay, the fold now reuses the writable array and indexes
+new parts by call ID and section. A single-record update still protects
+the previous view. Late updates crossing segment boundaries and repeated
+IDs still require eligibility checks.
+
+Copy the script to the same relative path at `df743860` to reproduce
+the baseline. One sequential run per revision, Windows and Node 24.19.0.
+These are synthetic, machine-dependent measurements. CI checks
+correctness independently of timing.
+
+| Records | Calls | Baseline ms | Updated ms |
+| ---: | ---: | ---: | ---: |
+| 6,002 | 2,000 | 857.38 | 91.65 |
+| 12,002 | 4,000 | 4,190.29 | 207.19 |
+| 24,002 | 8,000 | 12,696.91 | 255.88 |
+| 48,002 | 16,000 | 43,138.91 | 375.03 |
+| 100,802 | 33,600 | 211,498.71 | 753.14 |
+
+Across the full series including fixture construction and verification,
+peak process RSS was 465.70 MiB on the baseline and 268.18 MiB after the
+change. The 100-round warmup is omitted from the table.
+For comparison, the single-lane `tools` case in `measure.ts 5000 3`
+took a median 282.03 ms before and 238.88 ms after. The large improvement
+above is specific to many interleaved sections in the same turn.
+
+### Reconnecting host
+
+[reconnect.ts](reconnect.ts) uses a real session kernel with synthetic
+controls, a 128-record window and a 4,096-byte payload budget. The optional
+turn count is a positive multiple of 64. In `compare` mode a separate
+observer archives complete voyage record lines. A reader alternates live
+delivery with short and long disconnects, requests an overlapping record
+and fills missing or elided records from that archive before advancing the
+checkpoint. A pinned exit precedes a final gap.
+
+The 6,400-turn run compared the entire recovered view with a fresh offline
+reduction of 104,132 records. It made 802 subscriptions, filled
+401 gaps (12,803 records), replaced 36,387 elided frames and checked
+that all 7,200 prompt, queue and withdrawal decisions ran once each.
+The host archive and full transcript grow with history. The kernel's
+retention options only limit its own log.
+
+### Collection after eviction
+
+In `heap` mode there is no archive. Every 16 turns the script drops a
+temporary transcript projected from the retained window. Each quarter
+it yields to the event loop, forces two collections and samples V8 heap
+usage with the kernel still reachable. Weak references probe sampled live
+frames and the discarded transcript arrays. These are diagnostics because
+collection timing varies. The run sampled 4,844 frames in total, including
+frames still inside the retained window at sampling time. Node's `maxRSS`
+includes the whole process and reports a high-water mark, including
+temporary allocations.
+
+| Records | Heap after GC (MiB) | Peak RSS (MiB) | Sampled evicted frames still reachable | Transcripts still reachable |
+| ---: | ---: | ---: | ---: | ---: |
+| 52,000 | 11.03 | 128.70 | 0 | 0 / 200 |
+| 104,000 | 11.21 | 204.25 | 0 | 0 / 200 |
+| 156,000 | 10.10 | 228.96 | 0 | 0 / 200 |
+| 208,000 | 9.82 | 228.96 | 0 | 0 / 200 |

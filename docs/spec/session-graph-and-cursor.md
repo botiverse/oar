@@ -138,6 +138,14 @@ frames replayed past `retainedBytes` arrive marked `elided`. Check every
 from the host's archive before folding 4 into a checkpoint. If the archive
 is incomplete, the host cannot reconstruct a complete view from that tail.
 
+An unbroken sequence can still contain a frame marked `elided`. If the
+view needs the original tool input or output, substitute the archived
+record at that `seq` **before** advancing the checkpoint. A later copy at the
+same `seq` is an overlap and the reducer will skip it. Pass recovered records
+to `reduceSessionView` in stream order. A recorded request is evidence of a
+control already issued. Replaying it must never invoke the control again.
+See the [reconnect experiment](../../experiments/session-view-replay/reconnect.ts).
+
 After the process dies, the replay source is the host's own persisted log of
 those records, never the runtime's history: native storage is not isomorphic
 to the wire and cannot reproduce it, so a rebuild from it is not implemented

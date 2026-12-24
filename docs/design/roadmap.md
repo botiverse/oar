@@ -126,6 +126,15 @@ Add bounded replay and projection helpers only for measured needs. Prefer
 incremental folds and cursors to rescanning unbounded logs; keep the voyage
 format versioned and forward compatible.
 
+**Shipped and verified.** The kernel maintains projections across record
+eviction. Hosts can fold ordered batches into a published session view and
+resume from its stream cursor. The [long session experiments](../../experiments/session-view-replay/README.md)
+cover interleaved agent tools, bounded retention and reconnects with a host
+archive. [Reconnect tests](../../tests/retained-replay.test.ts) check that
+overlapping replay and restored gaps produce the offline view without
+reissuing controls. A complete reconstruction still requires the host to
+preserve the records and payloads it needs beyond the in-memory window.
+
 **Acceptance:** live reconnect and offline replay produce equivalent
 projections without duplicate controls.
 
