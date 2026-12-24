@@ -1,4 +1,4 @@
-import { withQueryDeadline } from "../../shared/executable/query.js";
+import { stopAfter, withQueryDeadline } from "../../shared/executable/query.js";
 import type { SessionOptions } from "../../contracts/session-options.js";
 import { randomUUID } from "node:crypto";
 import type { ModelEntry, ModelLister } from "../../contracts/list-models.js";
@@ -7,6 +7,7 @@ import { spawnLineProcess } from "../../shared/executable/index.js";
 import { asRecord, asRecordList, parseJson, type JsonRecord } from "../../shared/json.js";
 import { listingCwd } from "../../shared/listing-cwd.js";
 import { claudeEnv } from "./environment.js";
+import { claudeRefreshSettled } from "./refresh-settle.js";
 
 type ReadOutcome =
   | { readonly kind: "ok"; readonly payload: unknown }
@@ -75,7 +76,8 @@ function controlError(inner: JsonRecord): string {
  */
 async function readListModels(command: string, cwd: string, timeoutMs: number, env: SessionOptions["env"]): Promise<ReadOutcome> {
   const result = await withQueryDeadline<ReadOutcome>("Claude model listing", timeoutMs, async (_signal, own) => {
-    const child = own(spawnLineProcess(command, [
+    const childEnv = claudeEnv(env);
+    const child = spawnLineProcess(command, [
       "-p",
       "--input-format", "stream-json",
       "--output-format", "stream-json",
@@ -83,7 +85,8 @@ async function readListModels(command: string, cwd: string, timeoutMs: number, e
       "--settings", "{\"disableAllHooks\":true}",
       "--strict-mcp-config",
       "--mcp-config", "{\"mcpServers\":{}}",
-    ], { cwd, env: claudeEnv(env), killTree: true, shutdown: "stdin" }));
+    ], { cwd, env: childEnv, killTree: true, shutdown: "stdin" });
+    own(stopAfter(child, async () => { await claudeRefreshSettled(childEnv, cwd); }));
     const requestId = `oar-list-models-${randomUUID()}`;
     const { promise: answered, resolve } = Promise.withResolvers<JsonRecord | null>();
     child.onLine((line) => {

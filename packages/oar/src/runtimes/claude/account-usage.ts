@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- Account usage composes control queries, shared deadline/time/ratio helpers, last-account reads and the refresh-settle wait. */
 import { withQueryDeadline } from "../../shared/executable/query.js";
 import type { AccountUsageReader, AccountUsageReadOptions, AccountUsageSnapshot, AccountUsageWindow, AccountUsageWindowScope } from "../../contracts/account-usage.js";
 import { runExecutable, spawnLineProcess } from "../../shared/executable/index.js";
@@ -8,6 +9,7 @@ import { asNumber, asRecord, asRecordList, parseJson, type JsonRecord } from "..
 import { usedRatioFromPercent } from "../../shared/usage-ratio.js";
 import { claudePlanDisplayName, rememberedClaudeAccount } from "./last-account.js";
 import { claudeEnv } from "./environment.js";
+import { claudeRefreshSettled } from "./refresh-settle.js";
 
 const HOUR_MS = 3_600_000;
 const WEEK_MS = 7 * 24 * HOUR_MS;
@@ -188,7 +190,7 @@ export const claudeAccountUsage: AccountUsageReader = async (installation, optio
       ended = true;
       pending?.resolve(null);
     });
-    const stop = (): void => { pending?.resolve(null); child.kill(); };
+    const stop = (): void => { pending?.resolve(null); };
     signal.addEventListener("abort", stop, { once: true });
     const query = async (request: JsonRecord): Promise<JsonRecord> => {
       if (ended || signal.aborted) {
@@ -231,6 +233,7 @@ export const claudeAccountUsage: AccountUsageReader = async (installation, optio
       return planDisplayName === undefined ? snapshot : { ...snapshot, plan: planDisplayName };
     } finally {
       signal.removeEventListener("abort", stop);
+      await claudeRefreshSettled(env);
       child.kill();
       await child.exited;
     }

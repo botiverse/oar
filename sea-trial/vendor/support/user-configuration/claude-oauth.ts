@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import type { Socket } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 
 export const REFRESH = "oar-config-probe-refresh-not-a-secret";
 export const TOKEN = "oar-config-probe-rotated-access-not-a-secret";
@@ -18,7 +19,7 @@ interface MockOAuth {
   close(): Promise<void>;
 }
 
-export async function mockRefresh(key: Buffer, cert: Buffer, mode: "accepted" | "rejected" = "accepted"): Promise<MockOAuth> {
+export async function mockRefresh(key: Buffer, cert: Buffer, mode: "accepted" | "rejected" = "accepted", refreshDelayMs = 0): Promise<MockOAuth> {
   const seen: Observations = { exchanges: 0, profiles: 0, verified: false, routes: [] };
   const sockets = new Set<Socket>();
   const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -30,8 +31,10 @@ export async function mockRefresh(key: Buffer, cert: Buffer, mode: "accepted" | 
     }
     let result: unknown = undefined;
     let status = 200;
+    let answerDelayMs = 0;
     if (url.pathname === "/v1/oauth/token" && request.method === "POST") {
       seen.exchanges += 1;
+      answerDelayMs = refreshDelayMs;
       const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       assert.ok(typeof body === "object" && body !== null);
       assert.ok("grant_type" in body && body.grant_type === "refresh_token");
@@ -60,6 +63,7 @@ export async function mockRefresh(key: Buffer, cert: Buffer, mode: "accepted" | 
       status = 404;
       result = { error: "the local probe does not serve this route" };
     }
+    if (answerDelayMs > 0) { await delay(answerDelayMs); }
     response.writeHead(status, { "content-type": "application/json" });
     response.end(JSON.stringify(result));
   };

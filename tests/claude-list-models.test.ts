@@ -101,6 +101,6 @@ test("claude lister fails when the process exits before answering", async () => 
 test("claude lister kills the process on timeout", async () => {
   const fake = fakeLineProcess();
   spawnLineProcess.mockReturnValue(fake);
-  await expect(claudeListModels(installation, { timeoutMs: 20 })).rejects.toThrow(/timed out/u);
-  expect(fake.killed()).toBe(true);
+  await expect(claudeListModels(installation, { timeoutMs: 20, env: { HOME: path.join("no-home") } })).rejects.toThrow(/timed out/u);
+  await vi.waitFor(() => { expect(fake.killed()).toBe(true); });
 });
