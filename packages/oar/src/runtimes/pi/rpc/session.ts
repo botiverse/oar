@@ -34,10 +34,16 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
   const admissions = new Map<string, Admission>();
   const commands = new Map<string, { readonly request: RequestRecord; readonly queued: boolean }>();
   let nativeActive = false;
+  let preRunActive = false;
   let nextOwner: Admission | null = null;
   let dispatching = false;
   let configuring = false;
-  const busy = (): boolean => nativeActive || admissions.size > 0;
+  const busy = (): boolean => nativeActive || preRunActive || admissions.size > 0;
+  const takePendingAborts = (owner?: Admission | null): boolean => {
+    const aborted = owner?.abort === true || [...admissions.values()].some(admission => admission.abort);
+    for (const admission of admissions.values()) { admission.abort = false; }
+    return aborted;
+  };
   let pump = Promise.resolve();
   let exitSettled: Promise<void> = Promise.resolve();
   const compaction = piManualCompaction(kernel, () => busy() || configuring || dispatching || held.length > 0, async () => {
@@ -78,6 +84,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     } catch (error) {
       admissions.delete(request.id);
       if (issued.id !== undefined) { commands.delete(issued.id); }
+      if (admissions.size === 0 && !nativeActive) { preRunActive = false; }
       if (!busy()) { fallback.clear(); }
       await exitSettled;
       const decision: ResponseBody = kernel.unreachable() ?? { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
@@ -112,6 +119,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
         const data = typeof message.data === "object" && message.data !== null && "disposition" in message.data ? message.data.disposition : undefined;
         if (message.success === false || data === "handled") {
           admissions.delete(command.request.id);
+          if (admissions.size === 0 && !nativeActive) { preRunActive = false; }
           if (!busy()) { fallback.clear(); }
           if (data === "handled") { events.push(handledInput(command.request)); }
           if (message.success === false && command.queued) {
@@ -137,13 +145,18 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     // Both the bundled SDK and its own RPC encoder carry AgentSessionEvent.
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- AgentSessionEvent is the pinned bundled RPC encoder's native payload.
     const event = message as unknown as AgentSessionEvent;
+    let abortPreRun = false;
+    if (event.type === "compaction_start" && event.reason !== "manual" && !nativeActive) {
+      preRunActive = true;
+      abortPreRun = takePendingAborts();
+    }
     if (event.type === "agent_start") {
       nativeActive = true;
+      preRunActive = false;
       projection = piPrompted(projection);
       const owner = nextOwner;
       nextOwner = null;
-      const aborted = owner?.abort === true || [...admissions.values()].some(admission => admission.abort);
-      for (const admission of admissions.values()) { admission.abort = false; }
+      const aborted = takePendingAborts(owner);
       if (owner !== null) { admissions.delete(owner.request.id); }
       if (aborted) { void abort(fallback.arm()); }
     }
@@ -167,10 +180,12 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       kernel.frame(unstarted === null ? command.body : { ...command.body,
         events: [refusedInput(unstarted.request, "Pi settled before agent_start"), ...command.body.events] });
     }
+    if (abortPreRun) { void abort(fallback.arm()); }
     if (event.type === "agent_settled") {
       // Abort can rearm this while stats are awaited or observers run.
       fallback.clear();
       if (nextOwner !== null) { admissions.delete(nextOwner.request.id); nextOwner = null; }
+      preRunActive = false;
       nativeActive = false;
       drain();
     }
@@ -188,6 +203,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
   for (const message of buffered) { receive(message); }
   rpc.child.onExit((code, reason) => {
     fallback.clear();
+    preRunActive = false;
     nativeActive = false;
     admissions.clear();
     commands.clear();
@@ -281,7 +297,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     abort: async () => kernel.control({ kind: "abort" }, () => {
       if (compaction.busy() && !compaction.admitted()) { return { kind: "rejected", code: "busy", reason: "Pi has not yet started the compaction that abort would cancel" }; }
       if (!busy() && !compaction.busy()) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
-      if (nativeActive || compaction.busy()) { void abort(fallback.arm()); } else { for (const admission of admissions.values()) { admission.abort = true; } }
+      if (nativeActive || preRunActive || compaction.busy()) { void abort(fallback.arm()); } else { for (const admission of admissions.values()) { admission.abort = true; } }
       return { kind: "accepted" };
     }),
     rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),

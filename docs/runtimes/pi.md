@@ -644,6 +644,10 @@ and cleans up the child, followed by the actual `exited` response. This is
 not a correlated native refusal, and the session cannot continue after exit.
 Native 1.5.2 source still has this ordering; it was inspected, not exercised
 in this probe. See the [reproduction and selected evidence](../../experiments/pi-bootstrap-admission/README.md).
+In RPC mode, `prompt` suspends its 30-second command reply deadline while
+pre-run auto-compaction (`compaction_start`..`compaction_end`) is active,
+bounded by a 600-second compaction budget; `abort()` propagates to Pi during
+that pre-run compaction window as well.
 
 Custom-message start/end frames alone are not run evidence: Pi also emits
 them for idle extension notices and when failed preparation flushes held
