@@ -34,7 +34,7 @@ test("force escalation still stops the owned root when the revalidation read fai
   const stopRoot = vi.fn<() => void>();
   await cleanup.force(stopRoot); await cleanup.finish();
   expect(stopRoot).toHaveBeenCalledOnce();
-  expect(read).toHaveBeenCalledTimes(process.platform === "win32" ? 2 : 3);
+  expect(read).toHaveBeenCalledTimes(2);
   expect(kill).not.toHaveBeenCalled();
   expect(cleanup.diagnostics().status).toBe("unverified");
 });

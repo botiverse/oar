@@ -516,20 +516,19 @@ Further rules:
   Whole-process disposal capture completes before its first native
   cancellation, EOF or signal; the per-turn user abort budget is separate
   as described above.
-  Each `ps` or Windows process query has a five-second limit. On Windows, before-EOF
-  capture has one five-second total waiting budget including the current
-  batch's queue and any retry. A timeout is not retried; another failure can
-  retry once using only the remaining time while the root is alive. Timer
-  delivery depends on the host event loop; this is not a five-second bound on complete disposal. Windows
-  post-exit revalidation and force revalidation each also have a five-second
-  total budget including queueing. Expiry reports unverified cleanup and
-  discards late identity evidence; force still stops the owned root.
-  The ordinary Windows sequence is capture (at most five seconds), native
-  stop and exit, then revalidation (at most five seconds if needed). Force
-  escalation adds the existing grace and at most five seconds of force
-  revalidation. Neither taskkill nor native exit has a hard deadline, so
-  there is no promised worst-case duration for complete disposal. Other
-  platforms retain up to two capture reads and per-query limits.
+  Each `ps` or Windows process query has a five-second limit. Before-EOF
+  capture has one five-second total waiting budget including queueing behind
+  another caller's query and any retry. A timeout is not retried; another
+  failure can retry once using only the remaining time while the root is
+  alive. Timer delivery depends on the host event loop; this is not a
+  five-second bound on complete disposal. Post-exit revalidation and force
+  revalidation each also have a five-second total budget including queueing.
+  Expiry reports unverified cleanup and discards late identity evidence; force
+  still stops the owned root. The ordinary sequence is capture (at most five
+  seconds), native stop and exit, then revalidation (at most five seconds if
+  needed). Force escalation adds the existing grace and at most five seconds
+  of force revalidation. Neither taskkill nor native exit has a hard deadline,
+  so there is no promised worst-case duration for complete disposal.
   After the first actual Windows `spawnLineProcess` spawn with `killTree`, OAR starts
   one background preparation using the same serial [Windows process reader](../../packages/oar/src/shared/executable/windows-process-table.ts). It has a
   five-second total caller budget, never delays `spawned`, and is not retried.
