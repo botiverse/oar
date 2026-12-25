@@ -35,7 +35,7 @@ export function sanitizeAntigravityLog(text: string, homes: readonly string[], s
 }
 
 /** Drop incomplete lines and cropped native entries whose credential key could be outside the tail. */
-async function readBounded(file: string, native: boolean): Promise<{ text: string; bytes: number; truncated: boolean }> {
+export async function readBoundedAntigravityFile(file: string, native = false): Promise<{ text: string; bytes: number; truncated: boolean }> {
   const handle = await open(file, "r");
   try {
     const { size } = await handle.stat();
@@ -54,6 +54,55 @@ async function readBounded(file: string, native: boolean): Promise<{ text: strin
     text = text.slice(0, text.lastIndexOf("\n") + 1);
     return { text, bytes: size, truncated: size > length || Buffer.byteLength(text) !== bytesRead };
   } finally { await handle.close(); }
+}
+
+export type AntigravityLogKind = "front" | "worker" | "native" | "crash";
+
+export interface AntigravityNativeLog {
+  readonly label: string;
+  readonly kind: AntigravityLogKind;
+  readonly sourceBytes?: number;
+  readonly truncated?: boolean;
+  readonly text?: string;
+  readonly error?: "unavailable";
+}
+
+/**
+ * Bounded native CLI logs (the newest four in the log directory) plus up to four
+ * additional crash-log paths, all sanitized before returning. A missing log
+ * directory is reported rather than thrown, so failure evidence never replaces
+ * the assertion that found it.
+ */
+export async function readAntigravityNativeLogs(geminiHome: string, sanitize: (text: string) => string, extraFiles: readonly string[] = []): Promise<{
+  readonly readable: boolean;
+  readonly omitted: number;
+  readonly files: readonly AntigravityNativeLog[];
+}> {
+  const logDir = path.join(geminiHome, "antigravity-cli", "log");
+  const native = await readdir(logDir, { withFileTypes: true }).catch(() => null);
+  const names = native?.filter(entry => entry.isFile() && entry.name.endsWith(".log"))
+    .map(entry => entry.name).toSorted().toReversed() ?? [];
+  const sources: { readonly source: string; readonly label: string; readonly kind: AntigravityLogKind }[] = [
+    ...names.slice(0, FILE_LIMIT).map((name, index): { readonly source: string; readonly label: string; readonly kind: AntigravityLogKind } => ({
+      source: path.join(logDir, name),
+      label: `native-${String(index)}.log`,
+      kind: name.startsWith("acp-front-") ? "front" : (name.startsWith("acp-worker-") ? "worker" : "native"),
+    })),
+    ...extraFiles.slice(0, FILE_LIMIT).map((source, index) => ({
+      source,
+      label: `crash-${String(index)}.log`,
+      kind: "crash" as const,
+    })),
+  ];
+  const files = await Promise.all(sources.map(async ({ source, label, kind }): Promise<AntigravityNativeLog> => {
+    try {
+      const content = await readBoundedAntigravityFile(source, true);
+      return { label, kind, sourceBytes: content.bytes, truncated: content.truncated, text: sanitize(content.text) };
+    } catch {
+      return { label, kind, error: "unavailable" };
+    }
+  }));
+  return { readable: native !== null, omitted: Math.max(0, names.length - FILE_LIMIT), files };
 }
 
 export interface AntigravityMcpEvidence {
@@ -91,7 +140,7 @@ export async function createAntigravityMcpEvidence(): Promise<AntigravityMcpEvid
         ];
         const files = await Promise.all(sources.map(async ({ source, file, kind }) => {
           try {
-            const content = await readBounded(source, kind !== "mcp");
+            const content = await readBoundedAntigravityFile(source, kind !== "mcp");
             await writeFile(path.join(destination, file), sanitize(content.text));
             return { file, kind, sourceBytes: content.bytes, truncated: content.truncated };
           } catch { return { file, kind, error: "unavailable" }; }

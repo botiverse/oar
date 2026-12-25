@@ -8,9 +8,21 @@ import { describe, expect, test } from "vitest";
 import { antigravityRuntime } from "../../packages/oar/src/runtimes/antigravity/index.js";
 import { hasAntigravityFileSkills } from "../../packages/oar/src/runtimes/antigravity/skill-files.js";
 import { runExecutable } from "../../packages/oar/src/shared/executable/index.js";
+import { sessionCredentialRedactor } from "../../packages/oar/src/shared/credential-redactor.js";
 import { asRecord, parseJson } from "../../packages/oar/src/shared/json.js";
 import { nativeRows } from "../../packages/oar/src/shared/inventory.js";
 import { startAntigravityAimock } from "../harness/aimock-acp.js";
+import { readAntigravityNativeLogs, readBoundedAntigravityFile, sanitizeAntigravityLog } from "./support/antigravity-mcp-evidence.js";
+
+const FIXTURE_SKILLS = [
+  "project/.agents/skills/workspace/SKILL.md",
+  ".gemini/skills/shared/SKILL.md",
+  ".gemini/config/skills/personal/SKILL.md",
+  ".gemini/antigravity-cli/skills/cli/SKILL.md",
+  "project/.agents/skills/manual/SKILL.md",
+  "project/.agents/skills/hidden/SKILL.md",
+  ".gemini/config/plugins/oar-plugin/skills/child/SKILL.md",
+] as const;
 
 async function skill(dir: string, name: string, flags = ""): Promise<void> {
   await mkdir(dir, { recursive: true });
@@ -95,7 +107,32 @@ describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("Antigravity nati
         const output = resolve(process.env.OAR_TRIAL_RUN_DIR ?? "oar-trial-run", "antigravity-skills", "query-attempt.json");
         await mkdir(dirname(output), { recursive: true });
         const files = await readdir(f.home, { recursive: true });
-        await writeFile(output, JSON.stringify({ version: installation.version, query: queryEvidence, files, modelRequests: f.raw.length }, null, 2)
+        const crashCandidates = files
+          .map(file => ({ file, normalized: file.split(/[\\/]/u).join("/") }))
+          .filter(({ normalized }) => !normalized.startsWith(".gemini/antigravity-cli/log/") && /(?:^|\/)[^/]*crash[^/]*$/iu.test(normalized))
+          .slice(0, 4)
+          .map(({ file }) => join(f.home, file));
+        const credentials = sessionCredentialRedactor({ env: Object.fromEntries(Object.entries({ ...process.env, ...f.nativeEnv }).map(([key, value]) => [key, value ?? null])) }).values();
+        const sanitize = (text: string): string => sanitizeAntigravityLog(text, [f.home, f.cwd], [...credentials, "aimock", "oar-user-credential"]);
+        const skillFiles = await Promise.all(FIXTURE_SKILLS.map(async relative => {
+          try {
+            const content = await readBoundedAntigravityFile(join(f.home, relative));
+            return { path: relative, bytes: content.bytes, truncated: content.truncated, sha256: createHash("sha256").update(content.text).digest("hex"), text: sanitize(content.text) };
+          } catch { return { path: relative, error: "unavailable" }; }
+        }));
+        const logs = await readAntigravityNativeLogs(join(f.home, ".gemini"), sanitize, crashCandidates);
+        const logDirectory = join(dirname(output), "query-attempt-logs");
+        await rm(logDirectory, { recursive: true, force: true });
+        await mkdir(logDirectory, { recursive: true });
+        const nativeLogs = await Promise.all(logs.files.map(async entry => {
+          if (entry.text === undefined) { return { file: entry.label, kind: entry.kind, error: entry.error }; }
+          await writeFile(join(logDirectory, entry.label), entry.text);
+          return { file: join("query-attempt-logs", entry.label), kind: entry.kind, sourceBytes: entry.sourceBytes, truncated: entry.truncated };
+        }));
+        await writeFile(output, JSON.stringify({
+          version: installation.version, query: queryEvidence, files, modelRequests: f.raw.length,
+          skillFiles, nativeLogs: { readable: logs.readable, omitted: logs.omitted, files: nativeLogs },
+        }, null, 2)
           .replaceAll(f.home, "<home>").replaceAll(JSON.stringify(f.home).slice(1, -1), "<home>"));
       } catch (error) {
         console.error("Antigravity skill evidence could not be saved:", error instanceof Error ? error.name : "unknown");
