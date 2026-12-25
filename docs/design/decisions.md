@@ -12,6 +12,61 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## MiniMax Code host approvals remain refused while ACP replies persist rules (2026-12-25)
+
+**Considered:** supporting `SessionOptions.approvals: "host" | "decline"` on
+MiniMax Code (`>= 0.8.8`) by selecting ACP `permissionMode: "default"`
+(`_meta["minimax-code/scope"] === "process"`) while rejecting `allow_once` and
+native `allow-once` in `Session.answerApproval` because `allow-once` grants
+subsequent writes under the same directory
+([#1776](https://github.com/botiverse/oar/pull/1776)).
+
+**Refused:** in `@minimax-ai/code` 0.9.2 packaged source (`run-acp-command`,
+`ApprovalService.settleReply`, and `PermissionRuleStore`), every
+`session/request_permission` reply writes a durable wildcard rule to disk,
+leaving no non-persisting allow, reject, or cancellation outcome:
+
+- **Rejections and cancellations persist session-scoped `deny` rules that survive `dispose()` and override `bypassPermissions` on resume.**
+  `mcode acp` maps `optionId === "allow-always"` to `"allowAlways"`,
+  `optionId === "allow-once"` to `"allowOnce"` (labeled `"1 Allow for this
+  conversation"` in MiniMax's TUI), and every other outcome (`optionId ===
+  "deny"`, ACP `cancelled` from `{ kind: "cancel" }`, `"decline"`, and
+  turn-abort cancellation) to `"deny"`. `ApprovalService.settleReply`
+  unconditionally writes wildcard rules (such as `<cwd>/.git/**`) to
+  `<MINIMAX_DATA_DIR>/sessions/<sessionId>/permission.json` for `"allowOnce"`
+  and `"deny"` and to `<MINIMAX_DATA_DIR>/permission.json` for `"allowAlways"`,
+  and `PermissionRuleStore.check` enforces `ruleBehavior !== "allow"` rules
+  even under `mode === "bypassPermissions"`. On a live `mcode` 0.9.2 session
+  opened under the `#1776` candidate on an isolated `bypassPermissions` profile
+  with `{ approvals: "host" }`, answering `{ kind: "cancel" }` to
+  `.git/FIRST.txt` wrote that `deny` rule to `sessions/<id>/permission.json`;
+  resuming with `{ resume: id, approvals: "host" }` blocked `.git/SECOND.txt`
+  without emitting `session/request_permission`, and resuming with `approvals`
+  omitted (`{ resume: id }`) still blocked `.git/THIRD.txt`, violating
+  [host approvals](../spec/runtime-matrix.md#host-approvals) (omission
+  preserves the adapter's existing unattended policy, and `reject` and `cancel`
+  are one-time outcomes).
+- **Refusing `allow_once` and `allow-once` leaves profile-wide `allow-always` as the only affirmative choice.**
+  On a live `mcode` 0.9.2 run under the `#1776` candidate, approving
+  `.git/FIRST.txt` with `allow-always` wrote `<MINIMAX_DATA_DIR>/permission.json`
+  across the profile, allowing a brand-new subsequent session opened with
+  `{ approvals: "decline" }` on the same profile to write `.git/SECOND.txt`
+  with neither a permission request nor a denial.
+- **Advertised options cannot require runtime-named host filtering.**
+  Keeping `allow-once` (`kind: "allow_once"`) in
+  `approvalOf("session/request_permission", native).options` while rejecting it
+  in `answerApproval` and asking hosts to hide that option for MiniMax Code
+  breaks [capability honesty](capabilities.md) (hosts never branch on
+  `runtime.id` to filter advertised options).
+
+**What would reopen it:** upstream `@minimax-ai/code` exposes a non-persisting
+per-invocation allow outcome and a non-persisting one-time reject and ACP
+`cancelled` outcome over `mcode acp` (leaving
+`<MINIMAX_DATA_DIR>/sessions/<sessionId>/permission.json` and
+`<MINIMAX_DATA_DIR>/permission.json` untouched unless a standing rule option is
+explicitly selected), verified across multiple turns and post-`resume` opens
+both with `approvals: "host"` and with `approvals` omitted.
+
 ## No speculative continuation handoff envelope or offline validator (2026-12-22)
 
 **Considered:** adding a JSON-serializable `ContinuationHandoff` envelope
