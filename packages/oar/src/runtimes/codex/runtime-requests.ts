@@ -27,7 +27,9 @@ const nativeRefusals = new Map<string, JsonRecord>([
 /** The reply to a request codex sent: its native refusal, or `method not found` for anything that is not a decision. */
 export function codexRequestReply(method: string): { readonly result: JsonRecord } | { readonly error: { readonly code: number; readonly message: string } } {
   const result = nativeRefusals.get(method);
-  return result === undefined ? { error: { code: -32_601, message: `${declined}: ${method}` } } : { result };
+  // The recorded response is visible to observers. Never expose a shared
+  // refusal template (including its empty permissions object) across sessions.
+  return result === undefined ? { error: { code: -32_601, message: `${declined}: ${method}` } } : { result: structuredClone(result) };
 }
 
 const stringField = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
@@ -45,7 +47,9 @@ export function codexServerRequests(kernel: SessionKernel, client: AppServerClie
         const reply = { result };
         return { send: () => { client.respond(id, reply); }, recorded: reply };
       });
-      kernel.request("toApp", { kind: "native", type: method, native: params }, {
+      // The decision closure reads the original menu and nested permission
+      // profile. A host may retain the published request for the whole turn.
+      kernel.request("toApp", { kind: "native", type: method, native: structuredClone(params) }, {
         id,
         ...(threadId !== undefined && threadId !== kernel.sessionId ? { sessionId: threadId } : {}),
         ...(turnId === undefined ? {} : { spanId: turnId }),

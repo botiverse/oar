@@ -347,7 +347,10 @@ refused elsewhere; supply again on resume and fork; omitted keeps unattended
 behavior) controls permission requests (`appRequestKind` `"approval"`, parsed
 with `approvalOf`). `"host"` holds each request for
 `session.answerApproval(requestId, decision)`. OAR captures the decision and
-the pending request when you call the method. `"decline"` denies
+the pending request when you call the method. Treat approval records and
+`approvalOf(...).action.input` as read-only. If your UI needs to edit a
+preview, copy it first. An allow applies to the original tool input.
+`"decline"` denies
 permission-gated actions in non-bypass mode without saving a grant or exposing
 `answerApproval`. See
 [host approvals](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#host-approvals).

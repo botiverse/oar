@@ -80,6 +80,13 @@ describe.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex SessionOptions.a
         expect(approvalOf("item/commandExecution/requestApproval", native)?.action.toolCallId).toBeDefined();
         expect(viewOf(session.records()).pendingRequests).toMatchObject([{ requestId: pending?.requestId, type: "item/commandExecution/requestApproval" }]);
         expect("answerApproval" in session).toBe(true);
+        // Replacing the displayed menu cannot introduce a new native decision.
+        if (typeof native !== "object" || native === null) { throw new Error("missing command approval"); }
+        Object.assign(native, { availableDecisions: ["display-only"] });
+        expect(await session.answerApproval?.(pending?.requestId ?? "", { kind: "option", optionId: "display-only" }))
+          .toMatchObject({ kind: "rejected", code: "unsupported" });
+        expect(existsSync(fixture.target)).toBe(false);
+        expect(viewOf(session.records()).pendingRequests).toMatchObject([{ requestId: pending?.requestId }]);
         expect(await session.answerApproval?.(pending?.requestId ?? "", { kind: "allow_once" })).toMatchObject({ kind: "answered" });
         expect(await awaitTurnEnd(session, prompt.request.seq)).toMatchObject({ kind: "completed" });
         expect(existsSync(fixture.target)).toBe(true);

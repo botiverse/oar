@@ -116,15 +116,20 @@ export function handleMuseServerRequest(
     ? origin.childSessionId
     : undefined;
   const at = childSessionId === undefined ? undefined : { sessionId: childSessionId };
-  const request = kernel.request("toApp", { kind: "native", type: method, native: params }, at);
   if (method === "approval/request") {
+    // Register before notifying synchronous observers. Each requirement has
+    // its own OAR ID even if Muse reuses an approvalId for several stages.
+    const requestId = globalThis.crypto.randomUUID();
+    const held = approvals.hold(requestId, params);
+    kernel.request("toApp", { kind: "native", type: method, native: structuredClone(params) }, { ...at, id: requestId });
     // This receipt only acknowledges presentation. The decision is a separate command.
     client.respond(id, { result: {} });
-    if (!approvals.hold(request.id, params)) {
-      kernel.respond(request.id, { kind: "answered", native: approvals.answer(params) }, at);
+    if (!held) {
+      kernel.respond(requestId, { kind: "answered", native: approvals.answer(params) }, at);
     }
     return;
   }
+  const request = kernel.request("toApp", { kind: "native", type: method, native: params }, at);
   client.respond(id, { error: { code: -32_601, message: `OAR does not handle server request ${method}` } });
   kernel.respond(request.id, { kind: "answered", native: { declined: true } }, at);
 }

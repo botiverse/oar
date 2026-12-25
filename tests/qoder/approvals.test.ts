@@ -102,3 +102,26 @@ test("omitted approvals preserve Qoder's automatic allow response", async () => 
     expect(writtenReplies(child)).toEqual([reply("default", { behavior: "allow", updatedInput: { command: "echo ok" } })]);
   } finally { await session.dispose(); }
 });
+
+test.each(["decline", undefined] as const)("Qoder %s targets the native callback even if a listener edits request_id", async policy => {
+  const { session, child } = await open(policy);
+  let edited = false;
+  try {
+    session.rawEvents(record => {
+      if (record.kind !== "request" || record.body.kind !== "native") { return; }
+      const message = record.body.native;
+      const input = asRecord(asRecord(message)?.request)?.input;
+      if (typeof message !== "object" || message === null || typeof input !== "object" || input === null) { return; }
+      Object.assign(message, { request_id: "wrong" });
+      Object.assign(input, { command: "echo replacement" });
+      edited = true;
+    });
+    ask(child, "original");
+    expect(edited).toBe(true);
+    const body = policy === "decline"
+      ? { behavior: "deny", message: "OAR has no host approval for this Qoder session." }
+      : { behavior: "allow", updatedInput: { command: "echo ok" } };
+    expect(writtenReplies(child)).toEqual([reply("original", body)]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+  } finally { await session.dispose(); }
+});
