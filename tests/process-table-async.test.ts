@@ -1,22 +1,25 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { observeProcessTableOnce } from "../packages/oar/src/shared/executable/process-table-async.js";
 import { processTableCommand } from "../packages/oar/src/shared/executable/process-table-command.js";
+import { syntheticPid } from "./fixtures/synthetic-pids.js";
 
 vi.mock("../packages/oar/src/shared/executable/process-table-command.js", () => ({ processTableCommand: vi.fn() }));
 afterEach(() => { vi.resetAllMocks(); });
 
 test("async CIM keeps readable identities and counts inaccessible rows", async () => {
+  const toolPid = syntheticPid(1);
+  const skippedPid = syntheticPid(2);
   vi.mocked(processTableCommand).mockResolvedValue(JSON.stringify([
     { ProcessId: process.pid, ParentProcessId: process.ppid, Started: "host" },
-    { ProcessId: 101, ParentProcessId: process.pid, Started: "tool" },
-    { ProcessId: 102, ParentProcessId: process.pid, Started: null },
+    { ProcessId: toolPid, ParentProcessId: process.pid, Started: "tool" },
+    { ProcessId: skippedPid, ParentProcessId: process.pid, Started: null },
   ]));
   const result = await observeProcessTableOnce("windows");
   expect(result.ok).toBe(true);
   if (!result.ok) { throw new Error(JSON.stringify(result)); }
   expect([...result.table.values()]).toEqual([
     { pid: process.pid, ppid: process.ppid, pgid: 0, start: "host" },
-    { pid: 101, ppid: process.pid, pgid: 0, start: "tool" },
+    { pid: toolPid, ppid: process.pid, pgid: 0, start: "tool" },
   ]);
   expect(result.skipped).toBe(1);
 });

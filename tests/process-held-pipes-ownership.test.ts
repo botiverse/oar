@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { signalEntries, type ProcessEntry } from "../packages/oar/src/shared/executable/process-tree.js";
 import { gone, reportShellChild, reportedProcess, signalFixture, type ProcessIdentity } from "./fixtures/process-tree.js";
+import { syntheticPid } from "./fixtures/synthetic-pids.js";
 
 // What OAR keeps of the processes left holding an exited root's pipes once it
 // closed its end (pipe-close.ts, ownership.ts), and how an EPERM counts.
@@ -20,7 +21,8 @@ afterEach(() => {
 });
 
 test("an EPERM from a process OAR may not signal is foreign, not a failed cleanup", () => {
-  const entry: ProcessEntry = { pid: 424_242, ppid: 1, pgid: 424_242, start: "1" };
+  const foreignPid = syntheticPid(1);
+  const entry: ProcessEntry = { pid: foreignPid, ppid: 1, pgid: foreignPid, start: "1" };
   const table = new Map<number, ProcessEntry>([[process.pid, { pid: process.pid, ppid: 1, pgid: process.pid, start: "0" }], [entry.pid, entry]]);
   vi.spyOn(process, "kill").mockImplementation(() => { throw Object.assign(new Error("kill EPERM"), { code: "EPERM" }); });
   expect(signalEntries([entry], table)).toEqual({ hostIdentified: true, signalled: 0, failed: 0, foreign: 1, codes: [] });

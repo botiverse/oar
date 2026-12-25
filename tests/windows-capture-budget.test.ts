@@ -5,9 +5,10 @@ import { observeBeforeCancellation } from "../packages/oar/src/shared/executable
 import * as reads from "../packages/oar/src/shared/executable/process-table-async.js";
 // oxlint-disable-next-line import/no-namespace -- Prevent actual signals and verify identity acceptance.
 import * as tree from "../packages/oar/src/shared/executable/process-tree.js";
+import { syntheticPid } from "./fixtures/synthetic-pids.js";
 
-const root = { pid: 123, ppid: process.pid, pgid: 0, start: "2026-10-31T00:00:00Z" };
-const tool = { pid: 456, ppid: root.pid, pgid: 0, start: "2026-10-31T00:00:01Z" };
+const root = { pid: syntheticPid(1), ppid: process.pid, pgid: 0, start: "2026-10-31T00:00:00Z" };
+const tool = { pid: syntheticPid(2), ppid: root.pid, pgid: 0, start: "2026-10-31T00:00:01Z" };
 const snapshot: tree.ProcessTableObservation = { ok: true, source: "windows", elapsedMs: 1, skipped: 0, table: new Map([root, tool].map(entry => [entry.pid, entry])) };
 const empty = { ok: true, source: "windows", elapsedMs: 1, skipped: 0, table: new Map<number, tree.ProcessEntry>() } as const;
 const invalid: tree.ProcessTableObservation = { ok: false, source: "windows", reason: "command_failed", elapsedMs: 4000, exitCode: 1 };

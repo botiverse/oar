@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { afterEach, expect, test, vi } from "vitest";
 import { descendantsOf, killEntries, observeProcessTable, readProcessTable } from "../packages/oar/src/shared/executable/process-tree.js";
+import { syntheticPid } from "./fixtures/synthetic-pids.js";
 
 const procfs = vi.hoisted(() => ({ read: vi.fn<(path: string) => string>(), list: vi.fn<() => string[]>() }));
 vi.mock("node:child_process", async (original) => ({ ...await original<object>(), execFileSync: vi.fn() }));
@@ -23,7 +24,7 @@ test.each([
   expect(vi.mocked(execFileSync).mock.calls[0]?.[2]).toMatchObject({ timeout: 5000 });
 });
 
-test.each(["{bad secret-json", "null", "[]", '{"ProcessId":999,"ParentProcessId":1,"Started":"now"}'])("invalid or incomplete Windows output never becomes an empty table: %s", (output) => {
+test.each(["{bad secret-json", "null", "[]", JSON.stringify({ ProcessId: syntheticPid(1), ParentProcessId: 1, Started: "now" })])("invalid or incomplete Windows output never becomes an empty table: %s", (output) => {
   vi.mocked(execFileSync).mockReturnValue(output);
   expect(observeProcessTable("windows")).toMatchObject({ ok: false, reason: output.startsWith("{bad") || output === "null" ? "invalid_output" : "missing_host" });
 });
@@ -52,7 +53,7 @@ test.each([
 
 // oxlint-disable-next-line eslint/max-statements -- One partial table must preserve both descendant discovery and safe signalling.
 test("Windows protected entries without creation times are counted without hiding owned descendants", () => {
-  const root = process.pid + 100;
+  const root = syntheticPid(100);
   const tool = root + 1;
   vi.mocked(execFileSync).mockReturnValue(JSON.stringify([
     { ProcessId: process.pid, ParentProcessId: process.ppid, Started: "host" },
@@ -84,7 +85,7 @@ function stat(pid: number, ppid: number): string {
 
 // oxlint-disable-next-line eslint/max-statements -- One permission failure must preserve both descendant discovery and safe signalling.
 test.each(["EACCES", "EPERM"])("procfs permission-denied entries are counted without hiding owned descendants: %s", (code) => {
-  const root = process.pid + 100;
+  const root = syntheticPid(100);
   const tool = root + 1;
   procfs.list.mockReturnValue([process.pid, root, tool, root + 2].map(String));
   const stats = new Map([

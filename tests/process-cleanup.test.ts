@@ -9,6 +9,11 @@ import * as tree from "../packages/oar/src/shared/executable/process-tree.js";
 import * as asyncTree from "../packages/oar/src/shared/executable/process-table-async.js";
 import { gone, type ProcessIdentity, fixtureIdentityPath, reportedProcess, signalFixture } from "./fixtures/process-tree.js";
 import { expectCleanupEvidence } from "./fixtures/cleanup-evidence.js";
+import { syntheticPid } from "./fixtures/synthetic-pids.js";
+
+const syntheticRootPid = syntheticPid(1);
+const syntheticToolPid = syntheticPid(2);
+const syntheticChildPid = syntheticPid(3);
 
 vi.mock("node:child_process", async (original) => ({ ...await original<object>(), execFile: vi.fn() }));
 
@@ -18,7 +23,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 test("two failed reads before EOF are both retained, and never represented as no descendants", async () => {
   const retry: tree.ProcessTableFailure = { ok: false, source: "windows", reason: "command_failed", exitCode: 3, elapsedMs: 17 };
   const read = vi.spyOn(asyncTree, "observeProcessTableAsync").mockResolvedValueOnce(retry).mockResolvedValueOnce(failure);
-  const cleanup = processTreeCleanup(123);
+  const cleanup = processTreeCleanup(syntheticRootPid);
   await cleanup.capture(); await cleanup.finish();
   expect(read).toHaveBeenCalledTimes(2);
   expect(cleanup.diagnostics()).toEqual({ status: "unverified", observations: [{ ...retry, phase: "before_eof" }, { ...failure, phase: "before_eof" }] });
@@ -29,7 +34,7 @@ test("two failed reads before EOF are both retained, and never represented as no
 test("force escalation still stops the owned root when the revalidation read fails", async () => {
   const read = vi.spyOn(asyncTree, "observeProcessTableAsync").mockResolvedValue(failure);
   const kill = vi.spyOn(tree, "killEntries");
-  const cleanup = processTreeCleanup(123);
+  const cleanup = processTreeCleanup(syntheticRootPid);
   await cleanup.capture();
   const stopRoot = vi.fn<() => void>();
   await cleanup.force(stopRoot); await cleanup.finish();
@@ -40,7 +45,7 @@ test("force escalation still stops the owned root when the revalidation read fai
 });
 
 test("a valid snapshot with no descendants needs no retry or warning", async () => {
-  const root = { pid: 123, ppid: process.pid, pgid: 0, start: "same" };
+  const root = { pid: syntheticRootPid, ppid: process.pid, pgid: 0, start: "same" };
   const read = vi.spyOn(asyncTree, "observeProcessTableAsync").mockResolvedValue({ ok: true, source: "windows", elapsedMs: 1, skipped: 2, table: new Map([[root.pid, root]]) });
   const cleanup = processTreeCleanup(root.pid);
   await cleanup.capture(); await cleanup.finish();
@@ -51,11 +56,11 @@ test("a valid snapshot with no descendants needs no retry or warning", async () 
 
 // oxlint-disable-next-line eslint/max-statements -- Capture and revalidate reused identities with an unrelated sentinel.
 test("revalidation does not signal a reused descendant PID or an unrelated process", async () => {
-  const host = { pid: process.pid, ppid: process.ppid, pgid: 99, start: "host" };
-  const root = { pid: 123, ppid: process.pid, pgid: 123, start: "root" };
-  const tool = { pid: 456, ppid: 123, pgid: 456, start: "tool" };
+  const host = { pid: process.pid, ppid: process.ppid, pgid: process.pid, start: "host" };
+  const root = { pid: syntheticRootPid, ppid: process.pid, pgid: syntheticRootPid, start: "root" };
+  const tool = { pid: syntheticToolPid, ppid: root.pid, pgid: syntheticToolPid, start: "tool" };
   const initial = new Map([host, root, tool].map((entry) => [entry.pid, entry]));
-  const current = new Map([host, { ...tool, ppid: 1, start: "reused" }, { pid: 789, ppid: process.pid, pgid: 99, start: "sentinel" }].map((entry) => [entry.pid, entry]));
+  const current = new Map([host, { ...tool, ppid: 1, start: "reused" }, { pid: syntheticChildPid, ppid: process.pid, pgid: process.pid, start: "sentinel" }].map((entry) => [entry.pid, entry]));
   vi.spyOn(asyncTree, "observeProcessTableAsync").mockResolvedValueOnce({ ok: true, source: "ps", elapsedMs: 1, skipped: 0, table: initial }).mockResolvedValueOnce({ ok: true, source: "ps", elapsedMs: 1, skipped: 0, table: current });
   const signal = vi.spyOn(process, "kill").mockReturnValue(true);
   const cleanup = processTreeCleanup(root.pid);
@@ -76,9 +81,9 @@ test("native tree termination does not act on a root already reported exited", a
 
 // oxlint-disable-next-line eslint/max-statements -- A root may exit after the fresh snapshot was taken but before it is delivered.
 test.each([false, true])("force uses new descendant identities after root exit (root PID reused: %s)", async (reused) => {
-  const host = { pid: process.pid, ppid: process.ppid, pgid: 99, start: "host" };
-  const root = { pid: 123, ppid: process.pid, pgid: 123, start: "root" };
-  const tool = { pid: 456, ppid: 123, pgid: 456, start: "new-tool" };
+  const host = { pid: process.pid, ppid: process.ppid, pgid: process.pid, start: "host" };
+  const root = { pid: syntheticRootPid, ppid: process.pid, pgid: syntheticRootPid, start: "root" };
+  const tool = { pid: syntheticToolPid, ppid: root.pid, pgid: syntheticToolPid, start: "new-tool" };
   const gate = Promise.withResolvers<tree.ProcessTableObservation>();
   vi.spyOn(asyncTree, "observeProcessTableAsync")
     .mockResolvedValueOnce({ ok: true, source: "ps", elapsedMs: 1, skipped: 0, table: new Map([host, root].map((entry) => [entry.pid, entry])) })
@@ -169,10 +174,10 @@ test.each(["capture-fails", "retry-recovers", "revalidation-fails"])("native gra
 
 // oxlint-disable-next-line eslint/max-statements -- Cancellation remembers a tool whose own new child appears after the old parent disappears.
 test.each(["force", "finish"])("%s follows new children of a tool orphaned by cancellation", async phase => {
-  const host = { pid: process.pid, ppid: process.ppid, pgid: 99, start: "host" };
-  const root = { pid: 123, ppid: process.pid, pgid: 123, start: "root" };
-  const tool = { pid: 456, ppid: 123, pgid: 456, start: "tool" };
-  const child = { pid: 789, ppid: 456, pgid: 789, start: "new-child" };
+  const host = { pid: process.pid, ppid: process.ppid, pgid: process.pid, start: "host" };
+  const root = { pid: syntheticRootPid, ppid: process.pid, pgid: syntheticRootPid, start: "root" };
+  const tool = { pid: syntheticToolPid, ppid: root.pid, pgid: syntheticToolPid, start: "tool" };
+  const child = { pid: syntheticChildPid, ppid: tool.pid, pgid: syntheticChildPid, start: "new-child" };
   const initial: tree.ProcessTableObservation = { ok: true, source: "ps", elapsedMs: 1, skipped: 0, table: new Map([host, root, tool].map(entry => [entry.pid, entry])) };
   const cleanup = processTreeCleanup(root.pid);
   cleanup.rememberCancellation(initial);
