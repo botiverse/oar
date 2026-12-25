@@ -1,63 +1,16 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { UnsupportedOptionError } from "../../../packages/oar/src/contracts/errors.js";
 import { ResumeCwdError } from "../../../packages/oar/src/contracts/resume-cwd-error.js";
 import { RuntimeFailureError } from "../../../packages/oar/src/contracts/runtime-failure-error.js";
 import { SessionNotFoundError } from "../../../packages/oar/src/contracts/session-not-found-error.js";
-import type { Session, SessionOptions } from "../../../packages/oar/src/contracts/session.js";
 import { createVibeRuntime } from "../../../packages/oar/src/community/vibe/index.js";
-import { vibeAcpProfile } from "../../../packages/oar/src/community/vibe/session.js";
 import { awaitTurnEnd, promptAndWait } from "../../../packages/oar/src/observe/turns.js";
-import { acpSession } from "../../../packages/oar/src/shared/acp/session.js";
-import { describe } from "../../../tests/fixtures/acp-session-support.js";
+import { describe } from "../../fixtures/acp-session-support.js";
+import { calls, fakeExecutable, fakeOptions, fakeVibeCommand, scratchDir, startFakeVibe, withSession } from "../../fixtures/vibe-session-support.js";
 
 // Wire shapes below are from vibe-acp 3.2.1 (experiments/vibe-acp/README.md), replayed by fake-acp-vibe.mjs.
-
-const tempDirs: string[] = [];
-const fakeVibeScript = fileURLToPath(new URL("../../../tests/fixtures/fake-acp-vibe.mjs", import.meta.url));
-const startFakeVibe = acpSession({ ...vibeAcpProfile, args: () => [fakeVibeScript, "acp"] });
-const fakeExecutable = { kind: "available", via: "executable", command: process.execPath } as const;
-
-function scratchDir(prefix: string): string {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
-  tempDirs.push(dir);
-  return dir;
-}
-
-/** What the fake agent reads from its environment: its call log, the cwd it lists for the session, and its switches. */
-interface FakeEnv extends Readonly<Record<string, string>> {
-  readonly FAKE_VIBE_CALL_LOG: string;
-  readonly FAKE_VIBE_SESSION_CWD: string;
-}
-type FakeOptions = SessionOptions & { readonly env: FakeEnv };
-
-/** Options for the fake agent: a scratch cwd it lists for the session, a call log, and the agent's switches. */
-function fakeOptions(switches: Readonly<Record<string, string>> = {}, extra: Partial<SessionOptions> = {}): FakeOptions {
-  const dir = scratchDir("oar-vibe-fake-");
-  return { cwd: dir, ...extra, env: { FAKE_VIBE_CALL_LOG: path.join(dir, "calls.txt"), FAKE_VIBE_SESSION_CWD: dir, ...switches } };
-}
-
-function calls(options: FakeOptions): readonly string[] {
-  return readFileSync(options.env.FAKE_VIBE_CALL_LOG, "utf8").trim().split("\n");
-}
-
-async function withSession(options: SessionOptions, check: (session: Session) => Promise<void> | void): Promise<void> {
-  const session = await startFakeVibe(fakeExecutable, options);
-  try {
-    await check(session);
-  } finally {
-    await session.dispose();
-  }
-}
-
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 test("Vibe opens over session/new and switches the model and the thinking level through config options", async () => {
   const options = fakeOptions({}, { model: "model-b", effort: "minimal" });
@@ -169,20 +122,6 @@ test("a refused option is refused before anything starts", async () => {
   await expect(startFakeVibe(fakeExecutable, options)).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "launchArgs" });
   expect(existsSync(options.env.FAKE_VIBE_CALL_LOG)).toBe(false);
 });
-
-/** A `vibe-acp` command that is the fake agent: the listing spawns the command with no arguments. */
-function fakeVibeCommand(): { readonly dir: string; readonly command: string } {
-  const dir = scratchDir("oar-vibe-fake-bin-");
-  if (process.platform === "win32") {
-    const cmd = path.join(dir, "vibe-acp.cmd");
-    writeFileSync(cmd, `@echo off\r\n"${process.execPath}" "${fakeVibeScript}" acp %*\r\n`);
-    return { dir, command: cmd };
-  }
-  const command = path.join(dir, "vibe-acp");
-  writeFileSync(command, `#!/bin/sh\nexec "${process.execPath}" "${fakeVibeScript}" acp "$@"\n`);
-  chmodSync(command, 0o755);
-  return { dir, command };
-}
 
 test("listModels opens one session on the agent, projects each model's levels and redacts env secrets", async () => {
   const { dir, command } = fakeVibeCommand();

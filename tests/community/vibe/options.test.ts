@@ -26,7 +26,6 @@ test("every declared refusal rejects an open that gives the option", () => {
     maxTokens: { cwd: "/work", maxTokens: 4096 },
     nativePermissions: { cwd: "/work", nativePermissions: "inherit" },
     userQuestions: { cwd: "/work", userQuestions: "host" },
-    approvals: { cwd: "/work", approvals: "host" },
     endTurnProcessesOnAbort: { cwd: "/work", endTurnProcessesOnAbort: true },
     ephemeral: { cwd: "/work", ephemeral: true },
   };

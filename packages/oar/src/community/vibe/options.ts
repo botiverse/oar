@@ -1,4 +1,6 @@
 import type { RefusedSessionOptions } from "../../contracts/runtime.js";
+import type { AvailableInstallation } from "../../contracts/installation.js";
+import { semverAtLeast } from "../../shared/semver.js";
 
 /* Declared refusals, apart from the session code so the runtime entry loads no ACP SDK until a session opens. */
 
@@ -22,8 +24,13 @@ export const vibeRefusedSessionOptions: RefusedSessionOptions = {
   nativeMemoryDefault: "Vibe exposes no verified below-user default layer for background auto-memory",
   sessionLogUpload: "This adapter has no verified switch to change Vibe's own session logging",
   maxTokens: "Vibe's max_tokens caps a whole run's cumulative output, not one request",
-  nativePermissions: "OAR answers Vibe's session/request_permission itself, so native permission policy cannot be inherited",
+  nativePermissions: "Vibe has no verified inherited permission path with automatic rejection of unhandled requests",
   userQuestions: "Vibe disables its interactive tools unless the ACP client declares elicitation.form, which OAR does not",
   endTurnProcessesOnAbort: "Vibe runs each tool command in a process of its own; OAR has not verified reading and ending one aborted turn's processes while its session stays usable",
-  approvals: "This adapter has no verified non-bypass approval path for host control",
 };
+
+/** First verified combination of the process override and ACP policy menus. */
+export function vibeApprovalRefusal(installation: AvailableInstallation): RefusedSessionOptions {
+  return installation.via === "executable" && semverAtLeast(installation.version, "3.2.9")
+    ? {} : { approvals: "Vibe approvals require a verified vibe-acp installation of 3.2.9 or later" };
+}
