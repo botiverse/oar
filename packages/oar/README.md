@@ -342,7 +342,7 @@ Give the option again on resume. See
 
 `SessionOptions.approvals` (`"host" | "decline"`, supported on Claude
 `>= 2.1.274`, Codex, CodeBuddy, Factory Droid `>= 1.12.1`, Grok, Kimi, Muse Code,
-Qoder and Qwen Code `>= 0.26.0`;
+Qoder, Qwen Code `>= 0.26.0` and community oi `>= 0.1.22`;
 refused elsewhere; supply again on resume and fork; omitted keeps unattended
 behavior) controls permission requests (`appRequestKind` `"approval"`, parsed
 with `approvalOf`). `"host"` holds each request for
@@ -352,7 +352,8 @@ the pending request when you call the method. Treat approval records and
 preview, copy it first. An allow applies to the original tool input.
 `"decline"` denies
 permission-gated actions in non-bypass mode without saving a grant or exposing
-`answerApproval`. See
+`answerApproval`. For [oi](https://github.com/botiverse/oar/blob/main/docs/runtimes/oi.md#host-approvals),
+saved native rules can allow or deny a tool before it requests permission. See
 [host approvals](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#host-approvals).
 
 `SessionOptions.userQuestions: "host"` (supported on Claude `>= 2.1.274`, Codex

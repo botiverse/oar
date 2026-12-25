@@ -3,17 +3,17 @@ import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { acpSession, type AcpSessionProfile } from "../../shared/acp/session.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { oiFailureOutcome } from "./failure.js";
-import { oiRefusedSessionOptions } from "./options.js";
+import { oiApprovalRefusal, oiRefusedSessionOptions } from "./options.js";
+import { configureOiApprovals } from "./approvals.js";
 
 /**
- * `oi rpc`, in yolo mode unless the host leaves oi's own permission mode in
- * charge, and with `--no-save` (an in-memory store) for an ephemeral session.
- * Both flags hold for this process only; oi's config is never written.
+ * Omit --yolo for both inherited and host-controlled permissions. Explicit
+ * approvals additionally select and confirm the mode over ACP after open.
  */
 export function oiRpcArgs(options: SessionOptions): readonly string[] {
   return [
     "rpc",
-    ...(options.nativePermissions === "inherit" ? [] : ["--yolo"]),
+    ...(options.approvals !== undefined || options.nativePermissions === "inherit" ? [] : ["--yolo"]),
     ...(options.ephemeral === true ? ["--no-save"] : []),
   ];
 }
@@ -36,6 +36,7 @@ export const oiAcpProfile: AcpSessionProfile = {
   capabilities: { queue: { durable: false }, attribution: "opaque" },
   requestTimeoutMs: 30_000,
   validateOptions: validateOiOptions,
+  configureSession: configureOiApprovals,
   // A resume that names another cwd still runs in the session's own (probed:
   // the shell ran in the original directory). OAR resumes only a listed
   // session, in its listed cwd.
@@ -47,4 +48,13 @@ export const oiAcpProfile: AcpSessionProfile = {
   modelViaConfigOption: true,
 };
 
-export const oiSession: StartSession = acpSession(oiAcpProfile);
+const open = acpSession(oiAcpProfile);
+
+export const oiSession: StartSession = async (installation, options, context) => {
+  const reason = oiApprovalRefusal(installation).approvals;
+  if (options.approvals !== undefined && reason !== undefined) {
+    throw new UnsupportedOptionError("approvals", reason);
+  }
+  const session = await open(installation, options, context);
+  return session;
+};

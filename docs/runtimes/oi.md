@@ -1,10 +1,9 @@
 # oi
 
 **Community runtime**, maintained by [@wey-gu](https://github.com/wey-gu).
-Verified against the real `oi rpc` with a scripted model provider (the
-shared behavior suite, a raw ACP probe and library checks), 2026-12-10; not
-yet against a built-in provider's API, a Codex or Grok subscription, or
-Windows.
+Verified against the real `oi rpc` with a scripted model provider, including
+the shared behavior suite and approval checks on Windows x64. Built-in
+provider APIs and Codex or Grok subscriptions remain unverified.
 
 It lives in `packages/oar/src/community/oi/` and is exported from
 `@botiverse/oar/community`, not `defaultRuntimes`; a host adds it with
@@ -49,8 +48,8 @@ saved sessions are listed by `session/list` and resumable from any process.
 | Native concept or owner | Current OAR mapping |
 | --- | --- |
 | Config, keys, sessions | `SessionOptions.env` (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `OI_MODEL`, `ANTHROPIC_API_KEY`, ...), or the environment OAR runs in. OAR writes nothing of its own there. |
-| `oi rpc --yolo` | The session's process. `nativePermissions: "inherit"` starts `oi rpc` without the flag, so oi's configured mode applies. |
-| ACP `session/request_permission` | If a request reaches OAR, the default prefers `allow_always`, then `allow_once`. With [inherited permissions](../spec/runtime-matrix.md#native-permissions) OAR selects only an unambiguous `reject_once`. Both paths return `cancelled` when no suitable option exists. |
+| `oi rpc --yolo` | The default launch. Both `nativePermissions: "inherit"` and explicit `approvals` omit this flag. Only explicit approvals also set the process mode. |
+| ACP `session/request_permission` | [Host approvals](#host-approvals) hold or decline the request. Without explicit approvals, the default prefers `allow_always`, then `allow_once`. With [inherited permissions](../spec/runtime-matrix.md#native-permissions) alone OAR selects only an unambiguous `reject_once`. Both automatic paths return `cancelled` when no suitable option exists. |
 | `oi rpc --no-save` | `ephemeral: true`: the process keeps its sessions in memory and writes no session or prompt history. |
 | Session | `Session.id` is the ACP session id; `resume` is ACP `session/resume`. |
 | Prompt | One ACP `session/prompt`, one turn. |
@@ -68,7 +67,8 @@ no `steer` and no task stop.
 ### Open, resume and dispose
 
 `session()` checks the declared refusals, then runs the shared ACP opening:
-`initialize`, `session/new` (or `session/resume`) and the model setting.
+`initialize`, `session/new` (or `session/resume`), then any explicit model
+and approval settings in that order.
 Setting the model over ACP changes only that session; oi's config is not
 written (probed).
 
@@ -87,6 +87,42 @@ An ephemeral session lives in one `oi rpc --no-save` process's memory; it is
 gone when the session is disposed and never listed (probed: nothing under
 the data directory names it). `ephemeral` with `resume` is refused before
 launch.
+
+### Host approvals
+
+With oi `>= 0.1.22`, pass `approvals: "host"` or `approvals: "decline"`
+on each open, including resume. Older and unreported versions refuse the
+option before launch. On a supported version OAR omits `--yolo` and uses
+`session/set_config_option` to set `mode` to `ask` in the session's own
+process. An existing `read-only` mode stays `read-only`. This also applies
+with `nativePermissions: "inherit"` and in an ephemeral process.
+
+OAR checks the mode selector on open and requires the setter reply to
+confirm the requested selection. Missing, ambiguous or contradictory
+evidence fails the open before the first prompt. The setter leaves
+`config.json` unchanged. Omitting `approvals` preserves the previous
+launch policy, including a saved `yolo` mode when inheriting permissions.
+
+- `"host"` leaves each ACP permission request open. Pass its OAR request
+  ID to `session.answerApproval`. On a write, `allow_once` selects `allow`,
+  `reject` selects `reject`, and `cancel` returns ACP `cancelled`. The
+  explicit native choice `{ kind: "option", optionId: "always" }` can save
+  a standing grant when offered. Inspect the options on each request.
+- `"decline"` selects a unique one-time rejection or cancels. It exposes
+  no `answerApproval` method. A rejected tool can still be followed by
+  a successful model response, so check the tool result separately.
+
+oi can send only a tool call ID in `session/request_permission`. Match
+`approvalOf(type, native)?.action.toolCallId` to the pending `tool_call`
+update in the same session and turn to inspect the proposed action. Either
+record can arrive first. If you cannot establish which action is pending,
+reject or cancel the request.
+
+**Existing native rules still apply.** These options govern requests oi
+sends to OAR. A saved `edit(*)` allow rule can permit a write even with
+`"decline"`, without producing any request. A deny rule can block a write
+before the host sees it. Check the effective user and project configuration
+before relying on approval prompts for a particular tool.
 
 ### Prompt, queue and abort
 
@@ -175,6 +211,16 @@ PowerShell line instead of running it.
 
 ## Evidence and verification
 
+- Windows x64 oi 0.1.22, 2026-12-25, against a local scripted provider.
+  The [vendor tests](../../sea-trial/vendor/oi-approvals.vendor.test.ts)
+  check file contents and saved settings across approval, rejection,
+  cancellation, abort, resume, ephemeral sessions, read-only mode and
+  existing allow and deny rules. Run with `OAR_TEST=oi-aimock pnpm exec
+  vitest run sea-trial/vendor/oi-approvals.vendor.test.ts`. The shared
+  behavior suite passed 16 cases and skipped five undeclared capabilities.
+  The [scripted peer](../../tests/community/oi/oi-approval-open.test.ts)
+  checks wire order and failed opens. The [adapter tests](../../tests/community/oi/oi-approvals.test.ts)
+  cover version checks and malformed mode reports.
 - Linux x64 oi 0.1.22 against aimock, 2026-12-14, with a fresh home per
   session. The default `bash` call wrote a file in a temporary directory
   without an ACP permission request. With `nativePermissions: "inherit"`,
