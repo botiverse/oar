@@ -22,7 +22,10 @@ export interface OiAimockEnv extends AimockEnv {
  * file instead of the OS keychain. The provider shape is oi's documented one
  * (https://github.com/egoist/oi/blob/main/docs/providers.md, oi 0.1.22).
  */
-export async function startOiAimock(configure: (mock: LLMock) => void): Promise<OiAimockEnv> {
+export async function startOiAimock(configure: (mock: LLMock) => void, policy?: {
+  readonly permission_mode: "ask" | "auto" | "yolo" | "read-only";
+  readonly permissions?: { readonly allow?: readonly string[]; readonly deny?: readonly string[] };
+}): Promise<OiAimockEnv> {
   const mock = new LLMock({ port: 0 });
   configure(mock);
   await mock.start();
@@ -33,6 +36,7 @@ export async function startOiAimock(configure: (mock: LLMock) => void): Promise<
     model: OI_AIMOCK_MODEL,
     titles: false,
     auto_update: false,
+    ...policy,
     providers: {
       aimock: {
         api: "openai-completions",
@@ -45,6 +49,10 @@ export async function startOiAimock(configure: (mock: LLMock) => void): Promise<
   return {
     env: {
       HOME: home,
+      USERPROFILE: home,
+      LOCALAPPDATA: path.join(home, "local"),
+      APPDATA: path.join(home, "roaming"),
+      OI_MODEL: OI_AIMOCK_MODEL,
       XDG_CONFIG_HOME: config,
       XDG_DATA_HOME: path.join(home, ".local", "share"),
       XDG_CACHE_HOME: path.join(home, ".cache"),
