@@ -3,17 +3,18 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanupObserver } from "../sea-trial/vendor/support/opencode-cleanup.js";
 import { linuxProcessState } from "../sea-trial/vendor/support/process-reclamation.js";
 import { checkedProcessTable } from "../experiments/sharing/process-table.js";
+import { syntheticPid } from "./fixtures/synthetic-pids.js";
 
 vi.mock("../experiments/sharing/process-table.js", () => ({ checkedProcessTable: vi.fn() }));
 vi.mock("node:fs", async importOriginal => ({ ...await importOriginal<Record<string, unknown>>(), readFileSync: vi.fn() }));
 vi.mock("node:timers/promises", () => ({ setTimeout: vi.fn(async (ms: number) => { vi.advanceTimersByTime(ms); }) }));
 
 const host = { pid: process.pid, ppid: process.ppid, pgid: 0, start: "1" };
-const tool = { pid: 6400, ppid: process.pid, pgid: 0, start: "100" };
+const tool = { pid: syntheticPid(1), ppid: process.pid, pgid: 0, start: "100" };
 const table = new Map([host, tool].map(entry => [entry.pid, entry]));
 function stat(state = "S", start = "100"): string {
   const fields = Array.from({ length: 20 }, () => "0"); fields[0] = state; fields[1] = String(process.pid); fields[19] = start;
-  return `6400 (fixture (child)) ${fields.join(" ")}`;
+  return `${String(tool.pid)} (fixture (child)) ${fields.join(" ")}`;
 }
 
 beforeEach(() => {

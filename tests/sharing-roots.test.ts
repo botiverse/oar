@@ -3,10 +3,11 @@ import { connectionRoot, observeConnectionRoots } from "../experiments/sharing/c
 import { checkedProcessTable } from "../experiments/sharing/process-table.js";
 import { resourceSample } from "../experiments/sharing/resources.js";
 import { spawnLineProcess } from "../packages/oar/src/shared/executable/process.js";
+import { syntheticPid } from "./fixtures/synthetic-pids.js";
 
-const runtime = { pid: 51, ppid: process.pid, pgid: 51, start: "1" };
-const guard = { pid: 42, ppid: process.pid, pgid: 42, start: "2" };
-const other = { pid: 53, ppid: process.pid, pgid: 53, start: "3" };
+const runtime = { pid: syntheticPid(1), ppid: process.pid, pgid: syntheticPid(1), start: "1" };
+const guard = { pid: syntheticPid(2), ppid: process.pid, pgid: syntheticPid(2), start: "2" };
+const other = { pid: syntheticPid(3), ppid: process.pid, pgid: syntheticPid(3), start: "3" };
 const guardians = new Map([[guard.pid, runtime.pid]]);
 
 test.each(["linux", "darwin"] as const)("sharing requires the specific guardian and launcher in either order on %s", platform => {

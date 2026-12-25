@@ -5,12 +5,13 @@ import { stopProbe } from "../packages/oar/src/shared/executable/probe-cleanup.j
 import { observeProcessTableWithin } from "../packages/oar/src/shared/executable/process-table-budget.js";
 import { trackPendingCleanup } from "../packages/oar/src/shared/executable/ownership.js";
 import type { ProcessEntry, ProcessTableObservation } from "../packages/oar/src/shared/executable/process-tree.js";
+import { syntheticPid } from "./fixtures/synthetic-pids.js";
 
 vi.mock("../packages/oar/src/shared/executable/process-table-budget.js", () => ({ observeProcessTableWithin: vi.fn() }));
 vi.mock("../packages/oar/src/shared/executable/ownership.js", () => ({ trackPendingCleanup: vi.fn() }));
 const host = { pid: process.pid, ppid: 1, pgid: process.pid, start: "host" };
-const root = { pid: 900_001, ppid: process.pid, pgid: 900_001, start: "root" };
-const tool = { pid: 900_002, ppid: root.pid, pgid: root.pid, start: "tool" };
+const root = { pid: syntheticPid(1), ppid: process.pid, pgid: syntheticPid(1), start: "root" };
+const tool = { pid: syntheticPid(2), ppid: root.pid, pgid: root.pid, start: "tool" };
 const snapshot = (...entries: ProcessEntry[]): ProcessTableObservation => ({
   ok: true, source: "ps", elapsedMs: 1, skipped: 0, table: new Map([host, ...entries].map(entry => [entry.pid, entry])),
 });
@@ -34,7 +35,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.resetAllMocks(); 
 
 test("close retains captured identities, including detached tools and their new children", async () => {
   const detached = { ...tool, pgid: tool.pid };
-  const late = { pid: 900_003, ppid: tool.pid, pgid: 900_003, start: "late" };
+  const late = { pid: syntheticPid(3), ppid: tool.pid, pgid: syntheticPid(3), start: "late" };
   vi.mocked(observeProcessTableWithin).mockResolvedValueOnce(snapshot(root, detached)).mockResolvedValueOnce(snapshot({ ...detached, ppid: 1 }, late));
   const value = child();
   stopProbe(value, 100);
@@ -50,7 +51,7 @@ test("close retains captured identities, including detached tools and their new 
 });
 
 test.each(["pid", "group"])("does not signal a reused %s after close", async mode => {
-  const replacement = mode === "pid" ? { ...tool, start: "replacement" } : { ...tool, pid: 900_004, start: "replacement" };
+  const replacement = mode === "pid" ? { ...tool, start: "replacement" } : { ...tool, pid: syntheticPid(4), start: "replacement" };
   vi.mocked(observeProcessTableWithin).mockResolvedValueOnce(snapshot(root, tool)).mockResolvedValueOnce(snapshot({ ...root, start: "replacement" }, replacement));
   const value = child();
   stopProbe(value, 100);
