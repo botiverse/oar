@@ -28,6 +28,11 @@ function decline(params: JsonRecord): ReturnType<typeof serverReply> {
     : { result: { selectedOption: value } };
 }
 
+export interface FactoryApprovalTransport {
+  readonly isExiting: () => boolean;
+  readonly waitForExit: () => Promise<void>;
+}
+
 interface FactoryAppRequests {
   readonly receive: (message: JsonRecord, turnId: string | null) => void;
   readonly withdraw: (turnId?: string) => RuntimeEventBody[];
@@ -36,9 +41,30 @@ interface FactoryAppRequests {
 }
 
 /** Route reverse RPCs without holding unrelated droid.ask_user or pick_options calls. */
-export function factoryAppRequests(kernel: SessionKernel, client: Pick<DroidClient, "respond">, policy: SessionOptions["approvals"]): FactoryAppRequests {
+export function factoryAppRequests(
+  kernel: SessionKernel,
+  client: Pick<DroidClient, "respond">,
+  policy: SessionOptions["approvals"],
+  transport?: FactoryApprovalTransport,
+): FactoryAppRequests {
   const pending = new Map<string, Pending>();
   const resolved = new Set<string>();
+
+  const unreachableOutcome = async (requestId: string): Promise<AnswerApprovalOutcome | null> => {
+    const unreachable = kernel.unreachable();
+    if (unreachable !== null) {
+      return { kind: "rejected", requestId, code: unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", reason: unreachable.reason };
+    }
+    if (transport?.isExiting() === true) {
+      await transport.waitForExit();
+      const afterExit = kernel.unreachable();
+      if (afterExit !== null) {
+        return { kind: "rejected", requestId, code: afterExit.code === "runtime_exited" ? "runtime_exited" : "disposed", reason: afterExit.reason };
+      }
+      return { kind: "rejected", requestId, code: "runtime_exited", reason: "droid exited" };
+    }
+    return null;
+  };
 
   const receive = (message: JsonRecord, turnId: string | null): void => {
     const nativeId = message.id;
@@ -47,7 +73,7 @@ export function factoryAppRequests(kernel: SessionKernel, client: Pick<DroidClie
     const params = asRecord(message.params) ?? {};
     const permission = type === "droid.request_permission";
     const hold = permission && policy === "host";
-    if (hold) {
+    if (hold && kernel.unreachable() === null && transport?.isExiting() !== true) {
       // Capture the choices before an observer sees the raw request. Keep the
       // native ID's type for the wire, even when the public ID is a string.
       resolved.delete(id);
@@ -56,8 +82,13 @@ export function factoryAppRequests(kernel: SessionKernel, client: Pick<DroidClie
     // Select from the offered choices before publishing the mutable message.
     const reply = hold ? undefined : (permission && policy === "decline" ? decline(params) : serverReply(type, params));
     kernel.request("toApp", { kind: "native", type, native: message }, { id });
-    if (reply === undefined) { return; }
-    client.respond(nativeId, reply);
+    if (reply === undefined || kernel.unreachable() !== null || transport?.isExiting() === true) { return; }
+    try {
+      client.respond(nativeId, reply);
+    } catch {
+      return;
+    }
+    if (kernel.unreachable() !== null || transport?.isExiting() === true) { return; }
     kernel.respond(id, { kind: "answered", native: reply });
   };
 
@@ -89,10 +120,8 @@ export function factoryAppRequests(kernel: SessionKernel, client: Pick<DroidClie
   const answer = async (requestId: string, decision: ApprovalDecision): Promise<AnswerApprovalOutcome> => {
     const current = captureApproval(requestId, pending, resolved);
     await Promise.resolve();
-    const unreachable = kernel.unreachable();
-    if (unreachable !== null) {
-      return { kind: "rejected", requestId, code: unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", reason: unreachable.reason };
-    }
+    const blocked = await unreachableOutcome(requestId);
+    if (blocked !== null) { return blocked; }
     const target = current();
     if (target.kind === "rejected") { return target; }
     const { held } = target;
@@ -104,6 +133,8 @@ export function factoryAppRequests(kernel: SessionKernel, client: Pick<DroidClie
     try {
       client.respond(held.nativeId, reply);
     } catch (error) {
+      const afterWrite = await unreachableOutcome(requestId);
+      if (afterWrite !== null) { return afterWrite; }
       return { kind: "rejected", requestId, code: "error", reason: error instanceof Error ? error.message : String(error) };
     }
     pending.delete(requestId);

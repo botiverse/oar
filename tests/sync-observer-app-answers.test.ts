@@ -8,6 +8,7 @@ import { createMuseApprovals } from "../packages/oar/src/runtimes/muse/approvals
 import { handleMuseServerRequest } from "../packages/oar/src/runtimes/muse/rpc-control.js";
 import { createMuseUserInputHandler } from "../packages/oar/src/runtimes/muse/user-questions.js";
 import { createAcpApprovals } from "../packages/oar/src/shared/acp/approvals.js";
+import { factoryAppRequests } from "../packages/oar/src/runtimes/factory/approvals.js";
 import { createKapApprovalHandler } from "../packages/oar/src/runtimes/kimi/kap-approvals.js";
 import type { KapPendingInteraction } from "../packages/oar/src/runtimes/kimi/kap-projection-state.js";
 import { attachSyncAnswer, stubMuseClient } from "./fixtures/app-request-observer.js";
@@ -173,6 +174,27 @@ test("Claude stream-json answerApproval succeeds when called synchronously from 
   expect(probe.seen).toEqual(["request:req-a", "response:req-a"]);
   expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
   expect(await approvals.answer("req-a", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+});
+
+test("Factory Droid answerApproval succeeds when called synchronously from a rawEvents observer", async () => {
+  const kernel = createSessionKernel("factory-a");
+  const replies: { readonly id: unknown; readonly reply: unknown }[] = [];
+  const approvals = factoryAppRequests(kernel, { respond: (id, reply) => { replies.push({ id, reply }); } }, "host");
+  const probe = attachSyncAnswer(kernel, async (id) => approvals.answer(id, { kind: "allow_once" }));
+
+  approvals.receive({
+    jsonrpc: "2.0",
+    type: "request",
+    id: "perm-1",
+    method: "droid.request_permission",
+    params: { options: [{ value: "proceed_once" }, { value: "cancel" }] },
+  }, "turn-1");
+
+  expect(await probe.outcome()).toMatchObject({ kind: "answered", requestId: "perm-1" });
+  expect(replies).toEqual([{ id: "perm-1", reply: { result: { selectedOption: "proceed_once" } } }]);
+  expect(probe.seen).toEqual(["request:perm-1", "response:perm-1"]);
+  expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
+  expect(await approvals.answer("perm-1", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
 });
 
 test("Codex answerQuestion succeeds when called synchronously from a rawEvents observer", async () => {

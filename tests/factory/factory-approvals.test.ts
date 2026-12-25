@@ -207,3 +207,80 @@ test("Factory projection keeps the actual offered vocabulary and every action in
   expect(approvalOf(type, { params: { toolUses: [tool, null] } })).toBeNull();
   expect(approvalOf(type, {})).toBeNull();
 });
+
+function heldStatsFixture() {
+  const sent: JsonRecord[] = [];
+  const replies: JsonRecord[] = [];
+  const pendingStats: (() => void)[] = [];
+  const child = fakeLineProcess((line, fake) => {
+    const frame = asRecord(parseJson(line));
+    if (frame === null) { throw new Error("missing frame"); }
+    if (frame.type === "response") { replies.push(frame); return; }
+    sent.push(frame);
+    if (frame.method === "droid.initialize_session") {
+      emit(fake, { type: "response", id: frame.id, result: { sessionId, settings: normal, cwd: process.cwd() } });
+      return;
+    }
+    if (frame.method === "droid.get_context_stats" && sent.some(entry => entry.method === "droid.add_user_message")) {
+      pendingStats.push(() => { emit(fake, { type: "response", id: frame.id, result: { totalTokens: 10, maxTokens: 1000, usagePercentage: 1 } }); });
+      return;
+    }
+    emit(fake, { type: "response", id: frame.id, result: {} });
+  });
+  spawnLineProcess.mockReturnValueOnce(child);
+  return { child, replies, pendingStats, open: async () => factorySession(installation, { cwd: process.cwd(), approvals: "host" }) };
+}
+
+test("a missed-steer permission behind a bounded context read preserves wire order and turn withdrawal", async () => {
+  const f = heldStatsFixture();
+  const session = await f.open();
+  try {
+    const first = await session.prompt("turn-1");
+    notify(f.child, { type: "droid_working_state_changed", newState: "streaming_assistant_message" });
+    const missed = await session.steer?.("missed-steer");
+    const t1 = first.request.body.kind === "prompt" ? first.request.body.inputId : undefined;
+    const t2 = missed?.request.body.kind === "steer" ? missed.request.body.inputId : undefined;
+    notify(f.child, { type: "agent_turn_completed", turnId: t1, reason: "completed" });
+    await expect.poll(() => f.pendingStats.length).toBe(1);
+    emit(f.child, { ...request, id: "perm-t2" });
+    notify(f.child, { type: "agent_turn_completed", turnId: t2, reason: "cancelled" });
+    f.pendingStats[0]?.();
+    await expect.poll(() => session.records().filter(record => record.kind === "frame" && record.body.type === "agent_turn_completed").length).toBe(2);
+    const records = session.records();
+    const t1End = records.find(record => record.kind === "frame" && record.body.type === "agent_turn_completed" && record.body.events.some(event => event.kind === "turn_ended" && event.inputId === t1));
+    const perm = records.find(record => record.kind === "request" && record.direction === "toApp" && record.id === "perm-t2");
+    const t2End = records.find(record => record.kind === "frame" && record.body.type === "agent_turn_completed" && record.body.events.some(event => event.kind === "turn_ended" && event.inputId === t2));
+    expect(perm?.seq).toBeGreaterThan(t1End?.seq ?? -1);
+    expect(t2End?.seq).toBeGreaterThan(perm?.seq ?? -1);
+    expect(viewOf(records).pendingRequests).toEqual([]);
+    expect(await session.answerApproval?.("perm-t2", { kind: "allow_once" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+    expect(f.replies).toEqual([]);
+  } finally { await session.dispose(); }
+});
+
+test("process exit while frameQueue drains attributes answerApproval to runtime_exited", async () => {
+  const f = heldStatsFixture();
+  const session = await f.open();
+  try {
+    await session.prompt("turn-1");
+    emit(f.child, { ...request, id: "perm-exit" });
+    notify(f.child, { type: "agent_turn_completed", turnId: "other-turn", reason: "completed" });
+    const answer = session.answerApproval?.("perm-exit", { kind: "allow_once" });
+    f.child.end(1);
+    expect(await answer).toMatchObject({ kind: "rejected", code: "runtime_exited" });
+    expect(f.replies).toEqual([]);
+  } finally { f.child.end(0); await session.dispose(); }
+});
+
+test("disposing synchronously in a decline observer suppresses the automatic wire reply and answered record", async () => {
+  const f = fixture();
+  const session = await f.open({ approvals: "decline" });
+  const disposals: Promise<void>[] = [];
+  session.rawEvents(record => {
+    if (record.kind === "request" && record.direction === "toApp" && record.id === "r") { disposals.push(session.dispose()); }
+  });
+  emit(f.child, request);
+  await Promise.all(disposals);
+  expect(f.replies).toEqual([]);
+  expect(session.records().filter(record => record.kind === "response" && record.requestId === "r")).toEqual([]);
+});

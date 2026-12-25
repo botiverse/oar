@@ -83,8 +83,10 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
     };
     const contextReadback = factoryContextReadback(client, recordReply, () => kernel.unreachable(), timings.contextReadTimeoutMs);
 
+    let exiting = false;
+    let exitSettled: Promise<void> = Promise.resolve();
     const released = (): void => { queueMicrotask(drainHeld); };
-    const app = factoryAppRequests(kernel, client, options.approvals);
+    const app = factoryAppRequests(kernel, client, options.approvals, { isExiting: () => exiting, waitForExit: async () => { await exitSettled; } });
     const applyNotification = (message: JsonRecord, extra: RuntimeEventBody[]): void => {
       const notification = asRecord(asRecord(message.params)?.notification);
       const wasBusy = busy();
@@ -131,16 +133,18 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
     const onNotification = (message: JsonRecord): void => {
       const notification = asRecord(asRecord(message.params)?.notification);
       const waitContext = notification?.type === "agent_turn_completed" && !factoryTurnAborted(notification.reason) && abortingTurn === false && kernel.unreachable() === null;
-      // Retire permissions on receipt, before a bounded context read can delay the end frame.
-      const withdrawn = app.onNotification(notification);
-      if (frameQueue.idle && !waitContext) { applyNotification(message, withdrawn); return; }
+      // Retire immediately when idle so bounded reads cannot open a stale-answer window; keep wire order when queued.
+      const immediate = frameQueue.idle ? app.onNotification(notification) : null;
+      if (immediate !== null && !waitContext) { applyNotification(message, immediate); return; }
       void frameQueue.enqueue(async () => {
+        const withdrawn = immediate ?? app.onNotification(notification);
         try { if (waitContext && kernel.unreachable() === null) { await contextReadback.readBounded(); } }
         finally { applyNotification(message, withdrawn); }
       });
     };
     const onServerRequest = (message: JsonRecord): void => {
-      app.receive(message, active?.inputId ?? spontaneousTurn);
+      if (frameQueue.idle) { app.receive(message, active?.inputId ?? spontaneousTurn); return; }
+      void frameQueue.enqueue(() => { app.receive(message, active?.inputId ?? spontaneousTurn); });
     };
     const capabilities = { queue: { durable: false }, attribution: "opaque", images: true } as const;
     const compaction = manualCompaction(kernel, {
@@ -203,13 +207,11 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
     };
 
     client.handle({ onNotification, onServerRequest, onUnmatched: (native) => { kernel.frame({ type: asRecord(native) === null ? "stdout" : "response", native, events: [] }); } });
-    let exitSettled: Promise<void> = Promise.resolve();
     const finishExit = (code: number | null, reason?: string): void => {
-      disarm(); held.splice(0); kernel.processExited(code, reason); active = null; spontaneous = false; held.splice(0);
+      disarm(); app.withdraw(); held.splice(0); kernel.processExited(code, reason); active = null; spontaneous = false; held.splice(0);
     };
     client.onExit((code, reason) => {
-      app.withdraw();
-      contextReadback.end();
+      exiting = true; app.withdraw(); contextReadback.end();
       if (frameQueue.idle) { finishExit(code, reason); return; }
       exitSettled = (async (): Promise<void> => { try { await frameQueue.drain(); } finally { finishExit(code, reason); } })();
     });
