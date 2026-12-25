@@ -86,7 +86,8 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
     let exiting = false;
     let exitSettled: Promise<void> = Promise.resolve();
     const released = (): void => { queueMicrotask(drainHeld); };
-    const app = factoryAppRequests(kernel, client, options.approvals, { isExiting: () => exiting, waitForExit: async () => { await exitSettled; } });
+    const frameQueue = createFrameQueue();
+    const app = factoryAppRequests(kernel, client, options.approvals, { frameQueue, isExiting: () => exiting, waitForExit: async () => { await exitSettled; } });
     const applyNotification = (message: JsonRecord, extra: RuntimeEventBody[]): void => {
       const notification = asRecord(asRecord(message.params)?.notification);
       const wasBusy = busy();
@@ -129,7 +130,6 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
       if (notification?.type === "settings_updated") { settingsWaiter?.(asRecord(notification.settings) ?? {}); }
       if (ended || (wasBusy && !busy())) { released(); }
     };
-    const frameQueue = createFrameQueue();
     const onNotification = (message: JsonRecord): void => {
       const notification = asRecord(asRecord(message.params)?.notification);
       const waitContext = notification?.type === "agent_turn_completed" && !factoryTurnAborted(notification.reason) && abortingTurn === false && kernel.unreachable() === null;

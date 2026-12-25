@@ -5,6 +5,7 @@ import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { DroidClient } from "./client.js";
 import { serverReply } from "./open.js";
+import type { FrameQueue } from "./session-state.js";
 
 interface Pending {
   readonly nativeId: unknown;
@@ -29,6 +30,7 @@ function decline(params: JsonRecord): ReturnType<typeof serverReply> {
 }
 
 export interface FactoryApprovalTransport {
+  readonly frameQueue: Pick<FrameQueue, "idle" | "drain">;
   readonly isExiting: () => boolean;
   readonly waitForExit: () => Promise<void>;
 }
@@ -50,20 +52,35 @@ export function factoryAppRequests(
   const pending = new Map<string, Pending>();
   const resolved = new Set<string>();
 
-  const unreachableOutcome = async (requestId: string): Promise<AnswerApprovalOutcome | null> => {
+  const unavailable = (): boolean => kernel.unreachable() !== null || transport?.isExiting() === true;
+  const unreachableOutcome = async (requestId: string): Promise<AnswerApprovalOutcome> => {
+    if (transport?.isExiting() === true) { await transport.waitForExit(); }
     const unreachable = kernel.unreachable();
     if (unreachable !== null) {
       return { kind: "rejected", requestId, code: unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", reason: unreachable.reason };
     }
-    if (transport?.isExiting() === true) {
-      await transport.waitForExit();
-      const afterExit = kernel.unreachable();
-      if (afterExit !== null) {
-        return { kind: "rejected", requestId, code: afterExit.code === "runtime_exited" ? "runtime_exited" : "disposed", reason: afterExit.reason };
-      }
-      return { kind: "rejected", requestId, code: "runtime_exited", reason: "droid exited" };
+    return { kind: "rejected", requestId, code: "runtime_exited", reason: "droid exited" };
+  };
+
+  // A queued permission can be followed by a withdrawal already read from
+  // the wire. Let those frames take effect before committing a reply. Never
+  // await this work inside the frame that publishes the request itself.
+  const afterFrames = async <T>(commit: () => T | Promise<T>): Promise<T> => {
+    const queue = transport?.frameQueue;
+    // A new frame can arrive between drain resolving and this continuation.
+    // oxlint-disable-next-line eslint/no-await-in-loop, eslint/no-unmodified-loop-condition -- idle is a getter over the changing queue tail.
+    while (queue?.idle === false && !unavailable()) { await queue.drain(); }
+    return commit();
+  };
+
+  const automatic = (nativeId: unknown, id: string, reply: ReturnType<typeof serverReply>): void => {
+    if (unavailable()) { return; }
+    try {
+      client.respond(nativeId, reply);
+    } catch {
+      return;
     }
-    return null;
+    if (!unavailable()) { kernel.respond(id, { kind: "answered", native: reply }); }
   };
 
   const receive = (message: JsonRecord, turnId: string | null): void => {
@@ -73,23 +90,21 @@ export function factoryAppRequests(
     const params = asRecord(message.params) ?? {};
     const permission = type === "droid.request_permission";
     const hold = permission && policy === "host";
-    if (hold && kernel.unreachable() === null && transport?.isExiting() !== true) {
-      // Capture the choices before an observer sees the raw request. Keep the
-      // native ID's type for the wire, even when the public ID is a string.
+    const held = permission && !unavailable() ? { nativeId, turnId, choices: choicesOf(params) } : undefined;
+    if (held !== undefined) {
       resolved.delete(id);
-      pending.set(id, { nativeId, turnId, choices: choicesOf(params) });
+      pending.set(id, held);
     }
     // Select from the offered choices before publishing the mutable message.
     const reply = hold ? undefined : (permission && policy === "decline" ? decline(params) : serverReply(type, params));
     kernel.request("toApp", { kind: "native", type, native: message }, { id });
-    if (reply === undefined || kernel.unreachable() !== null || transport?.isExiting() === true) { return; }
-    try {
-      client.respond(nativeId, reply);
-    } catch {
-      return;
-    }
-    if (kernel.unreachable() !== null || transport?.isExiting() === true) { return; }
-    kernel.respond(id, { kind: "answered", native: reply });
+    if (reply === undefined || unavailable()) { return; }
+    if (held === undefined) { automatic(nativeId, id, reply); return; }
+    void afterFrames(() => {
+      if (pending.get(id) !== held) { return; }
+      pending.delete(id);
+      automatic(nativeId, id, reply);
+    });
   };
 
   const withdraw = (turnId?: string): RuntimeEventBody[] => {
@@ -120,11 +135,23 @@ export function factoryAppRequests(
   const answer = async (requestId: string, decision: ApprovalDecision): Promise<AnswerApprovalOutcome> => {
     const current = captureApproval(requestId, pending, resolved);
     await Promise.resolve();
-    const blocked = await unreachableOutcome(requestId);
-    if (blocked !== null) { return blocked; }
-    const target = current();
-    if (target.kind === "rejected") { return target; }
-    const { held } = target;
+    if (unavailable()) { return unreachableOutcome(requestId); }
+    const initial = current();
+    if (initial.kind === "rejected") { return initial; }
+    return afterFrames(async () => {
+      if (unavailable()) {
+        const blocked = await unreachableOutcome(requestId);
+        return blocked;
+      }
+      const target = current();
+      if (target.kind === "rejected") { return target; }
+      return commitAnswer(requestId, decision, target.held);
+    });
+  };
+
+  const commitAnswer = async (
+    requestId: string, decision: ApprovalDecision, held: Pending,
+  ): Promise<AnswerApprovalOutcome> => {
     const value = selection(held.choices, decision);
     if (value === null) {
       return { kind: "rejected", requestId, code: "unsupported", reason: "droid did not offer a unique matching permission option" };
@@ -133,8 +160,10 @@ export function factoryAppRequests(
     try {
       client.respond(held.nativeId, reply);
     } catch (error) {
-      const afterWrite = await unreachableOutcome(requestId);
-      if (afterWrite !== null) { return afterWrite; }
+      if (unavailable()) {
+        const blocked = await unreachableOutcome(requestId);
+        return blocked;
+      }
       return { kind: "rejected", requestId, code: "error", reason: error instanceof Error ? error.message : String(error) };
     }
     pending.delete(requestId);
