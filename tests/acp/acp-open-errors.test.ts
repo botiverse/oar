@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { inspect } from "node:util";
+import { RequestError } from "../../packages/oar/node_modules/@agentclientprotocol/sdk/dist/acp.js";
 import { expect, test, vi } from "vitest";
 import { RuntimeFailureError } from "../../packages/oar/src/contracts/runtime-failure-error.js";
 import { acpSession } from "../../packages/oar/src/shared/acp/session.js";
@@ -50,6 +51,21 @@ test.each([
     cause: { method, native: { code, message: "denied", data } },
   });
   expect(Object.prototype.propertyIsEnumerable.call(refusal, "cause")).toBe(false);
+});
+
+test.each(["session/new", "session/resume"])("an unmapped ACP %s error says what the agent put in data.details, redacted", async (method) => {
+  const data = { details: `storage write failed: ${secret}` };
+  const failure: unknown = await session(installation, {
+    cwd: process.cwd(), ...(method === "session/resume" ? { resume: "saved-session" } : {}),
+    env: { FAKE_ERROR_METHOD: method, FAKE_ERROR: JSON.stringify({ code: -32_603, message: "Internal error", data }), TEST_API_KEY: secret },
+  }).catch((error: unknown) => error);
+  const redacted = { details: "storage write failed: [redacted]" };
+  expect(failure).toBeInstanceOf(RequestError);
+  expect(failure).toMatchObject({
+    code: -32_603, message: redacted.details, data: redacted,
+    cause: { method, native: { code: -32_603, message: "Internal error", data: redacted } },
+  });
+  expect(inspect(failure, { depth: null })).not.toContain(secret);
 });
 
 // oxlint-disable-next-line eslint/max-statements -- One open, its classification, cause and all diagnostic surfaces.

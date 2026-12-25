@@ -443,8 +443,8 @@ separates loss before OAR receives a response (native) from OAR's reading
 (the event). Opening with an unknown model makes `session/set_model` answer a
 JSON-RPC error `-32603 "Internal error"` with `data.details` `Model "<id>" is
 not configured in config.toml.`; session construction rejects with the SDK's
-`RequestError` (message `Internal error`, the details on its `data`) and no
-OAR session or log exists (`bad-model`).
+`RequestError` (the details as its message, the native error as its `cause`)
+and no OAR session or log exists (`bad-model`).
 
 **Unreachable runtime:** `dispose()` mid-turn runs the cancel path, then
 `session/close` (advertised; answered `{}`), then the kill; the dispose
