@@ -69,10 +69,15 @@ const reasonFailure: Readonly<Record<string, FailureClass>> = {
   process_exit: "runtime_exited", // [schema] droid protocol 1.340.0
 };
 
-/** `agent_turn_completed.reason` (19 values in protocol 1.340.0) as an OAR outcome; the reason text is droid's last `error` of the turn. */
+/** The same native cancel choice ends as cancelled on 1.12.1 and permission_rejected on 1.41.0. */
+export function factoryTurnAborted(reason: unknown): boolean {
+  return reason === "cancelled" || reason === "permission_rejected";
+}
+
+/** `agent_turn_completed.reason` as an OAR outcome. The reason text is droid's last `error` of the turn. */
 export function factoryOutcome(reason: unknown, turnError: string | null): TurnOutcome {
   if (reason === "completed" || reason === "spec_handoff") { return { kind: "completed" }; }
-  if (reason === "cancelled") { return { kind: "aborted" }; }
+  if (factoryTurnAborted(reason)) { return { kind: "aborted" }; }
   const native = typeof reason === "string" ? reason : "error";
   const text = turnError ?? `Factory droid turn ended: ${native}`;
   const failure = reasonFailure[native] ?? classifyFailure(text);

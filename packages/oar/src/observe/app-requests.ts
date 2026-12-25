@@ -1,6 +1,6 @@
 import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
 import { claudeQuestion } from "../shared/user-question-prompt.js";
-import { approvalSubjectText } from "./approvals.js";
+import { approvalOf, approvalSubjectText } from "./approvals.js";
 
 /**
  * What a runtime→app request asks for, read off its `type`: the `type` of an
@@ -35,6 +35,7 @@ export type AppRequestKind = "approval" | "question" | "service" | "unknown";
  *   through the v1 APIs, which OAR does not use.
  * - claude: the `control_request` subtypes claude 2.1.288 sends its host,
  *   recorded under the subtype (claude/projection.ts).
+ * - factory: droid exec stream-jsonrpc reverse requests, including grouped tool permissions.
  * - muse: MSP `approval/request` messages from `muse serve`.
  * - morph (community): the approval a task waits on (community/morph/tracker.ts).
  */
@@ -60,6 +61,9 @@ const KINDS: ReadonlyMap<string, AppRequestKind> = new Map<string, AppRequestKin
 
   ["approval", "approval"],
   ["approval/request", "approval"],
+  ["droid.request_permission", "approval"],
+  ["droid.ask_user", "question"],
+  ["droid.pick_options", "question"],
 ]);
 
 /**
@@ -102,6 +106,7 @@ const TEXTS: ReadonlyMap<string, Texts> = new Map<string, Texts>([
   ["item/permissions/requestApproval", (body) => body.reason],
   ["elicitation/create", (body) => body.message],
   ["session/request_permission", (body) => asRecord(body.toolCall)?.title],
+  ["droid.request_permission", (body) => approvalOf("droid.request_permission", body)?.action.title],
   ["approval/request", (body) => approvalSubjectText(body.subject) ?? body.toolName],
 ]);
 

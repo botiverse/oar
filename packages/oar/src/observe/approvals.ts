@@ -137,16 +137,54 @@ function codexApproval(type: string, record: Record<string, unknown>): ApprovalP
   return null;
 }
 
+/** Droid can ask for one decision covering several tool calls in the same request. */
+function factoryApproval(record: JsonRecord): ApprovalPrompt | null {
+  const params = asRecord(record.params);
+  if (params === null || !Array.isArray(params.toolUses) || params.toolUses.length === 0) { return null; }
+  const options: ApprovalOption[] = [];
+  for (const option of asRecordList(params.options)) {
+    const value = text(option.value);
+    if (value === undefined) { continue; }
+    const label = text(option.label);
+    options.push({ optionId: value, kind: value, ...(label === undefined ? {} : { label }) });
+  }
+  const calls = asRecordList(params.toolUses);
+  const titles = calls.flatMap(entry => {
+    const tool = asRecord(entry.toolUse);
+    return text(asRecord(entry.details)?.fullCommand) ?? text(asRecord(tool?.input)?.command) ?? text(tool?.name) ?? [];
+  });
+  if (titles.length !== params.toolUses.length) { return null; }
+  const title = titles.join("\n");
+  const [first] = calls;
+  if (calls.length > 1) { return { action: { title, input: params.toolUses }, options }; }
+  const tool = asRecord(first?.toolUse);
+  if (tool === null) { return null; }
+  const toolName = text(tool.name);
+  const toolCallId = text(tool.id);
+  const kind = text(first?.confirmationType);
+  return {
+    action: {
+      title,
+      ...(kind === undefined ? {} : { kind }),
+      ...(toolName === undefined ? {} : { toolName }),
+      ...(toolCallId === undefined ? {} : { toolCallId }),
+      ...(tool.input === undefined ? {} : { input: tool.input }),
+    },
+    options,
+  };
+}
+
 /**
  * Read a native approval request without changing its option vocabulary.
  * ACP's `session/request_permission`, Muse MSP's `approval/request`, Kimi
- * KAP's `interaction/approval` and codex's app-server approval requests are
+ * KAP's `interaction/approval`, Factory's `droid.request_permission` and codex's app-server requests are
  * supported shapes. Unknown request
  * types return null so hosts can preserve the native request body.
  */
 export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
   const record = asRecord(body);
   if (type === "can_use_tool") { return record === null ? null : claudeApproval(record); }
+  if (type === "droid.request_permission") { return record === null ? null : factoryApproval(record); }
   if (type === "interaction/approval") { return record === null ? null : kimiKapApproval(record); }
   if (type === "approval/request") {
     if (record === null) { return null; }

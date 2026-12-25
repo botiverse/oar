@@ -96,6 +96,8 @@ it("sums turn tokens from open, cache parts inside input, and adds sub-agent tok
 
 it("maps droid's turn-end reasons, keeping its last error as the reason", () => {
   expect(factoryOutcome("cancelled", null)).toEqual({ kind: "aborted" });
+  expect(factoryOutcome("permission_rejected", "Tool execution cancelled by user")).toEqual({ kind: "aborted" });
+  expect(factoryOutcome("prompt_rejected", null)).toMatchObject({ kind: "failed", failure: "invalid_request" });
   expect(factoryOutcome("model_usage_exhausted", "You have used your standard tokens")).toEqual({ kind: "failed", failure: "quota", reason: "You have used your standard tokens" });
   expect(factoryOutcome("model_rate_limited", null)).toMatchObject({ failure: "rate_limited", reason: "Factory droid turn ended: model_rate_limited" });
   expect(factoryOutcome("model_authentication_failed", "No access token available")).toMatchObject({ failure: "auth" });
