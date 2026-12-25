@@ -12,7 +12,8 @@ It lives in `packages/oar/src/community/minimax-code/` and is exported from
 The `oar` CLI includes it. Hosts can also import `createMiniMaxCodeRuntime`
 directly from `@botiverse/oar/community/minimax-code`.
 
-Evidence baseline: `mcode` 0.8.5 (source) and 0.8.8 (live run, `@minimax-ai/code`),
+Evidence baseline: `mcode` 0.8.5 (source), 0.8.8 (live run) and 0.9.2
+(packaged source and live run, `@minimax-ai/code`),
 `@agentclientprotocol/sdk` 1.3.0, and native source
 [`MiniMax-AI/minimax-code`](https://github.com/MiniMax-AI/minimax-code) at
 `328e8f73de9a`. Versions are evidence baselines, not a support range.
@@ -135,7 +136,18 @@ option, so a session starts in the mode its profile's config selects; a fresh
 profile starts in `auto` (observed with mcode 0.8.8). When a tool call asks
 for permission (`session/request_permission`), OAR's ACP client selects the
 request's allow option when offered, otherwise it cancels.
-`nativePermissions: "inherit"` is refused.
+`nativePermissions: "inherit"` and `approvals` are refused.
+
+Although `mcode` 0.8.8 and 0.9.2 report `_meta["minimax-code/scope"] ===
+"process"` on the ACP `permissionMode` config option, every
+`session/request_permission` reply persists wildcard directory rules to disk:
+`allow-once`, `deny`, ACP `cancelled`, and turn-abort cancellation write to
+`<MINIMAX_DATA_DIR>/sessions/<sessionId>/permission.json`, `allow-always`
+writes to `<MINIMAX_DATA_DIR>/permission.json` across the profile, and saved
+`deny` rules override even `bypassPermissions` on later resumes.
+`SessionOptions.approvals` stays in `refusedSessionOptions` until `mcode acp`
+exposes non-persisting one-time allow and reject/cancel outcomes
+([decision](../design/decisions.md#minimax-code-host-approvals-remain-refused-while-acp-replies-persist-rules-2026-12-25)).
 
 ### Session MCP servers
 
@@ -243,7 +255,7 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
 - **No steer, auth status, logout, update check, compaction
   or session listing** through OAR. Account usage reads only an OAuth sign-in
   stored in a file; a custom provider's API key in `config.yaml` is not used.
-- **Not covered by the live run**: a native permission request, `fork`,
+- **Not covered by the live run**: `fork`,
   an authenticated China account, and Windows. Opening is slow
   under load: run the suite with `OAR_TEST_CONCURRENCY=1` on a busy machine,
   where concurrent `session/new` calls can pass the 30-second request timeout.
@@ -263,6 +275,22 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
   checks the reply to that request and prompt file cleanup. The provider
   saw the appended text once in the system message, only its replacement
   on resume and neither value on another resume without the option.
+- Linux, mcode 0.9.2 and a loopback provider, paired with packaged
+  `@minimax-ai/code` 0.9.2 source inspection (`run-acp-command`,
+  `ApprovalService.settleReply`, and `PermissionRuleStore`). Packaged source
+  maps `allow-once` and every non-allow reply (`deny`, ACP `cancelled`, and
+  turn-abort cancellation) to rules written into
+  `sessions/<id>/permission.json`, maps `allow-always` to profile-wide
+  `permission.json`, and enforces saved `deny` rules even under
+  `bypassPermissions`. Live under `permissionMode: default` on an isolated
+  `bypassPermissions` profile, writing under `.git/` via `run_code`
+  (`tools.write`) emitted `session/request_permission` with `allow-once`,
+  `allow-always`, and `deny`: answering `deny` or ACP `cancelled` saved a
+  wildcard `.git/**` `deny` rule in `sessions/<id>/permission.json` that
+  blocked later writes on resume both under `default` (without prompting) and
+  under `bypassPermissions`, and answering `allow-always` saved `.git/**` in
+  profile-wide `permission.json` and bypassed permission requests on a new
+  session under `default`.
 
 - Native source at `328e8f73de9a`: `packages/tui/src/cli/program.ts` and
   `cli/contract.ts` (the `acp` command and its flags), `acp/agent.ts`
