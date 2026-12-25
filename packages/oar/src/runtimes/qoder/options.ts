@@ -10,6 +10,7 @@ export const qoderRefusedSessionOptions: RefusedSessionOptions = {
   endTurnProcessesOnAbort: "OAR has not verified reading and ending one aborted Qoder turn's processes while its session stays usable",
   serviceTier: "Qoder has no verified service-tier option",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   outputSchema: "Qoder has no verified structured-output option for long-lived sessions",
   userConfiguration: "Qoder has no verified way to exclude user configuration while preserving native credentials and history",
   name: "Qoder's session-name persistence has not been verified",

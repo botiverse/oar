@@ -20,6 +20,7 @@ export const vibeRefusedSessionOptions: RefusedSessionOptions = {
   serviceTier: "Vibe exposes no verified per-session service-tier setting and readback",
   ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
   effortFallback: "This adapter does not support effort fallback: Vibe echoes any thinking value it is given, so a level outside the advertised menu is refused before any switch",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   userConfiguration: "Vibe has no verified separation of user configuration from its native login and config.toml",
   nativeMemoryDefault: "Vibe exposes no verified below-user default layer for background auto-memory",
   sessionLogUpload: "This adapter has no verified switch to change Vibe's own session logging",

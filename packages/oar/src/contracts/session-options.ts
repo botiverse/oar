@@ -46,6 +46,11 @@ export interface SessionOptions {
   readonly telemetry?: { readonly onOpenStep?: (step: OpenStep) => unknown };
   /** Per list page when verifying the saved directory on resume. Positive integer milliseconds within the signed 32-bit timer range. */
   readonly resumeCwdPageTimeoutMs?: number;
+  /**
+   * Per native readback while a session opens (Claude: `initialize`, `get_settings`, `get_status`, `get_usage`).
+   * Positive integer milliseconds within the signed 32-bit timer range. Omitted: the adapter's default.
+   */
+  readonly openReadbackTimeoutMs?: number;
   /** Keep the latest provider request attributed to this session's root agent. Capture is off by default. */
   readonly modelRequests?: "latest";
   /**

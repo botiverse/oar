@@ -42,6 +42,7 @@ export const codexRefusedSessionOptions: RefusedSessionOptions = {
   resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   userConfiguration: "codex isolated homes can persist temporary history paths in the shared index, breaking resume after cleanup; user-configuration exclusion is not supported",
   nativeMemoryDefault: "Codex has no verified settings layer below user config.toml for features.memories (which defaults to false)",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",

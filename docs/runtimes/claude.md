@@ -764,7 +764,8 @@ Four cases change the level without a word on stdout:
 
 So the adapter asks claude before the session opens with the token-free
 `get_settings` control request, answered once the SessionStart hooks ran
-(30 seconds outside the bounded hook pause). Its `applied.effort` is "what will actually be sent to
+(30 seconds outside the bounded hook pause, or
+`SessionOptions.openReadbackTimeoutMs`). Its `applied.effort` is "what will actually be sent to
 the API", `null` when the model takes none; the first three cases read so
 in its answer on 2.1.292 ([env] 2026-10-14; the 4.6 and Haiku 4.5 refusals
 are pinned by the [vendor test](../../sea-trial/vendor/effort.vendor.test.ts),

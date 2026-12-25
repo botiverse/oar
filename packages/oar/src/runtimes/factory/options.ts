@@ -14,6 +14,7 @@ export const factoryRefusedSessionOptions: RefusedSessionOptions = {
   endTurnProcessesOnAbort: "OAR has not verified reading and ending one aborted droid turn's processes while its session stays usable",
   serviceTier: "droid has no service-tier option",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   outputSchema: "droid's structuredOutputFormat has not been verified across turns yet",
   userConfiguration: "droid has no verified way to exclude user configuration while keeping its login and history",
   name: "droid's session title persistence has not been verified",

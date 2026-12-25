@@ -14,6 +14,7 @@ export const antigravityRefusedSessionOptions: RefusedSessionOptions = {
   name: "antigravity exposes no verified session name setting",
   serviceTier: "antigravity exposes no verified per-session service-tier setting and readback",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   systemPrompt: "agy CLI ACP exposes no verified system prompt replacement channel",
   disallowedTools: "agy CLI ACP exposes no verified tool-denial channel; _meta.antigravity.disabledTools is ignored in 1.5.0",
   // agy CLI 1.5.0 writes a session's `mcpServers`, `env` and `headers`

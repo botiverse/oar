@@ -10,7 +10,7 @@ import { asRecord, type JsonRecord } from "../../shared/json.js";
 
 import { nativeErrorCause } from "../../shared/native-error.js";
 import type { ClaudeProcess } from "./launch.js";
-import { CLAUDE_EFFORT_READBACK_MS, claudeControlResponseId, claudeEffortRefusal, claudeSettingsRequest } from "./effort.js";
+import { claudeControlResponseId, claudeEffortRefusal, claudeSettingsRequest } from "./effort.js";
 import { claudeLiveConfigure, ClaudeLiveControlError } from "./live-configure.js";
 import { claudeServiceTierRefusal } from "./service-tier.js";
 import { claudeUsageBaseline, type ClaudeUsageBaseline } from "./token-usage.js";
@@ -96,9 +96,13 @@ async function releaseMcpConfig(child: ClaudeProcess): Promise<void> {
   }
 }
 
-/** Bounded native readbacks at open, consumed before the ordinary projection stream. */
-export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimits = claudeOpenLimits): OpenSettings {
-  const deadline = new ClaudeOpenDeadline(limits);
+/**
+ * Bounded native readbacks at open, consumed before the ordinary projection stream.
+ * `openReadbackMs` (`SessionOptions.openReadbackTimeoutMs`) budgets those readbacks only;
+ * a later live configure keeps `limits`.
+ */
+export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimits = claudeOpenLimits, openReadbackMs: number = limits.readbackMs): OpenSettings {
+  const deadline = new ClaudeOpenDeadline({ ...limits, readbackMs: openReadbackMs });
   let pending: Pending | null = null;
   const privateIds = new Set<string>();
   const lifetime: { exited: boolean; disposing: boolean; code: number | null; failure: JsonRecord | null } = { exited: false, disposing: false, code: null, failure: null };
@@ -198,7 +202,7 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
       const id = `oar-status-${randomUUID()}`;
       pending = { id, method: "get_status", settle: resolve };
       privateIds.add(id);
-      const timer = setTimeout(() => { resolve(new Error(`claude did not answer get_status within ${String(CLAUDE_EFFORT_READBACK_MS)} ms`)); }, CLAUDE_EFFORT_READBACK_MS);
+      const timer = setTimeout(() => { resolve(new Error(`claude did not answer get_status within ${String(openReadbackMs)} ms`)); }, openReadbackMs);
       try {
         if (lifetime.exited) { resolve(exitError("get_status")); } else {
           // A closed stdin (EPIPE) throws here: it is a refusal too, so the process is still stopped.
@@ -224,7 +228,7 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
       const id = `oar-usage-${randomUUID()}`;
       pending = { id, method: "get_usage", settle: resolve };
       privateIds.add(id);
-      const timer = setTimeout(() => { resolve(new Error(`claude did not answer get_usage within ${String(CLAUDE_EFFORT_READBACK_MS)} ms`)); }, CLAUDE_EFFORT_READBACK_MS);
+      const timer = setTimeout(() => { resolve(new Error(`claude did not answer get_usage within ${String(openReadbackMs)} ms`)); }, openReadbackMs);
       try {
         // skip_behaviors: the answer's local-transcript scan is not needed.
         child.write(`${JSON.stringify({ type: "control_request", request_id: id, request: { subtype: "get_usage", skip_behaviors: true } })}\n`);

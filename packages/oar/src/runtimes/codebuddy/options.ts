@@ -15,6 +15,7 @@ export const codebuddyRefusedSessionOptions: RefusedSessionOptions = {
   name: "CodeBuddy has no verified session name option",
   serviceTier: "CodeBuddy ACP has no verified service-tier setting and readback",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   additionalDirectories: "CodeBuddy ACP does not advertise additionalDirectories",
   nativeMemoryDefault: "CodeBuddy has no verified settings layer below user configuration for autoMemoryEnabled",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",

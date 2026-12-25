@@ -17,6 +17,7 @@ test("every declared refusal rejects an open that gives the option", () => {
     disallowedTools: { cwd: "/work", disallowedTools: ["bash"] },
     goals: { cwd: "/work", goals: true },
     name: { cwd: "/work", name: "release audit" },
+    openReadbackTimeoutMs: { cwd: "/work", openReadbackTimeoutMs: 60_000 },
     outputSchema: { cwd: "/work", outputSchema: { type: "object" } },
     serviceTier: { cwd: "/work", serviceTier: "priority" },
     effortFallback: { cwd: "/work", effort: "high", effortFallback: "lower" },

@@ -18,6 +18,7 @@ export const oiRefusedSessionOptions: RefusedSessionOptions = {
   outputSchema: "oi has no final-output schema channel over ACP",
   serviceTier: "oi's fast config option is a provider tier this adapter has not mapped or verified",
   effortFallback: "This adapter does not support effort fallback",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   userConfiguration: "oi reads ~/.config/oi, the project's .oi/config.json and AGENTS.md; OAR has not verified excluding user configuration from them",
   nativeMemoryDefault: "oi exposes no verified below-user default layer for background memory",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",

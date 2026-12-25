@@ -40,7 +40,7 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
   const requests = await openClaudeModelRequests(sessionId, options, installation.version);
   const child = await launchClaude(installation.command, sessionId, options, requests?.setting).catch((error: unknown) => { requests?.remove(); throw error; });
   if (requests !== undefined) { child.onExit(requests.remove); }
-  const readback = claudeOpenSettings(child);
+  const readback = claudeOpenSettings(child, undefined, options.openReadbackTimeoutMs);
   const contextBreakdown = claudeContextBreakdownReader(child);
   const compaction = claudeCompaction(child);
   const session = await streamJsonSession<ClaudeProjectionState>(child, sessionId, credentials, {
