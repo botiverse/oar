@@ -1,3 +1,4 @@
+import { RequestError } from "@agentclientprotocol/sdk";
 import { SessionNotFoundError } from "../../contracts/session-not-found-error.js";
 import { asRecord, type JsonRecord } from "../json.js";
 import { RuntimeFailureError } from "../../contracts/runtime-failure-error.js";
@@ -66,25 +67,42 @@ export function acpResumeFailure(
   return error;
 }
 
+/** An unclassified RPC error whose words are only in its `data` says them in its message too: a host shows that. */
+function withReason(error: unknown): unknown {
+  if (!(error instanceof RequestError)) { return error; }
+  const reason = acpErrorReason(error);
+  if (reason === error.message) { return error; }
+  const worded = new RequestError(error.code, reason, error.data);
+  Object.defineProperty(worded, "cause", { value: error.cause ?? error, configurable: true, writable: true });
+  return worded;
+}
+
 /** `step` rejecting as `session()` does: through `acpOpenFailure`. */
 export async function acpOpenStep<T>(step: Promise<T>, kind: "open" | "model", reader?: AcpOpenFailureReader): Promise<T> {
   try {
     return await step;
   } catch (error) {
-    throw acpOpenFailure(error, kind, reader);
+    throw withReason(acpOpenFailure(error, kind, reader));
   }
 }
 
 /** Reads a failed prompt the generic rules do not: grok's codes and its retry notifications. */
 export type AcpFailureReader = (error: unknown, turnFrames: readonly FrameBody[], receivedAt?: number) => TurnOutcome | null;
 
-/** An RPC error's words: its message, and its `data` when that is text (grok puts the provider's answer there). */
+/**
+ * An RPC error's words: its message, and its `data` when that is text (grok
+ * puts the provider's answer there). The ACP SDK answers an error its agent
+ * did not map with a bare "Internal error" and the thrown message in
+ * `data.details` (kimi, bub); those words replace it.
+ */
 export function acpErrorReason(error: unknown): string {
   if (!(error instanceof Error)) {
     return "ACP prompt failed";
   }
-  const data = "data" in error && typeof error.data === "string" && error.data.length > 0 ? error.data : null;
-  return data === null ? error.message : `${error.message}: ${data}`;
+  const data = "data" in error ? error.data : null;
+  if (typeof data === "string" && data.length > 0) { return `${error.message}: ${data}`; }
+  const details = error.message === "Internal error" ? asRecord(data)?.details : null;
+  return typeof details === "string" && details.trim().length > 0 ? details : error.message;
 }
 
 /** The outcome a rejected prompt request reports (an RPC error answer). */
