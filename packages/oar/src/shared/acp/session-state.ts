@@ -52,7 +52,13 @@ export function createAcpSessionState(profile: AcpSessionProfile, options: Sessi
   const approvalState = {
     bind: (kernel: SessionKernel): AcpApprovals => {
       // oxlint-disable-next-line typescript/prefer-nullish-coalescing -- Separate assignment keeps the returned reference explicit.
-      if (approvals === undefined) { approvals = createAcpApprovals(kernel, recorder.settled, recorder.cancelled, withdrawn); withdrawn.clear(); }
+      if (approvals === undefined) {
+        approvals = createAcpApprovals(kernel, {
+          settled: recorder.settled, cancelled: recorder.cancelled, initialResolved: withdrawn,
+          refuseOption: profile.refuseApprovalOption,
+        });
+        withdrawn.clear();
+      }
       const current = approvals;
       for (const [id, held] of queued) { queued.delete(id); void settleQueued(current, id, held); }
       return current;

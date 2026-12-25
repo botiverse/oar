@@ -19,13 +19,17 @@ export interface MiniMaxCodeAimockEnv extends AimockEnv {
  * selected as the default model, and data contribution off. The shape is what
  * `mcode provider add --api-format openai-completions --use` writes (mcode 0.8.8).
  */
-export async function startMiniMaxCodeAimock(configure: (mock: LLMock) => void): Promise<MiniMaxCodeAimockEnv> {
+export async function startMiniMaxCodeAimock(
+  configure: (mock: LLMock) => void,
+  permissionMode?: "default" | "auto" | "bypassPermissions",
+): Promise<MiniMaxCodeAimockEnv> {
   const mock = new LLMock({ port: 0 });
   configure(mock);
   await mock.start();
   const data = await mkdtemp(path.join(tmpdir(), "oar-minimax-code-aimock-"));
   await writeFile(path.join(data, "config.yaml"), [
     `defaultModel: ${MINIMAX_CODE_AIMOCK_MODEL}`,
+    ...(permissionMode === undefined ? [] : [`permissionMode: ${permissionMode}`]),
     "dataContribution:",
     "  enabled: false",
     "custom_provider:",
@@ -43,7 +47,13 @@ export async function startMiniMaxCodeAimock(configure: (mock: LLMock) => void):
     "",
   ].join("\n"), { mode: 0o600 });
   return {
-    env: { MINIMAX_DATA_DIR: data },
+    env: {
+      MINIMAX_DATA_DIR: data,
+      HOME: data,
+      USERPROFILE: data,
+      APPDATA: path.join(data, "appdata"),
+      LOCALAPPDATA: path.join(data, "local"),
+    },
     mock,
     raw: [],
     stop: async () => {

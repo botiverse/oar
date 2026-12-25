@@ -342,7 +342,7 @@ Give the option again on resume. See
 
 `SessionOptions.approvals` (`"host" | "decline"`, supported on Claude
 `>= 2.1.274`, Codex, CodeBuddy, Factory Droid `>= 1.12.1`, Grok, Kimi, Muse Code,
-Qoder, Qwen Code `>= 0.26.0` and community oi `>= 0.1.22`;
+Qoder, Qwen Code `>= 0.26.0`, community oi `>= 0.1.22` and community MiniMax Code `>= 0.8.8`;
 refused elsewhere; supply again on resume and fork; omitted keeps unattended
 behavior) controls permission requests (`appRequestKind` `"approval"`, parsed
 with `approvalOf`). `"host"` holds each request for
@@ -353,7 +353,10 @@ preview, copy it first. An allow applies to the original tool input.
 `"decline"` denies
 permission-gated actions in non-bypass mode without saving a grant or exposing
 `answerApproval`. For [oi](https://github.com/botiverse/oar/blob/main/docs/runtimes/oi.md#host-approvals),
-saved native rules can allow or deny a tool before it requests permission. See
+saved native rules can allow or deny a tool before it requests permission.
+For [MiniMax Code](https://github.com/botiverse/oar/blob/main/docs/runtimes/minimax-code.md#permissions),
+the native one-time grant can cover later turns. Both `allow_once` and the
+exact `allow-once` option return `unsupported` and leave the request pending. See
 [host approvals](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#host-approvals).
 
 `SessionOptions.userQuestions: "host"` (supported on Claude `>= 2.1.274`, Codex

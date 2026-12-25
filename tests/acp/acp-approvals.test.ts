@@ -80,6 +80,35 @@ test("CodeBuddy maps omitted, host, and decline approvals to distinct permission
   expect(() => { codebuddyAcpProfile.validateOptions?.({ cwd: "/w", launchArgs: ["--allowedTools", "Bash"] }); }).not.toThrow();
 });
 
+test("a profile refusal checks the resolved choice before settlement and leaves cancellation available", async () => {
+  const kernel = createSessionKernel("s");
+  kernel.opened({ requested: "auto", placement: "isolated" });
+  const checked: string[] = [];
+  const settled: string[] = [];
+  const approvals = createAcpApprovals(kernel, {
+    refuseOption: option => {
+      checked.push(option.optionId);
+      return option.kind === "allow_once" ? "wider than advertised" : undefined;
+    },
+    settled: id => { settled.push(id); },
+  });
+  const waiting = approvals.request("held", request([
+    { optionId: "session", name: "Once", kind: "allow_once" },
+    { optionId: "no", name: "Deny", kind: "reject_once" },
+  ]));
+  await expect(approvals.answer("held", { kind: "option", optionId: "missing" }))
+    .resolves.toMatchObject({ code: "unsupported" });
+  const refusal = { kind: "rejected", code: "unsupported", reason: "wider than advertised" };
+  await expect(approvals.answer("held", { kind: "allow_once" })).resolves.toMatchObject(refusal);
+  await expect(approvals.answer("held", { kind: "option", optionId: "session" })).resolves.toMatchObject(refusal);
+  expect(settled).toEqual([]);
+  expect(kernel.records().some(record => record.kind === "response" && record.requestId === "held")).toBe(false);
+  await expect(approvals.answer("held", { kind: "cancel" })).resolves.toMatchObject({ kind: "answered" });
+  await expect(waiting).resolves.toEqual({ outcome: { outcome: "cancelled" } });
+  expect(checked).toEqual(["session", "session"]);
+  expect(settled).toEqual(["held"]);
+});
+
 test("host approvals support allow_once, reject, cancel, and exact option decisions and reject duplicates", async () => {
   const kernel = createSessionKernel("s");
   kernel.opened({ requested: "auto", placement: "isolated" });

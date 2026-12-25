@@ -61,7 +61,7 @@ session's history is persisted and reopened by `session/resume` or
 | Prompt | One ACP `session/prompt`, one turn. |
 | Model | `SessionOptions.model` through ACP `session/set_model` (the `model` config option). |
 | Effort | `SessionOptions.effort` through the `thinkingEffort` config option (category `thought_level`). |
-| Permission mode | Not set by OAR (see [Permissions](#permissions)). |
+| Permission mode | OAR keeps the profile policy unless the host requests [approvals](#permissions). |
 | Appended instructions | `SessionOptions.appendSystemPrompt` via a private `--append-system-prompt-file`. |
 | Usage | The prompt answer's `usage` (input and output tokens of the turn); context usage from `usage_update`. |
 | Plan quota | `runtime.accountUsage`: MiniMax's documented `remains_percent` query with the profile's sign-in (see [Account usage](#account-usage)). |
@@ -77,8 +77,8 @@ extension methods are not mapped.
 ### Open, resume and dispose
 
 `session()` checks the declared refusals, then runs the shared ACP opening:
-`initialize`, `session/new` (or `session/resume`) and the model and effort
-settings. `session/new` and `session/resume` list the provider's models, so the
+`initialize`, `session/new` (or `session/resume`), then any model, effort and
+approval settings. `session/new` and `session/resume` list the provider's models, so the
 open's request timeout is 30 seconds.
 
 MiniMax Code lists sessions per workspace (`session/list` with `cwd`). The
@@ -130,12 +130,40 @@ account's models beside its custom providers' (mcode 0.8.8).
 
 ### Permissions
 
-OAR passes no permission flag and does not set the `permissionMode` config
-option, so a session starts in the mode its profile's config selects; a fresh
-profile starts in `auto` (observed with mcode 0.8.8). When a tool call asks
-for permission (`session/request_permission`), OAR's ACP client selects the
-request's allow option when offered, otherwise it cancels.
-`nativePermissions: "inherit"` is refused.
+Without `approvals`, OAR keeps the profile's permission mode. A fresh
+profile started in `auto` on mcode 0.8.8. The unattended ACP client prefers
+`allow_always`, then `allow_once`, and otherwise cancels.
+`nativePermissions: "inherit"` and `userQuestions: "host"` remain refused.
+
+With mcode `>= 0.8.8`, set `approvals: "host"` or `approvals: "decline"`
+on each open, including resume. Older or unreported versions refuse both
+policies before launch. Each OAR session owns one mcode process. After model
+and effort selection, OAR requires a unique `permissionMode` selector with
+`_meta["minimax-code/scope"] === "process"`. It selects `default` (Ask) via
+`session/set_config_option` and checks the scope and current value in the
+reply. Missing or ambiguous options, a different scope or an unconfirmed
+change block opening. The separate ACP plan mode is left alone.
+
+**One-time grants are unavailable.** In native probes on 0.8.8 and 0.9.2,
+selecting `allow-once` for a protected write let two later turns write other files
+in the same directory without another prompt. `approvalOf` preserves the
+native menu for inspection. Hosts should hide the misleading one-time
+choice for MiniMax Code. Both `{ kind: "allow_once" }` and an explicit
+selection of `allow-once` return `unsupported` without sending a reply.
+The same request stays pending for another decision.
+
+- `"host"` holds each ACP permission request. Use the OAR request ID with
+  `session.answerApproval`. For a write, `reject` selects `deny` and
+  `cancel` sends ACP `cancelled`. To grant standing permission, a host must
+  deliberately select the exact native `allow-always` ID when offered.
+  Never use this as a fallback for an unavailable one-time grant.
+- `"decline"` sends the unique `reject_once` option or cancels and exposes
+  no `answerApproval`. mcode can retain a matching denial in the session
+  and block subsequent attempts without another request.
+
+These controls apply only when mcode requests permission. Ordinary workspace
+writes can proceed without a prompt in `default` mode. A rejected write can
+also be followed by a completed turn. Inspect the tool result separately.
 
 ### Session MCP servers
 
@@ -243,12 +271,25 @@ installer scripts (`https://filecdn.minimax.chat/public/install.sh`,
 - **No steer, auth status, logout, update check, compaction
   or session listing** through OAR. Account usage reads only an OAuth sign-in
   stored in a file; a custom provider's API key in `config.yaml` is not used.
-- **Not covered by the live run**: a native permission request, `fork`,
-  an authenticated China account, and Windows. Opening is slow
+- **Not covered by the live run**: `fork` and an authenticated China
+  account. Opening is slow
   under load: run the suite with `OAR_TEST_CONCURRENCY=1` on a busy machine,
   where concurrent `session/new` calls can pass the 30-second request timeout.
 
 ## Evidence and verification
+
+- Windows x64, 2026-12-25, mcode 0.8.8 and 0.9.2. The
+  [vendor tests](../../sea-trial/vendor/minimax-code-approvals.vendor.test.ts)
+  use an isolated profile and a loopback provider. They call `write`
+  through the advertised `run_code` tool and compare ordinary
+  writes with writes under an empty disposable `.git` directory. The tests
+  inspect the actual files, host decisions and saved `permissionMode`
+  after disposal. mcode may refresh unrelated provider data on startup.
+  Run with `OAR_TEST=minimax-code-aimock pnpm exec vitest run sea-trial/vendor/minimax-code-approvals.vendor.test.ts`.
+  The [menu tests](../../tests/community/minimax-code/minimax-code-approvals.test.ts)
+  cover malformed scope and version checks. The [wire tests](../../tests/community/minimax-code/minimax-code-approval-open.test.ts)
+  verify the order of configuration, no reply on refusal, and cleanup of
+  private instructions even when a setter fails.
 
 - Linux mcode 0.8.8 issued a device challenge with browser opening disabled.
   A Global login succeeded remotely. With `permissionMode: default`, the

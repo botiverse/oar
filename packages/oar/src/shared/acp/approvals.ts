@@ -2,6 +2,7 @@
 import type { RequestPermissionRequest, RequestPermissionResponse } from "@agentclientprotocol/sdk";
 import type { AnswerApprovalOutcome, AnswerApprovalRejectionCode, ApprovalDecision, ApprovalPrompt } from "../../contracts/approvals.js";
 import type { SessionKernel } from "../session-kernel.js";
+import type { AcpSessionProfile } from "./profile.js";
 import { approvalOf } from "../../observe/approvals.js";
 import { captureApproval } from "../approval-answer.js";
 
@@ -25,12 +26,14 @@ export interface AcpApprovals {
   readonly withdraw: (requestId: string, native?: RequestPermissionRequest) => void;
   readonly clear: () => void;
 }
-export function createAcpApprovals(
-  kernel: SessionKernel,
-  settled?: (requestId: string) => void,
-  cancelled?: (requestId: string, native?: unknown) => void,
-  initialResolved?: Iterable<string>,
-): AcpApprovals {
+interface AcpApprovalHooks {
+  readonly settled?: (requestId: string) => void;
+  readonly cancelled?: (requestId: string, native?: unknown) => void;
+  readonly initialResolved?: Iterable<string>;
+  readonly refuseOption?: AcpSessionProfile["refuseApprovalOption"];
+}
+export function createAcpApprovals(kernel: SessionKernel, hooks: AcpApprovalHooks = {}): AcpApprovals {
+  const { settled, cancelled, initialResolved, refuseOption } = hooks;
   const pending = new Map<string, Pending>(); const resolved = new Set<string>(initialResolved);
   const cancel = (requestId: string, held: Pending): void => {
     pending.delete(requestId); resolved.add(requestId);
@@ -51,6 +54,14 @@ export function createAcpApprovals(
       const { held } = target;
       const response = responseFor(held.request, decision);
       if (response === null) { return rejected(requestId, "unsupported", "the requested approval option is unavailable or ambiguous"); }
+      // Match against the private, validated request before consuming it.
+      // Both shorthand and exact-ID answers pass through the same check.
+      const { outcome } = response;
+      if (refuseOption !== undefined && outcome.outcome === "selected") {
+        const option = held.request.options.find(entry => entry.optionId === outcome.optionId);
+        const reason = option === undefined ? "the requested approval option is unavailable" : refuseOption(option);
+        if (reason !== undefined) { return rejected(requestId, "unsupported", reason); }
+      }
       pending.delete(requestId); resolved.add(requestId); held.resolve(response);
       settled?.(requestId);
       // Resolving schedules the SDK's send. Observers run before it serializes.

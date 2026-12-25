@@ -4,7 +4,8 @@ import type { StartSession } from "../../contracts/session.js";
 import { acpSession, type AcpSessionProfile } from "../../shared/acp/session.js";
 import { wholePromptTokenUsage } from "../../shared/acp/token-usage.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
-import { minimaxCodeRefusedSessionOptions } from "./options.js";
+import { minimaxCodeApprovalRefusal, minimaxCodeRefusedSessionOptions } from "./options.js";
+import { configureMiniMaxCodeApprovals } from "./approvals.js";
 
 export const minimaxCodeAcpProfile: AcpSessionProfile = {
   args: ["acp"],
@@ -24,6 +25,12 @@ export const minimaxCodeAcpProfile: AcpSessionProfile = {
   // Sessions are keyed by workspace; a resume of an unknown id or of a known one in
   // another directory refuses natively. OAR resumes only a listed session, in its listed cwd.
   resumeKeepsSessionCwd: true,
+  configureSession: configureMiniMaxCodeApprovals,
+  // mcode 0.8.8 and 0.9.2 reused an "Allow once" grant for later writes to other
+  // files in the protected directory. Never substitute a standing grant.
+  refuseApprovalOption: option => option.kind === "allow_once" || option.optionId === "allow-once"
+    ? "MiniMax Code can reuse this approval across turns and cannot guarantee a one-time grant"
+    : undefined,
   // session/close ends the attachment (aborts the prompt, clears the session's MCP
   // servers) but the persisted history stays; ending the process only detaches.
   detachOnDispose: true,
@@ -32,6 +39,7 @@ export const minimaxCodeAcpProfile: AcpSessionProfile = {
 
 export const minimaxCodeSession: StartSession = async (installation, options, context) => {
   minimaxCodeAcpProfile.validateOptions?.(options);
+  refuseSessionOptions(minimaxCodeApprovalRefusal(installation), options);
   const files = await nativePromptFiles("oar-minimax-code-prompts-", options);
   try {
     // mcode consumes the file at process startup, before the ACP handshake.

@@ -1,4 +1,6 @@
 import type { RefusedSessionOptions } from "../../contracts/runtime.js";
+import type { AvailableInstallation } from "../../contracts/installation.js";
+import { semverAtLeast } from "../../shared/semver.js";
 
 /* Declared refusals, apart from the session code so the runtime entry loads no ACP SDK until a session opens. */
 
@@ -23,5 +25,10 @@ export const minimaxCodeRefusedSessionOptions: RefusedSessionOptions = {
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
   fork: "MiniMax Code advertises session/fork, but this adapter has not verified it against a live mcode acp",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
-  approvals: "This adapter has no verified non-bypass approval path for host control",
 };
+
+/** mcode 0.8.8 is the first version verified with a process-scoped permissionMode selector. */
+export function minimaxCodeApprovalRefusal(installation: AvailableInstallation): RefusedSessionOptions {
+  return installation.via === "executable" && semverAtLeast(installation.version, "0.8.8")
+    ? {} : { approvals: "MiniMax Code approvals require a verified mcode installation of 0.8.8 or later" };
+}

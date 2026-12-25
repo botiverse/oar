@@ -4,7 +4,7 @@
 import type { CompactionOperation } from "../manual-compaction.js";
 import type { SessionKernel } from "../session-kernel.js";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
-import { methods } from "@agentclientprotocol/sdk";
+import { methods, type RequestPermissionRequest } from "@agentclientprotocol/sdk";
 import type { ContextUsage, RawEvent, ResponseBody, RuntimeEventBody, SessionCapabilities, SessionConfiguration, SessionOptions, TokenTotals, TurnOutcome } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../json.js";
 import type { WaitForConfirmation } from "./config-updates.js";
@@ -38,6 +38,8 @@ export interface AcpLiveConfigureContext {
   readonly confirmOption: <T>(configId: string, value: string, run: (wait: WaitForConfirmation) => Promise<T>) => Promise<T>;
 }
 export interface AcpSessionProfile extends AcpDerivedSessionHooks, AcpSteerRequestHooks {
+  /** Refuse a native choice whose actual scope exceeds its advertised scope, including exact-ID selections. */
+  readonly refuseApprovalOption?: (option: RequestPermissionRequest["options"][number]) => string | undefined;
   /** Native compaction control, absent when the installed protocol cannot prove completion. */
   readonly compaction?: (kernel: SessionKernel, runtime: AcpProcess, promptUsage: (response: JsonRecord) => RuntimeEventBody | null) => CompactionOperation;
   /** Vendor facts on an extension notification; its envelope retains native attribution. */

@@ -5,7 +5,7 @@ import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { minimaxCodeInstall, minimaxCodeInstallPlan } from "./install.js";
 import { minimaxCodeInstallation } from "./installation.js";
-import { minimaxCodeRefusedSessionOptions } from "./options.js";
+import { minimaxCodeApprovalRefusal, minimaxCodeRefusedSessionOptions } from "./options.js";
 
 /**
  * MiniMax Code's mark, `assets/brands/minimax-code.svg` (see
@@ -56,7 +56,10 @@ export type MiniMaxCodeRuntime = Runtime & Required<Pick<Runtime, "installation"
 export function createMiniMaxCodeRuntime(): MiniMaxCodeRuntime {
   return defineRedactedRuntime({
     id: "minimax-code",
-    sessionCapabilities: () => ({ taskEventTypes: [], steer: false, stopTask: false }),
+    sessionCapabilities: installation => ({
+      taskEventTypes: [], steer: false, stopTask: false,
+      refusedSessionOptions: minimaxCodeApprovalRefusal(installation),
+    }),
     resumedSessionOptions: { appendSystemPrompt: { provided: "immediate", omitted: "default" } },
     manualCompaction: { kind: "unsupported", reason: "MiniMax Code has no OAR-verified compaction command." },
     brand: minimaxCodeBrand,

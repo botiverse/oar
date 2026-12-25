@@ -213,7 +213,9 @@ runtime's one-time cancellation outcome when it has one, such as ACP's
 option ID from that request. OAR captures the decision and pending request
 at call time. The caller can reuse the decision object immediately. An answer
 cannot grant a future request, even if the runtime reuses a withdrawn ID.
-Malformed decisions and unsupported or ambiguous choices return `unsupported`
+An adapter can refuse a choice whose effective scope is broader than its
+native label, even when selected by exact ID. Malformed decisions and
+unsupported or ambiguous choices return `unsupported`
 without sending a native response or consuming the pending request.
 Runtime withdrawal, turn closure, exit and disposal make
 later answers report `already_resolved`, `runtime_exited` or `disposed`.
@@ -242,6 +244,7 @@ copy of the history.
 | Qoder (`1.1.78` worker and `1.1.81` daemon native evidence) | Both explicit values replace OAR's `--permission-mode bypass_permissions` with `default` while keeping `--permission-prompt-tool stdio`. `"host"` holds `can_use_tool` for `Session.answerApproval` (`allow_once` or option `allow` sends `{ behavior: "allow", updatedInput }`, `reject` or option `deny` sends `{ behavior: "deny", message }`, `cancel` and unknown options are unsupported); `"decline"` answers every request with a native deny at once and exposes no `answerApproval`. `approvalOf("can_use_tool", native)` keeps the tool name, call id and input with the native behavior options `allow` and `deny`. `launchArgs` cannot override the permission mode or prompt target, and explicit `approvals` also rejects permission-bypassing flags (`--allowed-tools`, `--approval-mode`, `--auto-approve`, `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--yolo`, `-y`). Omitted keeps `bypass_permissions` and the automatic allow response. ([details](../runtimes/qoder.md#approvals), [vendor](../../sea-trial/vendor/qoder-approvals.vendor.test.ts), [unit](../../tests/qoder/approvals.test.ts)) |
 | Factory Droid (`>= 1.12.1`) | Both modes require `autonomyMode: "normal"` and `autonomyLevel: "off"` on open and resume. `"host"` holds `droid.request_permission` for the entire group of tool uses. `allow_once` selects `proceed_once`, `reject` and `cancel` select `cancel`, and `option` selects an exact, unique native value. Only an explicit native selection can grant standing permission. `"decline"` cancels or answers a protocol error if cancellation is unavailable or ambiguous. [Factory approvals](../runtimes/factory.md#host-approvals) and [vendor tests](../../sea-trial/vendor/factory-approvals.vendor.test.ts). |
 | Community oi (`>= 0.1.22`) | Both modes omit `--yolo` and confirm process-local `ask` on open and resume, preserving `read-only`. `"host"` holds ACP permission requests. `"decline"` rejects once or cancels. Existing native rules can allow or deny a tool before it requests permission. [oi approvals](../runtimes/oi.md#host-approvals) and [vendor tests](../../sea-trial/vendor/oi-approvals.vendor.test.ts). |
+| Community MiniMax Code (`>= 0.8.8`) | Both policies verify process-local `permissionMode: default` on open and resume. `"host"` holds requests. The native one-time grant can cover later turns, so both `allow_once` and explicit `allow-once` return `unsupported`. `reject` and `"decline"` select `deny` on a write. mcode can remember that denial for the session. [MiniMax Code permissions](../runtimes/minimax-code.md#permissions) and [vendor tests](../../sea-trial/vendor/minimax-code-approvals.vendor.test.ts). |
 | All other runtimes, and older or unreported versions | Refused at open (`refusedSessionOptions.approvals`) until a non-bypass request path and its lifecycle are verified in a vendor regression. |
 
 ## User questions
@@ -1251,7 +1254,7 @@ app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processe
 ([output token limit](#output-token-limit)),
 `nativePermissions: "inherit"` by core runtimes other than Codex and Muse Code and by community adapters other than fx and oi
 ([native permissions](#native-permissions)),
-`approvals: "host" | "decline"` everywhere except CodeBuddy, Muse Code, Codex, Grok, Kimi, Claude `>= 2.1.274`, Qwen `>= 0.26.0`, Qoder, Factory Droid `>= 1.12.1` and community oi `>= 0.1.22`
+`approvals: "host" | "decline"` everywhere except CodeBuddy, Muse Code, Codex, Grok, Kimi, Claude `>= 2.1.274`, Qwen `>= 0.26.0`, Qoder, Factory Droid `>= 1.12.1`, community oi `>= 0.1.22` and community MiniMax Code `>= 0.8.8`
 ([host approvals](#host-approvals)),
 `resumeCwdPageTimeoutMs` by core runtimes other than Antigravity, Devin, OpenCode and non-KAP Kimi (`< 2.7.3` excluding `2.7.2-botiverse.*`, or unreported version) and by community adapters other than Bub, MiniMax Code, Mistral Vibe and oi
 ([ACP opening observations](#acp-opening-observations)),
