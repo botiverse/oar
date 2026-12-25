@@ -35,6 +35,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
   const commands = new Map<string, { readonly request: RequestRecord; readonly queued: boolean }>();
   let nativeActive = false;
   let preRunActive = false;
+  let externalCompacting = false;
   let nextOwner: Admission | null = null;
   let dispatching = false;
   let configuring = false;
@@ -46,7 +47,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
   };
   let pump = Promise.resolve();
   let exitSettled: Promise<void> = Promise.resolve();
-  const compaction = piManualCompaction(kernel, () => busy() || configuring || dispatching || held.length > 0, async () => {
+  const compaction = piManualCompaction(kernel, () => busy() || externalCompacting || configuring || dispatching || held.length > 0, async () => {
     // A rejected transport promise is not a native compaction failure. The
     // process exit below settles the caller after its final stdout is folded.
     const response = await rpc.control.request({ type: "compact" }).catch(() => null);
@@ -54,6 +55,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     await pump;
     if (!response.success) { throw new Error(response.error); }
   }, () => { queueMicrotask(drain); });
+  const compacting = (): boolean => compaction.busy() || externalCompacting;
   const held: PiHeldInput[] = [];
   const fallback = createAbortFallback(() => { rpc.child.kill(); });
   const abort = async (disarm: () => void): Promise<void> => {
@@ -93,7 +95,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     }
   };
   function drain(): void {
-    if (dispatching || busy() || configuring || compaction.busy() || kernel.unreachable() !== null) { return; }
+    if (dispatching || busy() || configuring || compacting() || kernel.unreachable() !== null) { return; }
     if (held[0]?.accepted !== true) { return; }
     const next = held.shift();
     if (next === undefined) { return; }
@@ -146,9 +148,13 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- AgentSessionEvent is the pinned bundled RPC encoder's native payload.
     const event = message as unknown as AgentSessionEvent;
     let abortPreRun = false;
-    if (event.type === "compaction_start" && event.reason !== "manual" && !nativeActive) {
-      preRunActive = true;
-      abortPreRun = takePendingAborts();
+    if (event.type === "compaction_start") {
+      if (event.reason === "manual") {
+        if (!compaction.busy()) { externalCompacting = true; }
+      } else if (!nativeActive) {
+        preRunActive = true;
+        abortPreRun = takePendingAborts();
+      }
     }
     if (event.type === "agent_start") {
       nativeActive = true;
@@ -164,7 +170,14 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       ? event.message.role === "assistant" && event.message.stopReason === "error" && isContextOverflow(event.message)
       : event.type === "message_update" && event.assistantMessageEvent.type === "error" && isContextOverflow(event.assistantMessageEvent.error);
     let context: SessionStats["contextUsage"] = undefined;
-    if (event.type === "compaction_end" && event.reason === "manual") { fallback.clear(); }
+    let releasedExternalCompaction = false;
+    if (event.type === "compaction_end" && event.reason === "manual") {
+      if (externalCompacting) {
+        externalCompacting = false;
+        releasedExternalCompaction = true;
+      }
+      fallback.clear();
+    }
     if (event.type === "agent_settled") {
       fallback.clear();
       try {
@@ -181,6 +194,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
         events: [refusedInput(unstarted.request, "Pi settled before agent_start"), ...command.body.events] });
     }
     if (abortPreRun) { void abort(fallback.arm()); }
+    if (releasedExternalCompaction) { drain(); }
     if (event.type === "agent_settled") {
       // Abort can rearm this while stats are awaited or observers run.
       fallback.clear();
@@ -204,6 +218,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
   rpc.child.onExit((code, reason) => {
     fallback.clear();
     preRunActive = false;
+    externalCompacting = false;
     nativeActive = false;
     admissions.clear();
     commands.clear();
@@ -221,7 +236,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     compact: compaction.compact,
     prompt: async (input, inputOptions) => {
       const result = await kernel.control({ kind: "prompt", input, ...inputOptions, admission: "native" }, async (request) => {
-        if (busy() || configuring || dispatching || held.length > 0 || compaction.busy()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
+        if (busy() || configuring || dispatching || held.length > 0 || compacting()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
         return withInputImages(capabilities, inputOptions?.images, async (images) => start(request, input, images));
       });
       // A pre-start refusal has no settlement; record it before draining.
@@ -232,7 +247,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       const validation = validatePiLiveConfigure(configuration);
       const preBlocked = kernel.unreachable()
         ?? validation
-        ?? (busy() || configuring || dispatching || held.length > 0 || compaction.busy()
+        ?? (busy() || configuring || dispatching || held.length > 0 || compacting()
           ? { kind: "rejected" as const, code: "busy" as const, reason: "Pi configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }
           : null);
       if (preBlocked === null) { configuring = true; }
@@ -249,7 +264,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
         decided = await configurePiRpc(configuration, async command => {
           const blocked = kernel.unreachable();
           if (blocked !== null) { throw new Error(blocked.reason); }
-          if (busy() && command.type !== "get_state") { throw new Error("Pi became busy during configure"); }
+          if ((busy() || compacting()) && command.type !== "get_state") { throw new Error("Pi became busy during configure"); }
           const result = await rpc.control.request(command);
           await pump;
           return result;
@@ -266,7 +281,9 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       return { request: issued, response };
     },
     steer: async (input, inputOptions) => kernel.control({ kind: "steer", input, ...inputOptions }, async (request) => {
-      if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "Manual compaction is still in progress" }; }
+      if (compacting()) {
+        return { kind: "rejected", code: "busy", reason: compaction.busy() ? "Manual compaction is still in progress" : "Compaction is still in progress" };
+      }
       if (!busy()) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
       return withInputImages(capabilities, inputOptions?.images, async (images): Promise<ResponseBody> => {
         const issued: { id: string | undefined } = { id: undefined };
@@ -296,8 +313,8 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
     withdraw: withdrawControl(kernel, held, drain),
     abort: async () => kernel.control({ kind: "abort" }, () => {
       if (compaction.busy() && !compaction.admitted()) { return { kind: "rejected", code: "busy", reason: "Pi has not yet started the compaction that abort would cancel" }; }
-      if (!busy() && !compaction.busy()) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
-      if (nativeActive || preRunActive || compaction.busy()) { void abort(fallback.arm()); } else { for (const admission of admissions.values()) { admission.abort = true; } }
+      if (!busy() && !compacting()) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
+      if (nativeActive || preRunActive || compacting()) { void abort(fallback.arm()); } else { for (const admission of admissions.values()) { admission.abort = true; } }
       return { kind: "accepted" };
     }),
     rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),
