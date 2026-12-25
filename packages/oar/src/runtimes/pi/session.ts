@@ -64,6 +64,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
   interface Admission { readonly request: RequestRecord; abort: boolean }
   const admissions = new Map<string, Admission>();
   let nativeActive = false;
+  let externalCompacting = false;
   let nextOwner: Admission | null = null;
   let nativeOwner: Admission | null = null;
   const held: PiHeldInput[] = [];
@@ -71,8 +72,9 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
   let configuring = false;
   const queueBarrier = piQueueBarrier(piAgentSession, drainHeld);
   const busy = (): boolean => nativeActive || admissions.size > 0;
-  const compaction = piManualCompaction(kernel, () => busy() || configuring || dispatching || held.length > 0,
+  const compaction = piManualCompaction(kernel, () => busy() || externalCompacting || configuring || dispatching || held.length > 0,
     async () => { await piAgentSession.compact(); }, () => { queueMicrotask(drainHeld); });
+  const compacting = (): boolean => compaction.busy() || externalCompacting;
 
   // pi is authoritative on context fullness: getContextUsage() returns
   // tokens (null right after compaction, before the next response),
@@ -142,7 +144,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     return kernel.unreachable() ?? response;
   };
   function drainHeld(): void {
-    if (dispatching || queueBarrier.pending() || busy() || configuring || compaction.busy() || kernel.unreachable() !== null) { return; }
+    if (dispatching || queueBarrier.pending() || busy() || configuring || compacting() || kernel.unreachable() !== null) { return; }
     if (held[0]?.accepted !== true) { return; }
     const next = held.shift();
     if (next === undefined) { return; }
@@ -171,10 +173,23 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       for (const admission of admissions.values()) { admission.abort = false; }
       if (nativeOwner !== null) { admissions.delete(nativeOwner.request.id); }
       abortStarted = aborted;
-    } else if (event.type === "compaction_start" && event.reason !== "manual" && !nativeActive) {
-      const aborted = [...admissions.values()].some(admission => admission.abort);
-      for (const admission of admissions.values()) { admission.abort = false; }
-      abortStarted = aborted;
+    } else if (event.type === "compaction_start") {
+      if (event.reason === "manual") {
+        if (!compaction.busy()) { externalCompacting = true; }
+      } else if (!nativeActive) {
+        if (admissions.size > 0) {
+          const aborted = [...admissions.values()].some(admission => admission.abort);
+          for (const admission of admissions.values()) { admission.abort = false; }
+          abortStarted = aborted;
+        } else {
+          externalCompacting = true;
+        }
+      }
+    }
+    let releasedExternalCompaction = false;
+    if (event.type === "compaction_end" && externalCompacting && (event.reason === "manual" || (!nativeActive && admissions.size === 0))) {
+      externalCompacting = false;
+      releasedExternalCompaction = true;
     }
     const extra = event.type === "agent_settled" ? { context: contextOf() } : { overflow: overflowOf(event) };
     const { state: nextProjection, commands } = foldPiEvent(projection, event, extra);
@@ -186,6 +201,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       kernel.frame(unstarted === null ? body : { ...body, events: [refusedInput(unstarted.request, "Pi settled before agent_start"), ...body.events] });
     }
     if (abortStarted) { void abortNative(); }
+    if (releasedExternalCompaction) { drainHeld(); }
     if (event.type === "agent_settled") {
       if (nextOwner !== null) { admissions.delete(nextOwner.request.id); nextOwner = null; }
       nativeActive = false;
@@ -227,7 +243,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     prompt: async (input, inputOptions?: InputOptions): Promise<ControlResult> => {
       const body = { kind: "prompt" as const, input, ...inputOptions, admission: "native" as const };
       const result = await kernel.control(body, async (request) => {
-        if (busy() || configuring || dispatching || held.length > 0 || compaction.busy()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
+        if (busy() || configuring || dispatching || held.length > 0 || compacting()) { return { kind: "rejected", code: "busy", reason: "busy" }; }
         const decided = await withInputImages(capabilities, inputOptions?.images, async (images) => { const started = await start(request, input, images); return started; });
         return decided;
       });
@@ -237,7 +253,9 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     },
     steer: async (input, inputOptions?: InputOptions): Promise<ControlResult> => {
       const result = await kernel.control({ kind: "steer", input, ...inputOptions }, async (request) => {
-        if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "Manual compaction is still in progress" }; }
+        if (compacting()) {
+          return { kind: "rejected", code: "busy", reason: compaction.busy() ? "Manual compaction is still in progress" : "Compaction is still in progress" };
+        }
         if (!busy()) {
           return { kind: "rejected", code: "no_active_turn", reason: "not_steerable: no active turn" };
         }
@@ -267,7 +285,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       const validation = validatePiLiveConfigure(configuration);
       const preBlocked = kernel.unreachable()
         ?? validation
-        ?? (busy() || configuring || dispatching || held.length > 0 || compaction.busy()
+        ?? (busy() || configuring || dispatching || held.length > 0 || compacting()
           ? { kind: "rejected" as const, code: "busy" as const, reason: "Pi configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }
           : null);
       if (preBlocked === null) { configuring = true; }
@@ -311,13 +329,13 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     abort: async (): Promise<ControlResult> => {
       const result = await kernel.control({ kind: "abort" }, () => {
         if (compaction.busy() && !compaction.admitted()) { return { kind: "rejected", code: "busy", reason: "Pi has not yet started the compaction that abort would cancel" }; }
-        if (!busy() && !compaction.busy()) {
+        if (!busy() && !compacting()) {
           return { kind: "rejected", code: "no_active_turn", reason: "no active turn" };
         }
         // Use the complete SDK cancellation path, including its run-aborted
         // flag, retries, compaction and branch summaries. Before agent_start,
         // hold the intent until Pi has created the run that owns that flag.
-        if (nativeActive || piAgentSession.isStreaming || compaction.busy()) {
+        if (nativeActive || piAgentSession.isStreaming || compacting()) {
           void abortNative();
         } else {
           for (const admission of admissions.values()) { admission.abort = true; }
@@ -332,7 +350,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     dispose: async () => {
       requests?.close();
       // Publishing dispose releases the compaction observation before Pi is stopped.
-      const abortCompaction = compaction.busy();
+      const abortCompaction = compacting();
       await kernel.dispose(async request => {
         held.splice(0);
         // Abort and hooks share a deadline. Only Pi's own agent_settled ends a

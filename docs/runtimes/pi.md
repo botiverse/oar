@@ -569,7 +569,10 @@ Both paths refuse dispatch while busy, because the native entry can abort an
 active run, and refuse a signal already aborted at the call. After dispatch, a
 caller timeout or signal only stops waiting: status stays compacting,
 prompt/steer/repeated compact are busy, and queue input is held until native
-settlement. RPC compact has no ordinary 30-second transport deadline.
+settlement. Native compaction started outside `compact()` while idle (such as
+an extension calling `ctx.compact()`) holds the same `prompt`/`steer`/`configure`/`compact`
+gate (`busy`), queues held inputs until `compaction_end`, and can be cancelled
+with `abort()`. RPC compact has no ordinary 30-second transport deadline.
 `abort()` uses Pi's full native cancellation path, manual compaction included,
 and preserves the native aborted/failed outcome; before native admission it
 refuses `busy` rather than claiming there is no operation. `dispose()` still
