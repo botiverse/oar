@@ -1,5 +1,5 @@
 import { descendantsOf, killEntries, processTableFailure, type ProcessEntry, type ProcessTableObservation } from "./process-tree.js";
-import { observeProcessTableAsync, processTableSource } from "./process-table-async.js";
+import { processTableSource } from "./process-table-async.js";
 import { observeProcessTableWithin } from "./process-table-budget.js";
 import { verifyDescendantExit } from "./verify-descendant-exit.js";
 import type { Observation, Phase, ProcessCleanupDiagnostics } from "./process-cleanup-diagnostics.js";
@@ -40,8 +40,7 @@ export function processTreeCleanup(pid: number, alive: () => boolean = () => tru
   };
   const read = async (phase: Phase): Promise<Snapshot | undefined> => {
     try {
-      const result = processTableSource() === "windows"
-        ? await observeProcessTableWithin(5000) : await observeProcessTableAsync();
+      const result = await observeProcessTableWithin(5000);
       return accept(result, phase);
     }
     catch (error) { failed(error, phase); return undefined; }
@@ -91,23 +90,17 @@ export function processTreeCleanup(pid: number, alive: () => boolean = () => tru
       else { remember(snapshot); }
     },
     async capture() {
-      // At most two reads (one retry), both before EOF. A root that exited
-      // during a read cannot lend its possibly reused PID to a retry.
-      if (processTableSource() === "windows") {
-        const deadline = performance.now() + 5000;
-        let result = await observeProcessTableWithin(5000);
-        let table = accept(result, "before_eof");
-        const remaining = deadline - performance.now();
-        if (table === undefined && alive() && remaining > 0 && (result.ok || result.reason !== "timeout")) {
-          result = await observeProcessTableWithin(remaining);
-          table = accept(result, "before_eof");
-        }
-        if (table === undefined) { unverified = true; return; }
-        remember(table);
-        return;
+      // At most two reads (one retry), both before EOF, within one total
+      // budget that includes any time queued behind another caller's query. A
+      // root that exited during a read cannot lend its possibly reused PID to a retry.
+      const deadline = performance.now() + 5000;
+      let result = await observeProcessTableWithin(5000);
+      let table = accept(result, "before_eof");
+      const remaining = deadline - performance.now();
+      if (table === undefined && alive() && remaining > 0 && (result.ok || result.reason !== "timeout")) {
+        result = await observeProcessTableWithin(remaining);
+        table = accept(result, "before_eof");
       }
-      let table = await read("before_eof");
-      if (table === undefined && alive()) { table = await read("before_eof"); }
       if (table === undefined) { unverified = true; return; }
       remember(table);
     },
