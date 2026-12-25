@@ -231,10 +231,16 @@ function heldStatsFixture() {
   return { child, replies, pendingStats, open: async () => factorySession(installation, { cwd: process.cwd(), approvals: "host" }) };
 }
 
-test("a missed-steer permission behind a bounded context read preserves wire order and turn withdrawal", async () => {
+test.each(["permission_resolved", "agent_turn_completed"])("a queued missed-steer permission cannot be granted after %s arrived", async type => {
   const f = heldStatsFixture();
   const session = await f.open();
   try {
+    const answers: Promise<unknown>[] = [];
+    session.rawEvents(record => {
+      if (record.kind === "request" && record.direction === "toApp" && record.id === "perm-t2" && session.answerApproval) {
+        answers.push(session.answerApproval(record.id, { kind: "allow_once" }));
+      }
+    });
     const first = await session.prompt("turn-1");
     notify(f.child, { type: "droid_working_state_changed", newState: "streaming_assistant_message" });
     const missed = await session.steer?.("missed-steer");
@@ -243,6 +249,9 @@ test("a missed-steer permission behind a bounded context read preserves wire ord
     notify(f.child, { type: "agent_turn_completed", turnId: t1, reason: "completed" });
     await expect.poll(() => f.pendingStats.length).toBe(1);
     emit(f.child, { ...request, id: "perm-t2" });
+    // A sync observer sees the permission only after the following lines have arrived.
+    notify(f.child, { type: "droid_working_state_changed", newState: "streaming_assistant_message" });
+    if (type === "permission_resolved") { notify(f.child, { type, requestId: "perm-t2" }); }
     notify(f.child, { type: "agent_turn_completed", turnId: t2, reason: "cancelled" });
     f.pendingStats[0]?.();
     await expect.poll(() => session.records().filter(record => record.kind === "frame" && record.body.type === "agent_turn_completed").length).toBe(2);
@@ -250,6 +259,8 @@ test("a missed-steer permission behind a bounded context read preserves wire ord
     const t1End = records.find(record => record.kind === "frame" && record.body.type === "agent_turn_completed" && record.body.events.some(event => event.kind === "turn_ended" && event.inputId === t1));
     const perm = records.find(record => record.kind === "request" && record.direction === "toApp" && record.id === "perm-t2");
     const t2End = records.find(record => record.kind === "frame" && record.body.type === "agent_turn_completed" && record.body.events.some(event => event.kind === "turn_ended" && event.inputId === t2));
+    expect(answers).toHaveLength(1);
+    expect(await answers[0]).toMatchObject({ kind: "rejected", code: "already_resolved" });
     expect(perm?.seq).toBeGreaterThan(t1End?.seq ?? -1);
     expect(t2End?.seq).toBeGreaterThan(perm?.seq ?? -1);
     expect(viewOf(records).pendingRequests).toEqual([]);
