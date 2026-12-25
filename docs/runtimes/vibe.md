@@ -15,10 +15,9 @@ The `oar` CLI includes it. The scripted unit tests are in
 `tests/community/vibe/`; set `OAR_COMMUNITY_TESTS=1` to include them in a
 local unit run.
 
-Evidence baseline: `vibe-acp 3.2.1`, the version PyPI and the official
-installer (`uv tool install mistral-vibe`) resolve today. Versions are
-evidence baselines, not a support range: every capability decision below is
-read from the handshake, never from the version number. Live observations
+The original ACP evidence baseline is `vibe-acp 3.2.1`.
+[Host approvals](#host-approvals) additionally require 3.2.9 or later and
+confirmation from the running agent. Live observations
 come from [`experiments/vibe-acp-probe.ts`](../../experiments/vibe-acp-probe.ts)
 ([evidence](#evidence-and-verification)).
 
@@ -61,7 +60,7 @@ and exits).
 | Effort | `SessionOptions.effort` through the `thinking` config option (category `thought_level`), checked against the levels the target model advertises. |
 | Usage | The prompt answer's `usage` (this turn's input/output tokens); context usage from `usage_update`'s `used`/`size`. |
 | MCP servers | `SessionOptions.mcpServers` as ACP's `session/new.mcpServers`; stdio and http entries both attach. Their tools reach the model through the agent's own code mode, not as flat tools. |
-| Permissions | OAR answers `session/request_permission` with the widest allow on offer. |
+| Permissions | By default OAR selects the widest allow on offer. Explicit [host approvals](#host-approvals) set Ask mode and hold or decline each ACP request. |
 | Subagents | `capabilities.attribution: "opaque"`: subagent tool calls are not forwarded on this connection. |
 
 `capabilities` are `{ queue: { durable: false }, attribution: "opaque" }`;
@@ -104,6 +103,53 @@ second later, probed 3.2.1). OAR reports the turn as aborted by the host.
 What Vibe does with a command that outlives its tool call was not measured,
 and OAR reads no per-turn process tree, so `endTurnProcessesOnAbort` is
 refused.
+
+### Host approvals
+
+Set `SessionOptions.approvals` to `"host"` to decide individual requests
+or `"decline"` to reject them automatically. Supply it again on resume.
+An executable reporting a version below 3.2.9 or no usable version
+refuses either option before launching. `nativePermissions: "inherit"`
+and custom launch arguments remain unsupported.
+
+Vibe has two independent ways to skip the callback. In a 3.2.9 session
+with `bypass_tool_permissions = true`, switching from `auto-approve`
+to `ask` through ACP reported success but a `write_file` still ran
+without asking. For either explicit option, OAR sets these values in
+the child environment, overriding inherited and session values regardless
+of spelling or case.
+
+| Child setting | Value |
+| --- | --- |
+| `VIBE_ENABLE_AUTO_APPROVE` | `false` |
+| `VIBE_BYPASS_TOOL_PERMISSIONS` | `false` |
+| `VIBE_DEFAULT_APPROVAL_POLICY` | `ask` |
+
+On `session/new` and `session/load`, OAR checks the active mode and the
+available policies in both `modes` and `configOptions`. Disabling automatic
+approval removes `auto-approve` from both menus. After any model and
+thinking changes, OAR requests `session/set_config_option` for `mode=ask`
+and checks the returned selector again. The open fails if the agent still
+offers `auto-approve`, omits Ask, or gives inconsistent reports.
+OAR leaves the user's `config.toml` untouched.
+
+In `"host"` mode, call `approvalOf(record.body.type, record.body.native)`
+on a native permission request. Vibe may send just a `toolCallId` for the
+root tool. Match it to the `tool_call` update in the same session for the
+title and proposed change. Pass the **request ID** to `session.answerApproval`.
+The first native request can have ID zero.
+
+- `allow_once` selects the unique one-time grant. `reject` selects
+  `reject_once`. `cancel` returns the ACP cancelled outcome.
+- Use `{ kind: "option", optionId }` only for a specific offered choice.
+  A standing grant can affect subsequent operations. Unsupported choices
+  leave the request pending.
+- `"decline"` selects a unique one-time rejection or cancels, and exposes
+  no answer control. A tool denial can still end in a completed turn.
+
+These controls apply when Vibe requests permission. Native per-tool
+rules can allow or deny operations before a callback. Omitting `approvals`
+leaves the native settings in place and preserves OAR's automatic answer.
 
 ### Models and effort
 
@@ -244,6 +290,17 @@ rejected. Update the API key and retry.` (`-32000`, still `auth`).
   are unverified there.
 
 ## Evidence and verification
+
+- Windows x64, 2026-12-25, `vibe-acp 3.2.9` with a local scripted model.
+  The [approval vendor suite](../../sea-trial/vendor/vibe-approvals.vendor.test.ts)
+  starts with saved and environment bypass settings. It checks file contents
+  after a one-time grant, rejection, cancellation and abort, resumes both
+  host-controlled and unattended sessions, and checks the original config
+  and a fresh session. Run it with
+  `OAR_TEST=vibe-aimock pnpm exec vitest run sea-trial/vendor/vibe-approvals.vendor.test.ts`.
+  The [wire tests](../../tests/community/vibe/approval-wire.test.ts)
+  exercise request zero, the order of model, thinking and policy changes,
+  and refusal when the peer ignores the override or returns stale state.
 
 - [`experiments/vibe-acp-probe.ts`](../../experiments/vibe-acp-probe.ts) and
   [`experiments/vibe-acp/README.md`](../../experiments/vibe-acp/README.md): the
