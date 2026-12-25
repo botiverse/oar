@@ -32,7 +32,7 @@ function slowClaude(): FakeLineProcess {
   return fake;
 }
 
-async function resume(budget?: number): Promise<unknown> {
+async function resume(fake: FakeLineProcess, budget?: number): Promise<unknown> {
   const outcome: { value?: unknown } = {};
   const open = async (): Promise<void> => {
     try {
@@ -41,8 +41,12 @@ async function resume(budget?: number): Promise<unknown> {
     } catch (error) { outcome.value = error; }
   };
   const opening = open();
-  // Launching reads real files, so a real turn of the loop passes after each simulated second.
-  for (let second = 0; second < 300 && outcome.value === undefined; second++) {
+  // Launching reads real files, in real time: the clock stands still until the first readback is asked for.
+  while (outcome.value === undefined && fake.written.length === 0) {
+    // oxlint-disable-next-line no-await-in-loop -- each turn of the loop lets the reads move on.
+    await setImmediate();
+  }
+  while (outcome.value === undefined) {
     // oxlint-disable-next-line no-await-in-loop -- each simulated second follows the one before it.
     await vi.advanceTimersByTimeAsync(1000);
     // oxlint-disable-next-line no-await-in-loop -- the same.
@@ -53,12 +57,11 @@ async function resume(budget?: number): Promise<unknown> {
 }
 
 test("a resume whose readbacks each take 40 s opens inside a 60 s budget", async () => {
-  slowClaude();
-  await expect(resume(60_000)).resolves.toBe("opened");
+  await expect(resume(slowClaude(), 60_000)).resolves.toBe("opened");
 });
 
 test("the same resume without the option keeps the 30 s default", async () => {
   const fake = slowClaude();
-  await expect(resume()).resolves.toMatchObject({ message: "claude did not answer initialize within 30000 ms, so resume saved cannot be confirmed" });
+  await expect(resume(fake)).resolves.toMatchObject({ message: "claude did not answer initialize within 30000 ms, so resume saved cannot be confirmed" });
   expect(fake.killed()).toBe(true);
 });
