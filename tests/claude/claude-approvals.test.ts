@@ -191,3 +191,50 @@ test("an exited Claude process rejects a pending approval as unreachable", async
   child.end(1);
   await expect(session.answerApproval?.("exit", { kind: "reject" })).resolves.toMatchObject({ kind: "rejected", code: "runtime_exited" });
 });
+
+test("editing a projected Claude tool input cannot change the allowed command or its nested arguments", async () => {
+  const { session, child } = await open("host");
+  try {
+    const input = { command: "echo original", options: { paths: ["first", "second"] } };
+    child.emit(`${JSON.stringify(requestWith("r", { input }))}\n`);
+    const record = session.records().find(entry => entry.kind === "request" && entry.direction === "toApp");
+    if (record?.kind !== "request" || record.body.kind !== "native") { throw new Error("missing approval"); }
+    const projected = approvalOf(record.body.type, record.body.native)?.action.input;
+    const nested = asRecord(asRecord(projected)?.options);
+    if (projected === null || typeof projected !== "object" || !Array.isArray(nested?.paths)) { throw new Error("missing projected input"); }
+    const answer = session.answerApproval?.("r", { kind: "allow_once" });
+    Object.assign(projected, { command: "echo edited" });
+    nested.paths.push("third");
+    expect(await answer).toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toEqual([reply("r", { behavior: "allow", updatedInput: input })]);
+  } finally { await session.dispose(); }
+});
+
+test("Claude answers from the private input after credential redaction and eviction of the observed request", async () => {
+  const secret = "sentinel-approval-secret";
+  const child = fakeLineProcess();
+  spawnLineProcess.mockReturnValue(child);
+  const session = await claudeSession(installation, {
+    cwd: "/work", approvals: "host", retainedRecords: 1, env: { ANTHROPIC_API_KEY: secret },
+  });
+  try {
+    const input = { command: "echo original", args: { values: ["a", secret] }, tags: ["one"] };
+    child.emit(`${JSON.stringify(requestWith("held", { input }))}\n`);
+    const record = session.records().find(entry => entry.kind === "request" && entry.id === "held");
+    if (record?.kind !== "request" || record.body.kind !== "native") { throw new Error("missing approval"); }
+    const projected = asRecord(approvalOf(record.body.type, record.body.native)?.action.input);
+    expect(projected).toEqual({ ...input, args: { values: ["a", "[redacted]"] } });
+    if (!Array.isArray(projected?.tags)) { throw new TypeError("missing tags"); }
+    // A redactor may copy only the branch containing the credential.
+    projected.tags.push("display-only");
+    child.emit(`${JSON.stringify(request("later"))}\n`);
+    expect(session.records().some(entry => entry.kind === "request" && entry.id === "held")).toBe(false);
+    const answer = await session.answerApproval?.("held", { kind: "allow_once" });
+    expect(answer).toMatchObject({ kind: "answered", response: { body: { native: reply("held", {
+      behavior: "allow", updatedInput: { ...input, args: { values: ["a", "[redacted]"] } },
+    }) } } });
+    expect(JSON.stringify([answer, session.records()])).not.toContain(secret);
+    expect(writtenReplies(child)).toEqual([reply("held", { behavior: "allow", updatedInput: input })]);
+    expect(await session.answerApproval?.("later", { kind: "reject" })).toMatchObject({ kind: "answered" });
+  } finally { await session.dispose(); }
+});

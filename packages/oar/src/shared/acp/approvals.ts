@@ -53,7 +53,8 @@ export function createAcpApprovals(
       if (response === null) { return rejected(requestId, "unsupported", "the requested approval option is unavailable or ambiguous"); }
       pending.delete(requestId); resolved.add(requestId); held.resolve(response);
       settled?.(requestId);
-      const recorded = kernel.respond(requestId, { kind: "answered", native: response }, held.request.sessionId === kernel.sessionId ? undefined : { sessionId: held.request.sessionId });
+      // Resolving schedules the SDK's send. Observers run before it serializes.
+      const recorded = kernel.respond(requestId, { kind: "answered", native: structuredClone(response) }, held.request.sessionId === kernel.sessionId ? undefined : { sessionId: held.request.sessionId });
       return { kind: "answered", requestId, seq: recorded.seq, response: recorded };
     },
     withdraw: (requestId, native) => {

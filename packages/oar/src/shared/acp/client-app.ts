@@ -136,7 +136,9 @@ export function createRoutedAcpClientApp(routing: {
       // request. Pre-aborted and inactive routes still record their request.
       const available = !context.signal.aborted && active?.() !== false;
       const pending = available && hooks.approvals === "host" ? hooks.approvalRequest?.(id, context.params) : undefined;
-      hooks.requested(id, methods.client.session.requestPermission, context.params, receivedAt);
+      // The recorder publishes synchronously. Keep the SDK's option IDs and
+      // session identity private, including requests queued during open.
+      hooks.requested(id, methods.client.session.requestPermission, structuredClone(context.params), receivedAt);
       let wasCancelled = false;
       const cancelled = (): void => { if (!wasCancelled && hooks.approvalCancelled !== undefined) { wasCancelled = true; hooks.approvalCancelled(id, context.params); } };
       context.signal.addEventListener("abort", cancelled, { once: true });
@@ -148,7 +150,8 @@ export function createRoutedAcpClientApp(routing: {
           return await pending;
         }
         const reply = hooks.approvals === "decline" ? answerPermission(context.params, "inherit") : answerPermission(context.params, hooks.nativePermissions);
-        hooks.answered(id, reply);
+        // The SDK serializes the reply only after this handler returns.
+        hooks.answered(id, structuredClone(reply));
         return reply;
       } catch (error) {
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- The abort callback can mutate this state while approvalRequest awaits.

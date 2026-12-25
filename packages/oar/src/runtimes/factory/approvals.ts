@@ -41,7 +41,8 @@ export function factoryAppRequests(kernel: SessionKernel, client: Pick<DroidClie
   const resolved = new Set<string>();
 
   const receive = (message: JsonRecord, turnId: string | null): void => {
-    const id = String(message.id);
+    const nativeId = message.id;
+    const id = String(nativeId);
     const type = typeof message.method === "string" ? message.method : "request";
     const params = asRecord(message.params) ?? {};
     const permission = type === "droid.request_permission";
@@ -50,12 +51,13 @@ export function factoryAppRequests(kernel: SessionKernel, client: Pick<DroidClie
       // Capture the choices before an observer sees the raw request. Keep the
       // native ID's type for the wire, even when the public ID is a string.
       resolved.delete(id);
-      pending.set(id, { nativeId: message.id, turnId, choices: choicesOf(params) });
+      pending.set(id, { nativeId, turnId, choices: choicesOf(params) });
     }
+    // Select from the offered choices before publishing the mutable message.
+    const reply = hold ? undefined : (permission && policy === "decline" ? decline(params) : serverReply(type, params));
     kernel.request("toApp", { kind: "native", type, native: message }, { id });
-    if (hold) { return; }
-    const reply = permission && policy === "decline" ? decline(params) : serverReply(type, params);
-    client.respond(message.id, reply);
+    if (reply === undefined) { return; }
+    client.respond(nativeId, reply);
     kernel.respond(id, { kind: "answered", native: reply });
   };
 

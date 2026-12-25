@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import { createSessionKernel } from "../../packages/oar/src/shared/session-kernel.js";
 import { factoryAppRequests } from "../../packages/oar/src/runtimes/factory/approvals.js";
 import { viewOf } from "../../packages/oar/src/observe/session-view.js";
+import { observedArray, observedObject } from "../fixtures/approval-record.js";
 
 function fixture(policy: "host" | "decline" | undefined) {
   const kernel = createSessionKernel("factory-1");
@@ -123,4 +124,34 @@ test("omission keeps Droid's unattended fallback", () => {
   const f = fixture(undefined);
   f.ask("r");
   expect(f.respond.mock.calls).toEqual([["r", { result: { selectedOption: "proceed_once" } }]]);
+});
+
+test.each(["host", "decline", undefined] as const)("Droid uses the wire ID and original choices even when observed options change (%s)", async policy => {
+  const f = fixture(policy);
+  let changed = false;
+  f.kernel.rawEvents(record => {
+    if (record.kind !== "request" || record.body.kind !== "native") { return; }
+    const message = observedObject(record.body.native);
+    message.id = 99;
+    const options = observedArray(observedObject(message.params).options);
+    options.splice(0, options.length, { value: "proceed_always" });
+    changed = true;
+  });
+  f.ask(0);
+  expect(changed).toBe(true);
+  if (policy === "host") {
+    expect(await f.answer("0", { kind: "allow_once" })).toMatchObject({ kind: "answered" });
+  }
+  expect(f.respond.mock.calls).toEqual([[0, { result: { selectedOption: policy === "decline" ? "cancel" : "proceed_once" } }]]);
+});
+
+test("a consumer cannot invent a missing cancellation option for a Droid decline", () => {
+  const f = fixture("decline");
+  f.kernel.rawEvents(record => {
+    if (record.kind !== "request" || record.body.kind !== "native") { return; }
+    const params = observedObject(observedObject(record.body.native).params);
+    observedArray(params.options).push({ value: "cancel" });
+  });
+  f.ask("r", ["proceed_always"]);
+  expect(f.respond.mock.calls).toMatchObject([["r", { error: { code: -32_602 } }]]);
 });

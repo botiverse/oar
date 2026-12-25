@@ -22,7 +22,10 @@ export function streamJsonAppRequest(
   const { appRequestResponse, questionReply } = profile;
   const prompt = questions === undefined || questionReply === undefined || request === null || typeof message.request_id !== "string" ? null : userQuestionOf(type, message);
   const held = prompt === null && typeof message.request_id === "string" && request !== null && approvals?.hold(type, id, request, at) === true;
-  kernel.request("toApp", { kind: "native", type, native: message }, { id, ...at });
+  // A can_use_tool allow echoes the original input, including nested arrays
+  // and objects. The observer also sees the request ID before automatic replies.
+  const native = type === "can_use_tool" ? structuredClone(message) : message;
+  kernel.request("toApp", { kind: "native", type, native }, { id, ...at });
   if (held) { return; }
   if (prompt !== null && questions !== undefined && questionReply !== undefined && request !== null) {
     questions.hold(id, prompt, (answer): NativeReply => {

@@ -218,6 +218,18 @@ without sending a native response or consuming the pending request.
 Runtime withdrawal, turn closure, exit and disposal make
 later answers report `already_resolved`, `runtime_exited` or `disposed`.
 
+The adapter selects from the options the runtime offered and uses the
+original tool arguments and permission scope. For example, Claude receives
+the original `updatedInput` on a one-time grant, even if a credential is
+redacted in the host's view. To change a command, reject it and request a
+new proposal. Editing the preview cannot change the command being approved.
+
+Treat `rawEvents`, `records()` and the inputs returned by `approvalOf` as
+read-only. Observers can share a record, so copy data before formatting it
+in place. The isolation applies to the native decision, including a reply
+the ACP SDK has yet to serialize. It does not give every observer a separate
+copy of the history.
+
 | Runtime | `approvals` |
 |---|---|
 | CodeBuddy (2.191.3 evidence) | `"host"` passes `--permission-mode default` and holds ACP `session/request_permission` (`allow_once` executes the tool and completes the turn; `reject` prevents execution and CodeBuddy ends `session/prompt` with `stopReason: "cancelled"`, yielding `aborted`). `"decline"` passes `--permission-mode dontAsk`, feeding a tool denial back to the model so the turn completes without executing the tool (and selects a unique `reject_once` option or `cancelled` if any permission request still reaches OAR). Both explicit `--permission-mode` flags take precedence over `permissionMode: bypassPermissions` in user or project `settings.json`. |
@@ -1238,7 +1250,7 @@ app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processe
 ([output token limit](#output-token-limit)),
 `nativePermissions: "inherit"` by core runtimes other than Codex and Muse Code and by community adapters other than fx and oi
 ([native permissions](#native-permissions)),
-`approvals: "host" | "decline"` everywhere except CodeBuddy, Muse Code, Codex, Grok, Kimi, Claude `>= 2.1.274`, Qwen `>= 0.26.0` and Qoder
+`approvals: "host" | "decline"` everywhere except CodeBuddy, Muse Code, Codex, Grok, Kimi, Claude `>= 2.1.274`, Qwen `>= 0.26.0`, Qoder and Factory Droid `>= 1.12.1`
 ([host approvals](#host-approvals)),
 `resumeCwdPageTimeoutMs` by core runtimes other than Antigravity, Devin, OpenCode and non-KAP Kimi (`< 2.7.3` excluding `2.7.2-botiverse.*`, or unreported version) and by community adapters other than Bub, MiniMax Code, Mistral Vibe and oi
 ([ACP opening observations](#acp-opening-observations)),
