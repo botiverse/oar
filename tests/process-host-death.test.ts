@@ -5,6 +5,8 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { once } from "node:events";
 import { describe, expect, test } from "vitest";
+import { guardHostExit } from "../packages/oar/src/shared/executable/host-exit-guard.js";
+import { spawnLineProcess } from "../packages/oar/src/shared/executable/process.js";
 import { agentTreeModule, alive, captureProcess, eventually, gone, reportedProcess, signalFixture, withTreeProbe, type ProcessIdentity, type TreeProbe } from "./fixtures/process-tree.js";
 
 // oar#1523: a host killed outright runs no cleanup. On POSIX each line process
@@ -152,6 +154,55 @@ describe.skipIf(process.platform === "win32")("a guardian that must not act", ()
       } finally { other.stop(); }
     });
   }, 30_000);
+});
+
+function setStreamBlocking(stream: object, blocking: boolean): void {
+  const handle: unknown = Reflect.get(stream, "_handle");
+  if (typeof handle !== "object" || handle === null) { return; }
+  const setBlocking: unknown = Reflect.get(handle, "setBlocking");
+  if (typeof setBlocking === "function") { Reflect.apply(setBlocking, handle, [blocking]); }
+}
+
+function measureSyncMs(run: () => void): number {
+  const startedAt = Date.now();
+  run();
+  return Date.now() - startedAt;
+}
+
+async function stopSilentChild(child: ChildProcess, release: (() => void) | undefined): Promise<void> {
+  release?.();
+  child.kill("SIGKILL");
+  await once(child, "exit");
+}
+
+describe.skipIf(process.platform === "win32")("runtime stdin stays non-blocking after guardian spawn", () => {
+  test("writing 1 MiB to a guarded line process that never reads stdin does not block the host event loop", async () => {
+    const child = spawnLineProcess(process.execPath, ["-e", "setTimeout(() => {}, 10_000)"]);
+    try {
+      await child.spawned;
+      expect(measureSyncMs(() => { child.write(`${"x".repeat(1024 * 1024)}\n`); }), "stdin write blocked synchronously on a non-reading child").toBeLessThan(500);
+      const tickStartedAt = Date.now();
+      await delay(20);
+      expect(Date.now() - tickStartedAt, "event loop stalled after large stdin write").toBeLessThan(500);
+    } finally {
+      child.forceKill();
+      await child.exited;
+    }
+  }, 15_000);
+
+  test("guardHostExit restores non-blocking mode even if child.stdin was flipped to blocking", async () => {
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 10_000)"], { stdio: ["pipe", "ignore", "ignore"] });
+    let release: (() => void) | undefined = undefined;
+    try {
+      await once(child, "spawn");
+      child.stdin.on("error", () => {});
+      setStreamBlocking(child.stdin, true);
+      release = guardHostExit(child);
+      expect(measureSyncMs(() => { child.stdin.write(`${"y".repeat(1024 * 1024)}\n`); }), "guardHostExit did not restore non-blocking mode on child.stdin").toBeLessThan(500);
+    } finally {
+      await stopSilentChild(child, release);
+    }
+  }, 15_000);
 });
 
 /** Whether a guardian for the runtime `pid` runs (`sh -c <script> oar-guardian <pid> <grace>`). */
