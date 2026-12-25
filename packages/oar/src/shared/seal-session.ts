@@ -1,6 +1,6 @@
 import type { SessionPlacement } from "../contracts/placement.js";
-import type { SessionConfiguration } from "../contracts/configure.js";
 import { approvalControl } from "./approval-answer.js";
+import { userQuestionControl } from "./user-questions.js";
 import type {
   ControlOutcome,
   ControlResult,
@@ -9,6 +9,7 @@ import type {
   PromptOptions,
   AdapterSession,
   Session,
+  SessionConfiguration,
   SteerOrQueueResult,
   Unsubscribe,
 } from "../contracts/session.js";
@@ -122,6 +123,7 @@ export function sealSession(adapterSession: AdapterSession): Session {
     ...(stopTask === undefined ? {} : { stopTask }),
     ...(configure === undefined ? {} : { configure }),
     ...approvalControl(adapterSession),
+    ...userQuestionControl(adapterSession),
     abort,
     events: (observer, options = {}) => {
       const subscribe = (emit: EventObserver): Unsubscribe => {

@@ -56,18 +56,22 @@ export function codexServerRequests(kernel: SessionKernel, client: AppServerClie
       });
       return;
     }
-    kernel.request("toApp", { kind: "native", type: method, native: params }, { id });
     const prompt = questions === undefined || method !== CODEX_QUESTION_METHOD ? null : userQuestionOf(method, params);
     if (questions !== undefined && prompt !== null) {
+      const itemId = params.itemId;
+      // Hold before publishing so synchronous observers can answer immediately
+      // and cannot alter the parsed prompt or secret item identity.
       questions.hold(id, prompt, (answer): NativeReply => ({
         send: () => {
-          secrets?.recordAnswer(params.itemId, prompt, answer);
+          secrets?.recordAnswer(itemId, prompt, answer);
           client.respond(id, codexQuestionReply(prompt, answer));
         },
         recorded: codexQuestionReply(prompt, answer, true),
       }));
+      kernel.request("toApp", { kind: "native", type: method, native: structuredClone(params) }, { id });
       return;
     }
+    kernel.request("toApp", { kind: "native", type: method, native: params }, { id });
     const reply = codexRequestReply(method);
     client.respond(id, reply);
     kernel.respond(id, { kind: "answered", native: reply });

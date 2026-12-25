@@ -21,19 +21,20 @@ export function streamJsonAppRequest(
   const request = asRecord(message.request);
   const { appRequestResponse, questionReply } = profile;
   const prompt = questions === undefined || questionReply === undefined || request === null || typeof message.request_id !== "string" ? null : userQuestionOf(type, message);
-  const held = prompt === null && typeof message.request_id === "string" && request !== null && approvals?.hold(type, id, request, at) === true;
-  // A can_use_tool allow echoes the original input, including nested arrays
-  // and objects. The observer also sees the request ID before automatic replies.
-  const native = type === "can_use_tool" ? structuredClone(message) : message;
-  kernel.request("toApp", { kind: "native", type, native }, { id, ...at });
-  if (held) { return; }
-  if (prompt !== null && questions !== undefined && questionReply !== undefined && request !== null) {
+  const heldApproval = prompt === null && typeof message.request_id === "string" && request !== null && approvals?.hold(type, id, request, at) === true;
+  const heldQuestion = prompt !== null && questions !== undefined && questionReply !== undefined && request !== null;
+  if (heldQuestion) {
+    // Hold before publishing so synchronous observers can capture this exact entry.
     questions.hold(id, prompt, (answer): NativeReply => {
       const reply = questionReply(id, request, answer);
       return { send: () => { child.write(`${JSON.stringify(reply)}\n`); }, recorded: reply };
     });
-    return;
   }
+  // A can_use_tool allow or user question echoes the original input, including
+  // nested arrays and objects. The observer also sees the request ID before automatic replies.
+  const native = type === "can_use_tool" || heldQuestion ? structuredClone(message) : message;
+  kernel.request("toApp", { kind: "native", type, native }, { id, ...at });
+  if (heldApproval || heldQuestion) { return; }
   const reply = typeof message.request_id === "string" && request !== null
     ? appRequestResponse?.(type, message.request_id, request)
     : undefined;
