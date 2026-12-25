@@ -2,9 +2,22 @@ import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { UnsupportedOptionError } from "../../packages/oar/src/contracts/errors.js";
+import type { Session } from "../../packages/oar/src/contracts/session.js";
 import { runTurn } from "../harness/session-controls.js";
 import type { TrialCase } from "../harness/runner.js";
 import { startHttpEcho } from "../vendor/support/echo-mcp.js";
+
+/** The latest tools event from root frames of this session, or null when the runtime reported none. */
+function latestRootTools(session: Session): readonly string[] | null {
+  let tools: readonly string[] | null = null;
+  for (const record of session.records()) {
+    if (record.kind !== "frame" || record.sessionId !== session.id || record.agentPath.length > 0) { continue; }
+    for (const event of record.body.events) {
+      if (event.kind === "tools") { tools = event.tools; }
+    }
+  }
+  return tools;
+}
 
 export const sessionCapabilitiesCases: readonly TrialCase[] = [
   {
@@ -73,6 +86,29 @@ export const sessionCapabilitiesCases: readonly TrialCase[] = [
             "runtime omitting http from declared mcpTransports must refuse HTTP mcpServers with UnsupportedOptionError",
           );
         }
+      }
+    },
+  },
+  {
+    // Session.tools() is a fold of the runtime's own root report, never the
+    // requested options: null before any report or where the runtime reports
+    // none, [] when the runtime reported an empty tool set.
+    id: "session.tools-report-only-runtime-names",
+    requires: ["installation", "session"],
+    async run(subject) {
+      const session = await subject.startSession();
+      try {
+        assert.equal(session.tools().value, null, "tools are unknown before the runtime reports them");
+        await runTurn(session, "hello");
+        assert.deepEqual(session.tools().value, latestRootTools(session), "tools() reads the latest root runtime report and nothing else");
+        const reported = session.tools().value;
+        if (reported !== null) {
+          assert.ok(reported.every((name) => typeof name === "string" && name.length > 0), "reported tool names are non-empty strings");
+        }
+        await runTurn(session, "again");
+        assert.deepEqual(session.tools().value, latestRootTools(session), "a later turn keeps reading the latest root runtime report");
+      } finally {
+        await session.dispose();
       }
     },
   },

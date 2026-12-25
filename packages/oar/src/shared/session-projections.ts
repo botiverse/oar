@@ -37,6 +37,7 @@ export interface SessionProjections extends RetainedInputHead {
   model(): QueryResult<string | null>;
   effort(): QueryResult<string | null>;
   serviceTier(): QueryResult<string | null>;
+  tools(): QueryResult<readonly string[] | null>;
   contextUsage(): QueryResult<ContextUsage | null>;
   usage(graph: SessionGraph): QueryResult<SessionUsage>;
   carriesRefusal(body: RequestBody, targetSessionId: string, agentPath: readonly string[]): ResponseBody | null;
@@ -95,6 +96,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
   let modelValue: string | null = null;
   let effortValue: string | null = null;
   let serviceTierValue: string | null = null;
+  let toolsValue: readonly string[] | null = null;
   let contextUsageValue: ContextUsage | null = null;
 
   const usageBySession = new Map<string, SessionTokens>();
@@ -163,6 +165,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
             if (event.kind === "model") { modelValue = event.model; }
             else if (event.kind === "effort") { effortValue = event.effort; }
             else if (event.kind === "service_tier") { serviceTierValue = event.serviceTier; }
+            else if (event.kind === "tools") { toolsValue = event.tools; }
             else if (event.kind === "usage" && event.usage.context !== undefined) { contextUsageValue = event.usage.context; }
             else if (statusState.kind === "running" && event.kind === "tool_call_started") { openTools.add(event.callId); }
             else if (statusState.kind === "running" && event.kind === "tool_call_ended") { openTools.delete(event.callId); }
@@ -199,6 +202,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
     model: () => ({ value: modelValue, seq: inSessionSeq }),
     effort: () => ({ value: effortValue, seq: inSessionSeq }),
     serviceTier: () => ({ value: serviceTierValue, seq: inSessionSeq }),
+    tools: () => ({ value: toolsValue, seq: inSessionSeq }),
     contextUsage: () => ({ value: contextUsageValue, seq: inSessionSeq }),
     usage(graph) {
       if (cachedUsageVersion === usageVersion && cachedUsageGraph === graph) {

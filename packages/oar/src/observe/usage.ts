@@ -75,6 +75,21 @@ export function serviceTierOf(records: readonly RawEvent[], sessionId?: string):
   return { value, seq };
 }
 
+/** The latest effective tool names the runtime reported for the root agent; null before any. */
+export function toolsOf(records: readonly RawEvent[], sessionId?: string): QueryResult<readonly string[] | null> {
+  let value: readonly string[] | null = null;
+  let seq = -1;
+  for (const record of records) {
+    if (!inSession(record, sessionId)) { continue; }
+    seq = record.seq;
+    if (record.kind === "frame" && record.agentPath.length === 0) {
+      const event = record.body.events.findLast((candidate) => candidate.kind === "tools");
+      if (event?.kind === "tools") { value = event.tools; }
+    }
+  }
+  return { value, seq };
+}
+
 /** The latest context fullness the runtime reported for the root agent; null before any. */
 export function contextUsageOf(records: readonly RawEvent[], sessionId?: string): QueryResult<ContextUsage | null> {
   let value: ContextUsage | null = null;

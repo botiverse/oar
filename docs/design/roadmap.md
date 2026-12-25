@@ -66,6 +66,7 @@ increments, not a promise to add every feature listed.
   eliding old frame content (`retainedBytes`) and capping retained record
   count with incremental projections (`retainedRecords`), attributed latest model
   request (`SessionOptions.modelRequests: "latest"`, `Session.lastModelRequest`),
+  effective tool names reported by the runtime (`Session.tools`),
   host question answering (`SessionOptions.userQuestions: "host"`, `Session.answerQuestion`),
   host-managed approvals (`SessionOptions.approvals: "host" | "decline"`, `Session.answerApproval`, `approvalOf`),
   between-turn live configuration (`Session.configure`),

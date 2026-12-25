@@ -190,6 +190,8 @@ export type RuntimeEventBody =
   | { readonly kind: "usage"; readonly usage: UsageReport }
   /** The model the runtime reports as in effect: its own report, never the request echoed. */
   | { readonly kind: "model"; readonly model: string }
+  /** The tool names the runtime reports the root agent offers the model, in its own spelling and order (claude `system/init.tools`). */
+  | { readonly kind: "tools"; readonly tools: readonly string[] }
   | TaskEventBody
   /** The reasoning-effort level the runtime reports as in effect, in its own spelling (claude `get_settings` `applied.effort`, codex `reasoningEffort`, an ACP `thought_level` option's current value, pi `thinkingLevel`, cursor's reasoning parameter), or `null` when an authoritative runtime report explicitly clears or omits effort (for example an ACP `configOptions` snapshot without a `thought_level` option): its own report, never the request echoed. */
   | { readonly kind: "effort"; readonly effort: string | null }

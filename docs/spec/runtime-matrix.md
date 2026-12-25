@@ -610,6 +610,20 @@ count through `model-call-completed`, with no window or percentage; cache
 parts are already included. Completed compaction makes that count unknown
 until a later call ([source and limits](../runtimes/cursor.md#observation-children-and-history)).
 
+## Effective tools
+
+`Session.tools()` folds the latest root-agent list of tool names the runtime
+itself reports offering the model, never the requested `disallowedTools` or
+other options. Null means the runtime has not reported a list (unknown, never
+an empty tool set); `[]` means it reported none.
+
+| Runtime | Native source | Notes |
+|---|---|---|
+| claude | `system/init.tools` | Includes built-in and `mcp__<server>__<tool>` names; each valid root init replaces the list and child inits do not ([details](../runtimes/claude.md#tools-permissions-and-extensions)). |
+
+No other runtime has a verified per-session effective-tool report yet, so
+their `tools()` stays null.
+
 ## Native active turns
 
 `turn_started` is the projection of an OAR prompt request. `turn_active` is

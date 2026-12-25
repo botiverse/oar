@@ -16,7 +16,7 @@ import type {
 import { observeWithPrefix } from "../observe/cursor.js";
 import { createStatusFold } from "../observe/status-fold.js";
 import { createTextCoalescer, eventsReader } from "../observe/events.js";
-import { contextUsageOf, effortOf, modelOf, serviceTierOf, usageOf } from "../observe/usage.js";
+import { contextUsageOf, effortOf, modelOf, serviceTierOf, toolsOf, usageOf } from "../observe/usage.js";
 import { deliverInto } from "./deliver.js";
 import { projectionsForRecords } from "./session-projections.js";
 
@@ -154,6 +154,7 @@ export function sealSession(adapterSession: AdapterSession): Session {
     model: () => kernelProjections === undefined ? modelOf(adapterSession.records(), adapterSession.id) : kernelProjections.model(),
     effort: () => kernelProjections === undefined ? effortOf(adapterSession.records(), adapterSession.id) : kernelProjections.effort(),
     serviceTier: () => kernelProjections === undefined ? serviceTierOf(adapterSession.records(), adapterSession.id) : kernelProjections.serviceTier(),
+    tools: () => kernelProjections === undefined ? toolsOf(adapterSession.records(), adapterSession.id) : kernelProjections.tools(),
     usage: () => kernelProjections === undefined ? usageOf(adapterSession.records(), adapterSession.id, adapterSession.graph()) : kernelProjections.usage(adapterSession.graph()),
     contextUsage: () => kernelProjections === undefined ? contextUsageOf(adapterSession.records(), adapterSession.id) : kernelProjections.contextUsage(),
     // Called on every delivery decision and turn end: folding from seq 0 each

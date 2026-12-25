@@ -146,7 +146,7 @@ export function createProgressRenderer(
       case "mcp_server_startup":
       case "goal_changed":
       case "usage":
-      case "model":
+      case "model": case "tools":
       case "effort":
       case "service_tier":
       case "task_updated":
