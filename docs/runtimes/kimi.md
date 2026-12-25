@@ -34,7 +34,7 @@ a fresh-process resume without MCP configuration still advertises the
 initial stdio and HTTP tool declarations
 ([session MCP servers](#session-mcp-servers)). That case passes on 2.4.1.
 See the [results and limits](../../experiments/runtime-version-checks/2026-11-13.md#kimi-262).
-CI now pins `kimi-aimock` and `kimi-login` to 2.6.3, while the separate
+CI now pins `kimi-aimock` and `kimi-login` to 2.11.0, while the separate
 `kimi-skills` control stays on 2.6.2
 ([accepted versions](../../.github/runtime-versions.json)). The
 [upstream #5036](https://github.com/MoonshotAI/kimi-code/issues/5036)
@@ -801,7 +801,7 @@ the model toward removed tools while hiding newly supplied tools
 ([November 17 evidence and source](../../experiments/kimi-mcp-resume/2026-11-17.md)).
 Tracked in [upstream #5036](https://github.com/MoonshotAI/kimi-code/issues/5036)
 and [OAR #899](https://github.com/botiverse/oar/issues/899), which remains open.
-CI tests 2.6.3 for both scripted-provider behavior and login. Its MCP controls
+CI tests 2.11.0 for both scripted-provider behavior and login. Its MCP controls
 assert the observed version boundary: from 2.5.0 removed names stay advertised
 and fail when called; same-name replacements execute against their new
 configuration. Restore aligned declaration assertions after a fixed native
@@ -1111,7 +1111,7 @@ its exit is checked from the surviving test process because native Kimi can
 exit before its own browser callback runs
 ([controlled evidence](../../experiments/kimi-login-exit/README.md)). Run locally with
 `OAR_TEST=kimi-login pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts`
-and an installed Kimi 2.3.3 or later (CI pins 2.6.3; `OAR_KIMI_LOGIN_COMMAND`
+and an installed Kimi 2.3.3 or later (CI pins 2.11.0; `OAR_KIMI_LOGIN_COMMAND`
 selects its executable).
 
 [env] Real account validation on 2026-10-29 used Kimi 2.3.3 on xxwork
@@ -1158,7 +1158,7 @@ held before the turn end).
 completion, the Agent report) and the dispose-after-death answer.
 [Login tests](../../tests/login/kimi-login.test.ts) check ACP login
 (`methodId: "login"`), and [app-request tests](../../tests/app-requests.test.ts)
-classify the recorded 0.38.0 prompt requests. CI pins Kimi 2.6.3 using a local
+classify the recorded 0.38.0 prompt requests. CI pins Kimi 2.11.0 using a local
 scripted provider: [ci.yml](../../.github/workflows/ci.yml) runs `kimi-aimock`
 on Linux, and daily [platform-matrix.yml](../../.github/workflows/platform-matrix.yml)
 runs it on macOS. Windows runs the same
