@@ -1,4 +1,4 @@
-import type { AnswerQuestionOutcome, AnswerQuestionRejectionCode, UserQuestionAnswer, UserQuestionItem, UserQuestionPrompt } from "../contracts/user-questions.js";
+import type { AnswerQuestionOutcome, AnswerQuestionRejectionCode, UserQuestionAnswer, UserQuestionControl, UserQuestionItem, UserQuestionPrompt } from "../contracts/user-questions.js";
 import type { SessionKernel } from "./session-kernel.js";
 
 /** A reply as the runtime gets it, and as the stream keeps it (secret answers redacted). */
@@ -13,6 +13,65 @@ export interface UserQuestions {
   /** The runtime no longer waits; true when the question was still unanswered. */
   readonly withdraw: (requestId: string) => boolean;
   readonly answer: (requestId: string, answer: UserQuestionAnswer) => Promise<AnswerQuestionOutcome>;
+}
+
+/** Read and deep-copy a submitted answer once, before any adapter yields. */
+function snapshotAnswerEntry(value: unknown): { readonly selected?: readonly string[]; readonly text?: string } | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) { return null; }
+  let selected: readonly string[] | undefined = undefined;
+  if ("selected" in value && value.selected !== undefined) {
+    if (!Array.isArray(value.selected) || !value.selected.every((label): label is string => typeof label === "string")) {
+      return null;
+    }
+    selected = [...value.selected];
+  }
+  let text: string | undefined = undefined;
+  if ("text" in value && value.text !== undefined) {
+    if (typeof value.text !== "string") { return null; }
+    text = value.text;
+  }
+  return {
+    ...(selected === undefined ? {} : { selected }),
+    ...(text === undefined ? {} : { text }),
+  };
+}
+
+function userQuestionAnswer(value: unknown): UserQuestionAnswer | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || !("kind" in value)) { return null; }
+  const { kind } = value;
+  if (kind === "declined") {
+    const reason = "reason" in value ? value.reason : undefined;
+    if (reason === undefined) { return { kind }; }
+    return typeof reason === "string" ? { kind, reason } : null;
+  }
+  if (kind === "answered" && "answers" in value) {
+    const rawAnswers = value.answers;
+    if (rawAnswers === null || typeof rawAnswers !== "object" || Array.isArray(rawAnswers)) { return null; }
+    const entries: [string, { readonly selected?: readonly string[]; readonly text?: string }][] = [];
+    for (const [id, entry] of Object.entries(rawAnswers)) {
+      const copied = snapshotAnswerEntry(entry);
+      if (copied === null) { return null; }
+      entries.push([id, copied]);
+    }
+    return { kind, answers: Object.fromEntries(entries) };
+  }
+  return null;
+}
+
+/** Expose the control only for adapters that hold host user questions. */
+export function userQuestionControl(adapter: UserQuestionControl): UserQuestionControl {
+  const answer = adapter.answerQuestion?.bind(adapter);
+  if (answer === undefined) { return {}; }
+  return {
+    async answerQuestion(requestId, response) {
+      const submitted = userQuestionAnswer(response);
+      if (submitted === null) {
+        return { kind: "rejected", requestId, code: "unsupported", reason: "Invalid user question answer" };
+      }
+      const outcome = await answer(requestId, submitted);
+      return outcome;
+    },
+  };
 }
 
 function itemProblem(item: UserQuestionItem, given: { readonly selected?: readonly string[]; readonly text?: string }): string | null {
@@ -39,16 +98,18 @@ function answerProblem(prompt: UserQuestionPrompt, answer: UserQuestionAnswer): 
 export function createUserQuestions(kernel: SessionKernel): UserQuestions {
   const pending = new Map<string, Pending>();
   const resolved = new Set<string>();
-  const decide = (requestId: string, answer: UserQuestionAnswer): AnswerQuestionOutcome => {
+  const decide = (requestId: string, answer: UserQuestionAnswer, held: Pending | undefined, unknown: boolean): AnswerQuestionOutcome => {
     const refuse = (code: AnswerQuestionRejectionCode, reason: string): AnswerQuestionOutcome => ({ kind: "rejected", requestId, code, reason });
     const unreachable = kernel.unreachable();
     if (unreachable !== null) {
       pending.clear();
       return refuse(unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", unreachable.reason);
     }
-    const held = pending.get(requestId);
-    if (held === undefined) {
-      return resolved.has(requestId) ? refuse("already_resolved", "the question was already answered or withdrawn") : refuse("unknown_request", "no question with this request id waits for an answer");
+    if (unknown) {
+      return refuse("unknown_request", "no question with this request id waits for an answer");
+    }
+    if (held === undefined || pending.get(requestId) !== held) {
+      return refuse("already_resolved", "the question was already answered or withdrawn");
     }
     const problem = answerProblem(held.prompt, answer);
     if (problem !== null) { return refuse("unsupported", problem); }
@@ -71,8 +132,14 @@ export function createUserQuestions(kernel: SessionKernel): UserQuestions {
       return open;
     },
     answer: async (requestId, answer) => {
+      const submitted = userQuestionAnswer(answer);
+      if (submitted === null) {
+        return { kind: "rejected", requestId, code: "unsupported", reason: "Invalid user question answer" };
+      }
+      const held = pending.get(requestId);
+      const unknown = held === undefined && !resolved.has(requestId);
       await Promise.resolve();
-      return decide(requestId, answer);
+      return decide(requestId, submitted, held, unknown);
     },
   };
 }
