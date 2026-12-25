@@ -152,12 +152,8 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       if (event.reason === "manual") {
         if (!compaction.busy()) { externalCompacting = true; }
       } else if (!nativeActive) {
-        if (admissions.size > 0) {
-          preRunActive = true;
-          abortPreRun = takePendingAborts();
-        } else {
-          externalCompacting = true;
-        }
+        preRunActive = true;
+        abortPreRun = takePendingAborts();
       }
     }
     if (event.type === "agent_start") {
@@ -175,12 +171,12 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       : event.type === "message_update" && event.assistantMessageEvent.type === "error" && isContextOverflow(event.assistantMessageEvent.error);
     let context: SessionStats["contextUsage"] = undefined;
     let releasedExternalCompaction = false;
-    if (event.type === "compaction_end") {
-      if (externalCompacting && (event.reason === "manual" || (!nativeActive && admissions.size === 0))) {
+    if (event.type === "compaction_end" && event.reason === "manual") {
+      if (externalCompacting) {
         externalCompacting = false;
         releasedExternalCompaction = true;
       }
-      if (event.reason === "manual" || releasedExternalCompaction) { fallback.clear(); }
+      fallback.clear();
     }
     if (event.type === "agent_settled") {
       fallback.clear();
@@ -268,7 +264,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
         decided = await configurePiRpc(configuration, async command => {
           const blocked = kernel.unreachable();
           if (blocked !== null) { throw new Error(blocked.reason); }
-          if (busy() && command.type !== "get_state") { throw new Error("Pi became busy during configure"); }
+          if ((busy() || compacting()) && command.type !== "get_state") { throw new Error("Pi became busy during configure"); }
           const result = await rpc.control.request(command);
           await pump;
           return result;

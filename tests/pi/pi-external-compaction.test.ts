@@ -76,3 +76,26 @@ test.each(["SDK", "RPC"] as const)("Pi %s forwards abort during idle external ma
     expect(await f.session.abort()).toMatchObject({ kind: "rejected", code: "no_active_turn" });
   } finally { vi.useRealTimers(); await f.close(); }
 });
+
+test.each(["SDK", "RPC"] as const)("Pi %s keeps an independent run pre-run auto-compaction busy through agent_settled without draining on compaction_end", async mode => {
+  const f = await fixture(mode);
+  try {
+    // Independent extension run enters pre-run threshold compaction while idle (admissions.size === 0).
+    f.sdk.isStreaming = true;
+    f.emit({ type: "compaction_start", reason: "threshold" });
+    await settle();
+    expect(await f.session.queue("QUEUED")).toMatchObject({ kind: "accepted", response: { body: { queued: "adapter" } } });
+    expect(await f.session.prompt("DURING")).toMatchObject({ kind: "rejected", code: "busy" });
+
+    // compaction_end finishes pre-run compaction before agent_start; queued input must stay held.
+    f.emit({ type: "compaction_end", reason: "threshold", aborted: false, willRetry: false });
+    await settle();
+    expect(f.prompts).toEqual([]);
+    expect(await f.session.prompt("BETWEEN")).toMatchObject({ kind: "rejected", code: "busy" });
+
+    f.begin();
+    f.end();
+    await settle();
+    expect(f.prompts).toEqual(["QUEUED"]);
+  } finally { await f.close(); }
+});

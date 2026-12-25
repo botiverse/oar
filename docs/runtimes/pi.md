@@ -589,7 +589,7 @@ on Pi 1.5.0; 1.4.0 observations are in the
 `AgentSession.prompt(text)`. The response is `accepted` on that invocation's
 native `started` or `handled` preflight receipt, or `rejected`
 (`runtime_refused`, with pi's own message) when the promise rejects first
-(e.g. "Cannot submit a prompt while compaction is in progress"). A run with
+(e.g. missing provider auth or a branch summary in progress). A run with
 native run evidence (message, tool or turn activity, including RPC startup
 activity whose `agent_start` was missed) ends at pi's `agent_settled`, whose `turn_ended`
 event carries completed, aborted or failed. Settlement without any run

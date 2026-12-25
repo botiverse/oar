@@ -64,6 +64,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
   interface Admission { readonly request: RequestRecord; abort: boolean }
   const admissions = new Map<string, Admission>();
   let nativeActive = false;
+  let preRunActive = false;
   let externalCompacting = false;
   let nextOwner: Admission | null = null;
   let nativeOwner: Admission | null = null;
@@ -71,7 +72,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
   let dispatching = false;
   let configuring = false;
   const queueBarrier = piQueueBarrier(piAgentSession, drainHeld);
-  const busy = (): boolean => nativeActive || admissions.size > 0;
+  const busy = (): boolean => nativeActive || preRunActive || admissions.size > 0;
   const compaction = piManualCompaction(kernel, () => busy() || externalCompacting || configuring || dispatching || held.length > 0,
     async () => { await piAgentSession.compact(); }, () => { queueMicrotask(drainHeld); });
   const compacting = (): boolean => compaction.busy() || externalCompacting;
@@ -103,6 +104,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
           nextOwner = admission;
         } else {
           admissions.delete(request.id);
+          if (admissions.size === 0 && !nativeActive && !piAgentSession.isStreaming) { preRunActive = false; }
         }
         // The callback is native evidence even when no SDK event is emitted.
         // Release only this admission before publishing its receipt.
@@ -119,12 +121,14 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
         if (!decision.settled) {
           decision.settled = true;
           admissions.delete(request.id);
+          if (admissions.size === 0 && !nativeActive && !piAgentSession.isStreaming) { preRunActive = false; }
           kernel.frame({ type: "pi/prompt_rejected", native: { message: reason }, responseTo: request.id,
             events: queued ? [refusedInput(request, reason)] : [] });
           decision.resolve({ kind: "rejected", code: "runtime_refused", reason });
         } else if (nextOwner === admission) {
           nextOwner = null;
           admissions.delete(request.id);
+          if (admissions.size === 0 && !nativeActive && !piAgentSession.isStreaming) { preRunActive = false; }
           kernel.frame({ type: "pi/prompt_rejected", native: { message: reason }, responseTo: request.id,
             events: [refusedInput(request, reason)] });
           drainHeld();
@@ -166,6 +170,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     let abortStarted = false;
     if (event.type === "agent_start") {
       nativeActive = true;
+      preRunActive = false;
       nativeOwner = nextOwner;
       nextOwner = null;
       projection = piPrompted(projection);
@@ -177,17 +182,15 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       if (event.reason === "manual") {
         if (!compaction.busy()) { externalCompacting = true; }
       } else if (!nativeActive) {
-        if (admissions.size > 0) {
-          const aborted = [...admissions.values()].some(admission => admission.abort);
-          for (const admission of admissions.values()) { admission.abort = false; }
-          abortStarted = aborted;
-        } else {
-          externalCompacting = true;
-        }
+        preRunActive = true;
+        queueBarrier.observeRun();
+        const aborted = [...admissions.values()].some(admission => admission.abort);
+        for (const admission of admissions.values()) { admission.abort = false; }
+        abortStarted = aborted;
       }
     }
     let releasedExternalCompaction = false;
-    if (event.type === "compaction_end" && externalCompacting && (event.reason === "manual" || (!nativeActive && admissions.size === 0))) {
+    if (event.type === "compaction_end" && event.reason === "manual" && externalCompacting) {
       externalCompacting = false;
       releasedExternalCompaction = true;
     }
@@ -204,6 +207,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     if (releasedExternalCompaction) { drainHeld(); }
     if (event.type === "agent_settled") {
       if (nextOwner !== null) { admissions.delete(nextOwner.request.id); nextOwner = null; }
+      preRunActive = false;
       nativeActive = false;
       nativeOwner = null;
       // The prompt promise includes Pi's awaited deferred extension actions.
@@ -335,7 +339,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
         // Use the complete SDK cancellation path, including its run-aborted
         // flag, retries, compaction and branch summaries. Before agent_start,
         // hold the intent until Pi has created the run that owns that flag.
-        if (nativeActive || piAgentSession.isStreaming || compacting()) {
+        if (nativeActive || preRunActive || piAgentSession.isStreaming || compacting()) {
           void abortNative();
         } else {
           for (const admission of admissions.values()) { admission.abort = true; }
