@@ -79,3 +79,16 @@ test("a small retainedRecords window keeps tools() equal to the full-stream fold
   assert.deepEqual(toolsOf(archive, "root").value, session.tools().value);
   assert.deepEqual(viewOf(archive, "stream", "root").tools, session.tools().value);
 });
+
+test("unseeded SessionView clears provisional child tools when rootSessionId corrects to the true root", () => {
+  const records: Frame[] = [
+    frame(0, [{ kind: "model", model: "child-model" }, { kind: "tools", tools: ["ChildSecretTool"] }], { sessionId: "child" }),
+    frame(1, [{ kind: "session_linked", parent: "root", child: "child", via: "tool_call" }], { sessionId: "root" }),
+  ];
+  const incremental = records.reduce((state, record) => reduceSessionView(state, record, "stream"), initialSessionView());
+  const batch = viewOf(records, "stream");
+  expect(incremental.rootSessionId).toBe("root");
+  expect(incremental.model).toBeNull();
+  expect(incremental.tools).toBeNull();
+  expect(incremental.tools).toEqual(batch.tools);
+});

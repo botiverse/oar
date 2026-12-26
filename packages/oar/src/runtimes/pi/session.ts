@@ -70,6 +70,11 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     reportedTools = [...tools];
     kernel.frame({ type: "pi/tools", native: { tools: [...tools] }, events: [{ kind: "tools", tools: [...tools] }] });
   };
+  const syncPiTools = (): void => {
+    if (kernel.unreachable() !== null) { return; }
+    const changed = changedPiTools();
+    if (changed !== null) { emitPiTools(changed); }
+  };
   // Preflight belongs to a request; a native run can also start independently
   // from an extension while that preflight is awaiting its input hook.
   interface Admission { readonly request: RequestRecord; abort: boolean }
@@ -121,6 +126,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
         // Release only this admission before publishing its receipt.
         kernel.frame({ type: "pi/preflight_result", native: { disposition }, responseTo: request.id,
           events: disposition === "handled" ? [handledInput(request)] : (disposition === "started" ? [startedInput(request)] : []) });
+        if (disposition === "handled") { syncPiTools(); }
         decision.resolve({ kind: "accepted" });
       },
     });
@@ -206,7 +212,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       releasedExternalCompaction = true;
     }
     const extra = event.type === "agent_settled" ? { context: contextOf() } : { overflow: overflowOf(event) };
-    const checksTools = event.type === "agent_start" || event.type === "tool_execution_end" || event.type === "agent_settled";
+    const checksTools = event.type === "agent_start" || event.type === "tool_execution_end" || event.type === "compaction_end" || event.type === "agent_settled";
     const changedTools = checksTools ? changedPiTools() : null;
     if (event.type === "agent_settled" && changedTools !== null) { emitPiTools(changedTools); }
     const { state: nextProjection, commands } = foldPiEvent(projection, event, extra);
@@ -287,6 +293,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
           const disposition = await piAgentSession.steer(input, images.length === 0 ? undefined : piImages(images));
           kernel.frame({ type: "pi/steer_result", native: { disposition }, responseTo: request.id,
             events: disposition === "handled" ? [handledInput(request)] : [] });
+          if (disposition === "handled") { syncPiTools(); }
           return { kind: "accepted" };
         });
         return decided;
@@ -344,6 +351,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       } finally {
         configuring = false;
       }
+      syncPiTools();
       // Record the configure response before admitting a held follow-up.
       const response = kernel.respond(issued.id, kernel.unreachable() ?? decided);
       drainHeld();
