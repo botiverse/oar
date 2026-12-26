@@ -1,5 +1,7 @@
 # experiments
 
+- [Claude local session store](claude-session-store-2026-12-26.md) checks Claude Code 2.1.354 and Agent SDK 0.3.358: no CLI list/read subcommand, a real isolated transcript layout, the SDK reader's metadata and message output, programmatic filtering, and malformed or missing store behavior.
+
 - [MiniMax Code permission persistence](minimax-code-permissions/README.md) follows native ACP choices through process exit, two resumes and a new session, checking saved rules and actual writes against a local model provider.
 
 - [Long session replay](session-view-replay/README.md) measures prompt histories, a tool-heavy turn and live text after a long prefix, with retained heap estimates and an offline reproduction script.
