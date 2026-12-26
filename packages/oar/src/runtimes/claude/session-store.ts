@@ -37,6 +37,19 @@ export function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR");
 }
 
+export function isSessionId(value: string): boolean {
+  return SESSION_ID.test(value);
+}
+
+export function validatePagination(options: { readonly limit?: number; readonly offset?: number } | undefined): void {
+  if (options?.limit !== undefined && (!Number.isSafeInteger(options.limit) || options.limit < 1)) {
+    throw new RangeError("limit must be a positive safe integer");
+  }
+  if (options?.offset !== undefined && (!Number.isSafeInteger(options.offset) || options.offset < 0)) {
+    throw new RangeError("offset must be a non-negative safe integer");
+  }
+}
+
 export function checkDeadline(context: ScanContext): void {
   context.signal.throwIfAborted();
   if (performance.now() >= context.deadlineAt) {
@@ -261,7 +274,7 @@ export async function readProjectFiles(project: ProjectDirectory, context: ScanC
     checkDeadline(context);
     if (!entry.isFile() || !entry.name.endsWith(".jsonl")) { continue; }
     const sessionId = entry.name.slice(0, -6);
-    if (!SESSION_ID.test(sessionId)) { continue; }
+    if (!isSessionId(sessionId)) { continue; }
     const filePath = path.join(project.directory, entry.name);
     const info = await lstat(filePath).catch(() => null);
     checkDeadline(context);
