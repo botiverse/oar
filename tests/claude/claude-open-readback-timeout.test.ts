@@ -65,3 +65,18 @@ test("the same resume without the option keeps the 30 s default", async () => {
   await expect(resume(fake)).resolves.toMatchObject({ message: "claude did not answer initialize within 30000 ms, so resume saved cannot be confirmed" });
   expect(fake.killed()).toBe(true);
 });
+
+test("a synchronous write failure during get_usage leaves the baseline unknown instead of failing resume", async () => {
+  const fake = fakeLineProcess((text, process) => {
+    const message = asRecord(JSON.parse(text));
+    const method = asRecord(message?.request)?.subtype;
+    if (method === "get_usage") { throw new Error("write EPIPE"); }
+    if (typeof method !== "string" || !(method in answers)) { return; }
+    queueMicrotask(() => {
+      process.emit(`${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: message?.request_id, response: answers[method] } })}\n`);
+    });
+  });
+  spawnLineProcess.mockReturnValue(fake);
+  await expect(resume(fake)).resolves.toBe("opened");
+  expect(fake.killed()).toBe(false);
+});
