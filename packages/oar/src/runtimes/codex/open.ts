@@ -221,6 +221,7 @@ export function codexOpenReadback(
   method: CodexOpenMethod,
   options: SessionOptions,
   reply: JsonRecord,
+  sandboxMode: string = codexLaunchSandboxMode(options),
 ): { readonly events: readonly RuntimeEventBody[]; readonly refusal: string | ModelConfirmationError | null; readonly resumeEffort: string | null } {
   const model = typeof reply.model === "string" ? reply.model : null;
   const effort = effortIn(reply);
@@ -235,8 +236,15 @@ export function codexOpenReadback(
   }
   const ephemeralRefusal = codexEphemeralRefusal(method, options, thread);
   if (ephemeralRefusal !== null) { return { events, refusal: ephemeralRefusal, resumeEffort: null }; }
+  const override = codexLaunchArgsOverrideSandbox(options.launchArgs);
+  if (sandboxMode === "read-only" && !override) {
+    const sandbox = asRecord(reply.sandbox);
+    if (sandbox?.type !== "readOnly" || sandbox.networkAccess !== false || (options.approvals === undefined && reply.approvalPolicy !== "never")) {
+      return { events, refusal: `codex ${method} did not confirm the requested read-only sandbox, disabled network and approval policy`, resumeEffort: null };
+    }
+  }
   if (options.approvals !== undefined && ("approvalPolicy" in reply || "approvalsReviewer" in reply || "sandbox" in reply)) {
-    const sandboxDanger = !codexLaunchArgsOverrideSandbox(options.launchArgs) && asRecord(reply.sandbox)?.type === "dangerFullAccess";
+    const sandboxDanger = !override && asRecord(reply.sandbox)?.type === "dangerFullAccess";
     if (reply.approvalPolicy !== "on-request" || reply.approvalsReviewer !== "user" || sandboxDanger) {
       return {
         events,

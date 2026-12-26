@@ -1307,6 +1307,14 @@ inherited value back to the default) or process-wide via `process.env`, and
 `OAR_CODEX_SANDBOX=inherit` skips both the CLI and RPC sandbox overrides while
 keeping `approvalPolicy: "never"`.
 
+When OAR selects `read-only` and no host sandbox argument overrides it,
+`thread/start`, `thread/resume` and `thread/fork` must confirm
+`sandbox.type: "readOnly"`, `sandbox.networkAccess: false` and the requested
+approval policy (`never` by default, `on-request` with the `user` reviewer for
+explicit approvals). Missing or conflicting evidence fails the open before
+a session is returned. This checks the native sandbox report only. MCP servers
+and the tools available to the model are configured separately.
+
 <a id="user-questions"></a>
 `SessionOptions.userQuestions: "host"` launches with
 `-c features.default_mode_request_user_input=true` (under development and off

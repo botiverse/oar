@@ -26,34 +26,34 @@ interface RecordedRequest {
   readonly params: JsonRecord;
 }
 
-function replyFor(method: string): JsonRecord {
+function replyFor(method: string, policy: JsonRecord): JsonRecord {
   if (method === "initialize") { return { userAgent: "codex_cli_rs/0.172.0 (Linux; x86_64)" }; }
   if (method === "config/read") { return { config: { features: { goals: true } } }; }
-  if (method === "thread/fork") { return { thread: { id: "fork-thread" } }; }
-  return { thread: { id: "thread-1" } };
+  if (method === "thread/fork") { return { thread: { id: "fork-thread" }, ...policy }; }
+  return { thread: { id: "thread-1" }, ...policy };
 }
 
-function fakeAppServer(): { readonly requests: RecordedRequest[]; readonly spawnArgs: () => readonly string[] } {
+function fakeAppServer(policy: JsonRecord = {}): { readonly fake: FakeLineProcess; readonly requests: RecordedRequest[]; readonly spawnArgs: () => readonly string[] } {
   const requests: RecordedRequest[] = [];
   const fake = fakeLineProcess((text, child) => {
     const message = asRecord(JSON.parse(text));
     if (typeof message?.id !== "number" || typeof message.method !== "string") { return; }
     const request: RecordedRequest = { method: message.method, params: asRecord(message.params) ?? {} };
     requests.push(request);
-    child.emit(`${JSON.stringify({ id: message.id, result: replyFor(request.method) })}\n`);
+    child.emit(`${JSON.stringify({ id: message.id, result: replyFor(request.method, policy) })}\n`);
   });
   spawnLineProcess.mockReturnValue(fake);
   return {
-    requests,
+    fake, requests,
     spawnArgs: () => spawnLineProcess.mock.calls[0]?.[1] ?? [],
   };
 }
 
-async function openAndDispose(options: Partial<SessionOptions>): Promise<{
+async function openAndDispose(options: Partial<SessionOptions>, policy?: JsonRecord): Promise<{
   readonly requests: RecordedRequest[];
   readonly args: readonly string[];
 }> {
-  const { requests, spawnArgs } = fakeAppServer();
+  const { requests, spawnArgs } = fakeAppServer(policy);
   const session = await codexSession(installation, { cwd: "/work", ...options });
   const args = spawnArgs();
   await session.dispose();
@@ -185,9 +185,42 @@ test("unexpected nativePermissions value rejects before spawning app-server", as
   expect(spawnLineProcess).not.toHaveBeenCalled();
 });
 
+const readOnly = { type: "readOnly", networkAccess: false };
+
+test.each(openModes)("read-only refuses an unconfirmed sandbox before returning a session (%s)", async (_label, opts, method) => {
+  const { fake } = fakeAppServer({ approvalPolicy: "never", sandbox: { type: "workspaceWrite", networkAccess: false } });
+  await expect(codexSession(installation, { cwd: "/work", ...opts, env: { OAR_CODEX_SANDBOX: "read-only" } }))
+    .rejects.toThrow(`codex ${method} did not confirm`);
+  expect(fake.killed()).toBe(true);
+});
+
+test.each([
+  {},
+  { approvalPolicy: "never", sandbox: { type: "readOnly" } },
+  { approvalPolicy: "never", sandbox: { type: "readOnly", networkAccess: true } },
+  { approvalPolicy: "on-request", sandbox: readOnly },
+  { sandbox: readOnly },
+])("process-wide read-only requires a complete policy reply %j", async policy => {
+  process.env.OAR_CODEX_SANDBOX = "read-only";
+  fakeAppServer(policy);
+  await expect(codexSession(installation, { cwd: "/work" })).rejects.toThrow("did not confirm");
+});
+
+test.each(["host", "decline"] as const)("read-only keeps explicit %s approval routing", async approvals => {
+  const options = { approvals, nativePermissions: "inherit" as const, env: { OAR_CODEX_SANDBOX: "read-only" } };
+  const policy = { approvalPolicy: "on-request", approvalsReviewer: "user" };
+  await openAndDispose(options, { ...policy, sandbox: readOnly });
+  fakeAppServer(policy);
+  await expect(codexSession(installation, { cwd: "/work", ...options })).rejects.toThrow("did not confirm");
+});
+
+test("host sandbox launch arguments take precedence over the read-only environment", async () => {
+  await openAndDispose({ env: { OAR_CODEX_SANDBOX: "read-only" }, launchArgs: ["-c", 'sandbox_mode="workspace-write"'] });
+});
+
 test.each(openModes)("options.env.OAR_CODEX_SANDBOX overrides process.env per session (%s)", async (label, opts, method) => {
   process.env.OAR_CODEX_SANDBOX = "workspace-write";
-  const { requests, args } = await openAndDispose({ ...opts, env: { OAR_CODEX_SANDBOX: "read-only" } });
+  const { requests, args } = await openAndDispose({ ...opts, env: { OAR_CODEX_SANDBOX: "read-only" } }, { approvalPolicy: "never", sandbox: readOnly });
   expect(args, label).toContain('sandbox_mode="read-only"');
   const open = requests.find((request) => request.method === method);
   expect(open?.params.approvalPolicy, label).toBe("never");
