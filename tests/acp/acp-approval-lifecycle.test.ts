@@ -5,7 +5,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "vitest";
 import { viewOf } from "../../packages/oar/src/observe/session-view.js";
-import { createRoutedAcpClientApp, type RequestPermissionRequest } from "../../packages/oar/src/shared/acp/client-app.js";
+import { createAcpClientApp, createRoutedAcpClientApp, type RequestPermissionRequest } from "../../packages/oar/src/shared/acp/client-app.js";
 import { acpSession, createAcpSessionState } from "../../packages/oar/src/shared/acp/session.js";
 import { createSessionKernel } from "../../packages/oar/src/shared/session-kernel.js";
 import relayAcpOutput from "../fixtures/acp-output-relay.js";
@@ -26,17 +26,98 @@ function hostState() {
   );
 }
 
-function inMemoryStream(): {
+function inMemoryStream(write?: (message: unknown) => void): {
   readonly stream: Parameters<ReturnType<typeof createRoutedAcpClientApp>["connect"]>[0];
   readonly push: (message: Record<string, unknown>) => void;
   readonly close: () => void;
 } {
   let controller: ReadableStreamDefaultController<Record<string, unknown>> | undefined = undefined;
   const readable = new ReadableStream<Record<string, unknown>>({ start(next) { controller = next; } });
-  const writable = new WritableStream();
+  const writable = new WritableStream(write === undefined ? {} : { write });
   // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Direct in-memory JSON-RPC Stream for ClientApp.connect's stream overload.
   return { stream: { writable, readable } as unknown as Parameters<ReturnType<typeof createRoutedAcpClientApp>["connect"]>[0], push: (message) => { controller?.enqueue(message); }, close: () => { controller?.close(); } };
 }
+
+const permission = {
+  jsonrpc: "2.0", id: 31, method: "session/request_permission",
+  params: {
+    sessionId: "child", toolCall: { toolCallId: "tc-31", title: "Run", kind: "execute" },
+    options: [
+      { optionId: "persist", name: "Always allow", kind: "allow_always" },
+      { optionId: "no", name: "Reject once", kind: "reject_once" },
+    ],
+  },
+};
+
+function permissionSession(policy: "default" | "decline" | "host", routed: boolean) {
+  const state = createAcpSessionState(
+    { args: [], capabilities: { queue: { durable: false }, attribution: "nested" } },
+    { cwd: process.cwd(), ...(policy === "default" ? {} : { approvals: policy }) },
+    process.env,
+  );
+  let active = true;
+  const app = routed ? createRoutedAcpClientApp({
+    target: async () => ({ terminal: state.terminalHost, hooks: state.hooks, active: () => active }),
+    update: () => {},
+    extension: () => {},
+    extensionNotifications: [],
+  }) : createAcpClientApp(state.terminalHost, state.hooks);
+  const result = Promise.withResolvers<unknown>();
+  const { stream, push, close } = inMemoryStream(result.resolve);
+  const connection = app.connect(stream);
+  return {
+    state,
+    detach: () => { active = false; },
+    request: async () => {
+      push(structuredClone(permission));
+      try { return await result.promise; }
+      finally { close(); connection.close(); }
+    },
+  };
+}
+
+test.each([
+  { policy: "default", stop: "dispose" },
+  { policy: "decline", stop: "exit" },
+  { policy: "default", stop: "detach" },
+  { policy: "host", stop: "detach" },
+  { policy: "host", stop: "dispose" },
+] as const)("ACP $policy cancels instead of selecting an option after observer $stop", async ({ policy, stop }) => {
+  const kernel = createSessionKernel("parent");
+  const { state, request, detach } = permissionSession(policy, stop === "detach");
+  const approvals = policy === "host" ? state.approvalState.bind(kernel) : undefined;
+  state.recorder.bind(kernel);
+  kernel.rawEvents(record => {
+    if (record.kind !== "request" || record.direction !== "toApp") { return; }
+    if (stop === "detach") { detach(); }
+    else if (stop === "exit") { kernel.processExited(1); }
+    else { void kernel.dispose(() => {}); }
+  });
+  await expect(request()).resolves.toMatchObject({ id: 31, result: { outcome: { outcome: "cancelled" } } });
+  expect(cancelsFor(kernel.records(), "31")).toMatchObject([{ sessionId: "child" }]);
+  expect(kernel.records().some(record => record.kind === "response" && record.body.kind === "answered")).toBe(false);
+  expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
+  if (approvals !== undefined) {
+    expect(await approvals.answer("31", { kind: "reject" })).toMatchObject({
+      kind: "rejected", code: stop === "detach" ? "already_resolved" : "disposed",
+    });
+  }
+});
+
+test.each([
+  { policy: "default", optionId: "persist" },
+  { policy: "decline", optionId: "no" },
+] as const)("ACP $policy still answers while the opening handshake is buffered", async ({ policy, optionId }) => {
+  const { state, request } = permissionSession(policy, false);
+  const outcome = { outcome: "selected", optionId };
+  await expect(request()).resolves.toMatchObject({ id: 31, result: { outcome } });
+  const kernel = createSessionKernel("parent");
+  state.recorder.bind(kernel);
+  expect(kernel.records()).toMatchObject([
+    { kind: "request", direction: "toApp", id: "31", sessionId: "child" },
+    { kind: "response", requestId: "31", sessionId: "child", body: { kind: "answered", native: { outcome } } },
+  ]);
+});
 
 test("pre-aborted ACP permission requests still record cancellation and clear pendingRequests", async () => {
   const state = hostState();

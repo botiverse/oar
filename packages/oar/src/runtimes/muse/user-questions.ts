@@ -1,4 +1,5 @@
 import type { UserQuestionAnswer, UserQuestionPrompt } from "../../contracts/user-questions.js";
+import { automaticAppReply } from "../../shared/automatic-app-reply.js";
 import type { JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import { userQuestionOf } from "../../shared/user-question-prompt.js";
@@ -73,8 +74,10 @@ export function createMuseUserInputHandler(
         return;
       }
       kernel.request("toApp", { kind: "native", type: nativeType, native: params }, { id: requestId });
-      fireMspRequest(client, "userInput/cancel", { commandId: uuidv7(), sessionId, userInputId });
-      kernel.respond(requestId, { kind: "answered", native: { cancelled: true } });
+      automaticAppReply(kernel, requestId, () => {
+        fireMspRequest(client, "userInput/cancel", { commandId: uuidv7(), sessionId, userInputId });
+        return { cancelled: true };
+      });
     },
     onSettled(params) {
       const userInputId = typeof params.userInputId === "string" ? params.userInputId : undefined;

@@ -30,6 +30,7 @@ export interface AcpClientHooks {
   /** Scoped to the owning session, including its routed children. */
   readonly nativePermissions?: SessionOptions["nativePermissions"];
   readonly approvals?: SessionOptions["approvals"];
+  readonly canAnswerPermission?: () => boolean;
   readonly approvalRequest?: (id: string, request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
   readonly approvalCancelled?: (id: string, request?: RequestPermissionRequest) => void;
   readonly update: (notification: SessionNotification, receivedAt?: number) => void;
@@ -134,7 +135,7 @@ export function createRoutedAcpClientApp(routing: {
       const { hooks, receivedAt, active } = await routing.target(methods.client.session.requestPermission, context.params, context.requestId);
       // Register before publishing so a synchronous host answer captures this
       // request. Pre-aborted and inactive routes still record their request.
-      const available = !context.signal.aborted && active?.() !== false;
+      const available = !context.signal.aborted && active?.() !== false && hooks.canAnswerPermission?.() !== false;
       const pending = available && hooks.approvals === "host" ? hooks.approvalRequest?.(id, context.params) : undefined;
       // The recorder publishes synchronously. Keep the SDK's option IDs and
       // session identity private, including requests queued during open.
@@ -144,6 +145,13 @@ export function createRoutedAcpClientApp(routing: {
       context.signal.addEventListener("abort", cancelled, { once: true });
       try {
         if (context.signal.aborted) { cancelled(); context.signal.throwIfAborted(); }
+        // Publication can synchronously dispose the kernel while a shared
+        // route is still live, or detach the route while its process lives.
+        // Withdraw a held answer and settle the SDK without selecting a grant.
+        if (hooks.canAnswerPermission?.() === false || (available && active?.() === false)) {
+          cancelled();
+          return { outcome: { outcome: "cancelled" } };
+        }
         if (!available) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
         if (hooks.approvals === "host") {
           if (pending === undefined) { throw new Error("approval handler is not ready"); }

@@ -553,6 +553,46 @@ test("an approval the task waits on is recorded and approved", async () => {
   await session.dispose();
 });
 
+test.each([
+  { stop: "task/pending", reads: 0, requests: 0, posts: 0 },
+  { stop: "lookup", reads: 1, requests: 0, posts: 0 },
+  { stop: "observer", reads: 1, requests: 1, posts: 0 },
+  { stop: "post", reads: 1, requests: 1, posts: 1 },
+])("dispose during $stop stops the Morph approval at the next boundary", async ({ stop, reads, requests, posts }) => {
+  const fake = new FakeConsole();
+  const { session, events, released } = await open(fake);
+  const disposal = Promise.withResolvers<void>();
+  const dispose = () => {
+    // Let the next poll observe the real stop route's terminal task status.
+    fake.routes.delete("GET /tasks/task-1");
+    disposal.resolve(session.dispose());
+  };
+  session.rawEvents(record => {
+    if (stop === "task/pending" && record.kind === "frame" && record.body.type === stop) { dispose(); }
+    if (stop === "observer" && record.kind === "request" && record.direction === "toApp") { dispose(); }
+  });
+  fake.routes.set("GET /tasks/task-1", () => ({
+    status: 200, body: { id: "task-1", status: "pending", approval_request_id: "apr-1" },
+  }));
+  fake.routes.set("GET /approvals/apr-1", () => {
+    if (stop === "lookup") { dispose(); }
+    return { status: 200, body: { approval_request_id: "apr-1", tool_name: "skill_install" } };
+  });
+  fake.routes.set("POST /approvals/apr-1/approve", () => {
+    if (stop === "post") { dispose(); }
+    return { status: 200, body: { approval_request_id: "apr-1", status: "approved", resumed: true } };
+  });
+  await session.prompt("install it");
+  await disposal.promise;
+  assert.equal(fake.calls.filter(call => call === "GET /approvals/apr-1").length, reads);
+  assert.equal(fake.calls.filter(call => call === "POST /approvals/apr-1/approve").length, posts);
+  assert.equal(events.filter(event => event.kind === "app_request").length, requests);
+  assert.equal(events.some(event => event.kind === "app_answered"), false);
+  assert.equal(events.filter(event => event.kind === "app_request_cancelled").length, requests);
+  assert.equal(turnEnds(events), 1);
+  assert.equal(released(), true);
+});
+
 // oxlint-disable-next-line eslint/max-statements -- the dispose request, its answer and the session after it.
 test("dispose stops running work, releases the Console, and answers accepted for a Console it did not stop", async () => {
   const fake = new FakeConsole();

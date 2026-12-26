@@ -24,6 +24,8 @@ export interface AcpRecorder {
    * session/set_model is answered, i.e. while still opening).
    */
   bind(kernel: SessionKernel): void;
+  /** Permissions can arrive before bind. Afterwards the owning kernel controls their lifetime. */
+  canAnswerPermission(): boolean;
   update(notification: SessionNotification, receivedAt?: number): void;
   /** A vendor extension notification, verbatim; a parent/child session pair links the graph. afterOpen is captured on the wire, before SDK routing or recorder buffering. */
   extension(method: string, params: JsonRecord, afterOpen?: boolean, receivedAt?: number): void;
@@ -105,6 +107,7 @@ export function createAcpRecorder(usageGate: UsageUpdateGate, attributeUpdate?: 
     }
   };
   return {
+    canAnswerPermission: () => bound === null || bound.unreachable() === null,
     bind(kernel) {
       bound = kernel;
       for (const append of queued.splice(0)) {

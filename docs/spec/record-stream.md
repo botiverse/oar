@@ -1462,9 +1462,9 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   do not change the root's list. The folded lists and `toolsOf` are copies;
   mutating a returned or source list does not change folded state.
 - `app_request` / `app_answered`: any adapter that records `toApp` requests
-  (claude and qwen `control_request`, codex server requests, muse
+  (claude, qwen and qoder `control_request`, codex server requests, muse
   `approval/request` and `userInput/request` / `userInput/requested`, Kimi KAP
-  `interaction/*`, ACP permission and terminal requests, pi RPC
+  `interaction/*`, Morph task approvals, ACP permission and terminal requests, pi RPC
   `extension_ui_request`) and, for
   `app_answered`, any `answered` response recording OAR's automatic reply
   (permission grants, `"decline"` or `nativePermissions: "inherit"` denials,
@@ -1473,6 +1473,14 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   `appRequestText(type, body)` reads the words of the ask off the recorded
   body (what a question asks, the tool or command an approval is for), and is
   undefined where OAR does not know where they are.
+- A synchronous `app_request` observer can call `dispose()` before an
+  automatic approval is sent. Stream JSON, Codex, Muse, Kimi KAP and Morph
+  skip the decision once the session is disposing, released or exited.
+  ACP settles the SDK request with a cancelled outcome if the owning session
+  or shared route becomes unavailable during publication. Neither path
+  records an `app_answered` for the skipped decision. Disposal cannot retract
+  a command already sent to the runtime. A late HTTP result from Kimi KAP or
+  Morph does not add an `app_answered` after disposal.
 - An approval answered or declined through `SessionOptions.approvals: "host" | "decline"`
   ([host approvals](runtime-matrix.md#host-approvals)) uses the same pair: with
   `"decline"`, OAR records the `toApp` request and its immediate refusal as
@@ -1500,7 +1508,8 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   interrupted turn codex can send a question's resolution after
   `turn/completed`, following `turn_ended`), muse `approval/resolved` (when not
   decided by OAR's own command) and `userInput/settled`, Kimi KAP cancelled
-  interactions, or ACP request-signal cancellation (`$/cancel_request`).
+  interactions, a Morph `task/canceled` report with an outstanding approval,
+  or ACP request-signal cancellation (`$/cancel_request`).
   Pending `approvals: "host"` requests are also withdrawn with
   `app_request_cancelled` when their turn closes (claude/qwen, codex and Kimi
   KAP attach the cancellation to the closing `result` / `turn/completed` / root

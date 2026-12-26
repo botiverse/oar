@@ -1,3 +1,4 @@
+import { automaticAppReply } from "../automatic-app-reply.js";
 import { userQuestionOf } from "../user-question-prompt.js";
 import type { NativeReply, UserQuestions } from "../user-questions.js";
 import type { StreamJsonSessionProfile } from "./profile.js";
@@ -39,7 +40,9 @@ export function streamJsonAppRequest(
     ? appRequestResponse?.(type, message.request_id, request)
     : undefined;
   if (reply !== undefined && reply !== null) {
-    child.write(`${JSON.stringify(reply)}\n`);
-    kernel.respond(id, { kind: "answered", native: reply }, at);
+    automaticAppReply(kernel, id, () => {
+      child.write(`${JSON.stringify(reply)}\n`);
+      return reply;
+    }, at);
   }
 }

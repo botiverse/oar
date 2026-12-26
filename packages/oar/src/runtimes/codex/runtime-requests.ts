@@ -1,3 +1,4 @@
+import { automaticAppReply } from "../../shared/automatic-app-reply.js";
 import { userQuestionOf } from "../../shared/user-question-prompt.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { JsonRecord } from "../../shared/json.js";
@@ -72,8 +73,10 @@ export function codexServerRequests(kernel: SessionKernel, client: AppServerClie
       return;
     }
     kernel.request("toApp", { kind: "native", type: method, native: params }, { id });
-    const reply = codexRequestReply(method);
-    client.respond(id, reply);
-    kernel.respond(id, { kind: "answered", native: reply });
+    automaticAppReply(kernel, id, () => {
+      const reply = codexRequestReply(method);
+      client.respond(id, reply);
+      return reply;
+    });
   };
 }
