@@ -9,6 +9,7 @@ import { qoderPermissionResponse } from "../packages/oar/src/runtimes/qoder/perm
 import { qwenPermissionResponse } from "../packages/oar/src/runtimes/qwen/control.js";
 import type { JsonRecord } from "../packages/oar/src/shared/json.js";
 import { createSessionKernel, type SessionKernel } from "../packages/oar/src/shared/session-kernel.js";
+import { createUserQuestions } from "../packages/oar/src/shared/user-questions.js";
 import { streamJsonAppRequest } from "../packages/oar/src/shared/stream-json/permission.js";
 import { stubCodexClient, stubMuseClient } from "./fixtures/app-request-observer.js";
 
@@ -149,4 +150,57 @@ test.each(stops)("Muse skips the automatic question cancellation after observer 
   questions.onRequested({ userInputId: "user-id" });
   expect(sent).toEqual([]);
   expect(seen).toEqual(["requested"]);
+});
+
+function museQuestionRequest(kernel: SessionKernel, hostQuestions = false) {
+  const { client, sent } = stubMuseClient();
+  const receipt = vi.spyOn(client, "respond");
+  const approvals = createMuseApprovals(client, "root", false, () => () => {});
+  const questions = createMuseUserInputHandler(kernel, client, "root", hostQuestions ? createUserQuestions(kernel) : undefined);
+  const send = (id: string, params: JsonRecord) => {
+    handleMuseServerRequest(kernel, client, approvals, questions, id, "userInput/request", params);
+  };
+  return { client, receipt, sent, send };
+}
+
+test.each(stops)("Muse userInput/request skips presentation receipt and cancel after observer $name", ({ stop }) => {
+  const { kernel, seen } = observe(stop);
+  const { receipt, sent, send } = museQuestionRequest(kernel);
+  send("srv-q", { userInputId: "u-1" });
+  expect(receipt).not.toHaveBeenCalled();
+  expect(sent).toEqual([]);
+  expect(seen).toEqual(["requested"]);
+});
+
+test("Muse userInput/request skips presentation receipt for host-held questions when observer disposes and for pre-disposed duplicates", () => {
+  const { kernel, seen } = observe(k => { void k.dispose(() => {}); });
+  const { receipt, sent, send } = museQuestionRequest(kernel, true);
+  const payload = { userInputId: "u-host", questions: [{ id: "q1", question: "Pick?", options: [{ label: "A" }] }] };
+  send("srv-q1", payload);
+  send("srv-q2", payload);
+  send("srv-q3", {});
+  expect(receipt).not.toHaveBeenCalled();
+  expect(sent).toEqual([]);
+  expect(seen).toEqual(["requested"]);
+});
+
+test("Muse unattended userInput/request sends presentation receipt before userInput/cancel", () => {
+  const kernel = createSessionKernel("root");
+  const order: string[] = [];
+  const { client, send } = museQuestionRequest(kernel);
+  vi.spyOn(client, "respond").mockImplementation(() => { order.push("receipt"); });
+  vi.spyOn(client, "request").mockImplementation(async (method) => { order.push(method); return {}; });
+  send("srv-ok", { userInputId: "u-live" });
+  expect(order).toEqual(["receipt", "userInput/cancel"]);
+});
+
+test("Muse unattended userInput/request skips userInput/cancel when presentation receipt reports exit", () => {
+  const kernel = createSessionKernel("root");
+  const order: string[] = [];
+  const { client, send } = museQuestionRequest(kernel);
+  vi.spyOn(client, "respond").mockImplementation(() => { order.push("receipt"); kernel.processExited(1); });
+  vi.spyOn(client, "request").mockImplementation(async (method) => { order.push(method); return {}; });
+  send("srv-exit", { userInputId: "u-exit" });
+  expect(order).toEqual(["receipt"]);
+  expect(kernel.records().some(record => record.kind === "response" && record.body.kind === "answered")).toBe(false);
 });

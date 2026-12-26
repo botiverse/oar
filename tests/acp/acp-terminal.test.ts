@@ -54,6 +54,10 @@ test("disposing the ACP terminal host kills unreleased commands", async () => {
     args: ["-e", "setInterval(() => {}, 1000)"],
   });
   await terminal.dispose();
+  await assert.rejects(
+    terminal.create({ sessionId: "session-two", command: process.execPath, args: ["-e", "process.exit(0)"] }),
+    /ACP terminal host is disposed/u,
+  );
 });
 
 test("ACP terminal supports Grok's full shell line compatibility mode", async () => {
