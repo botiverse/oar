@@ -29,6 +29,7 @@ export const museRefusedSessionOptions: RefusedSessionOptions = {
   systemPrompt: "Muse Code MSP exposes developer instructions (`config.developerPrompt`, mapped to `appendSystemPrompt`), not a verified replacement for its base system prompt",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   serviceTier: "Muse Code exposes no service tier selector",
   outputSchema: "Muse Code MSP `turn/start` exposes no structured output schema parameter",
   disallowedTools: "This adapter has no verified per-session tool-denial seam on `muse serve`",

@@ -14,6 +14,7 @@ export const grokRefusedSessionOptions: RefusedSessionOptions = {
   additionalDirectories: "grok ACP exposes no effective additional workspace directory setting",
   serviceTier: "grok exposes no verified per-session service-tier setting and readback",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   name: "grok exposes no verified session name setting",
   disallowedTools: "grok agent stdio does not forward the CLI tool denylist; supplying an agent profile would replace the user's selected harness rather than overlay its tools",
   nativeMemoryDefault: "Grok has no verified settings layer below user configuration for cross-session memory",

@@ -40,7 +40,7 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
   const requests = await openClaudeModelRequests(sessionId, options, installation.version);
   const child = await launchClaude(installation.command, sessionId, options, requests?.setting).catch((error: unknown) => { requests?.remove(); throw error; });
   if (requests !== undefined) { child.onExit(requests.remove); }
-  const readback = claudeOpenSettings(child);
+  const readback = claudeOpenSettings(child, undefined, options.openReadbackTimeoutMs);
   const contextBreakdown = claudeContextBreakdownReader(child);
   const compaction = claudeCompaction(child);
   const session = await streamJsonSession<ClaudeProjectionState>(child, sessionId, credentials, {
@@ -58,15 +58,17 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
     },
     ...(requests === undefined ? {} : { lastModelRequest: requests.read }),
     open: async (projection) => {
-      const settingsAnswer = await readback.confirm(options, requests);
-      // Both a plain resume (which Claude can otherwise resolve by --name title
-      // to a different session's UUID) and a fork must run under sessionId.
-      if (options.resume !== undefined) { await readback.confirmSessionId(sessionId, options); }
-      if (options.resume !== undefined) {
-        projection.replace(claudeUsageBaselined(projection.current(), await readback.usageBaseline()));
-      }
-      const effortReport = settingsAnswer === null ? null : redactedClaudeEffortReport(settingsAnswer);
-      if (effortReport !== null) { projection.report(effortReport); }
+      try {
+        const settingsAnswer = await readback.confirm(options, requests);
+        // Both a plain resume (which Claude can otherwise resolve by --name title
+        // to a different session's UUID) and a fork must run under sessionId.
+        if (options.resume !== undefined) { await readback.confirmSessionId(sessionId, options); }
+        if (options.resume !== undefined) {
+          projection.replace(claudeUsageBaselined(projection.current(), await readback.usageBaseline()));
+        }
+        const effortReport = settingsAnswer === null ? null : redactedClaudeEffortReport(settingsAnswer);
+        if (effortReport !== null) { projection.report(effortReport); }
+      } finally { readback.opened(); }
     },
     ...(liveConfigureSupported ? {
       validateConfigure: validateClaudeLiveConfigure,

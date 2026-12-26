@@ -15,6 +15,7 @@ export const minimaxCodeRefusedSessionOptions: RefusedSessionOptions = {
   outputSchema: "This adapter has no verified final-output schema channel for MiniMax Code",
   serviceTier: "MiniMax Code's ACP config options (permissionMode, model, thinkingEffort, contextWindow) include no service tier",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   userConfiguration: "MiniMax Code reads its data-dir config and the workspace .env; OAR has not verified excluding user configuration from them",
   nativeMemoryDefault: "MiniMax Code exposes no verified below-user default layer for background memory",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",

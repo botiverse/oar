@@ -166,6 +166,27 @@ deadlines. A new session uses no pages. Check installed refusals first,
 including on Kimi installations that probe KAP. A timeout never authorizes
 resuming without a confirmed directory.
 
+## Opening readback budget
+
+`SessionOptions.openReadbackTimeoutMs` budgets each native readback an adapter
+waits for while a session opens. Raise it when the machine is busy enough that
+the runtime answers late. Claude, Qwen and Qoder, whose readbacks are
+stream-json control requests, take it:
+
+| Runtime | Readbacks | Omitted |
+| --- | --- | --- |
+| Claude | `initialize`, `get_settings`, `get_status`, `get_usage` | 30 s each |
+| Qwen | `initialize` | 30 s |
+| Qoder | `initialize`; on its daemon transport also `daemon.initialize` and `daemon.open_session` | 60 s each |
+| Qoder | `get_models`, `get_settings` | 30 s each |
+
+The value replaces each of these limits, so one below 60 s also shortens
+Qoder's handshake. A Claude resume meets a late answer first, because it always runs three
+readbacks. Claude's SessionStart hook pause and the readbacks of a later
+`Session.configure` keep their own limits. A timeout still rejects the open and
+stops the process, except that a late Claude `get_usage` only leaves the
+resumed token baseline unknown. Every other adapter refuses the option.
+
 ## Output token limit
 
 `SessionOptions.maxTokens` sets a positive safe integer maximum output token cap
@@ -1213,7 +1234,7 @@ reading the message.
 
 `Runtime.refusedSessionOptions` declares, before any session opens, the
 `SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `approvals`: `"host"` or `"decline"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer; `resumeCwdPageTimeoutMs`: any supplied value), each with that reason. The adapter checks the same map, so
+non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `approvals`: `"host"` or `"decline"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer; `resumeCwdPageTimeoutMs`, `openReadbackTimeoutMs`: any supplied value), each with that reason. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even
@@ -1256,6 +1277,8 @@ app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processe
 ([host approvals](#host-approvals)),
 `resumeCwdPageTimeoutMs` by core runtimes other than Antigravity, Devin, OpenCode and non-KAP Kimi (`< 2.7.3` excluding `2.7.2-botiverse.*`, or unreported version) and by community adapters other than Bub, MiniMax Code, Mistral Vibe and oi
 ([ACP opening observations](#acp-opening-observations)),
+`openReadbackTimeoutMs` everywhere except Claude, Qwen and Qoder
+([opening readback budget](#opening-readback-budget)),
 and `userQuestions: "host"` everywhere except Claude `>= 2.1.274`, Codex `>= 0.107.0` and Muse Code
 ([user questions](#user-questions)),
 for want of a verified way to end one aborted turn's processes while the

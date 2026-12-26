@@ -157,8 +157,11 @@ const COVERED_CONTRACT_TIMER_OPTIONS: readonly string[] = [
   "open-step.ts:OpenStep.timeoutMs", // Observed only.
   "orientation.ts:OrientOptions.timeoutMs",
   "provider-auth.ts:ProviderAuthReadOptions.timeoutMs",
+  "runtime.ts:RefusedSessionOptions.openReadbackTimeoutMs", // Refusal metadata.
   "runtime.ts:RefusedSessionOptions.resumeCwdPageTimeoutMs", // Refusal metadata.
+  "runtime.ts:ResumedSessionOptions.openReadbackTimeoutMs", // Resume metadata.
   "runtime.ts:ResumedSessionOptions.resumeCwdPageTimeoutMs", // Resume metadata.
+  "session-options.ts:SessionOptions.openReadbackTimeoutMs",
   "session-options.ts:SessionOptions.resumeCwdPageTimeoutMs",
   "session.ts:EventsOptions.coalesceText.maxHoldMs",
   "shell-environment.ts:UserShellEnvironmentOptions.timeoutMs",
