@@ -208,6 +208,26 @@ test.skipIf(process.platform === "win32")("download and shell script timeouts sh
   });
 });
 
+test.skipIf(process.platform === "win32")("aborting after download cleans up without running the vendor script", async () => {
+  await withServer(async (baseUrl) => {
+    const plan = scriptInstallPlan({
+      source: "https://example.invalid/docs", line: `curl -fsSL ${baseUrl}/ok.sh | INSTALL_MODE=test sh -s -- one`,
+      tools: ["curl", "sh"], writes: () => [dir], windows: "PowerShell",
+    }, linux);
+    const controller = new AbortController();
+    const reason = new Error("cancel before shell");
+    const install = planInstaller(async () => ({ kind: "not_found" }), plan);
+    await assert.rejects(install({
+      signal: controller.signal,
+      onProgress: (event) => {
+        if (event.message === "Running vendor installer...") { controller.abort(reason); }
+      },
+    }), (error) => error === reason);
+    assert.equal(existsSync(path.join(dir, "script-args.txt")), false);
+    assertNoScriptTempDirs();
+  });
+});
+
 test.skipIf(process.platform === "win32")("valid #! script reports installer_failed on non-zero exit and installs via stdin on 0", async () => {
   await withServer(async (baseUrl) => {
     const harness = makeHarness();

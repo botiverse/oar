@@ -42,6 +42,7 @@ export type CustomStepRunner = (
   totalTimeoutMs: number,
   baseEnv: NodeJS.ProcessEnv,
   reportProgress: StageProgressReporter,
+  signal?: AbortSignal,
 ) => Promise<StepExecutionOutcome>;
 
 const scriptStepSpecs = new WeakMap<InstallStep, ScriptStepSpec>();
@@ -69,6 +70,7 @@ export async function runInstallSteps(
   steps: readonly InstallStep[],
   timeoutMs: number,
   onProgress: InstallOptions["onProgress"],
+  signal?: AbortSignal,
 ): Promise<StepExecutionOutcome> {
   assertPositiveTimerMs(timeoutMs);
   const deadline = Date.now() + timeoutMs;
@@ -79,6 +81,7 @@ export async function runInstallSteps(
   let ranInstaller = false;
   const totalStages = steps.length;
   for (let index = 0; index < totalStages; index += 1) {
+    signal?.throwIfAborted();
     const step = steps[index];
     if (step === undefined) {
       continue;
@@ -96,7 +99,9 @@ export async function runInstallSteps(
     const customRunner = customStepRunners.get(step);
     if (customRunner !== undefined) {
       stageReporter.started();
-      const run = await customRunner(remaining, timeoutMs, env, stageReporter.progress);
+      signal?.throwIfAborted();
+      const run = await customRunner(remaining, timeoutMs, env, stageReporter.progress, signal);
+      signal?.throwIfAborted();
       output = appendStepOutput(output, run.output);
       exitCode = run.exitCode;
       outcome = run.outcome;
@@ -111,7 +116,9 @@ export async function runInstallSteps(
     const scriptSpec = scriptStepSpecs.get(step);
     if (scriptSpec !== undefined) {
       stageReporter.started();
-      const run = await runScriptStep(scriptSpec, remaining, timeoutMs, env, stageReporter.progress);
+      signal?.throwIfAborted();
+      const run = await runScriptStep(scriptSpec, remaining, timeoutMs, env, stageReporter.progress, signal);
+      signal?.throwIfAborted();
       output = appendStepOutput(output, run.output);
       exitCode = run.exitCode;
       outcome = run.outcome;
@@ -131,6 +138,7 @@ export async function runInstallSteps(
     ranInstaller = true;
     const run = await runIsolated(command, args, {
       env,
+      signal,
       timeoutMs: remaining,
       onOutput: createStreamProgressObserver(stageReporter.progress),
     });

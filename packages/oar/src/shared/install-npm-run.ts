@@ -85,12 +85,14 @@ export async function executeSystemNpmStep(
   totalTimeoutMs: number,
   baseEnv: NodeJS.ProcessEnv,
   reportProgress: StageProgressReporter,
+  signal?: AbortSignal,
 ): Promise<StepExecutionOutcome> {
   const { env, injectedSilly } = withNpmProgressEnv(baseEnv);
   const observer = createNpmProgressObserver(reportProgress, injectedSilly);
   const run = await runIsolated("npm", args, {
     env,
     timeoutMs: remainingTimeoutMs,
+    signal,
     onOutput: observer.onOutput,
   });
   const cleaned = { ...run, stderr: observer.cleanStderr(run.stderr) };
@@ -108,6 +110,7 @@ export async function executeManagedNpmStep(
   totalTimeoutMs: number,
   baseEnv: NodeJS.ProcessEnv,
   reportProgress: StageProgressReporter,
+  signal?: AbortSignal,
 ): Promise<StepExecutionOutcome> {
   const resolved = resolveManagedExecutionToolchain(spec, baseEnv);
   if (resolved === null) {
@@ -154,6 +157,7 @@ export async function executeManagedNpmStep(
     const run = await runIsolated(resolved.npmCommand, args, {
       env: progressEnv,
       timeoutMs: remainingTimeoutMs,
+      signal,
       onOutput: observer.onOutput,
     });
     const cleaned = { ...run, stderr: observer.cleanStderr(run.stderr) };
@@ -165,6 +169,7 @@ export async function executeManagedNpmStep(
       return { outcome: "installer_failed", exitCode: run.exitCode, output, ranInstaller: true };
     }
     const launcherNodeBinDir = await selectNonDowngradingLauncherNodeBinDir(spec, resolved.nodeBinDir, baseEnv);
+    signal?.throwIfAborted();
     syncManagedNpmLaunchers(spec.oarNpmDir, launcherNodeBinDir, spec.platform);
     return { outcome: "completed", exitCode: 0, output, ranInstaller: true };
   } finally {
