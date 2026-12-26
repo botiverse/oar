@@ -68,3 +68,9 @@ export {
   type ClaudeSessionListOptions,
   type ClaudeSessionListOutcome,
 } from "./session-list.js";
+export {
+  experimentalClaudeReadSession,
+  type ClaudeSessionMessage,
+  type ClaudeSessionReadOptions,
+  type ClaudeSessionReadOutcome,
+} from "./session-read.js";

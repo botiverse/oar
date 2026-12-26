@@ -222,25 +222,33 @@ untested)
 [vendor](../../sea-trial/vendor/session-fork.vendor.test.ts),
 [vendor cases](../../sea-trial/vendor/session-fork-cases.vendor.test.ts)).
 
-Session listing is exposed as the experimental read-only
-`experimentalClaudeListSessions` on `@botiverse/oar/runtimes/claude`. It reads
-Claude's local transcript store under the effective environment's config home
-and returns Claude's session metadata (`summary`, `customTitle`, `firstPrompt`,
-`gitBranch`, `cwd`, `tag`, timestamps, `fileSize`, `archived`) with project
-and worktree filtering, programmatic-session filtering, deduplication,
-sorting, pagination, a deadline and credential redaction. It never launches
-Claude or mutates the store. History retrieval, rewind, and reset identity
-management are **not exposed**. The designed history reader and live control
-escape hatch, and their evidence, are recorded in
+Session listing and stored-message reading are exposed as the experimental
+read-only `experimentalClaudeListSessions` and `experimentalClaudeReadSession`
+on `@botiverse/oar/runtimes/claude`. They read Claude's local transcript store
+under the effective environment's config home without launching Claude or
+mutating the store. Listing returns Claude's session metadata (`summary`,
+`customTitle`, `firstPrompt`, `gitBranch`, `cwd`, `tag`, timestamps,
+`fileSize`, `archived`) with project and worktree filtering,
+programmatic-session filtering, deduplication, sorting, pagination, a
+deadline and credential redaction. Reading follows Claude's `parentUuid` chain
+and returns SDK-shaped stored messages (`type`, `uuid`, `session_id`,
+`message`, `parent_tool_use_id`, `parent_agent_id`, and observed `timestamp`)
+in chronological order, with system-message filtering and pagination; a
+missing, empty or malformed transcript yields an empty message list. Neither
+reader becomes a live `Session` event stream. Rewind, reset identity
+management, subagent readers, store mutations and the live control escape
+hatch are **not exposed**. Their design and evidence are recorded in
 [decisions.md](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)
 and the [local-store probe](../../experiments/claude-session-store-2026-12-26.md).
-[Unit regressions](../../tests/claude/claude-session-list.test.ts) and a
-[real-CLI regression](../../sea-trial/vendor/claude-session-list.vendor.test.ts)
-pin the listing slice. Superseded `continued-in` transcripts are a deferred,
-unverified edge: the reader does not follow their continuation link yet, so
-both the predecessor and its continuation can appear as separate sessions.
-Duplicate transcripts and concurrent controllers resuming one ID are
-**unverified**.
+[Unit regressions](../../tests/claude/claude-session-list.test.ts),
+[read regressions](../../tests/claude/claude-session-read.test.ts), and the
+real-CLI [listing](../../sea-trial/vendor/claude-session-list.vendor.test.ts)
+and [reading](../../sea-trial/vendor/claude-session-read.vendor.test.ts)
+regressions pin these slices. Superseded `continued-in` transcripts are a
+deferred, unverified edge: the readers do not follow their continuation link
+yet, so both the predecessor and its continuation can appear as separate
+sessions. Duplicate transcripts and concurrent controllers resuming one ID
+are **unverified**.
 
 ### Opening with SessionStart hooks
 
@@ -2216,7 +2224,7 @@ Where an SDK option has a counterpart:
 | `canUseTool` | `SessionOptions.approvals: "host"` (`Session.answerApproval`, or `"decline"`, `>= 2.1.274`) for tool approvals; `SessionOptions.userQuestions: "host"` (`Session.answerQuestion`, `>= 2.1.274`) for `AskUserQuestion` |
 | hooks callbacks | no OAR callback API; native configured hooks remain native |
 | `listSessions` | `experimentalClaudeListSessions` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
-| `getSessionMessages` | not yet ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
+| `getSessionMessages` | `experimentalClaudeReadSession` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
 | `result.usage`, `modelUsage` | `session.usage()`, `contextBreakdown()`; `contextUsage()` from the last call's assistant `usage` |
 | `result.total_cost_usd` | not reported (list-price estimate) |
 | `q.accountInfo()` | `claudeRuntime.authStatus()`, `accountUsage()`, `login()` |
