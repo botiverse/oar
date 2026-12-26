@@ -10,7 +10,6 @@ import type { RuntimePlacementOptions } from "../../packages/oar/src/contracts/p
 /* oxlint-disable import/max-dependencies -- This composition root selects the shared suite's native backends. */
 import { measureQoderStartup } from "./qoder-startup.js";
 import { claudeInstallation, claudeRuntime, codexRuntime, defineRuntime, piRuntime, type AvailableInstallation, createPiRuntime, type Runtime } from "../../packages/oar/src/index.js";
-
 import { qoderRefusedSessionOptions } from "../../packages/oar/src/runtimes/qoder/options.js";
 import { qoderRuntime } from "../../packages/oar/src/runtimes/qoder/index.js";
 import { startQoderNative } from "./qoder-native.js";
@@ -38,6 +37,7 @@ import { bottegaRuntime } from "../../packages/oar/src/runtimes/bottega/index.js
 import { startBottegaAimock } from "./bottega-aimock.js";
 import { startVibeAimock } from "./vibe-aimock.js";
 import { oiAimockBackend } from "./oi-aimock.js";
+import { ompAimockBackend } from "./omp-aimock.js";
 import { createVibeRuntime } from "../../packages/oar/src/community/vibe/index.js";
 
 const claudeSession = claudeRuntime.session;
@@ -253,8 +253,7 @@ export async function selectBackend(target: string): Promise<Backend> {
       return { aimock, runtime: { ...fx, id: target, session: open } };
     }
     case "vibe-aimock": {
-      // Community runtime: the real vibe-acp against aimock in a fresh HOME and VIBE_HOME; run it locally, no CI job installs it.
-      // One line per wrapper, as pi-durable-aimock below, to keep the file under its lint line limit.
+      // Community runtime: the real vibe-acp against aimock in a fresh HOME and VIBE_HOME; run it locally, no CI job installs it. One line per wrapper (as pi-durable-aimock below) keeps the file under its lint line limit.
       const vibe = createVibeRuntime();
       const aimock = await startVibeAimock();
       const open: Runtime["session"] = async (installation, options) => { const session = await vibe.session(installation, { ...options, cwd: aimock.cwd, env: { ...options.env, ...aimock.env } }); return session; };
@@ -262,6 +261,7 @@ export async function selectBackend(target: string): Promise<Backend> {
       return { aimock, runtime: { ...vibe, id: target, session: open, listModels } };
     }
     case "oi-aimock": return oiAimockBackend(target);
+    case "omp-aimock": return ompAimockBackend(target);
     case "antigravity-aimock": return acpBackend("antigravity");
     case "kimi-aimock": return acpBackend("kimi");
     case "grok-aimock": return acpBackend("grok");

@@ -219,7 +219,7 @@ through an offered choice.
 | Muse Code | With `nativePermissions: "inherit"`, omits `--disable-sandbox`, `--trust-workspace` and approval mode overrides on start, resume and fork, preserving the saved Muse policy, including `allowAll`. Explicit `approvals: "host"` or `"decline"` takes precedence and uses the human `:ask-me` profile. [MSP handling and fallback](../runtimes/muse.md#native-permissions). |
 | Other core runtimes and Pi Durable | Refused at open through `refusedSessionOptions.nativePermissions`. |
 | Community fx and oi | [fx](../runtimes/fx.md) omits `--permission-mode full-access` and [oi](../runtimes/oi.md) omits `--yolo`. For an [ACP permission request](https://agentclientprotocol.com/protocol/v1/tool-calls#requesting-permission) that reaches OAR, the session selects a unique, nonblank `reject_once` option ID or returns `cancelled`. It never saves a denial. |
-| Community Bub, Cybion, Dim, MiniMax Code, Morph and Mistral Vibe | Refused at open through `refusedSessionOptions.nativePermissions`. |
+| Community Bub, Cybion, Dim, MiniMax Code, Morph, Mistral Vibe and Oh My Pi | Refused at open through `refusedSessionOptions.nativePermissions`. |
 
 ## Host approvals
 
@@ -391,7 +391,7 @@ and the opened session stays authoritative.
 
 Every runtime built with `defineRuntime` has the member; one that declares
 neither field answers with its static declarations only. Community runtimes
-declare their own (morph: `taskEventTypes: []`, `steer: true`, `images: false`; cybion: `taskEventTypes: []`, `steer: true`, `images: true`; dim: `taskEventTypes: []`, `steer: false`, `stopTask: false`; fx: `taskEventTypes: []`, `steer: true`, `stopTask: false`; oi: `taskEventTypes: []`, `steer: false`, `stopTask: false`).
+declare their own (morph: `taskEventTypes: []`, `steer: true`, `images: false`; cybion: `taskEventTypes: []`, `steer: true`, `images: true`; dim: `taskEventTypes: []`, `steer: false`, `stopTask: false`; fx: `taskEventTypes: []`, `steer: true`, `stopTask: false`; oi: `taskEventTypes: []`, `steer: false`, `stopTask: false`; omp: `taskEventTypes: []`, `steer: true`, `stopTask: false`, `images: true`, `mcpTransports: []`).
 
 The same answer carries what depends on the installed version. Its
 `refusedSessionOptions` is this installation's complete set: the static
@@ -1274,7 +1274,7 @@ the first turn can run. A runtime that cannot meet this rule or whose
 isolation is unverified declares `mcpServerCredentials`. Every
 `serveMcpTools` entry carries a bearer token, so the same rule applies to it.
 
-Every adapter except Codex and the community oi adapter, including Bottega, Muse, Pi Durable and the community adapters Bub, Cybion, Dim, fx, MiniMax Code, Mistral Vibe and Morph, refuses `ephemeral: true` before launch. oi starts `oi rpc --no-save`, which keeps that process's sessions in memory only; such a session cannot be resumed, and asking to resume one is refused before launch.
+Every adapter except Codex and the community oi and omp adapters, including Bottega, Muse, Pi Durable and the community adapters Bub, Cybion, Dim, fx, MiniMax Code, Mistral Vibe and Morph, refuses `ephemeral: true` before launch. oi starts `oi rpc --no-save` and omp starts `omp --mode rpc --no-session`, keeping each process's sessions in memory only; such a session cannot be resumed, and asking to resume one is refused before launch.
 Codex requires version `0.169.0` or later. Older or unknown versions declare
 `refusedSessionOptions.ephemeral` in `sessionCapabilities` and reject the open
 before sending `thread/start` or `thread/fork`. Supported versions send
@@ -1715,6 +1715,7 @@ existing types and causes; OAR never starts a replacement conversation.
 | fx (community) | `session/resume` JSON-RPC error `-32602` with message `Session not found` | The active `FX_HOME`, across working directories (a resume elsewhere moves the session there). |
 | vibe (community) | `session/load` JSON-RPC error `-32602` whose message starts `Session not found: ` or whose `data.session_id` is a string | Only after `session/list` confirms the saved cwd; an unlisted id hits the prior `ResumeCwdError` with reason `not_listed` ([mapping](../runtimes/vibe.md#open-resume-and-dispose)). |
 | oi (community) | `session/resume` JSON-RPC error `code === -32002` (`unknown or inactive session`) | The active data directory (`$XDG_DATA_HOME/oi`); an id `session/list` does not report at the requested cwd is refused first (`ResumeCwdError`) ([mapping](../runtimes/oi.md#open-resume-and-dispose)). |
+| omp (community) | Startup stderr containing `Session "<id>" not found`, or `--resume` prefix-matching a different session id than requested | The active omp session store; a resumed session whose saved directory differs from the requested `cwd` is refused with `ResumeCwdError` ([mapping](../runtimes/omp.md#open-resume-and-dispose)). |
 
 Hosts should persist the cwd with the session id and reuse it on resume.
 Kimi (ACP fallback), OpenCode v1/v2, Antigravity and Devin require a list entry confirming the saved

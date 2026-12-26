@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+// A scripted stand-in for `omp` (19.8.4 shapes, experiments/omp-rpc/README.md):
+// `--version`, `--help`, and `--mode rpc` speaking omp's JSONL protocol. The
+// scenario comes from FAKE_OMP_SCENARIO; every command line it receives is
+// appended to FAKE_OMP_LOG when set, so tests can read what OAR sent.
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { createInterface } from "node:readline";
+
+const args = process.argv.slice(2);
+const scenario = process.env.FAKE_OMP_SCENARIO ?? "ok";
+const log = (line) => { if (process.env.FAKE_OMP_LOG) { appendFileSync(process.env.FAKE_OMP_LOG, `${line}\n`); } };
+log(JSON.stringify({ argv: args }));
+
+if (args[0] === "--version") { console.log(process.env.FAKE_OMP_VERSION ?? "omp/19.8.4"); process.exit(0); }
+if (args[0] === "--help") {
+  console.log("omp v19.8.4\n\nFLAGS\n      --mode=<value>                    Output mode: text (default), json, rpc, acp, or rpc-ui");
+  process.exit(0);
+}
+const flag = (name) => { const at = args.indexOf(name); return at === -1 ? undefined : args[at + 1]; };
+const resume = flag("--resume");
+const model = flag("--model") ?? "aimock/aimock-model";
+const requestedLevel = flag("--thinking") ?? "high";
+// The scripted model offers low and high: like omp, other levels are fitted to the nearest one.
+const fitted = { off: "off", minimal: "low", low: "low", medium: "low", high: "high", xhigh: "high", max: "high", persistent: "high" }[requestedLevel] ?? "high";
+const fullSessionId = "01a29166-2dc2-7061-a810-ddd984ee9e91";
+const sessionId = resume !== undefined && fullSessionId.startsWith(resume) ? fullSessionId : (resume ?? fullSessionId);
+
+if (resume !== undefined && !fullSessionId.startsWith(resume)) {
+  console.error(`Error: Session "${resume}" not found.\nRun \`omp --resume\` without an argument to pick from recent sessions, or \`omp\` to start a new one.`);
+  process.exit(1);
+}
+if (model === "aimock/missing") { console.error(`Model "${model}" not found`); process.exit(1); }
+
+const home = process.env.HOME ?? process.cwd();
+const sessionDir = path.join(home, ".omp", "agent", "sessions", "fake");
+const sessionFile = path.join(sessionDir, `${sessionId}.jsonl`);
+if (args.includes("--no-session")) {
+  // No file at all.
+} else {
+  mkdirSync(sessionDir, { recursive: true });
+  const savedCwd = scenario === "other-cwd" ? path.join(home, "elsewhere") : process.cwd();
+  writeFileSync(sessionFile, `${JSON.stringify({ type: "title" })}\n${JSON.stringify({ type: "session", version: 3, id: sessionId, cwd: savedCwd })}\n`);
+}
+
+const send = (frame) => { process.stdout.write(`${JSON.stringify(frame)}\n`); };
+let protocol = 1;
+/** In protocol v2, a frame is sent as rpc_chunk frames when FAKE_OMP_SCENARIO is `chunked` and it is a get_state answer. */
+const sendMaybeChunked = (frame) => {
+  if (protocol !== 2 || scenario !== "chunked" || frame.command !== "get_state") { send(frame); return; }
+  const padded = { ...frame, data: { ...frame.data, systemPrompt: "x".repeat(1_200_000) } };
+  const bytes = Buffer.from(JSON.stringify(padded), "utf8");
+  const size = 256 * 1024;
+  const count = Math.ceil(bytes.byteLength / size);
+  for (let index = 0; index < count; index++) {
+    send({ type: "rpc_chunk", chunkId: "rpc-1", index, count, byteLength: bytes.byteLength, data: bytes.subarray(index * size, (index + 1) * size).toString("base64") });
+  }
+};
+const state = () => ({
+  sessionId,
+  ...(args.includes("--no-session") ? {} : { sessionFile }),
+  model: { provider: model.split("/")[0], id: model.split("/").slice(1).join("/") },
+  thinkingLevel: fitted,
+  thinkingLevels: ["off", "auto", "low", "high"],
+  isStreaming: false,
+  isSettled: true,
+});
+
+let running = null;
+const finish = (id, status, error) => {
+  if (status !== "aborted") {
+    send({ type: "message_start", message: { role: "assistant", content: [] }, messageId: "msg-2" });
+    send({ type: "message_update", message: {}, assistantMessageEvent: { type: "thinking_start", contentIndex: 0 }, messageId: "msg-2" });
+    send({ type: "message_update", message: {}, assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "hmm" }, messageId: "msg-2" });
+    send({ type: "message_update", message: {}, assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: status === "error" ? "" : "ok" }, messageId: "msg-2" });
+    send({ type: "message_end", message: { role: "assistant", content: [], usage: { input: 100, output: 5, cacheRead: 20, cacheWrite: 0, totalTokens: 125, reasoningTokens: 3, cost: {} }, stopReason: status === "error" ? "error" : "stop" }, messageId: "msg-2" });
+  }
+  send({ type: "agent_end", messages: [], yielded: true });
+  send({ type: "prompt_result", id, agentInvoked: true, status, sessionSettled: true, ...(error === undefined ? {} : { error }) });
+  send({ type: "session_settled" });
+  running = null;
+};
+
+send({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1, 2], maxFrameBytes: 1_048_576, maxReassembledFrameBytes: 67_108_864, supportsBashExcludeFromContext: true });
+createInterface({ input: process.stdin }).on("line", (line) => {
+  log(line);
+  const command = JSON.parse(line);
+  const reply = (extra) => { sendMaybeChunked({ id: command.id, type: "response", command: command.type, success: true, ...extra }); };
+  switch (command.type) {
+    case "negotiate_protocol": protocol = 2; reply({ data: { protocolVersion: 2 } }); return;
+    case "get_state": reply({ data: state() }); return;
+    case "get_session_stats": reply({ data: { sessionId, contextUsage: { tokens: 120, contextWindow: 32_768, percent: 0.37 } } }); return;
+    case "prompt": {
+      if (running !== null) { reply({ success: false, error: "Agent is already processing." }); return; }
+      reply({});
+      running = command.id;
+      send({ type: "agent_start" });
+      send({ type: "message_start", message: { role: "user", content: [{ type: "text", text: command.message }] }, messageId: "msg-1" });
+      send({ type: "message_end", message: { role: "user", content: [{ type: "text", text: command.message }] }, messageId: "msg-1" });
+      if (command.message.includes("tool")) {
+        send({ type: "tool_execution_start", toolCallId: "call-1", toolName: "bash", args: { command: "pwd" } });
+        send({ type: "tool_execution_end", toolCallId: "call-1", toolName: "bash", isError: false, result: { content: [{ type: "text", text: "/work" }] } });
+      }
+      if (command.message.includes("slow")) { setTimeout(() => { if (running === command.id) { finish(command.id, "completed"); } }, 1500); return; }
+      if (command.message.includes("fail")) {
+        finish(command.id, "error", { message: "401 Invalid credential (type=authentication_error)", provider: "opencode-go", model: "m", retryable: false, httpStatus: 401 });
+        return;
+      }
+      finish(command.id, "completed");
+      return;
+    }
+    case "steer": reply({}); return;
+    case "abort": reply({}); if (running !== null) { finish(running, "aborted"); } return;
+    default: sendMaybeChunked({ id: command.id, type: "response", command: command.type, success: false, error: `Unknown command: ${command.type}` });
+  }
+});

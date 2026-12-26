@@ -20,6 +20,8 @@ Bub: `website/src/assets/bub-logo.png` from the bubbuild/bub repository (Apache 
 
 oi: `assets/icon.svg` from the egoist/oi repository (MIT License, Copyright (c) 2026 egoist), commit dafb92aeaba0a3b02c55f5a70665b9835ef0c14c, retrieved 2026-12-10, unmodified. It carries its own dark tile and is used on both backgrounds. oi branding belongs to its owner; the LobeHub MIT license above does not cover this asset.
 
+Oh My Pi (omp): `assets/icon.svg` from the can1357/oh-my-pi repository (MIT License), tag `v19.8.4` (commit 8894f6f8e14a056e48b35d0c8d3dd7067f8b2cb2), retrieved 2026-12-20, unmodified. It carries its own dark tile and is used on both backgrounds. Oh My Pi branding belongs to its owner; the LobeHub MIT license below does not cover this asset.
+
 ## Assets pending open-source license confirmation
 
 The website SVG files below were retrieved for runtime identification without an explicit open-source copyright license notice on the assets themselves. Before redistribution under strict open-source release policies (such as an Apache Software Foundation source release), each requires explicit owner permission or removal/replacement:

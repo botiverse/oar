@@ -1,0 +1,196 @@
+# Oh My Pi (omp)
+
+**Community runtime**, maintained by [@AkaraChen](https://github.com/AkaraChen).
+Maintenance is **best effort**: there is no commitment to follow omp
+releases on any schedule, and a newer omp may change behavior this page
+describes until someone re-runs the probe.
+
+- **Verified omp version:** 19.8.4 (Linux x64), 2026-12-20.
+- **Minimum omp version:** 19.8.4. The installation probe refuses older
+  releases (`version_unsupported`), because nothing here was checked on them.
+
+Verified against the real `omp --mode rpc` with a scripted model provider (a
+raw RPC probe, the shared behavior suite and library checks) and with a live
+OpenCode Go key through `oar run`; not yet on macOS, Windows, or with other
+providers and subscriptions.
+
+It lives in `packages/oar/src/community/omp/` and is exported from
+`@botiverse/oar/community`, not `defaultRuntimes`; a host adds it with
+`createRuntimeRegistry([...defaultRuntimes.list(), createOmpRuntime()])`.
+The `oar` CLI includes it. The scripted unit tests are in
+`tests/community/omp/`; set `OAR_COMMUNITY_TESTS=1` to include them in a
+local unit run.
+
+Evidence baseline: omp 19.8.4 (the official binary) and native source
+[`can1357/oh-my-pi`](https://github.com/can1357/oh-my-pi) at tag `v19.8.4`
+(`8894f6f8`), read-only: `docs/rpc.md` and `packages/coding-agent/src/modes/rpc/`.
+The probe and its results are in
+[`experiments/omp-rpc/`](../../experiments/omp-rpc/README.md). Versions are
+evidence baselines, not a support range.
+
+## Native concepts and calling interfaces
+
+omp is a coding agent forked from Pi (Bun and Rust), with a terminal UI,
+one-shot runs (`omp -p`), an ACP server for editors (`omp acp`) and an RPC
+mode for programs (`omp --mode rpc`). Its state lives in `~/.omp`: settings,
+credentials, `agent/models.yml` (custom providers) and sessions under
+`agent/sessions/<cwd>/`.
+
+- A **model** is `provider/id` (`opencode-go/deepseek-v4.1-flash`). Built-in
+  providers read their usual environment variable (`OPENCODE_API_KEY`,
+  `ANTHROPIC_API_KEY`, ...) or a stored login; `models.yml` adds providers.
+- A **thinking level** is one of `off`, `minimal`, `low`, `medium`, `high`,
+  `xhigh`, `max`, `persistent`, limited to what the model lists.
+- An **approval mode** is `always-ask`, `always-ask-cached`, `write` or
+  `yolo` (the default); `--approval-mode` holds for one process. Tool
+  policies and restricted folders in the user's config can still ask.
+- omp reads `AGENTS.md` and other context files, rules, skills, extensions
+  and MCP servers from the user's and the project's configuration.
+
+`omp --mode rpc` is a newline-delimited JSON protocol over stdio, not
+JSON-RPC 2.0: commands carry an `id` and are answered by a `response` with
+the same id; events (Pi's session events, plus omp's own) arrive in between.
+omp's docs place it as the interface for programs, and ACP for editors. OAR
+uses RPC: it reports a prompt's end (`prompt_result`), session quiescence
+(`session_settled`), the effective model and thinking level (`get_state`),
+token and context usage, and structured provider errors, and it takes a
+native `steer`.
+
+## High-level mapping to OAR
+
+| Native concept or owner | Current OAR mapping |
+| --- | --- |
+| Config, keys, sessions | `SessionOptions.env` (`HOME`, `OPENCODE_API_KEY`, ...), or the environment OAR runs in. OAR writes nothing of its own into `~/.omp`. omp also reads Pi's `PI_CODING_AGENT_DIR` and `PI_CONFIG_DIR`: a value set for Pi moves omp's directories too. |
+| `omp --mode rpc` process | One per session. OAR launches `omp --mode rpc --no-title --approval-mode yolo`, plus `--model`, `--thinking`, `--resume` and `--no-session` from the session's options. |
+| Handshake | `ready`, then `negotiate_protocol` v2 (lossless chunked frames) when omp offers it, then `get_state`. |
+| Session | `Session.id` is omp's session id; `resume` is `--resume <id>`. |
+| Prompt | One `prompt` command, one turn, ended by its `prompt_result`. |
+| Steer | omp's `steer` command, during a turn. |
+| Abort | omp's `abort`; the turn ends `aborted`. |
+| Queue | Held by OAR (`queue.durable: false`) and sent once omp settles. |
+| Model and effort | `--model` and `--thinking`, read back from `get_state`. |
+| Usage | Token usage from each assistant `message_end`; context usage from `get_session_stats` at the turn's end. |
+| Subagents | `capabilities.attribution: "opaque"`: omp's subagent events are off by default, so a subagent shows only as the parent's tool call. |
+
+`capabilities` are `{ queue: { durable: false }, attribution: "opaque",
+images: true }`. The session has `steer`; no task stop; no MCP
+(`mcpTransports: []`).
+
+## Reuse and design
+
+Per [#1661](https://github.com/botiverse/oar/issues/1661), the adapter is
+authored as clean first-party Apache-2.0 code with zero vendored third-party
+source files and zero added npm dependencies:
+
+| Layer | Approach | Why |
+| --- | --- | --- |
+| Upstream npm package (`@oh-my-pi/pi-coding-agent`) | Not depended on | Publishes TypeScript sources only, declares `engines: bun`, unpacks to ~70 MB with 24 runtime dependencies (including `puppeteer-core`, OpenTelemetry, and a native addon), and Node will not load `.ts` from `node_modules`. Community runtime PRs also keep `package.json` and lockfiles untouched. |
+| Upstream source files (`oh-my-pi`, `paseo`) | Not copied/vendored | Repository policy on `#1661` requires every runtime adapter under `packages/oar/src/` to be clean first-party Apache-2.0 code with no vendored third-party source files and no third-party entries in root `NOTICE`. |
+| First-party RPC helpers | `framing.ts`, `control.ts`, `failure.ts` | Small helpers for the exact fields OAR inspects (`ready`, `negotiate_protocol` v2, `rpc_chunk` reassembly, `prompt_result.error`), driven through OAR's `spawnLineProcess` and `parseJson`/`asRecord`, while attaching every parsed wire frame untouched to `Frame.body.native`. |
+| OAR contract glue | `index.ts`, `options.ts`, `open.ts`, `session.ts`, `projection.ts`, `installation.ts`, `install.ts` | The `Runtime` declaration, option refusals, session controls and record projection are OAR's contract. OAR's `pi-rpc` adapter cannot be shared: it is built on Pi's bundled SDK types, an injected extension and Pi's version gate, and community runtimes do not import `runtimes/`. |
+
+## Capability details
+
+### Open, resume and dispose
+
+`session()` checks the declared refusals and the values omp's flags cannot
+take, starts omp, and confirms what `get_state` reports: the session id on
+resume, the model, and the thinking level.
+
+- An unknown `resume` id makes omp exit before `ready` with
+  `Session "<id>" not found` on stderr: `SessionNotFoundError`. `--resume`
+  also matches an id prefix; OAR resumes only the exact id it was given.
+- omp runs a resumed session in its **saved** directory, whatever the launch
+  cwd (probed: a shell tool wrote into the saved directory). OAR reads the
+  saved `cwd` from the session file's header and refuses a resume elsewhere
+  as `ResumeCwdError` (`other_cwd`), or `cwd_unreported` when the header
+  cannot be read.
+- `ephemeral: true` launches `--no-session`: no session file is written
+  (probed). `ephemeral` with `resume` is refused before launch.
+- `dispose()` closes stdin; omp drains, disposes its session and exits `0`.
+  The session stays resumable.
+
+### Prompt, steer, queue and abort
+
+A `prompt` is acknowledged once omp admits it; its turn ends with exactly
+one `prompt_result` carrying the same id (`completed`, `aborted` or
+`error`), or with `data.agentInvoked: false` on the response when omp
+finished it locally (a builtin slash command). omp refuses a second
+`prompt` while one streams, so OAR rejects it as `busy` and holds queued
+input until `session_settled`.
+
+`steer` sends omp's `steer` during a turn. With no turn running OAR refuses
+it (`no_active_turn`): omp would accept it and hold it for the next prompt
+(probed). `abort` sends `abort`; the turn ends `aborted` (settled in about
+15 ms against the scripted provider), and an idle abort is refused. A run no
+OAR prompt owns (background work waking the agent) ends when omp reports
+`session_settled`.
+
+### Failures
+
+A failed provider turn is still an accepted prompt; its `prompt_result` has
+`status: "error"` and `error: { message, provider, model, httpStatus,
+retryable }`. The message is `<status> <provider message> (type=… param=…)`
+with omp's local diagnostics removed. OAR classifies the provider's code,
+then its type, then the status (`401` `auth`, `429` `rate_limited`, a context
+overflow `input_too_large`, `5xx` `provider`), and `code: "cost_cap"` as
+`limit_reached`. Probed: aimock's 401/429/500/400, and a live OpenCode Go
+`401 Invalid credential (type=authentication_error)`.
+
+### Models and effort
+
+`--model` takes `provider/id`; omp also fuzzy-matches, so OAR requires
+`get_state` to report exactly the requested model (`ModelConfirmationError`
+otherwise). An unknown model makes omp exit with `Model "<id>" not found`:
+`RuntimeFailureError` (`model_unavailable`).
+
+`--thinking` is read back from `get_state.thinkingLevel`. omp fits a level
+the model does not list to a nearby one and says so only there (probed:
+`medium` became `low` on a `low`/`high` model and on DeepSeek V4.1 Flash;
+`max` became `high`; `xhigh` became `high`). OAR therefore refuses an open
+whose level does not read back exactly, naming the level, and refuses
+`effortFallback`. `listModels` is not implemented yet.
+
+### Tools and permissions
+
+Sessions run with `--approval-mode yolo`, for that process only.
+`nativePermissions: "inherit"` is refused: under its own modes omp asks
+over RPC with `extension_ui_request` dialogs, which this adapter has no host
+to answer. A dialog that still arrives (a user tool policy or restricted
+folder) is recorded as a `toApp` request and answered `cancelled`, so the
+tool is denied rather than the turn hanging.
+
+### Refused options
+
+Every option not verified here is refused before launch, with its reason in
+`options.ts`: `systemPrompt`, `appendSystemPrompt`, `mcpServers` and MCP
+credentials, `disallowedTools`, `additionalDirectories`, `launchArgs`,
+`outputSchema`, `name`, `serviceTier`, `effortFallback`, `userConfiguration`,
+`goals`, `fork`, `maxTokens`, `nativePermissions`, `userQuestions`,
+`approvals` and the rest of the list. omp has flags or commands for several
+of them (`--append-system-prompt`, `--add-dir`, `set_session_name`, `fork`,
+`goal`); wiring each needs its own probe. Manual compaction is declared
+unsupported for the same reason, though omp has a `compact` command.
+
+## Evidence
+
+- Pass 1, `experiments/omp-rpc/probe.ts` against omp 19.8.4 with aimock in an
+  isolated `HOME`, plus three live scenarios with an OpenCode Go key: the
+  tables in [`experiments/omp-rpc/README.md`](../../experiments/omp-rpc/README.md).
+- `OAR_TEST=omp-aimock pnpm sea-trial`: 18 passed, 2 skipped (account
+  usage; `listModels`).
+- Pass 2: `oar run omp` with an isolated `HOME` and OpenCode Go key across
+  two distinct models:
+  - `opencode-go/deepseek-v4.1-flash`: shell tool turn (`--effort low`),
+    resume of that session (`--effort high`), and the unknown-id and
+    fitted-effort (`--effort medium` → `low`) refusals;
+  - `opencode-go/beam-contributor`: plain turn (`--effort low`) verifying
+    per-model effort readback and token/context usage.
+
+## Gaps
+
+- `listModels`, account usage, MCP, system prompts, `fork`, `name`, goals and
+  manual compaction are not wired.
+- No CI job installs omp; the behavior suite runs locally.
+- Not run on macOS or Windows; the Windows installer path is not probed, so
+  Windows finds omp on PATH only.
