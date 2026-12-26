@@ -22,15 +22,17 @@ interface SessionConfiguration {
   it `unsupported`.
 - A blank `model` or non-null `effort`, a value containing a NUL character, or
   a configuration with neither field is rejected `unsupported` before anything
-  is sent.
+  is sent. Validation runs before the busy gate, so a malformed request during
+  an active turn or queued input still answers `unsupported`.
 - The call is refused `busy` while a turn is active, queued input is pending,
   an active goal is held, or a native compaction or another configure is in
   progress. A change never mutates an input admitted before it; callers
   re-apply settings after the boundary they want.
 - An idle session reserves the change before publishing its request. A
-  synchronous `rawEvents` observer that calls `configure` again on the same
-  session receives `busy`, even for a change that would keep the same model.
-  The [shared behavior case](../../sea-trial/cases/session-configure.ts)
+  synchronous `rawEvents` observer that calls `configure` again or submits a
+  `prompt` on the same session receives `busy`, even for a change that would
+  keep the same model. The
+  [shared behavior case](../../sea-trial/cases/session-configure.ts)
   exercises this ordering wherever the control is available.
 - The call snapshots the configuration when invoked. Reusing or changing
   the caller's object cannot alter a pending request or its native writes.

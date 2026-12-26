@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
-import type { ControlOutcome, Session, SessionConfiguration } from "../../packages/oar/src/contracts/session.js";
+import type { ControlOutcome, RequestRecord, ResponseRecord, Session, SessionConfiguration } from "../../packages/oar/src/contracts/session.js";
 import { awaitIdle } from "../../packages/oar/src/observe/turns.js";
 import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { accepted } from "../harness/session-controls.js";
 import { configureOrSkip, type TrialCase } from "../harness/runner.js";
+
+const INVALID_CONFIGURATIONS: readonly SessionConfiguration[] = [
+  {},
+  { model: "" },
+  { model: "   " },
+  { model: "bad\0model" },
+  { effort: "" },
+  { effort: "   " },
+  { effort: "bad\0effort" },
+];
 
 function isConfigureNativeFrame(record: ReturnType<Session["records"]>[number]): boolean {
   if (record.kind !== "frame") { return false; }
@@ -12,6 +22,32 @@ function isConfigureNativeFrame(record: ReturnType<Session["records"]>[number]):
   if (typeof native !== "object" || native === null || Array.isArray(native)) { return false; }
   const command = asRecord(native)?.command;
   return command === "set_model" || command === "set_thinking_level" || command === "get_state" || command === "thread/settings/update";
+}
+
+function configureRequestRecord(session: Session, requestId: string): RequestRecord {
+  const request = session.records().find(record => record.kind === "request" && record.id === requestId);
+  if (request === undefined || request.kind !== "request" || request.body.kind !== "configure") {
+    throw new Error("configure request was not recorded");
+  }
+  return request;
+}
+
+function configureResponseRecord(session: Session, request: RequestRecord): ResponseRecord {
+  const response = session.records().find(record => record.kind === "response" && record.requestId === request.id);
+  if (response === undefined || response.kind !== "response") {
+    throw new Error("configure response was not recorded");
+  }
+  return response;
+}
+
+function assertConfigureRejected(session: Session, result: ControlOutcome, configuration: SessionConfiguration): void {
+  const request = configureRequestRecord(session, result.request.id);
+  assert.deepEqual(request.body.kind === "configure" ? request.body.configuration : undefined, configuration, "the recorded configuration changed in transit");
+  const response = configureResponseRecord(session, request);
+  assert.ok(request.seq < response.seq, "configure response was not ordered after its request");
+  assert.deepEqual(response.body, result.response.body, "the recorded configure response differs from the returned outcome");
+  assert.equal(result.response.body.kind, "rejected", `invalid configure was accepted: ${JSON.stringify(configuration)}`);
+  assert.equal(result.response.body.code, "unsupported", `invalid configure was refused for the wrong reason: ${JSON.stringify(result.response.body)}`);
 }
 
 /**
@@ -34,10 +70,9 @@ export const sessionConfigureCases: readonly TrialCase[] = [
       await awaitIdle(session);
 
       const configureFramesBeforeValidation = session.records().filter(record => isConfigureNativeFrame(record)).length;
-      for (const invalid of [{}, { model: "" }, { effort: "\0" }] satisfies readonly SessionConfiguration[]) {
+      for (const invalid of INVALID_CONFIGURATIONS) {
         const result = await configure(invalid);
-        assert.equal(result.response.body.kind, "rejected", `invalid configure was accepted: ${JSON.stringify(invalid)}`);
-        assert.equal(result.response.body.code, "unsupported", `invalid configure was refused for the wrong reason: ${JSON.stringify(result.response.body)}`);
+        assertConfigureRejected(session, result, invalid);
       }
       assert.equal(session.records().filter(record => isConfigureNativeFrame(record)).length, configureFramesBeforeValidation, "validation sent a native configure frame");
 
@@ -52,13 +87,10 @@ export const sessionConfigureCases: readonly TrialCase[] = [
       assert.equal(session.model().value, model, "configure echoed a model that the runtime did not confirm");
       if (effort !== null) { assert.equal(session.effort().value, effort, "configure echoed an effort that the runtime did not confirm"); }
 
-      const configureRequest = session.records().find(record => record.kind === "request" && record.id === changed.request.id);
-      if (configureRequest === undefined || configureRequest.kind !== "request" || configureRequest.body.kind !== "configure") {
-        throw new Error("configure request was not recorded");
-      }
-      assert.deepEqual(configureRequest.body.configuration, configuration, "the recorded configuration changed in transit");
-      const configureResponse = session.records().find(record => record.kind === "response" && record.requestId === configureRequest.id);
-      assert.ok(configureResponse !== undefined && configureRequest.seq < configureResponse.seq, "configure response was not ordered after its request");
+      const configureRequest = configureRequestRecord(session, changed.request.id);
+      assert.deepEqual(configureRequest.body.kind === "configure" ? configureRequest.body.configuration : undefined, configuration, "the recorded configuration changed in transit");
+      const configureResponse = configureResponseRecord(session, configureRequest);
+      assert.ok(configureRequest.seq < configureResponse.seq, "configure response was not ordered after its request");
 
       const clear = await configure({ effort: null });
       if (clear.kind === "accepted") {
@@ -70,6 +102,8 @@ export const sessionConfigureCases: readonly TrialCase[] = [
 
       const active = await accepted(session, "please answer slow-ly");
       assert.equal(session.status().value.kind, "running", "the busy configure check did not start an active turn");
+      const activeInvalid = await configure({ model: "   " });
+      assertConfigureRejected(session, activeInvalid, { model: "   " });
       const activeBusy = await configure({ model });
       assert.equal(activeBusy.response.body.kind, "rejected", "configure changed settings during an active turn");
       assert.equal(activeBusy.response.body.code, "busy", "active-turn configure was refused for the wrong reason");
@@ -82,6 +116,12 @@ export const sessionConfigureCases: readonly TrialCase[] = [
       await awaitIdle(session);
       assert.ok(active.request.seq < queued.request.seq, "the queued input was not recorded after the active turn");
       await session.dispose();
+      const afterDispose = await configure({ model });
+      assert.equal(afterDispose.response.body.kind, "rejected", "configure after dispose was accepted");
+      assert.ok(
+        ["disposed", "runtime_exited", "session_released"].includes(afterDispose.response.body.code),
+        `configure after dispose was refused for an unrelated reason: ${JSON.stringify(afterDispose.response.body)}`,
+      );
     },
   },
 ];
@@ -92,10 +132,12 @@ async function configureWithObserver(
   session: Session, configure: NonNullable<Session["configure"]>, configuration: SessionConfiguration,
 ): Promise<ControlOutcome> {
   const attempts: Promise<ControlOutcome>[] = [];
+  const overtakes: Promise<ControlOutcome>[] = [];
   const unsubscribe = session.rawEvents(record => {
     if (record.kind === "request" && record.body.kind === "configure") {
       unsubscribe();
       attempts.push(configure(configuration));
+      overtakes.push(session.prompt("overtake configure"));
     }
   });
   try {
@@ -104,9 +146,13 @@ async function configureWithObserver(
     delete selection.model;
     const changed = await pending;
     assert.equal(attempts.length, 1, "configure did not publish its request to the observer");
+    assert.equal(overtakes.length, 1, "the configure observer did not see the prompt admission boundary");
     const competing = await attempts[0];
     assert.ok(competing !== undefined && competing.kind === "rejected" && competing.code === "busy", "a second configure overtook the first");
     assert.ok(changed.request.seq < competing.request.seq && competing.request.seq < changed.response.seq, "the observer missed the in-flight configure");
+    const overtaken = await overtakes[0];
+    assert.ok(overtaken !== undefined && overtaken.kind === "rejected" && overtaken.code === "busy", "a prompt overtook an in-flight configure");
+    assert.ok(changed.request.seq < overtaken.request.seq && overtaken.request.seq < changed.response.seq, "the observer's prompt was not ordered inside the configure");
     return changed;
   } finally {
     unsubscribe();

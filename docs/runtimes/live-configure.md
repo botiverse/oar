@@ -25,9 +25,12 @@ see [configure](../spec/configure.md),
 
 The cross-runtime sea-trial case
 [`session.configure-contract`](../../sea-trial/cases/session-configure.ts)
-is capability-gated on `Session.configure` and checks shared validation,
-read-back, busy-boundary, queue-order and effort-clearing behavior. Adapter
-tests remain responsible for each native protocol's wire shape.
+is capability-gated on `Session.configure` and checks shared validation
+(including whitespace, NUL and validation-before-busy), recorded
+request/response and snapshot boundaries, observer reservation against a
+prompt or overlapping configure, read-back, busy-boundary, queue-order,
+effort-clearing and post-dispose reachability behavior. Adapter tests remain
+responsible for each native protocol's wire shape.
 
 **The question.** Which native surface changes the model and/or reasoning
 effort of a *running* session between turns without restarting the runtime
