@@ -45,3 +45,76 @@ test("Pi SDK reports active tools at open without a model and when extensions ch
     expect(changed?.seq ?? 0).toBeLessThan(settled?.seq ?? 0);
   } finally { native.release(); await session.dispose(); }
 });
+
+function configureSdkFixture() {
+  const native = piPreflightFixture();
+  native.setActiveTools(["read", "bash"]);
+  const models = new Map([
+    ["next", { provider: "openai", id: "next", reasoning: false }],
+    ["fail", { provider: "openai", id: "fail", reasoning: false }],
+  ]);
+  let currentModel: { readonly provider: string; readonly id: string; readonly reasoning: boolean } | undefined = undefined;
+  const sdk = {
+    ...native.sdk,
+    get model() { return currentModel; },
+    steer: async () => {
+      native.setActiveTools(["read", "edit"]);
+      return "handled" as const;
+    },
+    modelRuntime: { getModel: (_provider: string, id: string) => models.get(id) },
+    getAvailableThinkingLevels: () => ["off"],
+    setModel: async (target: { readonly provider: string; readonly id: string; readonly reasoning: boolean }) => {
+      if (target.id === "fail") {
+        native.setActiveTools(["read"]);
+        throw new Error("model switch refused after hook");
+      }
+      currentModel = target;
+      native.setActiveTools(["read", "grep"]);
+    },
+    setThinkingLevel: () => {},
+  };
+  return { native, sdk };
+}
+
+test("Pi SDK emits tool changes from handled prompt/steer commands and compaction_end", async () => {
+  const { native, sdk } = configureSdkFixture();
+  mocks.sdk.mockResolvedValue(sdk);
+  const session = await piSession({ kind: "available", via: "bundled" }, { cwd: process.cwd() });
+  try {
+    const handledPrompt = native.hold("/readonly");
+    const promptPromise = session.prompt("/readonly");
+    native.setActiveTools(["read"]);
+    handledPrompt.resolve("handled");
+    const promptOutcome = await promptPromise;
+    expect(promptOutcome.kind).toBe("accepted");
+    expect(session.tools().value).toEqual(["read"]);
+
+    await session.prompt("start turn");
+    const steerOutcome = await session.steer?.("/steer-tools");
+    expect(steerOutcome?.kind).toBe("accepted");
+    expect(session.tools().value).toEqual(["read", "edit"]);
+
+    native.setActiveTools(["read", "bash", "edit"]);
+    native.emit({ type: "compaction_end", reason: "threshold", result: { summary: "ok" }, aborted: false });
+    expect(session.tools().value).toEqual(["read", "bash", "edit"]);
+    native.end();
+    await settle();
+  } finally { native.release(); await session.dispose(); }
+});
+
+test("Pi SDK emits tool changes from configure hooks before the configure response (accepted or failed)", async () => {
+  const { native, sdk } = configureSdkFixture();
+  mocks.sdk.mockResolvedValue(sdk);
+  const session = await piSession({ kind: "available", via: "bundled" }, { cwd: process.cwd() });
+  try {
+    const okConfigure = await session.configure?.({ model: "openai/next" });
+    expect(okConfigure?.kind).toBe("accepted");
+    expect(session.tools().value).toEqual(["read", "grep"]);
+    expect(toolsFrames(session).at(-1)?.seq ?? 0).toBeLessThan(okConfigure?.response.seq ?? 0);
+
+    const failedConfigure = await session.configure?.({ model: "openai/fail" });
+    expect(failedConfigure?.kind).toBe("rejected");
+    expect(session.tools().value).toEqual(["read"]);
+    expect(toolsFrames(session).at(-1)?.seq ?? 0).toBeLessThan(failedConfigure?.response.seq ?? 0);
+  } finally { native.release(); await session.dispose(); }
+});

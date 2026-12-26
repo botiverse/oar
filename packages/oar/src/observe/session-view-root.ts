@@ -51,6 +51,7 @@ export function prepareViewRoot(draft: Draft, id: string, evidence: "open" | "pr
     draft.effort = null;
     draft.context = null;
     draft.serviceTier = null;
+    draft.tools = null;
     draft.exited = null;
     sealTurn(draft);
   }
