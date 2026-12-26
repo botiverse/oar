@@ -223,10 +223,10 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
         draft.effort = event.effort;
       }
       break;
-    case "mcp_server_startup":
-    case "goal_changed":
-      // Goal snapshots are state observations, not transcript content.
+    case "tools":
+      if (event.sessionId === scope && event.agentPath.length === 0) { draft.tools = [...event.tools]; }
       break;
+    case "mcp_server_startup": case "goal_changed": break; // Not transcript content.
     case "task_started":
     case "task_updated":
     case "task_ended":

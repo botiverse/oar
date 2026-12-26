@@ -662,7 +662,7 @@ Further rules:
   runtime reported on its own.
 - **`turn_ended` is the last event of its turn.** Every event belonging to a
   closing turn, including its closing `usage` (tokens and context) and any
-  `service_tier`, `model`, `effort` or `input_dropped` reported on that frame,
+  `service_tier`, `model`, `tools`, `effort` or `input_dropped` reported on that frame,
   precedes `turn_ended`, also within one frame. Within one frame, nothing
   follows `turn_ended` unless a `turn_active` event opens a subsequent turn
   first (for example Pi Durable's view handover or Grok's deferred native turn).
@@ -689,7 +689,7 @@ Further rules:
   optional `spanId` holds only runtime-native ids (red line in
   [runtime-matrix.md](runtime-matrix.md)); records without a native turn
   id, such as pi's session-scoped frames, have none.
-- **Query is a projection over the stream.** `model()`, `effort()`, `serviceTier()`,
+- **Query is a projection over the stream.** `model()`, `effort()`, `serviceTier()`, `tools()`,
   `usage()`, `contextUsage()` and `status()` (along with `graph()` and `placement`)
   fold incrementally over the emitted record stream, preserving their folded state
   across [`retainedRecords`](#bounding-retained-records) front eviction, and the
@@ -841,7 +841,7 @@ interface FrameBody {
 //   tool_call_input_delta {callId, delta} |
 //   tool_call_progress {callId, output?, outputDelta?} |
 //   tool_call_ended {callId, content?: ToolOutputPart[], result?: "ok" | "failed", exitCode?: number | null, fileChanges?: FileChange[]} |
-//   turn_ended {outcome, inputId?, inputIds?, forkAnchor?} | usage {usage: {context?, tokens?: {input, output, reasoning?, cacheRead?, cacheWrite?}, total?: <same>, cacheWriteByTtl?: {"5m"?: number, "1h"?: number}}} | model {model} |
+//   turn_ended {outcome, inputId?, inputIds?, forkAnchor?} | usage {usage: {context?, tokens?: {input, output, reasoning?, cacheRead?, cacheWrite?}, total?: <same>, cacheWriteByTtl?: {"5m"?: number, "1h"?: number}}} | model {model} | tools {tools: readonly string[]} |
 //   goal_changed {goal: GoalSnapshot | null} |
 //   effort {effort: string | null} | service_tier {serviceTier} | app_request_cancelled {requestId} |
 //   compaction_started {compactionId?, trigger?} |
@@ -1026,7 +1026,7 @@ delta, so a host rebuilding that view persists live records from seq 0
   frames remaining inside the window stay whole whenever their own payloads fit
   `retainedBytes`.
 - **Projections and controls survive eviction**: `SessionKernel` folds
-  `placement`, `status()`, `model()`, `effort()`, `serviceTier()`, `usage()`
+  `placement`, `status()`, `model()`, `effort()`, `serviceTier()`, `tools()`, `usage()`
   (including child session totals that arrived before `session_linked`),
   `contextUsage()`, `graph()`, and unsettled or withdrawn `carries` ownership
   incrementally on every record before retention runs. Their answers and `seq`
@@ -1446,6 +1446,21 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   the latest root report, with null before any. Child reports do not change
   the root's selection. The voyage header's optional `serviceTier` is the
   requested choice, kept separate from these reported facts.
+- `tools`: the effective tool names the runtime reports for the agent that
+  produced the frame, in its own spelling and order, never derived from
+  `SessionOptions.disallowedTools` or any other requested option. The shared
+  stream-json init fold reads `system/init.tools` for Claude, Qwen and Qoder
+  (built-in and `mcp__<server>__<tool>` names) and emits a `tools` event when
+  every entry is a non-empty string; a missing or malformed list emits none
+  and leaves the previous report. DSH emits the names from a well-formed
+  `request/header.header.tools[].name` list when it changes, and Pi SDK emits
+  its active tools at open and when an extension changes them. `Session.tools()`
+  and `SessionView.tools` fold only the root session's root agent
+  (`agentPath: []`), with null before any report and null where a runtime
+  reports none; an empty array means the runtime reported no tools, so null is
+  unknown, not an empty tool set. Child-agent and derived-child-session reports
+  do not change the root's list. The folded lists and `toolsOf` are copies;
+  mutating a returned or source list does not change folded state.
 - `app_request` / `app_answered`: any adapter that records `toApp` requests
   (claude and qwen `control_request`, codex server requests, muse
   `approval/request` and `userInput/request` / `userInput/requested`, Kimi KAP

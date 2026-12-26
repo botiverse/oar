@@ -21,7 +21,7 @@ function fakeServices(model: { provider: string; id: string } | undefined) {
   const selected = { provider: "fixture", id: "requested" };
   const lookup = vi.fn(() => selected);
   sdk.createAgentSessionServices.mockResolvedValue({ modelRuntime: { getModel: lookup } });
-  const session = { model, dispose: vi.fn(), bindExtensions: vi.fn(), extensionRunner: { emit: vi.fn() }, subscribe: vi.fn(() => () => {}) };
+  const session = { model, dispose: vi.fn(), bindExtensions: vi.fn(), extensionRunner: { emit: vi.fn() }, subscribe: vi.fn(() => () => {}), getActiveToolNames: () => [] };
   sdk.createAgentSessionFromServices.mockResolvedValue({ session });
   return { selected, lookup, session };
 }

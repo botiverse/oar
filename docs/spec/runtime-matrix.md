@@ -631,6 +631,27 @@ count through `model-call-completed`, with no window or percentage; cache
 parts are already included. Completed compaction makes that count unknown
 until a later call ([source and limits](../runtimes/cursor.md#observation-children-and-history)).
 
+## Effective tools
+
+`Session.tools()` folds the latest root-agent list of tool names the runtime
+itself reports offering the model, never the requested `disallowedTools` or
+other options. Null means the runtime has not reported a list (unknown, never
+an empty tool set); `[]` means it reported none. Only the root session's root
+agent (`agentPath: []`) is folded; child agents' and derived child sessions'
+reports do not change the root list.
+
+| Runtime | Native source | Notes |
+|---|---|---|
+| claude | `system/init.tools` | Built-in and `mcp__<server>__<tool>` names; shared stream-json init fold rejects non-string or empty names ([details](../runtimes/claude.md#tools-permissions-and-extensions)). |
+| qwen | `system/init.tools` | Same shared stream-json init fold as Claude. |
+| qoder | `system/init.tools` | Same shared stream-json init fold as Claude; Qoder's recordings report its built-in tools. |
+| dsh | `request/header.header.tools[].name` | Emitted as a `tools` event when a well-formed list differs from the previous header's ([details](../runtimes/dsh.md#session-name-and-tool-denial)). |
+| pi (SDK) | `AgentSession.getActiveToolNames()` | Reported at open on `pi/session_opened` (even when no model is open) and on `pi/tools` after `agent_start`, `tool_execution_end` or `agent_settled` when an extension changes the active set ([details](../runtimes/pi.md#tools-permissions-extensions-and-environment)). |
+| pi (RPC) | none | Pi RPC exposes no active-tool list; stays null ([details](../runtimes/pi.md#tools-permissions-extensions-and-environment)). |
+
+Other runtimes have no verified per-session effective-tool report yet, so
+their `tools()` stays null.
+
 ## Native active turns
 
 `turn_started` is the projection of an OAR prompt request. `turn_active` is

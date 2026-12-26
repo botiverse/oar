@@ -168,6 +168,8 @@ export interface SessionView {
   readonly effort: string | null;
   /** Latest native service-tier report, null before any. */
   readonly serviceTier: string | null;
+  /** Latest runtime-reported effective tool names for this session's root agent (`agentPath: []`), null before any report or where the runtime reports none, `[]` when it reported no tools. */
+  readonly tools: readonly string[] | null;
   readonly context: ContextUsage | null;
   readonly usage: SessionUsage;
   /** `toApp` requests someone is waited on for: unanswered, not withdrawn by the runtime (`app_request_cancelled`), and emptied when the process exits or OAR releases the session. */
@@ -194,7 +196,7 @@ export function initialSessionView(rootSessionId?: string): SessionView {
     pendingInputs: [],
     openTurn: -1,
     status: initialStatus,
-    model: null, effort: null, serviceTier: null,
+    model: null, effort: null, serviceTier: null, tools: null,
     context: null,
     usage: { total: null },
     pendingRequests: [],

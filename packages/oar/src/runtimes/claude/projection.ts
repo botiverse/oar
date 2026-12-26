@@ -211,7 +211,7 @@ export const claudeProjectionProfile: StreamJsonProjectionProfile<ClaudeProjecti
     return { state: { ...(accumulated?.state ?? state), modelUsage: running.usage, context: reading, assistantFailures: remaining, ...(root ? { lastAssistantUuid: null } : {}) },
       outcome, before, ...(anchor === null ? {} : { forkAnchor: anchor }) };
   },
-  init: claudeServiceTierEvents,
+  init: (message) => claudeServiceTierEvents(message),
   compacted: (state, root) => root ? { ...state, context: claudeContextCompacted(state.context) } : state,
   system: (state, message, agentPath) => {
     const task = claudeTaskViews(message, state.taskDescriptions, agentPath, state.agentSpawnPaths, state.taskChildAgentPaths);

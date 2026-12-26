@@ -327,7 +327,7 @@ sections describe the default SDK path unless the RPC differences above apply.
 | Session file header ID | `Session.id`; resume resolves it to a file in the cwd's session directory. Pi restores model context from the file without replaying prior events. See the [record-stream spec](../spec/record-stream.md#placement-and-release). |
 | Agent run | One OAR turn: from the `prompt` request (accepted once pi emits `agent_start`) to pi's `agent_settled`, whose `turn_ended` event carries the outcome. Several native `turn_start`/`turn_end` pairs, threshold compaction and auto-retries sit inside it. |
 | History tree and replacement APIs | OAR maps resume and refuses `SessionOptions.fork` in both SDK and RPC modes. Branch navigation, import and history access remain unavailable. |
-| ModelRuntime and ResourceLoader | Native services determine models/resources; OAR exposes selected startup options and catalog results. The `pi/session_opened` frame reports the effective model and thinking level as `model` and `effort` events. Outside sessions, `createPiProviderAuth` wraps `ModelRuntime.login`/`logout`/auth status and lists SDK login choices (`loginProviders`). Google AI Ultra uses the official CLI through `createPiCliProviderAuth`, and the internal model catalog wraps `ModelRegistry`; hosts discover models through `piRuntime.listModels`. |
+| ModelRuntime and ResourceLoader | Native services determine models/resources; OAR exposes selected startup options and catalog results. The `pi/session_opened` frame reports the effective model, thinking level and SDK active tools as `model`, `effort` and `tools` events. Outside sessions, `createPiProviderAuth` wraps `ModelRuntime.login`/`logout`/auth status and lists SDK login choices (`loginProviders`). Google AI Ultra uses the official CLI through `createPiCliProviderAuth`, and the internal model catalog wraps `ModelRegistry`; hosts discover models through `piRuntime.listModels`. |
 | SDK event stream | Every `AgentSessionEvent` is exactly one Frame record, verbatim as `native`, with the events OAR reads from it ([table](#observation-history-and-children)). No `spanId` (pi has no native turn id); `agentPath` is always root; capabilities declare `attribution: "none"`. |
 | Control | `prompt`/`steer`/`queue`/`withdraw`/`abort`/`dispose` are request records answered accepted/rejected ([details](#prompt-steering-queueing-and-abort)). |
 | Provider HTTP | The adapter sets undici's global dispatcher to an `EnvHttpProxyAgent`: the proxy half of what every pi entry point installs, without pi's global fetch replacement ([details](#http-plane-and-proxies)). |
@@ -1036,6 +1036,16 @@ out of live records, replay, error outcomes, JSON and diagnostic inspection;
 ordinary path text remains visible.
 
 ### Tools, permissions, extensions, and environment
+
+**Effective tool readback ([#253](https://github.com/botiverse/oar/issues/253)).**
+The Pi SDK session reports its active tools (`AgentSession.getActiveToolNames()`)
+on the `pi/session_opened` frame as a `tools` event, even when no model is open;
+extensions that change the active set with `pi.setActiveTools(...)` are
+reported on a `pi/tools` frame when the list changes at `agent_start`,
+`tool_execution_end` or `agent_settled`. `Session.tools()`, `toolsOf` and
+`SessionView.tools` fold the latest root-session report, null before any and
+`[]` when Pi reported no tools. Pi RPC exposes no active-tool list, so its
+`Session.tools()` stays null.
 
 **Partial:** `createAgentSessionServices` loads native resources and extension
 provider registrations. OAR offers no general tool registration/allowlist or

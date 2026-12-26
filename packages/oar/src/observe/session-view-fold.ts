@@ -24,6 +24,7 @@ export interface Draft {
   model: string | null;
   effort: string | null;
   serviceTier: string | null;
+  tools: readonly string[] | null;
   context: ContextUsage | null;
   exited: { readonly code: number | null } | null;
   readonly previous: SessionView;
@@ -61,6 +62,7 @@ export function draftOf(state: SessionView, replay?: ViewReplay): Draft {
     model: state.model,
     effort: state.effort,
     serviceTier: state.serviceTier,
+    tools: state.tools === null ? null : [...state.tools],
     context: state.context,
     exited: state.exited,
     previous: state,
@@ -93,6 +95,7 @@ export function assemble(
     model: draft.model,
     effort: draft.effort,
     serviceTier: draft.serviceTier,
+    tools: draft.tools === null ? null : [...draft.tools],
     context: draft.context,
     usage,
     pendingRequests: (status.kind === "idle" && status.released === true) ? [] : draft.pendingRequests,

@@ -20,6 +20,7 @@ export default function piPreflightFixture() {
   let idle = Promise.withResolvers<void>();
   const statsEntered = Promise.withResolvers<void>();
   let stats: PromiseWithResolvers<RpcResponse> | undefined = undefined;
+  let activeTools: string[] = [];
   const begin = (): void => { sdk.isStreaming = true; emit({ type: "agent_start" }); };
   const settled = (aborted = false): void => {
     settling = true;
@@ -48,6 +49,7 @@ export default function piPreflightFixture() {
   const sdk = {
     sessionId: "preflight", thinkingLevel: "off", model: undefined, isStreaming: false,
     extensionRunner: { emit: async (): Promise<void> => {} }, getContextUsage: () => undefined,
+    getActiveToolNames: () => [...activeTools],
     subscribe(listener: typeof emit) { emit = listener; return () => {}; },
     async prompt(input: string, options?: PromptOptions) {
       if (settling) { deferrals += 1; deferred.push(async () => sdk.prompt(input, options)); return; }
@@ -92,6 +94,7 @@ export default function piPreflightFixture() {
     };
   };
   return { sdk, rpc, prompts, commandTypes, runs, child, begin, end, settled, emit: (event: Record<string, unknown>) => { emit(event); },
+    setActiveTools: (names: readonly string[]) => { activeTools = [...names]; },
     aborts: () => aborts, deferrals: () => deferrals,
     hold(input: string) { const gate = Promise.withResolvers<Dispatch>(); gates.set(input, gate); return gate; },
     holdStats() { stats = Promise.withResolvers<RpcResponse>(); return { reply: stats, entered: statsEntered.promise }; },
