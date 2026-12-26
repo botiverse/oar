@@ -115,7 +115,8 @@ its foreign content is not attributed to the current conversation.
 OAR opens sessions with `--permission-mode bypass_permissions` and
 `--permission-prompt-tool stdio` by default. `SessionOptions.approvals: "host"`
 or `"decline"` switches to `--permission-mode default` and keeps the stdio
-channel. `"host"` holds `can_use_tool` for `Session.answerApproval`:
+channel. Both explicit policies deny an unhandled `AskUserQuestion` callback
+immediately. `"host"` holds tool permissions for `Session.answerApproval`:
 `allow_once` or option `allow` sends `{ behavior: "allow", updatedInput }`,
 while `reject` or option `deny` sends `{ behavior: "deny", message }`;
 `cancel` and unknown options are unsupported. `"decline"` answers every

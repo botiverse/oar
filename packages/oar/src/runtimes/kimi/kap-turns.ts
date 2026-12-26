@@ -174,11 +174,14 @@ export function projectInteractionEvent(
   events: RuntimeEventBody[],
 ): { readonly skipFrame?: true; readonly pendingInteraction?: KapPendingInteraction; readonly endedInteractionId?: string; readonly endedInteractionOutcome?: string } {
   const interactionId = asString(rawFrame.interaction_id);
-  if (interactionId === undefined) { return {}; }
+  if (interactionId === undefined || interactionId.trim() === "") { return {}; }
   const status = asString(rawFrame.status);
-  const kind: "approval" | "question" = asString(rawFrame.kind) === "question" ? "question" : "approval";
-  const toolCallId = asString(rawFrame.tool_call_id);
   if (status === "pending" && !state.seenPendingInteractions.has(interactionId)) {
+    // A new interaction kind must never inherit the automatic approval policy.
+    // Leave it as a native frame without consuming a future known request ID.
+    const kind = rawFrame.kind;
+    if (kind !== "approval" && kind !== "question") { return {}; }
+    const toolCallId = asString(rawFrame.tool_call_id);
     state.seenPendingInteractions.add(interactionId);
     return {
       skipFrame: true,

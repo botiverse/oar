@@ -50,10 +50,12 @@ async function confirmModel(control: ReturnType<typeof qoderControl>, requested:
   }
 }
 
-function qoderAppRequestResponse(approvals: SessionOptions["approvals"]): ((type: string, requestId: string, request: JsonRecord) => JsonRecord | null) | undefined {
-  if (approvals === "decline") { return (type, requestId) => type === "can_use_tool" ? qoderPermissionDenial(requestId) : null; }
-  if (approvals === undefined) { return (type, requestId, request) => type === "can_use_tool" ? qoderPermissionResponse(requestId, request) : null; }
-  return undefined;
+function qoderAppRequestResponse(approvals: SessionOptions["approvals"]): (type: string, requestId: string, request: JsonRecord) => JsonRecord | null {
+  // Held approvals never reach this fallback. Deny unhandled questions under either explicit policy.
+  return (type, requestId, request) => {
+    if (type !== "can_use_tool") { return null; }
+    return approvals === undefined ? qoderPermissionResponse(requestId, request) : qoderPermissionDenial(requestId);
+  };
 }
 
 export const qoderSession: StartSession = withSessionCredentials(async (installation, options, credentials) => {
@@ -61,7 +63,6 @@ export const qoderSession: StartSession = withSessionCredentials(async (installa
   const sessionId = options.resume ?? randomUUID();
   const child = await launchQoder(installation.command, sessionId, options, installation.version, undefined, credentials);
   const control = qoderControl(child, (value) => { rememberQoderSecrets(value, credentials.add); }, options.openReadbackTimeoutMs);
-  const appRequestResponse = qoderAppRequestResponse(options.approvals);
   let model: string | null = null;
   try {
     return await streamJsonSession(child, sessionId, credentials, {
@@ -101,7 +102,7 @@ export const qoderSession: StartSession = withSessionCredentials(async (installa
       },
       exited: control.end, disposing: control.end, exitReason: () => qoderTerminationReason(child),
       ...(options.approvals === "host" ? { createApprovals: createStreamJsonApprovals("Qoder") } : {}),
-      ...(appRequestResponse === undefined ? {} : { appRequestResponse }),
+      appRequestResponse: qoderAppRequestResponse(options.approvals),
       close: async (active) => { if (active) { child.kill(); await child.exited; } else { await closeLineProcess(child); } },
     });
   } catch (error) {

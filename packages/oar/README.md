@@ -363,6 +363,11 @@ saved native rules can allow or deny a tool before it requests permission. See
 omitted keeps unattended behavior) holds agent questions (`appRequestKind`
 `"question"`, parsed with `userQuestionOf`) with no deadline for
 `session.answerQuestion(requestId, answer)`, leaving approval policy unchanged.
+Pass the native body to `appRequestKind(type, body)` so Claude questions are
+distinguished from tool approvals. A readable prompt can also appear in a
+recorded or automatically handled request, such as a Kimi KAP question.
+Only offer an answer when the session exposes the corresponding control
+and the request is still pending.
 See [user questions](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#user-questions).
 
 `SessionOptions.endTurnProcessesOnAbort: true` (Codex in an isolated

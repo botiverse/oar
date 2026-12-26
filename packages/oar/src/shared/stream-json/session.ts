@@ -105,7 +105,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
           const nativeResponse = profile.compaction?.responseTo?.(message);
           const correlated = command.agentPath.length === 0 && nativeResponse !== undefined && nativeResponse === compaction?.requestId();
           const closes = command.agentPath.length === 0 && (correlated || command.body.events.some((event) => event.kind === "turn_ended"));
-          const withdrawnOnClose = closes ? approvals?.clear() ?? [] : [];
+          const withdrawnOnClose = closes ? [...(approvals?.clear() ?? []), ...(questions?.clear() ?? [])] : [];
           const bodyEvents = [...command.body.events, ...withdrawnOnClose.map(requestId => ({ kind: "app_request_cancelled" as const, requestId }))]
             .filter((event) => event.kind !== "app_request_cancelled" || !answeredAppRequestIds.has(event.requestId));
           const body = bodyEvents.length === command.body.events.length && withdrawnOnClose.length === 0
@@ -149,6 +149,9 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
         }
         case "toApp":
           appRequestIds.add(command.id);
+          // A late cancellation is suppressed only for the answered occurrence.
+          // Publishing this request can synchronously mark the new one answered.
+          answeredAppRequestIds.delete(command.id);
           streamJsonAppRequest(kernel, child, command.id, command.type, message, profile, questions, approvals, { agentPath: command.agentPath });
           break;
         default:

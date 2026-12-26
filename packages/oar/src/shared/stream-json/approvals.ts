@@ -2,6 +2,7 @@ import type { AnswerApprovalOutcome, AnswerApprovalRejectionCode, ApprovalDecisi
 import { asRecord, type JsonRecord } from "../json.js";
 import type { RecordAt, SessionKernel } from "../session-kernel.js";
 import { captureApproval } from "../approval-answer.js";
+import { isStreamJsonQuestionTool } from "../user-question-prompt.js";
 
 /** A stream-json runtime's host approval state, bound to one session kernel. */
 export interface StreamJsonApprovalHandler {
@@ -48,7 +49,7 @@ export function createStreamJsonApprovals(runtime: string): StreamJsonApprovalFa
     const resolved = new Set<string>();
     return {
       hold(type, requestId, request, at) {
-        if (type !== "can_use_tool") { return false; }
+        if (type !== "can_use_tool" || isStreamJsonQuestionTool(request)) { return false; }
         resolved.delete(requestId);
         pending.set(requestId, { request, ...(at === undefined ? {} : { at }) });
         return true;

@@ -16,6 +16,7 @@ import { launchClaude } from "./launch.js";
 import { claudeProjectionProfile, claudeUsageBaselined, initialClaudeProjection, resumedClaudeProjection, type ClaudeProjectionState } from "./projection.js";
 import { claudeApprovalRefusal } from "./options.js";
 import { createStreamJsonApprovals } from "../../shared/stream-json/approvals.js";
+import { isStreamJsonQuestionTool } from "../../shared/user-question-prompt.js";
 import { semverAtLeast } from "../../shared/semver.js";
 
 /** Decline unattended MCP elicitations as Claude's Agent SDK does when no handler is set; leave other control requests unanswered. */
@@ -82,11 +83,16 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
     contextBreakdown: contextBreakdown.read,
     ...(options.approvals === "host" ? { createApprovals: createStreamJsonApprovals("Claude") } : {}),
     close: async (active) => { if (active) { child.kill(); await child.exited; } else { await closeLineProcess(child); } },
-    // Decline unattended MCP elicitations; keep permission and other control requests recorded-only.
-    // With host questions claude also routes approvals here (a hook's "ask"); no one answers those, so they are denied.
-    appRequestResponse: options.userQuestions === "host" || options.approvals === "decline"
-      ? (type, requestId): JsonRecord | null => type === "can_use_tool" ? claudePermissionDenial(requestId) : claudeAppRequestResponse(type, requestId)
-      : claudeAppRequestResponse,
+    // Only unheld callbacks reach this fallback. With the stdio channel
+    // enabled, an unreadable or unhandled question must settle as a denial.
+    appRequestResponse: (type, requestId, request): JsonRecord | null => {
+      if (type !== "can_use_tool" || (options.userQuestions === undefined && options.approvals === undefined)) {
+        return claudeAppRequestResponse(type, requestId);
+      }
+      return isStreamJsonQuestionTool(request)
+        ? claudeQuestionReply(requestId, request, { kind: "declined", reason: "OAR could not route this question to a host." })
+        : claudePermissionDenial(requestId);
+    },
     ...(options.userQuestions === "host" ? { questionReply: claudeQuestionReply } : {}),
   });
   if (requests !== undefined) {

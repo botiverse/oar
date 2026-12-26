@@ -1,17 +1,19 @@
 import type { AnswerQuestionOutcome, AnswerQuestionRejectionCode, UserQuestionAnswer, UserQuestionControl, UserQuestionItem, UserQuestionPrompt } from "../contracts/user-questions.js";
-import type { SessionKernel } from "./session-kernel.js";
+import type { RecordAt, SessionKernel } from "./session-kernel.js";
 
 /** A reply as the runtime gets it, and as the stream keeps it (secret answers redacted). */
 export interface NativeReply { readonly send: () => void; readonly recorded: unknown }
 
-interface Pending { readonly prompt: UserQuestionPrompt; readonly reply: (answer: UserQuestionAnswer) => NativeReply }
+interface Pending { readonly prompt: UserQuestionPrompt; readonly reply: (answer: UserQuestionAnswer) => NativeReply; readonly at?: RecordAt }
 
 /** Questions a host opted into answering (`SessionOptions.userQuestions`): held without a deadline until answered, withdrawn, or the runtime is gone. */
 export interface UserQuestions {
-  /** Hold a request whose `toApp` record is already in the stream. */
-  readonly hold: (requestId: string, prompt: UserQuestionPrompt, reply: (answer: UserQuestionAnswer) => NativeReply) => void;
+  /** Hold before publishing the request so synchronous observers can answer. */
+  readonly hold: (requestId: string, prompt: UserQuestionPrompt, reply: (answer: UserQuestionAnswer) => NativeReply, at?: RecordAt) => void;
   /** The runtime no longer waits; true when the question was still unanswered. */
   readonly withdraw: (requestId: string) => boolean;
+  /** Retire unanswered questions when the enclosing turn closes. */
+  readonly clear: () => readonly string[];
   readonly answer: (requestId: string, answer: UserQuestionAnswer) => Promise<AnswerQuestionOutcome>;
 }
 
@@ -118,18 +120,24 @@ export function createUserQuestions(kernel: SessionKernel): UserQuestions {
       reply.send();
       pending.delete(requestId);
       resolved.add(requestId);
-      const response = kernel.respond(requestId, { kind: "answered", native: reply.recorded });
+      const response = kernel.respond(requestId, { kind: "answered", native: reply.recorded }, held.at);
       return { kind: "answered", requestId, seq: response.seq, response };
     } catch (error) {
       return refuse("error", error instanceof Error ? error.message : String(error));
     }
   };
   return {
-    hold: (requestId, prompt, reply) => { resolved.delete(requestId); pending.set(requestId, { prompt, reply }); },
+    hold: (requestId, prompt, reply, at) => { resolved.delete(requestId); pending.set(requestId, { prompt, reply, ...(at === undefined ? {} : { at }) }); },
     withdraw: (requestId) => {
       const open = pending.delete(requestId);
       if (open) { resolved.add(requestId); }
       return open;
+    },
+    clear: () => {
+      const ids = [...pending.keys()];
+      pending.clear();
+      for (const id of ids) { resolved.add(id); }
+      return ids;
     },
     answer: async (requestId, answer) => {
       const submitted = userQuestionAnswer(answer);

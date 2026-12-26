@@ -50,6 +50,41 @@ function syncAnswers(f: ReturnType<typeof queued>) {
   return answers;
 }
 
+test.each([
+  { method: "droid.ask_user", result: { cancelled: true, answers: [] } },
+  { method: "droid.pick_options", result: { cancelled: true, selectedIds: [] } },
+])("$method reusing a permission ID invalidates both submitted and late host answers", async ({ method, result }) => {
+  const f = queued("host");
+  f.app.receive({ id: 1, method: "droid.request_permission", params: { options: [{ value: "proceed_once" }] } }, "turn");
+  const answer = f.app.answer("1", { kind: "allow_once" });
+  void f.frameQueue.enqueue(() => { f.app.receive({ id: 1, method }, "turn"); });
+  f.release();
+  await f.frameQueue.drain();
+  expect([await answer, await f.app.answer("1", { kind: "allow_once" })]).toMatchObject([
+    { kind: "rejected", code: "already_resolved" },
+    { kind: "rejected", code: "already_resolved" },
+  ]);
+  expect(f.respond.mock.calls).toEqual([[1, { result }]]);
+  expect(f.kernel.records().filter(r => r.kind === "response" && r.requestId === "1")).toHaveLength(1);
+  expect(f.pending()).toEqual([]);
+});
+
+test.each([undefined, "decline"] as const)("a new reverse RPC cancels the deferred %s permission response with the same ID", async policy => {
+  const f = queued(policy);
+  f.ask(1);
+  void f.frameQueue.enqueue(() => { f.app.receive({ id: 1, method: "droid.ask_user" }, "turn-2"); });
+  // Wait for the next deferred permission so a late duplicate reply cannot escape this assertion.
+  f.ask("next");
+  f.release();
+  await f.frameQueue.drain();
+  await expect.poll(() => f.respond.mock.calls.at(-1)?.[0]).toBe("next");
+  expect(f.respond.mock.calls).toEqual([
+    [1, { result: { cancelled: true, answers: [] } }],
+    ["next", { result: { selectedOption: policy === "decline" ? "cancel" : "proceed_once" } }],
+  ]);
+  expect(f.pending()).toEqual([]);
+});
+
 test("queued retirement suppresses only its own answer when a numeric ID is reused", async () => {
   const f = queued("host");
   const answers = syncAnswers(f);

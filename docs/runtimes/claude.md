@@ -1068,6 +1068,10 @@ against Claude 2.1.346 and the [unit coverage](../../tests/claude/claude-approva
 ### User questions
 
 `SessionOptions.userQuestions: "host"` adds `--permission-prompt-tool stdio`.
+The same channel carries tool approvals. With `approvals: "host"` alone,
+OAR denies an `AskUserQuestion` callback immediately. With both controls
+enabled, only `answerQuestion` can answer a readable question. A malformed
+question receives a native denial and cannot be approved as a tool.
 Without an explicit permission mode it keeps the bypass flag; with
 `--permission-mode` set to `default`, `acceptEdits` or `plan`, OAR omits both
 the bypass flag and `--permission-prompts none` so `AskUserQuestion` reaches

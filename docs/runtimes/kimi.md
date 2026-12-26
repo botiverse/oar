@@ -718,10 +718,16 @@ disable host approvals. `approvals: "host"` keeps a KAP
 `POST /sessions/{id}/interactions/{interaction_id}` with
 `{ kind: "approval", decision }`. KAP does not expose a persistent grant
 through this adapter. `approvals: "decline"` sends `rejected` immediately.
-Questions keep the existing automatic dismissal policy, and ACP terminal
-requests remain host-managed by the terminal implementation. The request and
-answer records retain the native body for observation. The KAP approval
-regression is [kimi-approvals.vendor.test.ts](../../sea-trial/vendor/kimi-approvals.vendor.test.ts).
+KAP records `interaction/question` before dismissing it automatically.
+`appRequestText` and `userQuestionOf` read the nested question list,
+including the native question IDs, labels and selection rules. Kimi still
+refuses `userQuestions: "host"`. A pending interaction with a blank ID or an
+unknown kind stays a native frame. OAR sends no POST and leaves the ID
+available for a later recognized interaction.
+
+See the [captured protocol](../../experiments/kimi-kap-wire/README.md),
+[KAP session tests](../../tests/kimi/kimi-kap-session.test.ts) and
+[ACP approval vendor tests](../../sea-trial/vendor/kimi-approvals.vendor.test.ts).
 Kimi's built-in read-only and in-worktree policies, plus explicit user or
 project `[[permission.rules]]`, are evaluated before this fallback approval
 prompt.

@@ -1,13 +1,13 @@
 import type { ApprovalPrompt, ApprovalOption } from "../contracts/approvals.js";
 import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
-import { claudeQuestion } from "../shared/user-question-prompt.js";
+import { isStreamJsonQuestionTool } from "../shared/user-question-prompt.js";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
 /** Claude's `can_use_tool` callback has a behavior allow/deny wire shape rather than a choice array. */
 function claudeApproval(record: JsonRecord): ApprovalPrompt | null {
   const request = asRecord(record.request);
-  if (request === null || claudeQuestion("can_use_tool", record) !== null) { return null; }
+  if (request === null || isStreamJsonQuestionTool(request)) { return null; }
   const toolName = text(request.tool_name);
   const toolCallId = text(request.tool_use_id);
   const title = text(request.description) ?? toolName;

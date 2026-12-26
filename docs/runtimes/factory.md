@@ -242,6 +242,9 @@ does not produce a second resolution. In decline mode there is no
 `answerApproval` control. OAR selects a unique `cancel` or sends a JSON-RPC
 invalid-params error when the menu cannot express an unambiguous refusal.
 Neither mode holds `droid.ask_user` or `droid.pick_options`.
+If another reverse RPC reuses a permission's ID, it supersedes that
+permission. Any queued host or automatic decision for the old call is
+discarded before OAR replies to the new request.
 
 The [vendor regression](../../sea-trial/vendor/factory-approvals.vendor.test.ts)
 uses a local custom model and a low-impact `Execute` call that writes a

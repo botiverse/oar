@@ -18,6 +18,12 @@ import {
 import { elidedMark, ended, endRootTools, startToolPart, toolPreview, updateToolInput, updateToolPart } from "./session-view-tools.js";
 import type { PendingRequest, ViewPart } from "./session-view.js";
 
+function upsertPendingRequest(draft: Draft, entry: PendingRequest): void {
+  const index = draft.pendingRequests.findIndex(request => request.requestId === entry.requestId);
+  if (index === -1) { draft.pendingRequests.push(entry); }
+  else { draft.pendingRequests[index] = entry; }
+}
+
 /**
  * The event-level fold of the session view: one `Event` (or one record's
  * record-level facts in `recordFacts`) applied to the draft. Part kinds and
@@ -137,15 +143,13 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
       });
       return;
     case "app_request": {
-      if (!draft.pendingRequests.some((request) => request.requestId === event.requestId)) {
-        draft.pendingRequests.push({
-          requestId: event.requestId,
-          type: event.type,
-          sessionId: event.sessionId,
-          agentPath: event.agentPath,
-          seq: event.seq,
-        });
-      }
+      upsertPendingRequest(draft, {
+        requestId: event.requestId,
+        type: event.type,
+        sessionId: event.sessionId,
+        agentPath: event.agentPath,
+        seq: event.seq,
+      });
       laneFor(draft, event, streamId)?.parts.push({
         kind: "app_request",
         requestId: event.requestId,
@@ -279,12 +283,7 @@ export function recordFacts(draft: Draft, record: RawEvent, streamId: string): v
       seq: record.seq,
       body: record.body.kind === "native" ? record.body.native : record.body,
     };
-    const existing = draft.pendingRequests.findIndex((request) => request.requestId === record.id);
-    if (existing === -1) {
-      draft.pendingRequests.push(entry);
-    } else {
-      draft.pendingRequests[existing] = entry;
-    }
+    upsertPendingRequest(draft, entry);
     // The part was pushed from the flat event, which has no body.
     updateRequestPart(draft, record.id, (part) => ({ ...part, body: entry.body }));
     return;

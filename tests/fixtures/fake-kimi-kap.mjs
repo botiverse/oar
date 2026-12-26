@@ -59,6 +59,19 @@ function emitPromptTurn(ctx, promptId, texts) {
 }
 
 function emitTurnCompletion({ wsHub, turnId, promptId, texts }) {
+  if (texts.includes("INTERACT_QUESTION")) {
+    const pending = { type: "interaction", session_id: "kap-sess-1", agent_id: "main", status: "pending" };
+    // This extension is deliberately not an approval. A client must not POST to it.
+    wsHub.broadcast({ ...pending, interaction_id: "int-extension", kind: "custom", request: { action: "future action" } });
+    wsHub.broadcast({
+      ...pending, interaction_id: "int-question", kind: "question", tool_call_id: "call-ask",
+      request: { questions: [{
+        id: "q_0", header: "Color", question: "Select a test color", multi_select: false, allow_other: true,
+        options: [{ id: "opt_0_0", label: "Red", description: "red" }, { id: "opt_0_1", label: "Blue", description: "blue" }],
+      }] },
+    });
+    return;
+  }
   if (texts.includes("INTERACT")) {
     wsHub.broadcast({
       type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "pending", tool_call_id: "call-1",
