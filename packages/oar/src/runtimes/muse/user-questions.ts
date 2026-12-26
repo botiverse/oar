@@ -31,7 +31,7 @@ function buildMuseAnswers(prompt: UserQuestionPrompt, answer: Extract<UserQuesti
 }
 
 export interface MuseUserInputHandler {
-  onRequested(params: JsonRecord, nativeType?: "userInput/request" | "userInput/requested"): void;
+  onRequested(params: JsonRecord, nativeType?: "userInput/request" | "userInput/requested", onPublished?: () => void): void;
   onSettled(params: JsonRecord): boolean;
 }
 
@@ -45,9 +45,13 @@ export function createMuseUserInputHandler(
   const pending = new Map<string, string>();
   const seen = new Set<string>();
   return {
-    onRequested(params, nativeType = "userInput/requested") {
+    onRequested(params, nativeType, onPublished) {
+      const type = nativeType ?? "userInput/requested";
       const userInputId = typeof params.userInputId === "string" ? params.userInputId : undefined;
-      if (userInputId === undefined || seen.has(userInputId)) { return; }
+      if (userInputId === undefined || seen.has(userInputId)) {
+        if (kernel.unreachable() === null) { onPublished?.(); }
+        return;
+      }
       seen.add(userInputId);
       const prompt = questions === undefined ? null : parseMuseUserQuestionPrompt(params);
       const requestId = globalThis.crypto.randomUUID();
@@ -70,10 +74,13 @@ export function createMuseUserInputHandler(
             recorded: { answers },
           };
         });
-        kernel.request("toApp", { kind: "native", type: nativeType, native: structuredClone(params) }, { id: requestId });
+        kernel.request("toApp", { kind: "native", type, native: structuredClone(params) }, { id: requestId });
+        if (kernel.unreachable() === null) { onPublished?.(); }
         return;
       }
-      kernel.request("toApp", { kind: "native", type: nativeType, native: params }, { id: requestId });
+      kernel.request("toApp", { kind: "native", type, native: params }, { id: requestId });
+      if (kernel.unreachable() !== null) { return; }
+      onPublished?.();
       automaticAppReply(kernel, requestId, () => {
         fireMspRequest(client, "userInput/cancel", { commandId: uuidv7(), sessionId, userInputId });
         return { cancelled: true };

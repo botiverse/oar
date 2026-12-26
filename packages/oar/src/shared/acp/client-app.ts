@@ -120,12 +120,16 @@ export function createRoutedAcpClientApp(routing: {
     hooks.requested(id, method, context.params, receivedAt);
     try {
       context.signal.throwIfAborted();
-      if (active?.() === false) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
+      if (active?.() === false || hooks.canAnswerPermission?.() === false) {
+        throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests");
+      }
       const reply = await handle(context.params, terminal, hooks);
-      hooks.answered(id, reply);
+      if (hooks.canAnswerPermission?.() !== false) { hooks.answered(id, reply); }
       return reply;
     } catch (error) {
-      hooks.answered(id, { error: error instanceof Error ? error.message : String(error) });
+      if (hooks.canAnswerPermission?.() !== false) {
+        hooks.answered(id, { error: error instanceof Error ? error.message : String(error) });
+      }
       throw error;
     }
   };
@@ -148,7 +152,7 @@ export function createRoutedAcpClientApp(routing: {
         // Publication can synchronously dispose the kernel while a shared
         // route is still live, or detach the route while its process lives.
         // Withdraw a held answer and settle the SDK without selecting a grant.
-        if (hooks.canAnswerPermission?.() === false || (available && active?.() === false)) {
+        if (available && (hooks.canAnswerPermission?.() === false || active?.() === false)) {
           cancelled();
           return { outcome: { outcome: "cancelled" } };
         }
@@ -163,7 +167,7 @@ export function createRoutedAcpClientApp(routing: {
         return reply;
       } catch (error) {
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- The abort callback can mutate this state while approvalRequest awaits.
-        if (!wasCancelled) { hooks.answered(id, { error: error instanceof Error ? error.message : String(error) }); }
+        if (!wasCancelled && hooks.canAnswerPermission?.() !== false) { hooks.answered(id, { error: error instanceof Error ? error.message : String(error) }); }
         throw error;
       } finally { context.signal.removeEventListener("abort", cancelled); }
     })

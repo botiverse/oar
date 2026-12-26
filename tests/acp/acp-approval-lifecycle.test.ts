@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { viewOf } from "../../packages/oar/src/observe/session-view.js";
 import { createAcpClientApp, createRoutedAcpClientApp, type RequestPermissionRequest } from "../../packages/oar/src/shared/acp/client-app.js";
 import { acpSession, createAcpSessionState } from "../../packages/oar/src/shared/acp/session.js";
@@ -101,6 +101,54 @@ test.each([
     expect(await approvals.answer("31", { kind: "reject" })).toMatchObject({
       kind: "rejected", code: stop === "detach" ? "already_resolved" : "disposed",
     });
+  }
+});
+
+test("ACP pre-disposed permission request on a detached route rejects with invalidParams and no synthetic cancel frame", async () => {
+  const kernel = createSessionKernel("parent");
+  const { state, request, detach } = permissionSession("default", true);
+  state.recorder.bind(kernel);
+  await kernel.dispose(() => {});
+  detach();
+  await expect(request()).resolves.toMatchObject({
+    id: 31,
+    error: { code: -32_602, message: "Invalid params: ACP native session no longer accepts host requests" },
+  });
+  expect(cancelsFor(kernel.records(), "31")).toEqual([]);
+  expect(kernel.records().some(record => record.kind === "response" && record.body.kind === "answered")).toBe(false);
+});
+
+test("ACP terminal/create does not spawn or answer when an observer disposes the session", async () => {
+  const kernel = createSessionKernel("parent");
+  const state = createAcpSessionState(
+    { args: [], capabilities: { queue: { durable: false }, attribution: "nested" } },
+    { cwd: process.cwd() },
+    process.env,
+  );
+  state.recorder.bind(kernel);
+  const createSpy = vi.spyOn(state.terminalHost, "create");
+  kernel.rawEvents(record => {
+    if (record.kind === "request" && record.direction === "toApp") {
+      void kernel.dispose(async () => { await state.terminalHost.dispose(); });
+    }
+  });
+  const result = Promise.withResolvers<unknown>();
+  const { stream, push, close } = inMemoryStream(result.resolve);
+  const connection = createAcpClientApp(state.terminalHost, state.hooks).connect(stream);
+  try {
+    push({
+      jsonrpc: "2.0", id: 42, method: "terminal/create",
+      params: { sessionId: "parent", command: process.execPath, args: ["-e", "process.exit(0)"] },
+    });
+    await expect(result.promise).resolves.toMatchObject({
+      id: 42,
+      error: { code: -32_602, message: "Invalid params: ACP native session no longer accepts host requests" },
+    });
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(kernel.records().some(record => record.kind === "response" && record.body.kind === "answered")).toBe(false);
+  } finally {
+    close();
+    connection.close();
   }
 });
 

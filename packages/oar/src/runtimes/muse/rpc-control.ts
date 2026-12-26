@@ -106,8 +106,9 @@ export function handleMuseServerRequest(
   params: JsonRecord,
 ): void {
   if (method === "userInput/request") {
-    client.respond(id, { result: {} });
-    userInputHandler.onRequested(params, "userInput/request");
+    userInputHandler.onRequested(params, "userInput/request", () => {
+      client.respond(id, { result: {} });
+    });
     return;
   }
   const origin = asRecord(params.subagentOrigin);
