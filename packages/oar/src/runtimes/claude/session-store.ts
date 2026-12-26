@@ -1,5 +1,5 @@
 import { constants, type Dirent } from "node:fs";
-import { open, readdir, realpath, type FileHandle } from "node:fs/promises";
+import { lstat, open, readdir, realpath, type FileHandle } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -28,6 +28,9 @@ export interface ProjectDirectory {
 export interface SessionFile {
   readonly sessionId: string;
   readonly filePath: string;
+  readonly lastModified: number;
+  readonly fileSize: number;
+  readonly project: ProjectDirectory;
 }
 
 export function isMissing(error: unknown): boolean {
@@ -163,7 +166,18 @@ export async function projectDirectories(
   return selected;
 }
 
+async function windowsRegularFile(filePath: string): Promise<boolean> {
+  if (process.platform !== "win32") { return true; }
+  try {
+    const info = await lstat(filePath);
+    return info.isFile();
+  } catch {
+    return false;
+  }
+}
+
 export async function openRegularFile(filePath: string): Promise<FileHandle | null> {
+  if (!(await windowsRegularFile(filePath))) { return null; }
   const handle = await open(filePath, FILE_FLAGS).catch(() => null);
   if (handle === null) { return null; }
   try {
@@ -217,6 +231,7 @@ export async function* readLines(handle: FileHandle, context: ScanContext): Asyn
 }
 
 export async function readSmallFile(filePath: string, context: ScanContext, maxBytes: number): Promise<string | undefined> {
+  if (!(await windowsRegularFile(filePath))) { return undefined; }
   const handle = await open(filePath, FILE_FLAGS).catch(() => null);
   if (handle === null) { return undefined; }
   try {
@@ -239,15 +254,25 @@ export async function readSmallFile(filePath: string, context: ScanContext, maxB
   }
 }
 
-export async function readProjectFiles(directory: string, context: ScanContext): Promise<SessionFile[]> {
-  const entries = await listDirectoryEntries(directory);
+export async function readProjectFiles(project: ProjectDirectory, context: ScanContext): Promise<SessionFile[]> {
+  const entries = await listDirectoryEntries(project.directory);
   const files: SessionFile[] = [];
   for (const entry of entries) {
     checkDeadline(context);
     if (!entry.isFile() || !entry.name.endsWith(".jsonl")) { continue; }
     const sessionId = entry.name.slice(0, -6);
     if (!SESSION_ID.test(sessionId)) { continue; }
-    files.push({ sessionId, filePath: path.join(directory, entry.name) });
+    const filePath = path.join(project.directory, entry.name);
+    const info = await lstat(filePath).catch(() => null);
+    checkDeadline(context);
+    if (info === null || !info.isFile()) { continue; }
+    files.push({
+      sessionId,
+      filePath,
+      lastModified: Math.trunc(info.mtimeMs),
+      fileSize: Math.trunc(info.size),
+      project,
+    });
   }
   return files;
 }

@@ -16,14 +16,14 @@ export interface TranscriptMetadata {
   commandFallback?: string;
   mediaSummary?: "Image" | "Document";
   voiceSummary?: "Voice call";
-  customTitle?: string;
-  aiTitle?: string;
-  lastPrompt?: string;
-  summary?: string;
-  tag?: string;
-  gitBranch?: string;
+  customTitle?: string | undefined;
+  aiTitle?: string | undefined;
+  lastPrompt?: string | undefined;
+  summary?: string | undefined;
+  tag?: string | undefined;
+  gitBranch?: string | undefined;
   firstCwd?: string;
-  relocatedCwd?: string;
+  relocatedCwd?: string | undefined;
   entrypoint?: string;
   sessionKind?: string;
   nestedSession: boolean;
@@ -38,6 +38,7 @@ function mayContainSessionMetadata(line: string): boolean {
   return line.includes("\"customTitle\"")
     || line.includes("\"aiTitle\"")
     || line.includes("\"lastPrompt\"")
+    || line.includes("\"tag\"")
     || line.includes("\"summary\"")
     || line.includes("\"relocatedCwd\"")
     || line.includes("\"gitBranch\"")
@@ -175,30 +176,34 @@ function processUserType(record: JsonRecord, metadata: TranscriptMetadata): void
   }
 }
 
+function currentMetadataValue(value: string): string | undefined {
+  return value.trim() === "" ? undefined : value;
+}
+
 function processMetadataFields(record: JsonRecord, metadata: TranscriptMetadata, type: string | undefined): void {
-  if (type === "custom-title" && typeof record.customTitle === "string" && record.customTitle.trim() !== "") {
-    metadata.customTitle = record.customTitle;
+  if (type === "custom-title" && typeof record.customTitle === "string") {
+    metadata.customTitle = currentMetadataValue(record.customTitle);
   }
-  if (type === "ai-title" && typeof record.aiTitle === "string" && record.aiTitle.trim() !== "") {
-    metadata.aiTitle = record.aiTitle;
+  if (type === "ai-title" && typeof record.aiTitle === "string") {
+    metadata.aiTitle = currentMetadataValue(record.aiTitle);
   }
-  if (type === "tag" && typeof record.tag === "string" && record.tag.trim() !== "") {
-    metadata.tag = record.tag;
+  if (type === "tag" && typeof record.tag === "string") {
+    metadata.tag = currentMetadataValue(record.tag);
   }
-  if (typeof record.lastPrompt === "string" && record.lastPrompt.trim() !== "") {
-    metadata.lastPrompt = record.lastPrompt;
+  if (typeof record.lastPrompt === "string") {
+    metadata.lastPrompt = currentMetadataValue(record.lastPrompt);
   }
-  if (typeof record.summary === "string" && record.summary.trim() !== "") {
-    metadata.summary = record.summary;
+  if (typeof record.summary === "string") {
+    metadata.summary = currentMetadataValue(record.summary);
   }
-  if (typeof record.gitBranch === "string" && record.gitBranch.trim() !== "") {
-    metadata.gitBranch = record.gitBranch;
+  if (typeof record.gitBranch === "string") {
+    metadata.gitBranch = currentMetadataValue(record.gitBranch);
   }
   if (typeof record.cwd === "string" && record.cwd.trim() !== "" && metadata.firstCwd === undefined) {
     metadata.firstCwd = record.cwd;
   }
-  if (type === "relocated" && typeof record.relocatedCwd === "string" && record.relocatedCwd.trim() !== "") {
-    metadata.relocatedCwd = record.relocatedCwd;
+  if (type === "relocated" && typeof record.relocatedCwd === "string") {
+    metadata.relocatedCwd = currentMetadataValue(record.relocatedCwd);
   }
   if (typeof record.entrypoint === "string" && record.entrypoint.trim() !== "") {
     metadata.entrypoint = record.entrypoint;

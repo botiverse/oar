@@ -232,3 +232,38 @@ test("experimentalClaudeListSessions includes git worktree project directories b
     env: { CLAUDE_CONFIG_DIR: config }, cwd: repository, includeWorktrees: false,
   })).resolves.toMatchObject({ kind: "ok", sessions: [{ sessionId: mainId }] });
 });
+
+test("experimentalClaudeListSessions clears transcript metadata when a later record empties it", async () => {
+  const config = await temporaryDirectory("oar-claude-config-");
+  const projects = path.join(config, "projects");
+  const project = await temporaryDirectory("oar-claude-project-");
+  const id = "14141414-1414-4414-8414-141414141414";
+  await writeSession({
+    projectsRoot: projects,
+    projectPath: project,
+    id,
+    records: [
+      ...sessionRecords(id, {
+        customTitle: "Earlier title",
+        aiTitle: "Earlier AI title",
+        tag: "earlier-tag",
+        lastPrompt: "earlier prompt",
+        summary: "earlier summary",
+        prompt: "actual prompt",
+        cwd: project,
+      }),
+      { type: "custom-title", customTitle: "" },
+      { type: "ai-title", aiTitle: "" },
+      { type: "tag", tag: "" },
+      { type: "last-prompt", lastPrompt: "" },
+      { type: "summary", summary: "" },
+    ],
+  });
+  const outcome = await experimentalClaudeListSessions(installation, { env: { CLAUDE_CONFIG_DIR: config } });
+  expect(outcome.kind).toBe("ok");
+  if (outcome.kind !== "ok") { return; }
+  const [session] = outcome.sessions;
+  expect(session).toMatchObject({ sessionId: id, summary: "actual prompt", firstPrompt: "actual prompt" });
+  expect(session).not.toHaveProperty("customTitle");
+  expect(session).not.toHaveProperty("tag");
+});

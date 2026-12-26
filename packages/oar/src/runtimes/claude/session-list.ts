@@ -5,7 +5,7 @@ import { assertQueryTimeout, withQueryDeadline } from "../../shared/executable/q
 import { redactEnvQuery } from "../../shared/runtime.js";
 import { claudeEnv } from "./environment.js";
 import { readArchiveRecord, readSessionInfo, type ClaudeSessionInfo } from "./session-info.js";
-import { checkDeadline, configDirectory, projectDirectories, readProjectFiles, type ScanContext } from "./session-store.js";
+import { checkDeadline, configDirectory, projectDirectories, readProjectFiles, type ScanContext, type SessionFile } from "./session-store.js";
 
 /** Options for reading one page of Claude's local session store. */
 export interface ClaudeSessionListOptions {
@@ -47,6 +47,13 @@ function compareSessions(left: ClaudeSessionInfo, right: ClaudeSessionInfo): num
   return 0;
 }
 
+function compareCandidates(left: SessionFile, right: SessionFile): number {
+  if (left.lastModified !== right.lastModified) { return right.lastModified - left.lastModified; }
+  if (left.sessionId < right.sessionId) { return -1; }
+  if (left.sessionId > right.sessionId) { return 1; }
+  return 0;
+}
+
 async function pageSessions(
   projectsRoot: string,
   effectiveEnv: NodeJS.ProcessEnv,
@@ -62,24 +69,27 @@ async function pageSessions(
       env: effectiveEnv,
     }, context);
     const includeProgrammatic = options?.includeProgrammatic ?? true;
-    const sessions = new Map<string, ClaudeSessionInfo>();
+    const candidates: SessionFile[] = [];
     for (const project of projects) {
       checkDeadline(context);
-      const files = await readProjectFiles(project.directory, context);
-      for (const file of files) {
-        checkDeadline(context);
-        const archive = await readArchiveRecord(project.directory, file.sessionId, context);
-        const info = await readSessionInfo(file, project, archive, includeProgrammatic, context);
-        if (info === null) { continue; }
-        const existing = sessions.get(info.sessionId);
-        if (existing === undefined || info.lastModified > existing.lastModified) {
-          sessions.set(info.sessionId, info);
-        }
-      }
+      candidates.push(...await readProjectFiles(project, context));
     }
-    const sorted = [...sessions.values()].toSorted(compareSessions);
     const offset = options?.offset ?? 0;
     const limit = options?.limit;
+    const target = limit === undefined ? undefined : offset + limit;
+    const accepted = new Set<string>();
+    const sessions: ClaudeSessionInfo[] = [];
+    for (const candidate of candidates.toSorted(compareCandidates)) {
+      checkDeadline(context);
+      if (accepted.has(candidate.sessionId)) { continue; }
+      const archive = await readArchiveRecord(candidate.project.directory, candidate.sessionId, context);
+      const info = await readSessionInfo(candidate, archive, includeProgrammatic, context);
+      if (info === null) { continue; }
+      accepted.add(info.sessionId);
+      sessions.push(info);
+      if (target !== undefined && sessions.length >= target) { break; }
+    }
+    const sorted = sessions.toSorted(compareSessions);
     return {
       kind: "ok",
       sessions: limit === undefined ? sorted.slice(offset) : sorted.slice(offset, offset + limit),

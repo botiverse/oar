@@ -1,6 +1,6 @@
 import path from "node:path";
 import { asRecord, parseJson } from "../../shared/json.js";
-import { openRegularFile, readSmallFile, type ProjectDirectory, type ScanContext, type SessionFile } from "./session-store.js";
+import { openRegularFile, readSmallFile, type ScanContext, type SessionFile } from "./session-store.js";
 import { scanTranscript, type TranscriptMetadata } from "./session-transcript.js";
 
 const MAX_SIDECAR_BYTES = 64 * 1024;
@@ -73,7 +73,6 @@ function archivedState(
 
 export async function readSessionInfo(
   file: SessionFile,
-  project: ProjectDirectory,
   archive: ArchiveRecord | undefined,
   includeProgrammatic: boolean,
   context: ScanContext,
@@ -81,12 +80,11 @@ export async function readSessionInfo(
   const handle = await openRegularFile(file.filePath);
   if (handle === null) { return null; }
   try {
-    const stats = await handle.stat();
     const metadata = await scanTranscript(handle, context);
     if (metadata === null) { return null; }
     if (!includeProgrammatic && isProgrammatic(metadata)) { return null; }
     const sidecarTitle = metadata.customTitle === undefined
-      ? await readCustomTitleSidecar(project.directory, file.sessionId, context)
+      ? await readCustomTitleSidecar(file.project.directory, file.sessionId, context)
       : undefined;
     const customTitle = nonEmpty(metadata.customTitle) ?? sidecarTitle ?? nonEmpty(metadata.aiTitle);
     const firstPrompt = nonEmpty(metadata.firstPrompt);
@@ -97,17 +95,15 @@ export async function readSessionInfo(
       ?? nonEmpty(metadata.mediaSummary)
       ?? nonEmpty(metadata.voiceSummary);
     if (summary === undefined) { return null; }
-    const cwd = nonEmpty(metadata.relocatedCwd) ?? nonEmpty(metadata.firstCwd) ?? nonEmpty(project.projectPath);
+    const cwd = nonEmpty(metadata.relocatedCwd) ?? nonEmpty(metadata.firstCwd) ?? nonEmpty(file.project.projectPath);
     const gitBranch = nonEmpty(metadata.gitBranch);
     const tag = nonEmpty(metadata.tag);
     const archived = archivedState(archive, metadata);
-    const lastModified = Math.trunc(stats.mtimeMs);
-    const fileSize = Math.trunc(stats.size);
     return {
       sessionId: file.sessionId,
       summary,
-      lastModified,
-      ...(Number.isFinite(fileSize) ? { fileSize } : {}),
+      lastModified: file.lastModified,
+      ...(Number.isFinite(file.fileSize) ? { fileSize: file.fileSize } : {}),
       ...(customTitle === undefined ? {} : { customTitle }),
       ...(firstPrompt === undefined ? {} : { firstPrompt }),
       ...(gitBranch === undefined ? {} : { gitBranch }),
