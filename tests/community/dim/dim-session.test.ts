@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
@@ -84,12 +84,11 @@ test("only Dim's not-found code reads as a missing session", () => {
   assert.equal(dimAcpProfile.isResumeNotFound?.({ code: -32_001, message: "Session cwd does not match expectedCwd" }), false);
 });
 
-test("the brand is the distributed asset, inline", () => {
+test("the brand exposes its name without bundled icons", () => {
   const { brand } = createDimRuntime();
-  assert.ok(brand.icon?.startsWith("data:image/svg+xml,") === true);
-  const svg = decodeURIComponent(brand.icon.slice("data:image/svg+xml,".length));
-  assert.equal(svg, readFileSync(new URL("../../../packages/oar/assets/brands/dim.svg", import.meta.url), "utf8"));
-  assert.doesNotMatch(svg, /currentColor|<script|<foreignObject|\son\w+=|(?:href|src)=/iu);
+  assert.equal(brand.name, "Dim");
+  assert.equal(brand.icon, null);
+  assert.equal(brand.icons, undefined);
 });
 
 test("Dim's credential failures are auth failures that say whether the key was missing or refused", () => {
