@@ -237,10 +237,18 @@ export function codexOpenReadback(
   const ephemeralRefusal = codexEphemeralRefusal(method, options, thread);
   if (ephemeralRefusal !== null) { return { events, refusal: ephemeralRefusal, resumeEffort: null }; }
   const override = codexLaunchArgsOverrideSandbox(options.launchArgs);
-  if (sandboxMode === "read-only" && !override) {
+  if (!override && (sandboxMode === "read-only" || (sandboxMode === "workspace-write" && options.approvals === undefined))) {
     const sandbox = asRecord(reply.sandbox);
-    if (sandbox?.type !== "readOnly" || sandbox.networkAccess !== false || (options.approvals === undefined && reply.approvalPolicy !== "never")) {
-      return { events, refusal: `codex ${method} did not confirm the requested read-only sandbox, disabled network and approval policy`, resumeEffort: null };
+    // Windows can fall back to readOnly. Workspace network access is configurable.
+    const confirmed = sandboxMode === "read-only"
+      ? sandbox?.type === "readOnly" && sandbox.networkAccess === false
+      : sandbox?.type === "workspaceWrite" || sandbox?.type === "readOnly";
+    if (!confirmed || (options.approvals === undefined && reply.approvalPolicy !== "never")) {
+      return {
+        events,
+        refusal: `codex ${method} did not confirm the requested ${sandboxMode} sandbox (reported sandbox.type=${reportedReplyValue(sandbox?.type)}, networkAccess=${reportedReplyValue(sandbox?.networkAccess)}, approvalPolicy=${reportedReplyValue(reply.approvalPolicy)})`,
+        resumeEffort: null,
+      };
     }
   }
   if (options.approvals !== undefined && ("approvalPolicy" in reply || "approvalsReviewer" in reply || "sandbox" in reply)) {

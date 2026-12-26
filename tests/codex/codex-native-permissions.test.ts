@@ -81,7 +81,7 @@ test.each(openModes)("default omits nativePermissions and sends danger-full-acce
 
 test.each(openModes)("omitted nativePermissions still honors OAR_CODEX_SANDBOX while keeping approvalPolicy never (%s)", async (label, opts, method) => {
   process.env.OAR_CODEX_SANDBOX = "workspace-write";
-  const { requests, args } = await openAndDispose(opts);
+  const { requests, args } = await openAndDispose(opts, { approvalPolicy: "never", sandbox: { type: "workspaceWrite", networkAccess: true } });
   expect(args, label).toContain('sandbox_mode="workspace-write"');
   const open = requests.find((request) => request.method === method);
   expect(open?.params.approvalPolicy, label).toBe("never");
@@ -187,10 +187,36 @@ test("unexpected nativePermissions value rejects before spawning app-server", as
 
 const readOnly = { type: "readOnly", networkAccess: false };
 
+test.each(openModes)("workspace-write refuses full access before returning a session (%s)", async (_label, opts, method) => {
+  const { fake } = fakeAppServer({ approvalPolicy: "never", sandbox: { type: "dangerFullAccess" } });
+  await expect(codexSession(installation, { cwd: "/work", ...opts, env: { OAR_CODEX_SANDBOX: "workspace-write" } }))
+    .rejects.toThrow(`codex ${method} did not confirm the requested workspace-write sandbox`);
+  expect(fake.killed()).toBe(true);
+});
+
+test.each([
+  {},
+  { approvalPolicy: "never" },
+  { approvalPolicy: "never", sandbox: { type: "externalSandbox" } },
+  { approvalPolicy: "on-request", sandbox: { type: "workspaceWrite" } },
+  { sandbox: readOnly },
+])("workspace-write requires a known sandbox and unattended approvals %j", async policy => {
+  fakeAppServer(policy);
+  await expect(codexSession(installation, { cwd: "/work", env: { OAR_CODEX_SANDBOX: "workspace-write" } }))
+    .rejects.toThrow("did not confirm the requested workspace-write sandbox");
+});
+
+test("workspace-write accepts a read-only fallback and respects native or host overrides", async () => {
+  const env = { OAR_CODEX_SANDBOX: "workspace-write" };
+  await openAndDispose({ env }, { approvalPolicy: "never", sandbox: readOnly });
+  await openAndDispose({ env, nativePermissions: "inherit" });
+  await openAndDispose({ env, launchArgs: ["--sandbox", "danger-full-access"] });
+});
+
 test.each(openModes)("read-only refuses an unconfirmed sandbox before returning a session (%s)", async (_label, opts, method) => {
   const { fake } = fakeAppServer({ approvalPolicy: "never", sandbox: { type: "workspaceWrite", networkAccess: false } });
   await expect(codexSession(installation, { cwd: "/work", ...opts, env: { OAR_CODEX_SANDBOX: "read-only" } }))
-    .rejects.toThrow(`codex ${method} did not confirm`);
+    .rejects.toThrow(`codex ${method} did not confirm the requested read-only sandbox (reported sandbox.type="workspaceWrite", networkAccess=false, approvalPolicy="never")`);
   expect(fake.killed()).toBe(true);
 });
 
