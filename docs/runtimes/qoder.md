@@ -74,7 +74,10 @@ a runtime dependency on the SDK.
 The new owned process receives `daemon.initialize` with protocol version 2,
 then `daemon.open_session` with the original worker arguments and cwd. OAR
 requires `multi_session_v2` and `daemon_queries_v1`; an incompatible handshake
-refuses opening and closes the process. Session messages and permission replies
+refuses opening and closes the process. Each of these two requests and the
+session `initialize` gets 60 seconds, later opening readbacks 30;
+`SessionOptions.openReadbackTimeoutMs` replaces both limits
+([opening readback budget](../spec/runtime-matrix.md#opening-readback-budget)). Session messages and permission replies
 carry their native `session_id`. Model reads rewrite `get_models` to
 `daemon.get_models`, an account-level request without a `session_id` and with
 the same catalog payload; `listModels()` still opens a temporary daemon session

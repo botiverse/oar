@@ -7,8 +7,8 @@ import { qoderDaemonAuth } from "./protocol.js";
 import { qoderControl, qoderInitializeTimeoutMs, rememberQoderSecrets } from "./control.js";
 
 /** The official SDK's daemon transport, owned by exactly one OAR session. */
-export async function qoderDaemonSession(child: LineProcess, sessionId: string, workerArgs: readonly string[], cwd: string, env: NodeJS.ProcessEnv, credentials?: Pick<CredentialRedactor, "add" | "redact">): Promise<LineProcess> {
-  const controls = qoderControl(child, (value) => { if (credentials !== undefined) { rememberQoderSecrets(value, credentials.add); } }, qoderInitializeTimeoutMs);
+export async function qoderDaemonSession(child: LineProcess, sessionId: string, workerArgs: readonly string[], cwd: string, env: NodeJS.ProcessEnv, credentials?: Pick<CredentialRedactor, "add" | "redact">, openReadbackMs: number = qoderInitializeTimeoutMs): Promise<LineProcess> {
+  const controls = qoderControl(child, (value) => { if (credentials !== undefined) { rememberQoderSecrets(value, credentials.add); } }, openReadbackMs);
   const handlers: ((line: string) => void)[] = [];
   const buffered: string[] = [];
   const failure: { error?: Error } = {};

@@ -60,7 +60,7 @@ export const qoderSession: StartSession = withSessionCredentials(async (installa
   if (installation.via !== "executable") { throw new Error("Qoder requires its executable installation"); }
   const sessionId = options.resume ?? randomUUID();
   const child = await launchQoder(installation.command, sessionId, options, installation.version, undefined, credentials);
-  const control = qoderControl(child, (value) => { rememberQoderSecrets(value, credentials.add); });
+  const control = qoderControl(child, (value) => { rememberQoderSecrets(value, credentials.add); }, options.openReadbackTimeoutMs);
   const appRequestResponse = qoderAppRequestResponse(options.approvals);
   let model: string | null = null;
   try {
@@ -78,7 +78,7 @@ export const qoderSession: StartSession = withSessionCredentials(async (installa
         return control.consume(message);
       },
       open: async (projection) => {
-        await control.request({ subtype: "initialize" }, qoderInitializeTimeoutMs).catch((error: unknown) => { throw qoderStartupError(error, options.effort); });
+        await control.request({ subtype: "initialize" }, options.openReadbackTimeoutMs ?? qoderInitializeTimeoutMs).catch((error: unknown) => { throw qoderStartupError(error, options.effort); });
         // Qoder reads --mcp-config during startup before initialize settles;
         // release any non-FIFO fallback file before the first turn runs.
         child.releaseMcpConfig?.();

@@ -47,7 +47,7 @@ export interface SessionOptions {
   /** Per list page when verifying the saved directory on resume. Positive integer milliseconds within the signed 32-bit timer range. */
   readonly resumeCwdPageTimeoutMs?: number;
   /**
-   * Per native readback while a session opens (Claude: `initialize`, `get_settings`, `get_status`, `get_usage`).
+   * Per native readback while a session opens (docs/spec/runtime-matrix.md#opening-readback-budget).
    * Positive integer milliseconds within the signed 32-bit timer range. Omitted: the adapter's default.
    */
   readonly openReadbackTimeoutMs?: number;

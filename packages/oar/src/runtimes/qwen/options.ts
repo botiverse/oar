@@ -12,7 +12,6 @@ export const qwenRefusedSessionOptions: RefusedSessionOptions = {
   userConfiguration: "qwen has no verified separation of user configuration from its native login",
   serviceTier: "Qwen's stream-json interface does not expose a service-tier setting",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
-  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   outputSchema: "Qwen rejects --json-schema with its long-lived stream-json input protocol",
   name: "Qwen's stream-json interface does not expose a session-name readback",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",

@@ -72,6 +72,8 @@ interface OpenSettings {
   exited(code: number | null): void;
   /** Runs the open-time readbacks and returns the confirmed `get_settings` answer when one ran. */
   confirm(options: SessionOptions, capture?: ClaudeModelRequests): Promise<JsonRecord | null>;
+  /** Every opening readback is over: later SessionStart hooks no longer matter. */
+  opened(): void;
   configure(configuration: SessionConfiguration, report: (body: FrameBody) => void): Promise<ResponseBody>;
   disposing(): void;
   /**
@@ -107,6 +109,7 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
   const privateIds = new Set<string>();
   const lifetime: { exited: boolean; disposing: boolean; code: number | null; failure: JsonRecord | null } = { exited: false, disposing: false, code: null, failure: null };
   let opening = true;
+  let confirming = true;
   const exitError = (method: Method): Error => new Error(`claude exited (code ${String(lifetime.code)}) before answering ${method}`);
   const confirm = async (method: Method, option: Option, options: SessionOptions, capture?: ClaudeModelRequests): Promise<JsonRecord | null> => {
     const requested = option === "mcpServers" ? "mcpServers" : options[option];
@@ -177,7 +180,7 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
   return {
     consume(message) {
       if (opening) { deadline.consume(message); }
-      if (opening && failedInitialization(message)) {
+      if (confirming && failedInitialization(message)) {
         lifetime.failure = message;
         pending?.settle(message);
       }
@@ -202,7 +205,7 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
       const id = `oar-status-${randomUUID()}`;
       pending = { id, method: "get_status", settle: resolve };
       privateIds.add(id);
-      const timer = setTimeout(() => { resolve(new Error(`claude did not answer get_status within ${String(openReadbackMs)} ms`)); }, openReadbackMs);
+      deadline.start("get_status", resolve);
       try {
         if (lifetime.exited) { resolve(exitError("get_status")); } else {
           // A closed stdin (EPIPE) throws here: it is a refusal too, so the process is still stopped.
@@ -218,7 +221,7 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
           throw new Error(redact(refusal), cause === undefined ? undefined : { cause });
         }
       } finally {
-        clearTimeout(timer);
+        deadline.stop();
         pending = null;
       }
     },
@@ -228,13 +231,13 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
       const id = `oar-usage-${randomUUID()}`;
       pending = { id, method: "get_usage", settle: resolve };
       privateIds.add(id);
-      const timer = setTimeout(() => { resolve(new Error(`claude did not answer get_usage within ${String(openReadbackMs)} ms`)); }, openReadbackMs);
+      deadline.start("get_usage", resolve);
       try {
         // skip_behaviors: the answer's local-transcript scan is not needed.
         child.write(`${JSON.stringify({ type: "control_request", request_id: id, request: { subtype: "get_usage", skip_behaviors: true } })}\n`);
         return claudeUsageBaseline(await promise);
       } finally {
-        clearTimeout(timer);
+        deadline.stop();
         pending = null;
       }
     },
@@ -252,10 +255,13 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
         await releaseMcpConfig(child);
         return settingsAnswer;
       } finally {
-        deadline.stop();
-        opening = false;
+        confirming = false;
         lifetime.failure = null;
       }
+    },
+    opened() {
+      deadline.stop();
+      opening = false;
     },
     configure: async (configuration, report) => {
       const result = await claudeLiveConfigure(configuration, control, report);

@@ -485,6 +485,9 @@ whole-query deadline (default 30 seconds, covering launch, `initialize`, and
 `get_available_models`, with each control request capped by the same bound).
 When the deadline expires, OAR aborts the query, kills the owned process tree,
 and closes stdin in cleanup; it never retries.
+A session open gives `initialize` the same 30 seconds;
+`SessionOptions.openReadbackTimeoutMs` replaces that limit
+([opening readback budget](../spec/runtime-matrix.md#opening-readback-budget)).
 
 When no authentication type is selected, native Qwen emits a structured
 zero-turn error result before answering `initialize`, then exits. Model listing

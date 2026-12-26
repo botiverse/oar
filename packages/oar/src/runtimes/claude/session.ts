@@ -58,15 +58,17 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
     },
     ...(requests === undefined ? {} : { lastModelRequest: requests.read }),
     open: async (projection) => {
-      const settingsAnswer = await readback.confirm(options, requests);
-      // Both a plain resume (which Claude can otherwise resolve by --name title
-      // to a different session's UUID) and a fork must run under sessionId.
-      if (options.resume !== undefined) { await readback.confirmSessionId(sessionId, options); }
-      if (options.resume !== undefined) {
-        projection.replace(claudeUsageBaselined(projection.current(), await readback.usageBaseline()));
-      }
-      const effortReport = settingsAnswer === null ? null : redactedClaudeEffortReport(settingsAnswer);
-      if (effortReport !== null) { projection.report(effortReport); }
+      try {
+        const settingsAnswer = await readback.confirm(options, requests);
+        // Both a plain resume (which Claude can otherwise resolve by --name title
+        // to a different session's UUID) and a fork must run under sessionId.
+        if (options.resume !== undefined) { await readback.confirmSessionId(sessionId, options); }
+        if (options.resume !== undefined) {
+          projection.replace(claudeUsageBaselined(projection.current(), await readback.usageBaseline()));
+        }
+        const effortReport = settingsAnswer === null ? null : redactedClaudeEffortReport(settingsAnswer);
+        if (effortReport !== null) { projection.report(effortReport); }
+      } finally { readback.opened(); }
     },
     ...(liveConfigureSupported ? {
       validateConfigure: validateClaudeLiveConfigure,

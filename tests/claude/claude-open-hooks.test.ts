@@ -181,10 +181,34 @@ test("openReadbackTimeoutMs budgets every opening readback and leaves a later co
   await vi.advanceTimersByTimeAsync(1);
   await expect(usage).resolves.toEqual({ kind: "unknown" });
 
+  readback.opened();
   const configured = readback.configure({ model: "sonnet" }, () => undefined);
   await vi.advanceTimersByTimeAsync(2000);
   expect(JSON.stringify(await configured)).toContain("within 2000 ms");
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each(["get_status", "get_usage"] as const)("a SessionStart hook pauses %s like the readbacks before it", async (method) => {
+  const child = fakeLineProcess();
+  const readback = claudeOpenSettings(child, { readbackMs: 2000, hookMs: 5000 });
+  // The first readback of the resume has ended before the hook starts.
+  const initialize = readback.confirm({ cwd: "/work", resume: "saved" });
+  const request = asRecord(JSON.parse(child.written.at(-1) ?? "{}"));
+  readback.consume({ type: "control_response", response: { subtype: "success", request_id: request?.request_id, response: {} } });
+  await initialize;
+  const waiting = method === "get_status" ? outcome(readback.confirmSessionId("saved", { cwd: "/work", resume: "saved" })) : readback.usageBaseline();
+  const hook = { type: "system", hook_event: "SessionStart", hook_id: "late", hook_name: "SessionStart:resume" };
+  readback.consume({ ...hook, subtype: "hook_started" });
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(vi.getTimerCount()).toBe(1);
+  readback.consume({ ...hook, subtype: "hook_response" });
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(child.killed()).toBe(false);
+  expect(vi.getTimerCount()).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(vi.getTimerCount()).toBe(0);
+  if (method === "get_status") { expect(String(await waiting)).toContain("get_status within 2000 ms"); }
+  else { await expect(waiting).resolves.toEqual({ kind: "unknown" }); }
 });
 
 test("a readback past openReadbackTimeoutMs still refuses the open and stops claude", async () => {

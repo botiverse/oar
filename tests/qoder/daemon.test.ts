@@ -64,6 +64,17 @@ test.each([{ capabilities: ["multi_session_v2"] }, { capabilities: ["daemon_quer
   await child.exited;
 });
 
+test("a host's opening budget bounds the daemon handshake", async () => {
+  vi.useFakeTimers();
+  const child = daemon({ silent: true });
+  const failure = expect(qoderDaemonSession(child, "s1", [], "/work", {}, undefined, 90_000)).rejects.toThrow("daemon.initialize within 90000 ms");
+  await vi.advanceTimersByTimeAsync(89_999);
+  expect(child.killed()).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  await failure;
+  expect(child.killed()).toBe(true);
+});
+
 test("silent daemon initialization is bounded and cleans up", async () => {
   vi.useFakeTimers();
   const child = daemon({ silent: true });
