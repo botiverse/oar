@@ -57,6 +57,133 @@ or `stopped` / `cancelled`) correlated with the launched task so OAR can project
 both `task_started` and `task_ended` without guessing settlement from parent
 tool closure or turn boundaries.
 
+## Claude driver-native session store and native control (2026-12-26)
+
+**Considered:** completing #631's driver-native boundary for Claude Code:
+listing stored sessions and reading a stored conversation, plus reaching
+live stream-json control methods OAR does not wrap. Codex and OpenCode
+already expose native readers from their runtime entries
+([#1633](https://github.com/botiverse/oar/pull/1633),
+[#1645](https://github.com/botiverse/oar/pull/1645)); Claude has no persisted
+session list or read subcommand in `claude --help`, and
+`claude agents --json` only reports active/background processes. The
+maintained implementation found for this is the Agent SDK's local reader
+(`listSessions`, `getSessionInfo`, `getSessionMessages`), which reads
+`projects/<project>/<sessionId>.jsonl` under the Claude config home rather
+than asking the CLI. [Evidence](../../experiments/claude-session-store-2026-12-26.md).
+
+**Decided:** the common `Session` contract and live record stream do not
+change. Add experimental, read-only Claude entry points on
+`@botiverse/oar/runtimes/claude`, returning Claude's own data shapes:
+
+- `experimentalClaudeListSessions(installation, options?)` reads one page of
+  Claude session metadata: `sessionId`, `summary`, `lastModified`,
+  `fileSize?`, `customTitle?`, `firstPrompt?`, `gitBranch?`, `cwd?`, `tag?`,
+  `createdAt?`, `archived?`. Options are `cwd?` (the SDK's `dir` project
+  filter; omitted scans all projects), `limit?`, `offset?`,
+  `includeWorktrees?` (default true), `includeProgrammatic?` (default true),
+  `timeoutMs?` (default 15 seconds), and `env?`. Results mirror the SDK:
+  deduplicate by native id, sort by `lastModified` descending then
+  `sessionId`, then apply `offset`/`limit`; no cursor is invented. A returned
+  `sessionId` is directly usable as `SessionOptions.resume`. OAR's own
+  print-mode sessions carry `entrypoint: "sdk-cli"` and are therefore
+  excluded when `includeProgrammatic` is false. Unknown transcript record
+  types are ignored; known metadata keeps Claude's field names.
+- `experimentalClaudeReadSession(installation, options)` reads a session's
+  stored messages with `sessionId`, `cwd?`, `limit?`, `offset?`,
+  `includeSystemMessages?` (default false), `timeoutMs?`, and `env?`. It
+  follows Claude's `parentUuid` chain and returns the SDK-shaped message
+  fields (`type`, `uuid`, `session_id`, `message`, `parent_tool_use_id`,
+  `parent_agent_id`, and observed `timestamp`) in chronological order.
+  Missing or malformed transcripts yield an empty list, as the SDK does;
+  the reader invents no `SessionNotFound` result for a local file read.
+  Returned data remains outside `Session.events()` and never becomes live
+  `Event`s.
+- Reader outcomes distinguish a missing or malformed store from an
+  operational failure. A missing `<config>/projects` directory (`ENOENT` on a
+  fresh config home) or a requested `sessionId` with no transcript returns
+  `{ kind: "ok", sessions: [] }` / `{ kind: "ok", messages: [] }`; malformed
+  individual `.jsonl` files are skipped during listing. An unreadable config
+  root (`EACCES` / `EPERM`), invalid `limit` / `offset`, blank `sessionId`, or
+  expired `timeoutMs` rejects with a redacted `Error`, matching the Codex and
+  OpenCode readers, so a resume picker never mistakes a failed scan for an
+  empty store. Listing and reading open only regular `.jsonl` files
+  non-blockingly (`O_NONBLOCK` with `isFile()`, never a FIFO or special file)
+  and scan JSONL lines incrementally under the deadline instead of buffering
+  whole transcripts or the store in memory.
+- Both readers resolve the store from the effective `claudeEnv(env)` overlay
+  used by a session (`null` removes an inherited variable). A non-empty
+  `CLAUDE_CONFIG_DIR` wins; when it is unset or empty, `.claude` is under
+  `HOME` (POSIX) or `USERPROFILE` (Windows) from that overlay, falling back
+  to `os.homedir()` only when the home variable is absent. They never mutate
+  `process.env`, launch Claude, send a model request, write an index, or
+  mutate the native store. `timeoutMs` bounds the filesystem scan/read, and
+  results and errors pass through the same explicit-env credential redaction
+  as other OAR queries. A non-executable installation returns the usual
+  `unsupported` / `unsupported_installation` outcome.
+- `experimentalClaudeNative(session)` follows the Codex native escape hatch
+  rather than adding a common `Session.native` member: it returns a
+  `ClaudeNativeSession` for an open Claude session, or `null` for another
+  runtime. `request(subtype, request?, options?)` sends one stream-json
+  `control_request` over the session's existing child and returns the
+  `ControlResult`. The request and native response (accepted or rejected,
+  including the native error) enter `Session.records()` in wire order, with
+  credential redaction and disposed/exited refusal; pending native requests
+  are answered when the session exits or is disposed. A native mutation is
+  host-owned: OAR does not interpret, roll back, or claim a turn outcome for
+  it, and a later OAR fold changes only from frames the runtime actually
+  emits.
+  - It validates a non-empty `subtype` and a plain request object, assigns
+    each call a unique `request_id` that is not one of the adapter's private
+    `oar-*` readback ids, and correlates only a `control_response` for that
+    id. A native `control_response` with `subtype: "error"` (for example
+    `error_code: "unsupported_request"`) becomes a rejected `runtime_refused`
+    response carrying the native reply. `options.timeoutMs` (default 30 seconds,
+    matching stream-json task control) ends the wait as a rejected `error`
+    without killing the child; any late `control_response` remains a raw
+    frame. Opening private readbacks and `Session.configure` reserve the
+    child: native calls are rejected `busy` while one is in flight, so a
+    native request cannot race the configure rollback snapshot.
+  - `Session.records()` and `rawEvents` never retain user `settings.json`
+    environment secrets through this channel. The helper refuses the private
+    opening readback subtypes OAR already owns (`initialize`, `get_status`,
+    `get_usage`) without sending them; `get_settings` is allowed only through
+    a Claude native-control scrubber that replaces `effective.env`, every
+    `sources[].settings.env` and nested equivalent environment maps with
+    `"[redacted]"` before the response is recorded. Standard explicit-env
+    credential redaction applies as well, and the returned `ControlResult`
+    carries the same scrubbed payload so record and return cannot disagree.
+    Any other private-readback subtype OAR adds later follows the same rule
+    or stays internal.
+
+The local transcript reader is an explicitly private-store adapter, not a
+new OAR storage format or index. Its first slices cover only the verified
+surface: project mapping (including worktrees where observed), programmatic
+filtering, metadata extraction, duplication/sorting/pagination, and
+parent-chain message reads. Subagent readers (`listSubagents`,
+`getSubagentMessages`) and mutations (`renameSession`, `tagSession`,
+`archiveSession`, `deleteSession`, `forkSession`) stay deferred until a host
+asks and native behavior is verified. Each implementation slice gets real
+Claude CLI regressions against an isolated config home and local scripted
+provider, plus unit tests for malformed stores, env resolution/redaction,
+pagination, and deadlines.
+
+**Refused:** adding `@anthropic-ai/claude-agent-sdk` as an OAR runtime
+dependency or setting `process.env.CLAUDE_CONFIG_DIR` per call to reuse its
+reader (OAR drives `claude -p` directly, the SDK reader uses the process
+environment rather than a per-call `env`, and the package brings platform
+binaries and a second lifecycle); starting or resuming Claude to list or
+read a session; adding history readback or a native member to the common
+`Session` contract; and projecting stored transcripts into live `Event`s,
+since the stored and live shapes are not isomorphic. High-level mutation
+APIs are not added.
+
+**What would reopen it:** Claude exposes a supported session list/read query
+on its CLI or stream-json control channel, or a host needs subagent readers
+or native mutation wrappers after a verified Claude implementation exists.
+A change to the local store that real-CLI regression tests cannot keep
+compatible reopens the reader design, not the common `Session` contract.
+
 ## MiniMax Code host approvals remain refused while ACP replies persist rules (2026-12-25)
 
 **Considered:** supporting `SessionOptions.approvals: "host" | "decline"` on
@@ -1011,7 +1138,9 @@ connection and records the native request and response. Native mutations are
 the host's responsibility because OAR's projection may not know their effects.
 `experimentalOpencodeListSessions` provides the same native discovery boundary
 for OpenCode through ACP `session/list`, retaining ACP session metadata and
-pagination rather than defining a cross-runtime listing schema.
+pagination rather than defining a cross-runtime listing schema. Claude's
+local-store readers and live control escape hatch are recorded under
+[Claude driver-native session store and native control](#claude-driver-native-session-store-and-native-control-2026-12-26).
 
 **What would reopen it:** a host whose sessions are created outside it (by
 the vendor CLI directly) and that must render them, or a runtime landscape

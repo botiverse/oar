@@ -223,8 +223,12 @@ untested)
 [vendor cases](../../sea-trial/vendor/session-fork-cases.vendor.test.ts)).
 
 Session listing, history retrieval, rewind, and reset identity management
-are **not exposed**. Duplicate transcripts and concurrent controllers resuming
-one ID are **unverified**.
+are **not exposed**. The designed driver-native store readers and live
+control escape hatch, and their evidence, are recorded in
+[decisions.md](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)
+and the [local-store probe](../../experiments/claude-session-store-2026-12-26.md).
+Duplicate transcripts and concurrent controllers resuming one ID are
+**unverified**.
 
 ### Opening with SessionStart hooks
 
@@ -2199,7 +2203,7 @@ Where an SDK option has a counterpart:
 | `permissionMode` | `launchArgs: ["--permission-mode", "dontAsk"]` (also default, acceptEdits, plan) for noninteractive local denial, or `SessionOptions.approvals` (`"host"` / `"decline"`, `>= 2.1.274`); must be repeated on resume |
 | `canUseTool` | `SessionOptions.approvals: "host"` (`Session.answerApproval`, or `"decline"`, `>= 2.1.274`) for tool approvals; `SessionOptions.userQuestions: "host"` (`Session.answerQuestion`, `>= 2.1.274`) for `AskUserQuestion` |
 | hooks callbacks | no OAR callback API; native configured hooks remain native |
-| `listSessions`, `getSessionMessages` | not yet ([#340](https://github.com/botiverse/oar/issues/340)) |
+| `listSessions`, `getSessionMessages` | not yet ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
 | `result.usage`, `modelUsage` | `session.usage()`, `contextBreakdown()`; `contextUsage()` from the last call's assistant `usage` |
 | `result.total_cost_usd` | not reported (list-price estimate) |
 | `q.accountInfo()` | `claudeRuntime.authStatus()`, `accountUsage()`, `login()` |
