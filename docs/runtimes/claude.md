@@ -222,11 +222,23 @@ untested)
 [vendor](../../sea-trial/vendor/session-fork.vendor.test.ts),
 [vendor cases](../../sea-trial/vendor/session-fork-cases.vendor.test.ts)).
 
-Session listing, history retrieval, rewind, and reset identity management
-are **not exposed**. The designed driver-native store readers and live
-control escape hatch, and their evidence, are recorded in
+Session listing is exposed as the experimental read-only
+`experimentalClaudeListSessions` on `@botiverse/oar/runtimes/claude`. It reads
+Claude's local transcript store under the effective environment's config home
+and returns Claude's session metadata (`summary`, `customTitle`, `firstPrompt`,
+`gitBranch`, `cwd`, `tag`, timestamps, `fileSize`, `archived`) with project
+and worktree filtering, programmatic-session filtering, deduplication,
+sorting, pagination, a deadline and credential redaction. It never launches
+Claude or mutates the store. History retrieval, rewind, and reset identity
+management are **not exposed**. The designed history reader and live control
+escape hatch, and their evidence, are recorded in
 [decisions.md](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)
 and the [local-store probe](../../experiments/claude-session-store-2026-12-26.md).
+[Unit regressions](../../tests/claude/claude-session-list.test.ts) and a
+[real-CLI regression](../../sea-trial/vendor/claude-session-list.vendor.test.ts)
+pin the listing slice. Superseded `continued-in` transcripts are a deferred,
+unverified edge: the reader does not follow their continuation link yet, so
+both the predecessor and its continuation can appear as separate sessions.
 Duplicate transcripts and concurrent controllers resuming one ID are
 **unverified**.
 
@@ -2203,7 +2215,8 @@ Where an SDK option has a counterpart:
 | `permissionMode` | `launchArgs: ["--permission-mode", "dontAsk"]` (also default, acceptEdits, plan) for noninteractive local denial, or `SessionOptions.approvals` (`"host"` / `"decline"`, `>= 2.1.274`); must be repeated on resume |
 | `canUseTool` | `SessionOptions.approvals: "host"` (`Session.answerApproval`, or `"decline"`, `>= 2.1.274`) for tool approvals; `SessionOptions.userQuestions: "host"` (`Session.answerQuestion`, `>= 2.1.274`) for `AskUserQuestion` |
 | hooks callbacks | no OAR callback API; native configured hooks remain native |
-| `listSessions`, `getSessionMessages` | not yet ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
+| `listSessions` | `experimentalClaudeListSessions` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
+| `getSessionMessages` | not yet ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
 | `result.usage`, `modelUsage` | `session.usage()`, `contextBreakdown()`; `contextUsage()` from the last call's assistant `usage` |
 | `result.total_cost_usd` | not reported (list-price estimate) |
 | `q.accountInfo()` | `claudeRuntime.authStatus()`, `accountUsage()`, `login()` |

@@ -147,12 +147,13 @@ import * as mcp from "@botiverse/oar/mcp";
 import * as observe from "@botiverse/oar/observe";
 import * as testing from "@botiverse/oar/testing";
 import { createPiProviderAuth, createPiRuntime, type PiProviderAuthOptions } from "@botiverse/oar/runtimes/pi";
+import { experimentalClaudeListSessions } from "@botiverse/oar/runtimes/claude";
 import { experimentalOpencodeListSessions } from "@botiverse/oar/runtimes/opencode";
 import { codexRuntime as codexSubpathRuntime, experimentalCodexListRealtimeVoices, experimentalCodexListThreads, experimentalCodexListThreadItems, experimentalCodexListThreadTurns, experimentalCodexNative, experimentalCodexReadThread, experimentalCodexReadVoiceSettings, experimentalCodexRealtime, experimentalCodexWriteVoiceSettings, type CodexRealtimeSession } from "@botiverse/oar/runtimes/codex";
 export const entries = [oar, browser, capabilities, forms, agents, report, brands, suggestedVersions, kernel, mcp, observe, testing];
 export const runtimeAuthorHelpers = [kernel.inputImagesRefusal, kernel.withdrawHeld, browser.withdrawHeld];
 export type RuntimeAuthorQueue = kernel.HeldInput[];
-export const hostEntrances = [oar.defaultRuntimes, oar.orient, oar.openVoyage, oar.createRuntimeRegistry, oar.defineRuntime, oar.promptAndWait, mcp.serveMcpTools, testing.scriptedRuntime, createPiRuntime, codexSubpathRuntime, experimentalCodexRealtime, experimentalCodexReadVoiceSettings, experimentalCodexWriteVoiceSettings, experimentalCodexListRealtimeVoices, experimentalCodexListThreads, experimentalCodexReadThread, experimentalCodexListThreadTurns, experimentalCodexListThreadItems, experimentalCodexNative, experimentalOpencodeListSessions];
+export const hostEntrances = [oar.defaultRuntimes, oar.orient, oar.openVoyage, oar.createRuntimeRegistry, oar.defineRuntime, oar.promptAndWait, mcp.serveMcpTools, testing.scriptedRuntime, createPiRuntime, codexSubpathRuntime, experimentalCodexRealtime, experimentalCodexReadVoiceSettings, experimentalCodexWriteVoiceSettings, experimentalCodexListRealtimeVoices, experimentalCodexListThreads, experimentalCodexReadThread, experimentalCodexListThreadTurns, experimentalCodexListThreadItems, experimentalCodexNative, experimentalClaudeListSessions, experimentalOpencodeListSessions];
 export type HostContracts = [oar.Runtime, oar.RuntimeRegistry, oar.Session, oar.SessionOptions, oar.Event, oar.DeliverResult, oar.TurnOutcome, oar.VoyageRecorder, oar.Orientation, oar.OrientationDepth, oar.OrientOptions, oar.RuntimeOrientation, oar.Probe<unknown>, testing.ScriptedTurn, CodexRealtimeSession];
 export type HostSessionMembers = Pick<oar.Session, "deliver" | "steer" | "resources">;
 
@@ -294,7 +295,6 @@ assert.match(runSingleJson(oar, ["models", "pi"], slim), /"runtimeId":"pi","mode
 npmInstall(slim, ["--omit=optional"], `@cursor/sdk@${peerVersion("@cursor/sdk")}`);
 assert.match(runSingleJson(oar, ["installation", "cursor"], slim), /"runtimeId":"cursor","installation":\{"kind":"available","via":"bundled"\}/u);
 assert.match(runSingleJson(oar, ["models", "cursor"], slim), /"runtimeId":"cursor","models":\{"kind":"(?:ok|unauthenticated)"/u);
-
 rmSync(work, { recursive: true, force: true });
 policy.passed();
 process.stdout.write(`clean install ${policy.mode} ok: slim ${JSON.stringify(slimProbe.kinds)}; default ${JSON.stringify(bare.kinds)}\n`);

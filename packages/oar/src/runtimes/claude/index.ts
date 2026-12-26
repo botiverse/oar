@@ -61,3 +61,10 @@ export const claudeRuntime = defineRedactedRuntime({
   authStatus: claudeAuthStatus,
   session: claudeSession,
 }, { execution: "process" });
+
+export {
+  experimentalClaudeListSessions,
+  type ClaudeSessionInfo,
+  type ClaudeSessionListOptions,
+  type ClaudeSessionListOutcome,
+} from "./session-list.js";
