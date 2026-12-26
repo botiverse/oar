@@ -238,17 +238,17 @@ export function noticePart(draft: Draft, event: Event, streamId: string, notice:
 
 type AppRequestPart = Extract<ViewPart, { kind: "app_request" }>;
 
-/** Rewrite the part that shows `requestId`, latest turn first; nothing when no part shows it. */
+/** IDs can be reused within a turn, even within a section. Update only the newest occurrence. */
 export function updateRequestPart(draft: Draft, requestId: string, change: (part: AppRequestPart) => AppRequestPart): void {
   for (let m = draft.messages.length - 1; m >= 0; m -= 1) {
     const message = draft.messages[m];
     if (message?.kind !== "turn" && message?.kind !== "activity") {
       continue;
     }
-    for (let s = 0; s < message.sections.length; s += 1) {
+    for (let s = message.sections.length - 1; s >= 0; s -= 1) {
       const section = message.sections[s];
       const partIndex =
-        section?.parts.findIndex(
+        section?.parts.findLastIndex(
           (part) => part.kind === "app_request" && part.requestId === requestId,
         ) ?? -1;
       const part = partIndex === -1 ? undefined : section?.parts[partIndex];

@@ -1498,8 +1498,20 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   `toApp` request, then an `answered` response holding the native reply, with
   the answers to `secret` questions replaced by `[redacted]`. A refused answer
   writes no record. `userQuestionOf(type, body)` reads the native request into
-  one shape; `appRequestKind(type, body)` needs the body to tell claude's
-  `AskUserQuestion` from its other `can_use_tool` requests.
+  one shape. `appRequestKind(type, body)` needs the body to tell Claude's
+  `AskUserQuestion` from its other `can_use_tool` requests. The tool name
+  identifies a question even if the input is malformed. A prompt with an
+  unreadable question or duplicate question ID yields `null`.
+- Both Muse `userInput/request` and `userInput/requested` classify as
+  questions. Kimi KAP `interaction/approval` and `interaction/question`
+  classify separately. The latter is observable even though Kimi dismisses
+  it automatically. Check the session's answer controls before offering
+  actions in a host UI.
+- Codex and stream JSON reuse a single request ID space for questions and
+  approvals. A new request with the same ID supersedes the old pending
+  entry, including an answer submitted before the replacement but still
+  waiting for dispatch. Session views keep the earlier request's body and
+  outcome when the ID appears again in the same turn.
 - `app_request_cancelled`: a pending `toApp` request was withdrawn and no
   longer waits on an answer: claude and qwen `control_cancel_request` (an
   interrupt cancels a pending question or approval), codex

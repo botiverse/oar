@@ -123,6 +123,52 @@ test("Claude approval projection keeps the native option kinds and excludes AskU
   } finally { await session.dispose(); }
 });
 
+const ask = (input: unknown) => requestWith("ask", { tool: "AskUserQuestion", input });
+const questionInput = { questions: [{ question: "Choose a color?", options: [{ label: "Red" }] }] };
+
+test.each([
+  { mode: "approvals only", userQuestions: undefined, input: questionInput },
+  { mode: "invalid input", userQuestions: "host", input: "garbled" },
+  { mode: "empty prompt", userQuestions: "host", input: { questions: [] } },
+  { mode: "partially readable prompt", userQuestions: "host", input: { questions: [...questionInput.questions, null] } },
+] as const)("Claude denies an unhandled question without offering tool approval ($mode)", async ({ userQuestions, input }) => {
+  const { session, child } = await open("host", userQuestions);
+  try {
+    const attempted: Promise<unknown>[] = [];
+    session.rawEvents(record => {
+      if (record.kind === "request" && record.direction === "toApp" && session.answerApproval !== undefined) {
+        attempted.push(session.answerApproval(record.id, { kind: "allow_once" }));
+      }
+    });
+    child.emit(`${JSON.stringify(ask(input))}\n`);
+    await expect(Promise.all(attempted)).resolves.toMatchObject([{ kind: "rejected", code: "unknown_request" }]);
+    if (userQuestions === "host") {
+      await expect(session.answerQuestion?.("ask", { kind: "declined" })).resolves.toMatchObject({ kind: "rejected", code: "unknown_request" });
+    }
+    expect(writtenReplies(child)).toMatchObject([reply("ask", { behavior: "deny" })]);
+    expect(appEvents(session)).toEqual(["app_request", "app_answered"]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+  } finally { await session.dispose(); }
+});
+
+test("Claude keeps a real question and a tool approval independently answerable", async () => {
+  const { session, child } = await open("host", "host");
+  try {
+    child.emit(`${JSON.stringify(ask(questionInput))}\n`);
+    child.emit(`${JSON.stringify(request("cmd"))}\n`);
+    expect(writtenReplies(child)).toEqual([]);
+    await expect(session.answerApproval?.("ask", { kind: "allow_once" })).resolves.toMatchObject({ code: "unknown_request" });
+    await expect(session.answerQuestion?.("cmd", { kind: "declined" })).resolves.toMatchObject({ code: "unknown_request" });
+    await expect(session.answerQuestion?.("ask", { kind: "answered", answers: { "Choose a color?": { selected: ["Red"] } } })).resolves.toMatchObject({ kind: "answered" });
+    await expect(session.answerApproval?.("cmd", { kind: "reject" })).resolves.toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toMatchObject([
+      reply("ask", { behavior: "allow", updatedInput: { answers: { "Choose a color?": "Red" } } }),
+      reply("cmd", { behavior: "deny" }),
+    ]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+  } finally { await session.dispose(); }
+});
+
 test("Claude allow normalizes missing and non-object input for updatedInput", async () => {
   const { session, child } = await open("host");
   try {

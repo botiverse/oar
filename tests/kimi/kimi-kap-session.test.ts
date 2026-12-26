@@ -9,6 +9,8 @@ import { SessionUnavailableError } from "../../packages/oar/src/contracts/sessio
 import type { Event, RawEvent, Session, SessionOptions } from "../../packages/oar/src/contracts/session.js";
 import { kimiSession } from "../../packages/oar/src/runtimes/kimi/session.js";
 import { approvalOf } from "../../packages/oar/src/observe/approvals.js";
+import { appRequestKind, appRequestText } from "../../packages/oar/src/observe/app-requests.js";
+import { userQuestionOf } from "../../packages/oar/src/shared/user-question-prompt.js";
 import { createKapTestFixture, finishAndDispose, randomUUID, sleepMs, waitTurnStarted, waitUntil, type KapTestFixture } from "../fixtures/kimi-kap-support.js";
 
 const cleanups: (() => void)[] = [];
@@ -173,6 +175,42 @@ test("redacts bearer token from raw events and closes WS before shutdown without
   expect(log.some((e) => e.method === "DELETE" && typeof e.url === "string" && e.url.startsWith("/api/v1/workspaces/"))).toBe(false);
 });
 
+function checkInteractionRecords(records: readonly RawEvent[]): void {
+  expect(records.filter(r => r.kind === "frame" && r.body.type === "interaction")).toMatchObject([
+    { body: { native: { interaction_id: "int-extension", kind: "custom" }, events: [] } },
+  ]);
+  const requests = records.filter(r => r.kind === "request" && r.direction === "toApp");
+  expect(requests).toMatchObject([{ id: "int-question", body: { type: "interaction/question" } }]);
+  const [ask] = requests;
+  if (ask?.kind !== "request" || ask.body.kind !== "native") { throw new Error("Missing KAP request"); }
+  const { type, native } = ask.body;
+  expect([appRequestKind(type, native), appRequestText(type, native)]).toEqual(["question", "Select a test color"]);
+  expect(userQuestionOf(type, native)?.questions[0]).toMatchObject({ id: "q_0", allowOther: true, multiSelect: false });
+  expect(approvalOf(type, native)).toBeNull();
+}
+
+async function checkNoHostAnswer(session: Session): Promise<void> {
+  expect("answerQuestion" in session).toBe(false);
+  if (session.answerApproval !== undefined) {
+    await expect(session.answerApproval("int-extension", { kind: "allow_once" })).resolves.toMatchObject({ code: "unknown_request" });
+    await expect(session.answerApproval("int-question", { kind: "allow_once" })).resolves.toMatchObject({ code: "unknown_request" });
+  }
+}
+
+test.each([undefined, "host", "decline"] as const)("KAP keeps unknown interactions raw and dismisses only the question (%s)", async approvals => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { ...(approvals === undefined ? {} : { approvals }), env: { FAKE_KIMI_LOG: fx.logFile } });
+  try {
+    await session.prompt("INTERACT_QUESTION");
+    await waitUntil(() => session.records().some(r => r.kind === "response" && r.requestId === "int-question"), "Missing question dismissal");
+    checkInteractionRecords(session.records());
+    await checkNoHostAnswer(session);
+    expect(fx.readLog().filter(entry => typeof entry.url === "string" && entry.url.includes("/interactions/"))).toMatchObject([
+      { method: "POST", url: "/api/v1/sessions/kap-sess-1/interactions/int-question", body: { kind: "question", dismissed: true } },
+    ]);
+  } finally { await session.dispose(); }
+});
+
 test("records and auto-answers interactions", async () => {
   const fx = useFixture();
   const session = await fx.open("2.7.2-botiverse.1", { env: { FAKE_KIMI_LOG: fx.logFile } });
@@ -195,6 +233,8 @@ test("host approvals hold KAP interactions until the host answers", async () => 
   const requestId = request?.kind === "request" ? request.id : "";
   expect(typeof session.answerApproval).toBe("function");
   const nativeRequest = request?.kind === "request" && request.body.kind === "native" ? request.body : null;
+  expect(nativeRequest && appRequestKind(nativeRequest.type, nativeRequest.native)).toBe("approval");
+  expect(nativeRequest && appRequestText(nativeRequest.type, nativeRequest.native)).toBe("Running: echo ok");
   expect(nativeRequest === null ? null : approvalOf(nativeRequest.type, nativeRequest.native)).toMatchObject({
     action: { kind: "tool", toolCallId: "call-1" },
     options: [

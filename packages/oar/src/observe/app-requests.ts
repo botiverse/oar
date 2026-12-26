@@ -1,5 +1,5 @@
 import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
-import { claudeQuestion } from "../shared/user-question-prompt.js";
+import { claudeQuestionRequest } from "../shared/user-question-prompt.js";
 import { approvalOf, approvalSubjectText } from "./approvals.js";
 
 /**
@@ -36,7 +36,8 @@ export type AppRequestKind = "approval" | "question" | "service" | "unknown";
  * - claude: the `control_request` subtypes claude 2.1.288 sends its host,
  *   recorded under the subtype (claude/projection.ts).
  * - factory: droid exec stream-jsonrpc reverse requests, including grouped tool permissions.
- * - muse: MSP `approval/request` messages from `muse serve`.
+ * - muse: MSP approval and user input messages from `muse serve`.
+ * - kimi: KAP interactions recorded as `interaction/<kind>` (kap-approvals.ts).
  * - morph (community): the approval a task waits on (community/morph/tracker.ts).
  */
 const KINDS: ReadonlyMap<string, AppRequestKind> = new Map<string, AppRequestKind>([
@@ -61,6 +62,10 @@ const KINDS: ReadonlyMap<string, AppRequestKind> = new Map<string, AppRequestKin
 
   ["approval", "approval"],
   ["approval/request", "approval"],
+  ["userInput/request", "question"],
+  ["userInput/requested", "question"],
+  ["interaction/approval", "approval"],
+  ["interaction/question", "question"],
   ["droid.request_permission", "approval"],
   ["droid.ask_user", "question"],
   ["droid.pick_options", "question"],
@@ -72,7 +77,7 @@ const KINDS: ReadonlyMap<string, AppRequestKind> = new Map<string, AppRequestKin
  * question, which only the `body` tells; without one it stays an approval.
  */
 export function appRequestKind(type: string, body?: unknown): AppRequestKind {
-  if (claudeQuestion(type, body) !== null) { return "question"; }
+  if (claudeQuestionRequest(type, body) !== null) { return "question"; }
   return KINDS.get(type) ?? "unknown";
 }
 
@@ -82,8 +87,10 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
-function questionTexts(body: JsonRecord): string {
-  return asRecordList(body.questions).flatMap((question) => text(question.question) ?? []).join("\n");
+function questionTexts(body: JsonRecord | null): string | undefined {
+  if (!Array.isArray(body?.questions) || body.questions.length === 0) { return undefined; }
+  const words = asRecordList(body.questions).flatMap((question) => text(question.question) ?? []);
+  return words.length === body.questions.length ? words.join("\n") : undefined;
 }
 
 /**
@@ -107,7 +114,12 @@ const TEXTS: ReadonlyMap<string, Texts> = new Map<string, Texts>([
   ["elicitation/create", (body) => body.message],
   ["session/request_permission", (body) => asRecord(body.toolCall)?.title],
   ["droid.request_permission", (body) => approvalOf("droid.request_permission", body)?.action.title],
+  ["approval", (body) => body.tool_name],
   ["approval/request", (body) => approvalSubjectText(body.subject) ?? body.toolName],
+  ["userInput/request", questionTexts],
+  ["userInput/requested", questionTexts],
+  ["interaction/approval", (body) => approvalOf("interaction/approval", body)?.action.title],
+  ["interaction/question", (body) => questionTexts(asRecord(body.request))],
 ]);
 
 /**
@@ -118,8 +130,8 @@ const TEXTS: ReadonlyMap<string, Texts> = new Map<string, Texts>([
  * not hold them: never guessed.
  */
 export function appRequestText(type: string, body: unknown): string | undefined {
-  const asked = claudeQuestion(type, body);
-  if (asked !== null) { return text(questionTexts(asked)) ?? "AskUserQuestion"; }
+  const asked = claudeQuestionRequest(type, body);
+  if (asked !== null) { return questionTexts(asRecord(asked.input)) ?? "AskUserQuestion"; }
   const record = asRecord(body);
   const read = TEXTS.get(type);
   return read === undefined || record === null ? undefined : text(read(record));

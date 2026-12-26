@@ -38,6 +38,10 @@ const stringField = (value: unknown): string | undefined => (typeof value === "s
 /** Record a request codex sent, verbatim, then answer it and record the answer; a question or approval the host answers stays open instead. */
 export function codexServerRequests(kernel: SessionKernel, client: AppServerClient, questions?: UserQuestions, secrets?: CodexSecretQuestions, approvals?: CodexApprovals) {
   return (id: string, method: string, params: JsonRecord): void => {
+    // The app server shares one ID space across all reverse requests. Retire
+    // either old owner before observers can answer the replacement.
+    questions?.withdraw(id);
+    approvals?.withdraw(id);
     if (approvals !== undefined && CODEX_APPROVAL_METHODS.has(method)) {
       const threadId = stringField(params.threadId);
       const turnId = stringField(params.turnId);
