@@ -38,6 +38,30 @@ describe.skipIf(process.env.OAR_TEST !== "antigravity-aimock")("agy native ACP",
     } finally { await env.stop(); }
   }, 60_000);
 
+  test("invoke_subagent closes the launch before the child replies", async () => {
+    let launched = false;
+    const env = await startAntigravityAimock(mock => {
+      mock.on({ predicate: () => true }, request => {
+        const messages = JSON.stringify(request.messages);
+        if (launched || !messages.includes("AGY_SPAWN") || messages.includes("conversation title generator")) { return { content: "done" }; }
+        launched = true;
+        return { finishReason: "stop", toolCalls: [{
+          id: "launch", name: "invoke_subagent", arguments: JSON.stringify({ TypeName: "self", Role: "reader", Prompt: "Reply pong" }),
+        }] };
+      });
+    });
+    let session: Session | undefined = undefined;
+    try {
+      session = await runtimeUnderTest(antigravityRuntime, env.env).startSession({});
+      expect(await promptAndWait(session, "AGY_SPAWN", { timeoutMs: 60_000 })).toMatchObject({ outcome: { kind: "completed" } });
+      const tasks = session.records().flatMap(record => record.kind === "frame" ? record.body.events.filter(event => event.kind.startsWith("task_")) : []);
+      expect(tasks).toMatchObject([{ kind: "task_started", taskType: "agent", subagentType: "self", description: "reader" }]);
+    } finally {
+      await session?.dispose();
+      await env.stop();
+    }
+  }, 90_000);
+
   test("a steer supersedes the early prompt reply and stays in the same native model loop", async () => {
     const { call, toolTurn } = await antigravityEchoFixture();
     const firstModel = Promise.withResolvers<void>();

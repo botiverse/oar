@@ -67,6 +67,18 @@ function listedCwdNormalizer(initialized: JsonRecord): (listed: string) => strin
 export const antigravityAcpProfile: AcpSessionProfile = {
   args: (options) => antigravityAcpArgs(antigravityEnvironment(options.env)),
   environment: (options) => antigravityEnvironment(options.env),
+  // agy 1.6.2 closes the launch while the child runs. ACP exposes no child id or settlement.
+  projectUpdate(update, _receivedAt, events) {
+    if (update.name !== "invoke_subagent" || asRecord(update.rawOutput)?.isError === true) { return []; }
+    const end = events.find(event => event.kind === "tool_call_ended");
+    if (end?.result !== "ok" || end.callId.trim() === "") { return []; }
+    const input = asRecord(update.rawInput);
+    return [{
+      kind: "task_started", taskId: end.callId, toolCallId: end.callId, taskType: "agent", background: true,
+      ...(typeof input?.TypeName === "string" && input.TypeName.trim() !== "" ? { subagentType: input.TypeName } : {}),
+      ...(typeof input?.Role === "string" && input.Role.trim() !== "" ? { description: input.Role } : {}),
+    }];
+  },
   resumeKeepsSessionCwd: true,
   listedCwdNormalizer,
   openFailure: antigravityOpenFailure,

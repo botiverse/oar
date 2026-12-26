@@ -1404,6 +1404,12 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   `role ?? agentPath`) and `item/completed` (`completed` -> completed,
   `cancelled` -> stopped, else failed), and exposes `stopTask(taskId)` over
   `subagent/stop`.
+  [Antigravity](../runtimes/antigravity.md#background-commands-and-subagents-in-cli-1515)
+  and [Vibe](../runtimes/vibe.md#background-agents) read successful native
+  subagent launches as background agent starts on the parent. The tool call
+  ID identifies the task. Only Vibe reports a child session ID. These starts
+  have no verified terminal event, so a task can stay running in the fold
+  until [runtime exit](#tasks-at-runtime-exit) even after the child finishes.
   Pi, bottega, cursor, factory and the ACP fallback/other ACP adapters report no task events. `tasksOf`
   folds them into one row per task, including endings inferred from runtime
   exit as described below.

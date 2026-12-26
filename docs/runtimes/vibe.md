@@ -176,6 +176,18 @@ levels the *target* model advertises **before anything is switched**
 (`UnsupportedOptionError` on `effort`), and again if the switch answer's menu
 does not offer it. A model that advertises no level refuses every effort.
 
+### Background agents
+
+On vibe-acp 3.2.9 the model calls `tools.agents.spawn` through
+`run_typescript`. ACP sends an in-progress tool call, then reports the
+child on completion. OAR reads one background agent `task_started` on the
+successful call with `_meta.tool_name: "agents.spawn"`,
+`_meta.effect_kind: "subagent"` and a nonempty `_meta.child_session_id`.
+The tool call ID identifies the task. Metadata fields `agent` and `task`
+supply the subagent type and description. A refused spawn, an MCP tool and
+`agents.list` do not establish a child. Child activity remains opaque.
+The child can finish without any corresponding ACP task end.
+
 ### Session MCP servers
 
 `session/new.mcpServers` attaches both transports. A stdio entry

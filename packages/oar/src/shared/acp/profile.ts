@@ -42,8 +42,8 @@ export interface AcpSessionProfile extends AcpDerivedSessionHooks, AcpSteerReque
   readonly compaction?: (kernel: SessionKernel, runtime: AcpProcess, promptUsage: (response: JsonRecord) => RuntimeEventBody | null) => CompactionOperation;
   /** Vendor facts on an extension notification; its envelope retains native attribution. */
   readonly projectExtension?: (method: string, params: JsonRecord) => readonly RuntimeEventBody[];
-  /** Additional vendor facts on a session update; attribution remains the recorder's responsibility. */
-  readonly projectUpdate?: (update: JsonRecord, receivedAt: number) => readonly RuntimeEventBody[];
+  /** Additional vendor facts on a session update. The shared events include a tool end only on its first terminal update. */
+  readonly projectUpdate?: (update: JsonRecord, receivedAt: number, events: readonly RuntimeEventBody[]) => readonly RuntimeEventBody[];
   /** Vendor-specific tool result reading when closing `tool_call_update.content` is absent (for example, Grok MCP `rawOutput`). */
   readonly projectRawToolOutput?: AcpRawToolOutputReader;
   /** Vendor attribution for forwarded updates. The original notification is always recorded verbatim. */

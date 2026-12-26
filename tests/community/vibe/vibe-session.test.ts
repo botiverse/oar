@@ -158,7 +158,8 @@ test("the community runtime keeps its probe, installer, listing and status reade
   const vibe = createVibeRuntime();
   expect(vibe.id).toBe("vibe");
   expect(vibe.refusedSessionOptions.ephemeral).toBeTypeOf("string");
-  expect(vibe.sessionCapabilities?.(fakeExecutable)).toMatchObject({ steer: false, stopTask: false, taskEventTypes: [], contextUsage: { tokens: true, contextWindow: true } });
+  expect(vibe.sessionCapabilities?.(fakeExecutable).taskEventTypes).toBeUndefined();
+  expect(vibe.sessionCapabilities?.(fakeExecutable)).toMatchObject({ steer: false, stopTask: false, contextUsage: { tokens: true, contextWindow: true } });
   expect(vibe.manualCompaction?.kind).toBe("unsupported");
   expect(vibe.authStatus.localOnly).toBe(true);
 });

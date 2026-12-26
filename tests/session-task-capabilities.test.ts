@@ -6,6 +6,9 @@ const executable = (version?: string): AvailableInstallation => ({ kind: "availa
 
 describe("native task records and child output", () => {
   it.each([
+    ["antigravity", undefined, undefined, undefined],
+    ["antigravity", "1.6.1", undefined, undefined],
+    ["antigravity", "1.6.2", ["agent"], undefined],
     ["claude", "2.1.292", ["workflow"], undefined],
     ["claude", "2.1.326", ["agent", "shell", "workflow"], { foreground: "parent_tool_result", background: "child_text" }],
     ["codex", "0.169.0", ["agent"], { background: "child_text" }],
@@ -30,7 +33,7 @@ describe("native task records and child output", () => {
     expect(declaration?.subagentResults).toEqual(results);
   });
 
-  it.each(["antigravity", "codebuddy", "cursor", "devin", "factory", "pi"])("%s explicitly has no native task projection", id => {
+  it.each(["codebuddy", "cursor", "devin", "factory", "pi"])("%s explicitly has no native task projection", id => {
     expect(allRuntimes.require(id).sessionCapabilities?.(executable()).taskEventTypes).toEqual([]);
   });
 });

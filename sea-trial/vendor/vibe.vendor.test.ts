@@ -143,6 +143,29 @@ test.skipIf(!enabled)("a cancel ends the running turn without a failure", async 
   }
 }, 180_000);
 
+test.skipIf(!enabled)("a native spawn reports its child once through code mode", async () => {
+  const provider = await startVibeAimock(mock => {
+    const code = 'return await tools.agents.spawn({name: "reader", instructions: "Answer briefly", message: "Reply pong"})';
+    mock.on({ predicate: request => request.messages.at(-1)?.content === "VIBE_SPAWN" }, {
+      toolCalls: [{ id: "launch", name: "run_typescript", arguments: JSON.stringify({ code }) }],
+    });
+    mock.on({ predicate: () => true }, { content: "done" });
+  });
+  let session: Session | undefined = undefined;
+  try {
+    const installation = await vibe.installation();
+    expectAvailable(installation, "Mistral Vibe");
+    session = await vibe.session(installation, { cwd: provider.cwd, env: provider.env });
+    expect(await promptAndWait(session, "VIBE_SPAWN", { timeoutMs: 90_000 })).toMatchObject({ outcome: { kind: "completed" } });
+    const tasks = session.records().flatMap(record => record.kind === "frame" ? record.body.events.filter(event => event.kind.startsWith("task_")) : []);
+    expect(tasks).toMatchObject([{ kind: "task_started", taskType: "agent", description: "Reply pong" }]);
+    expect(tasks[0]?.kind === "task_started" && tasks[0].childSessionId).toMatch(/\S/u);
+  } finally {
+    await session?.dispose();
+    await provider.stop();
+  }
+}, 180_000);
+
 test.skipIf(!enabled)("stdio and http MCP entries attach as the agent discovers them", async () => {
   const http = await startHttpEcho();
   try {

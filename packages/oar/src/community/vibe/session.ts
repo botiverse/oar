@@ -28,6 +28,21 @@ export function isVibeSessionNotFound(native: JsonRecord): boolean {
 export const vibeAcpProfile: AcpSessionProfile = {
   args: () => vibeAcpArgs(),
   environment: vibeEnvironment,
+  // vibe-acp 3.2.9 reports the child id on successful spawn. The earlier tool call has no id for the child.
+  projectUpdate(update, _receivedAt, events) {
+    const end = events.find(event => event.kind === "tool_call_ended");
+    if (end?.result !== "ok" || end.callId.trim() === "") { return []; }
+    // oxlint-disable-next-line eslint/no-underscore-dangle -- Native ACP metadata envelope.
+    const meta = asRecord(update._meta);
+    if (meta?.tool_name !== "agents.spawn" || meta.effect_kind !== "subagent"
+      || typeof meta.child_session_id !== "string" || meta.child_session_id.trim() === "") { return []; }
+    return [{
+      kind: "task_started", taskId: end.callId, toolCallId: end.callId, taskType: "agent", background: true,
+      childSessionId: meta.child_session_id,
+      ...(typeof meta.agent === "string" && meta.agent.trim() !== "" ? { subagentType: meta.agent } : {}),
+      ...(typeof meta.task === "string" && meta.task.trim() !== "" ? { description: meta.task } : {}),
+    }];
+  },
   configureSession: configureVibeApprovals,
   // No queue and no steer: a prompt during a running turn answers
   // -32603 "A turn is already running" (probed 3.2.1).

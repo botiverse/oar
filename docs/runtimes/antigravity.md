@@ -131,6 +131,16 @@ title update, ACP sent no frames for 69.23 seconds in the command case and
 task lifecycle update. OAR continued to report the root turn as running
 after the subagent launch tool closed.
 
+On CLI 1.6.2 with a scripted Gemini provider, a successful
+`invoke_subagent` completed on the parent before the child replied. An
+unknown type failed the call. OAR reads the successful launch as one
+background agent `task_started` keyed by the tool call ID. The native
+`rawInput.Role` and `TypeName` supply the description and subagent type.
+The completion carried no child session ID. OAR leaves the child model
+unknown and attribution opaque. A `manage_subagents` request names targets
+without proving that any stopped. No task end is inferred from those inputs,
+the launch result or the parent turn ending.
+
 Each root receipt counted the three root model replies (660 tokens total).
 The child used another 517 tokens, which the root receipt excluded. With
 `IsDaemon: true`, a seven-second command returned `end_turn` after 0.59

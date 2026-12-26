@@ -97,6 +97,11 @@ export function createAcpRecorder(usageGate: UsageUpdateGate, attributeUpdate?: 
     }
     return state;
   };
+  const project = (sessionId: string, update: JsonRecord, receivedAt: number): RuntimeEventBody[] => {
+    const events = projectAcpUpdate(projectionFor(sessionId), update, derived.projectRawToolOutput);
+    if (projectUpdate !== undefined) { events.push(...projectUpdate(update, receivedAt, events)); }
+    return events;
+  };
   let bound: SessionKernel | null = null;
   const queued: ((kernel: SessionKernel) => void)[] = [];
   const write = (append: (kernel: SessionKernel) => void): void => {
@@ -137,7 +142,7 @@ export function createAcpRecorder(usageGate: UsageUpdateGate, attributeUpdate?: 
           kernel.frame({ type, native: notification, events: [] }, { sessionId, receivedAt });
           return;
         }
-        const events: RuntimeEventBody[] = update === null ? [] : [...projectAcpUpdate(projectionFor(sessionId), update, derived.projectRawToolOutput), ...projectUpdate?.(update, receivedAt) ?? []];
+        const events: RuntimeEventBody[] = update === null ? [] : project(sessionId, update, receivedAt);
         if (ownedLinks !== undefined) { events.push(...newSessionLinks(kernel, ownedLinks.map(({ parent, child }) => ({ parent, child, via: "tool_call" })))); }
         else if (source?.parent !== undefined) {
           events.push(...newSessionLinks(kernel, [{ parent: source.parent, child: sessionId, via: "tool_call" }]));
@@ -164,7 +169,7 @@ export function createAcpRecorder(usageGate: UsageUpdateGate, attributeUpdate?: 
           const sessionId = notice.update === null ? notice.parent : notice.sessionId;
           const events: RuntimeEventBody[] = notice.update === null
             ? [...projectExtension?.(method, params) ?? []]
-            : [...projectAcpUpdate(projectionFor(notice.sessionId), notice.update, derived.projectRawToolOutput), ...projectUpdate?.(notice.update, receivedAt) ?? []];
+            : project(notice.sessionId, notice.update, receivedAt);
           events.push(...newSessionLinks(kernel, childLineage.claim(notice.sessionId, notice.parent)), ...spawnedLinks(kernel, notice.sessionId, notice.update));
           kernel.frame({ type: method, native: params, events }, { ...(sessionId === kernel.sessionId ? {} : { sessionId }), ...at });
           return;

@@ -531,6 +531,8 @@ Missing modes remain unknown. See [child result timing and version coverage](../
 | DSH | `subagent/start` / `subagent/end`; durable `job/registered` / `job/settled` for shell and other jobs, including foreground commands ([mapping and completion boundaries](../runtimes/dsh.md#root-completion-and-background-work)) | Native `jobs.kill` and `jobs.wait` for this session's explicitly backgrounded shell jobs. |
 | Kimi (KAP) | WebSocket `task` frames (`subagent` → `agent`, `shell` → `shell`, else `other`, with `toolCallId` and `background: detached`) on `>= 2.7.2-botiverse.1` | WebSocket `task.stop` for the task's `agent_id`. |
 | Muse Code | MSP `subagent` items produce agent tasks. | `subagent/stop` sends the task ID as `subagentId`. [Live multi-agent behavior remains unverified](../runtimes/muse.md). |
+| Antigravity | Successful `invoke_subagent` launch (1.6.2), start only. | Absent. |
+| Vibe | Successful `agents.spawn` with native subagent metadata and child ID (3.2.9), start only. | Absent. |
 | Other runtimes | Existing runtime-specific observations only | Absent. |
 
 The [contract](subagents.md#native-single-task-stop) distinguishes native

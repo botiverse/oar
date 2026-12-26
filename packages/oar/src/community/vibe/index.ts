@@ -1,3 +1,4 @@
+import { semverAtLeast } from "../../shared/semver.js";
 import type { RuntimeBrand } from "../../contracts/brand.js";
 import type { Runtime } from "../../contracts/runtime.js";
 import { defineRedactedRuntime } from "../../shared/runtime.js";
@@ -37,7 +38,7 @@ export function createVibeRuntime(): VibeRuntime {
     // MCP entries both attach (experiments/vibe-acp/README.md).
     sessionCapabilities: installation => ({
       refusedSessionOptions: vibeApprovalRefusal(installation),
-      taskEventTypes: [],
+      ...(installation.via === "executable" && semverAtLeast(installation.version, "3.2.9") ? { taskEventTypes: ["agent"] } : {}),
       steer: false,
       stopTask: false,
       contextUsage: { tokens: true, contextWindow: true },
