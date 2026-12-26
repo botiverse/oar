@@ -6,7 +6,7 @@ import { assertQueryTimeout, withQueryDeadline } from "../../shared/executable/q
 import { asRecord, parseJson } from "../../shared/json.js";
 import { redactEnvQuery } from "../../shared/runtime.js";
 import { claudeEnv } from "./environment.js";
-import { mayContainStoredMessage, parseMessageRecord, selectStoredMessages, type ClaudeSessionMessage, type TranscriptMessageRecord } from "./session-messages.js";
+import { mayContainStoredMessage, parseMessageRecord, selectStoredMessages, type ClaudeSessionMessage, type TranscriptMessageRecord } from "./session-chain.js";
 import { checkDeadline, configDirectory, isSessionId, openRegularFile, projectDirectories, readLines, validatePagination, type ScanContext, type SessionFile } from "./session-store.js";
 
 /** Options for reading one stored Claude session's messages. */
@@ -27,7 +27,7 @@ export interface ClaudeSessionReadOptions {
   readonly env?: SessionOptions["env"];
 }
 
-export type { ClaudeSessionMessage } from "./session-messages.js";
+export type { ClaudeSessionMessage } from "./session-chain.js";
 
 export type ClaudeSessionReadOutcome =
   | { readonly kind: "ok"; readonly messages: readonly ClaudeSessionMessage[] }

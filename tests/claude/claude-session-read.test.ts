@@ -177,3 +177,47 @@ test("experimentalClaudeReadSession validates options, reports unsupported insta
     sessionId: id, env: { CLAUDE_CONFIG_DIR: config }, timeoutMs: 1,
   })).rejects.toThrow("Failed to read Claude session");
 });
+
+test("experimentalClaudeReadSession splices parallel tool calls and their off-chain tool results", async () => {
+  const config = await temporaryDirectory("oar-claude-config-");
+  const project = await temporaryDirectory("oar-claude-project-");
+  const id = "77777777-7777-4777-8777-777777777777";
+  const root = record("user", id, {
+    uuid: "u-0", parentUuid: null, timestamp: "2026-01-01T00:00:00.000Z",
+    message: { role: "user", content: "run both tools" },
+  });
+  const toolOne = record("assistant", id, {
+    uuid: "a-1", parentUuid: "u-0", timestamp: "2026-01-01T00:00:01.000Z",
+    message: { id: "msg_1", role: "assistant", content: [{ type: "tool_use", id: "tu-1", name: "Read", input: {} }] },
+  });
+  const toolTwo = record("assistant", id, {
+    uuid: "a-2", parentUuid: "a-1", timestamp: "2026-01-01T00:00:02.000Z",
+    message: { id: "msg_1", role: "assistant", content: [{ type: "tool_use", id: "tu-2", name: "Read", input: {} }] },
+  });
+  const resultOne = record("user", id, {
+    uuid: "tr-1", parentUuid: "a-1", sourceToolAssistantUUID: "a-1", timestamp: "2026-01-01T00:00:03.000Z",
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tu-1", content: "one" }] },
+  });
+  const resultTwo = record("user", id, {
+    uuid: "tr-2", parentUuid: "a-2", sourceToolAssistantUUID: "a-2", timestamp: "2026-01-01T00:00:04.000Z",
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tu-2", content: "two" }] },
+  });
+  const attachment = record("attachment", id, {
+    uuid: "att-1", parentUuid: "tr-2", timestamp: "2026-01-01T00:00:05.000Z", attachment: { type: "text" },
+  });
+  const reply = record("assistant", id, {
+    uuid: "a-3", parentUuid: "att-1", timestamp: "2026-01-01T00:00:06.000Z",
+    message: { id: "msg_2", role: "assistant", content: [{ type: "text", text: "both done" }] },
+  });
+  await writeSession({
+    projectsRoot: path.join(config, "projects"), projectPath: project, id,
+    records: [root, toolOne, toolTwo, resultOne, resultTwo, attachment, reply],
+  });
+
+  const outcome = await experimentalClaudeReadSession(installation, {
+    sessionId: id, env: { CLAUDE_CONFIG_DIR: config }, cwd: project,
+  });
+  expect(outcome.kind).toBe("ok");
+  if (outcome.kind !== "ok") { return; }
+  expect(outcome.messages.map((message) => message.uuid)).toEqual(["u-0", "a-1", "a-2", "tr-1", "tr-2", "a-3"]);
+});
