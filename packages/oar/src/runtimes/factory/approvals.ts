@@ -86,6 +86,9 @@ export function factoryAppRequests(
   const receive = (message: JsonRecord, turnId: string | null): void => {
     const nativeId = message.id;
     const id = String(nativeId);
+    // All reverse RPCs share the ID space, including automatically answered
+    // requests. Supersede a queued permission before publishing its replacement.
+    if (pending.delete(id)) { resolved.add(id); }
     const type = typeof message.method === "string" ? message.method : "request";
     const params = asRecord(message.params) ?? {};
     const permission = type === "droid.request_permission";

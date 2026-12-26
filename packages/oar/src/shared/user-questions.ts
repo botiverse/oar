@@ -12,6 +12,8 @@ export interface UserQuestions {
   readonly hold: (requestId: string, prompt: UserQuestionPrompt, reply: (answer: UserQuestionAnswer) => NativeReply, at?: RecordAt) => void;
   /** The runtime no longer waits; true when the question was still unanswered. */
   readonly withdraw: (requestId: string) => boolean;
+  /** Retire unanswered questions when the enclosing turn closes. */
+  readonly clear: () => readonly string[];
   readonly answer: (requestId: string, answer: UserQuestionAnswer) => Promise<AnswerQuestionOutcome>;
 }
 
@@ -130,6 +132,12 @@ export function createUserQuestions(kernel: SessionKernel): UserQuestions {
       const open = pending.delete(requestId);
       if (open) { resolved.add(requestId); }
       return open;
+    },
+    clear: () => {
+      const ids = [...pending.keys()];
+      pending.clear();
+      for (const id of ids) { resolved.add(id); }
+      return ids;
     },
     answer: async (requestId, answer) => {
       const submitted = userQuestionAnswer(answer);

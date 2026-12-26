@@ -1507,11 +1507,13 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   classify separately. The latter is observable even though Kimi dismisses
   it automatically. Check the session's answer controls before offering
   actions in a host UI.
-- Codex and stream JSON reuse a single request ID space for questions and
-  approvals. A new request with the same ID supersedes the old pending
+- Codex, Factory and stream JSON each share a request ID space across
+  questions and approvals. A new request with the same ID supersedes the old pending
   entry, including an answer submitted before the replacement but still
   waiting for dispatch. Session views keep the earlier request's body and
-  outcome when the ID appears again in the same turn.
+  outcome when the ID appears again in the same turn. In stream JSON,
+  a cancellation applies to the latest request with that ID. The end
+  of the root turn withdraws any remaining held questions and approvals.
 - `app_request_cancelled`: a pending `toApp` request was withdrawn and no
   longer waits on an answer: claude and qwen `control_cancel_request` (an
   interrupt cancels a pending question or approval), codex

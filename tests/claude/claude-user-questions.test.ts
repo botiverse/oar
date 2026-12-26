@@ -93,6 +93,39 @@ test.each([["Bash", { command: "echo" }], ["ExitPlanMode", {}], ["AskUserQuestio
   await session.dispose();
 });
 
+test.each([
+  { end: "cancel", frame: { type: "control_cancel_request", request_id: "ask" } },
+  { end: "result", frame: { type: "result", subtype: "success", result: "done" } },
+])("Claude withdraws a question on $end after answering an approval with the same ID", async ({ frame }) => {
+  const { session, child } = await open({ approvals: "host", userQuestions: "host" });
+  try {
+    ask(child, "ask", { toolName: "Bash", input: { command: "echo test" } });
+    expect(await session.answerApproval?.("ask", { kind: "reject" })).toMatchObject({ kind: "answered" });
+    ask(child, "ask");
+    child.emit(`${JSON.stringify(frame)}\n`);
+    expect(await session.answerQuestion?.("ask", { kind: "declined" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+    expect(appEvents(session)).toEqual(["app_request", "app_answered", "app_request", "app_request_cancelled"]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+    expect(replies(child)).toHaveLength(1);
+  } finally { await session.dispose(); }
+});
+
+test("Claude ignores an automatic denial's cancellation echo but withdraws a later approval on the same ID", async () => {
+  const { session, child } = await open({ approvals: "host" });
+  try {
+    const cancel = JSON.stringify({ type: "control_cancel_request", request_id: "ask" });
+    ask(child, "ask");
+    child.emit(`${cancel}\n`);
+    expect(appEvents(session)).toEqual(["app_request", "app_answered"]);
+    ask(child, "ask", { toolName: "Bash", input: { command: "echo test" } });
+    child.emit(`${cancel}\n`);
+    expect(await session.answerApproval?.("ask", { kind: "allow_once" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+    expect(appEvents(session)).toEqual(["app_request", "app_answered", "app_request", "app_request_cancelled"]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+    expect(replies(child)).toHaveLength(1);
+  } finally { await session.dispose(); }
+});
+
 test("claude withdrawing a question closes it; an exit closes the rest", async () => {
   const { session, child } = await open();
   ask(child, "q");

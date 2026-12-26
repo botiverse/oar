@@ -9,7 +9,6 @@ import { codexServerRequests } from "../packages/oar/src/runtimes/codex/runtime-
 import { createSessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 import { createStreamJsonApprovals } from "../packages/oar/src/shared/stream-json/approvals.js";
 import { streamJsonAppRequest } from "../packages/oar/src/shared/stream-json/permission.js";
-import { isClaudeQuestionTool } from "../packages/oar/src/shared/user-question-prompt.js";
 import { createUserQuestions } from "../packages/oar/src/shared/user-questions.js";
 import { stubCodexClient } from "./fixtures/app-request-observer.js";
 
@@ -35,7 +34,7 @@ function claude() {
   const replies: string[] = [];
   const child = { write: (line: string) => { replies.push(line); } };
   const questions = createUserQuestions(kernel);
-  const approvals = createStreamJsonApprovals("Claude", isClaudeQuestionTool)(kernel, child.write);
+  const approvals = createStreamJsonApprovals("Claude")(kernel, child.write);
   const receive = (tool: string, input: unknown) => {
     const request = { subtype: "can_use_tool", tool_name: tool, input };
     streamJsonAppRequest(kernel, child, id, request.subtype, { request_id: id, request }, {

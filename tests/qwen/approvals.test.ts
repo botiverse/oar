@@ -99,6 +99,18 @@ test("native withdrawal and turn completion make a Qwen approval stale", async (
   } finally { await session.dispose(); }
 });
 
+test("Qwen host approvals deny AskUserQuestion without offering a permission or leaving the turn waiting", async () => {
+  const { session, child } = await open("host");
+  try {
+    const request = { subtype: "can_use_tool", tool_name: "AskUserQuestion", input: { questions: [{ question: "Continue?" }] } };
+    child.emit(`${JSON.stringify({ type: "control_request", request_id: "ask", request })}\n`);
+    expect(writtenReplies(child)).toEqual([reply("ask", { behavior: "deny", message: "OAR has no host approval for this Qwen session." })]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+    expect(await session.answerApproval?.("ask", { kind: "allow_once" })).toMatchObject({ kind: "rejected", code: "unknown_request" });
+    expect(writtenReplies(child)).toHaveLength(1);
+  } finally { await session.dispose(); }
+});
+
 test("decline approvals deny requests and expose no answer control", async () => {
   const { session, child } = await open("decline");
   try {

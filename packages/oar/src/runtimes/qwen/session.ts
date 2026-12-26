@@ -35,10 +35,12 @@ export function qwenEffort(answer: JsonRecord, requested?: string): readonly Run
   return status?.applied === true && status.override === null && typeof status.effort === "string" ? [{ kind: "effort", effort: status.effort }] : [];
 }
 
-function qwenAppRequestResponse(approvals: SessionOptions["approvals"]): ((type: string, requestId: string, request: JsonRecord) => JsonRecord | null) | undefined {
-  if (approvals === "decline") { return (type, requestId) => type === "can_use_tool" ? qwenPermissionDenial(requestId) : null; }
-  if (approvals === undefined) { return (type, requestId, request) => type === "can_use_tool" ? qwenPermissionResponse(requestId, request) : null; }
-  return undefined;
+function qwenAppRequestResponse(approvals: SessionOptions["approvals"]): (type: string, requestId: string, request: JsonRecord) => JsonRecord | null {
+  // Held approvals never reach this fallback. Deny unhandled questions under either explicit policy.
+  return (type, requestId, request) => {
+    if (type !== "can_use_tool") { return null; }
+    return approvals === undefined ? qwenPermissionResponse(requestId, request) : qwenPermissionDenial(requestId);
+  };
 }
 
 export const qwenSession: StartSession = withSessionCredentials(async (installation, options, credentials) => {
@@ -53,7 +55,6 @@ export const qwenSession: StartSession = withSessionCredentials(async (installat
   const child = await launchQwen(installation.command, sessionId, options, installation.version);
   const control = qwenControl(child, options.openReadbackTimeoutMs, credentials.redact);
   const context = qwenContextReadback(child);
-  const appRequestResponse = qwenAppRequestResponse(options.approvals);
   let canReadContext = false;
   try {
     return await streamJsonSession(child, sessionId, credentials, {
@@ -81,7 +82,7 @@ export const qwenSession: StartSession = withSessionCredentials(async (installat
         projection.report({ type: "control_response", native: answer, events });
       },
       exited: () => { control.end(); context.end(); }, disposing: () => { control.end(); context.end("disposed"); },
-      ...(appRequestResponse === undefined ? {} : { appRequestResponse }),
+      appRequestResponse: qwenAppRequestResponse(options.approvals),
       close: async (active) => { if (active) { child.kill(); await child.exited; } else { await closeLineProcess(child); } },
     });
   } catch (error) { await closeLineProcess(child); throw appendCleanupFailure(error, cleanupFailureReason(child.diagnostics().cleanup)); }

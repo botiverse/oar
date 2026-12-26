@@ -1,5 +1,5 @@
 import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
-import { claudeQuestionRequest } from "../shared/user-question-prompt.js";
+import { streamJsonQuestionRequest } from "../shared/user-question-prompt.js";
 import { approvalOf, approvalSubjectText } from "./approvals.js";
 
 /**
@@ -77,7 +77,7 @@ const KINDS: ReadonlyMap<string, AppRequestKind> = new Map<string, AppRequestKin
  * question, which only the `body` tells; without one it stays an approval.
  */
 export function appRequestKind(type: string, body?: unknown): AppRequestKind {
-  if (claudeQuestionRequest(type, body) !== null) { return "question"; }
+  if (streamJsonQuestionRequest(type, body) !== null) { return "question"; }
   return KINDS.get(type) ?? "unknown";
 }
 
@@ -130,7 +130,7 @@ const TEXTS: ReadonlyMap<string, Texts> = new Map<string, Texts>([
  * not hold them: never guessed.
  */
 export function appRequestText(type: string, body: unknown): string | undefined {
-  const asked = claudeQuestionRequest(type, body);
+  const asked = streamJsonQuestionRequest(type, body);
   if (asked !== null) { return questionTexts(asRecord(asked.input)) ?? "AskUserQuestion"; }
   const record = asRecord(body);
   const read = TEXTS.get(type);

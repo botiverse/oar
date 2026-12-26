@@ -5,13 +5,13 @@ const CODEX_QUESTION = "item/tool/requestUserInput";
 const MUSE_QUESTIONS = new Set(["userInput/request", "userInput/requested"]);
 
 /** Identify the callback before parsing input. An unreadable question is still a question. */
-export function isClaudeQuestionTool(request: JsonRecord): boolean {
+export function isStreamJsonQuestionTool(request: JsonRecord): boolean {
   return request.tool_name === "AskUserQuestion";
 }
 
-export function claudeQuestionRequest(type: string, body: unknown): JsonRecord | null {
+export function streamJsonQuestionRequest(type: string, body: unknown): JsonRecord | null {
   const request = type === "can_use_tool" ? asRecord(asRecord(body)?.request) : null;
-  return request !== null && isClaudeQuestionTool(request) ? request : null;
+  return request !== null && isStreamJsonQuestionTool(request) ? request : null;
 }
 
 function text(value: unknown): string | undefined {
@@ -42,7 +42,7 @@ function questionItem(question: JsonRecord, id: unknown, own: Pick<UserQuestionI
  * id (answers are keyed by it).
  */
 export function userQuestionOf(type: string, body: unknown): UserQuestionPrompt | null {
-  const claude = asRecord(claudeQuestionRequest(type, body)?.input);
+  const claude = asRecord(streamJsonQuestionRequest(type, body)?.input);
   const kap = type === "interaction/question" ? asRecord(asRecord(body)?.request) : null;
   const muse = MUSE_QUESTIONS.has(type) ? asRecord(body) : null;
   const asked = claude ?? kap ?? muse ?? (type === CODEX_QUESTION ? asRecord(body) : null);
