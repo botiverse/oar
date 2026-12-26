@@ -5,7 +5,7 @@ import { assertQueryTimeout, withQueryDeadline } from "../../shared/executable/q
 import { redactEnvQuery } from "../../shared/runtime.js";
 import { claudeEnv } from "./environment.js";
 import { readArchiveRecord, readSessionInfo, type ClaudeSessionInfo } from "./session-info.js";
-import { checkDeadline, configDirectory, projectDirectories, readProjectFiles, type ScanContext, type SessionFile } from "./session-store.js";
+import { checkDeadline, configDirectory, projectDirectories, readProjectFiles, validatePagination, type ScanContext, type SessionFile } from "./session-store.js";
 
 /** Options for reading one page of Claude's local session store. */
 export interface ClaudeSessionListOptions {
@@ -30,15 +30,6 @@ export type { ClaudeSessionInfo } from "./session-info.js";
 export type ClaudeSessionListOutcome =
   | { readonly kind: "ok"; readonly sessions: readonly ClaudeSessionInfo[] }
   | { readonly kind: "unsupported"; readonly reason: "unsupported_installation" };
-
-function validatePagination(options: ClaudeSessionListOptions | undefined): void {
-  if (options?.limit !== undefined && (!Number.isSafeInteger(options.limit) || options.limit < 1)) {
-    throw new RangeError("limit must be a positive safe integer");
-  }
-  if (options?.offset !== undefined && (!Number.isSafeInteger(options.offset) || options.offset < 0)) {
-    throw new RangeError("offset must be a non-negative safe integer");
-  }
-}
 
 function compareSessions(left: ClaudeSessionInfo, right: ClaudeSessionInfo): number {
   if (left.lastModified !== right.lastModified) { return right.lastModified - left.lastModified; }
