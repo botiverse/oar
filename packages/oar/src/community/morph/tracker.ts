@@ -21,7 +21,7 @@ interface Tracked {
   readonly taskId: string;
   status: string | null;
   reportedRunning: boolean;
-  readonly approved: Set<string>;
+  readonly approvals: Map<string, "lookup" | "requested" | "answered">;
   closeStream: () => void;
   readonly ended: PromiseWithResolvers<void>;
 }
@@ -79,11 +79,20 @@ export function createTaskTracker(options: TrackerOptions): TaskTracker {
     kernel.frame({ type: `stream/${typeof status === "string" ? status : "snapshot"}`, native: frame, events });
   };
 
+  // Dispose keeps polling for the task's own terminal status, but must stop
+  // authorizing work immediately, even while the Console is still shared.
+  const canApprove = (): boolean => !closed && kernel.unreachable() === null;
   const approve = async (task: Tracked, approvalId: string): Promise<void> => {
-    task.approved.add(approvalId);
+    if (!canApprove()) { return; }
+    task.approvals.set(approvalId, "lookup");
     const info = await client.call("GET", `/approvals/${encodeURIComponent(approvalId)}`);
+    if (!canApprove()) { return; }
+    task.approvals.set(approvalId, "requested");
     kernel.request("toApp", { kind: "native", type: "approval", native: info.body }, { id: approvalId });
+    if (!canApprove()) { return; }
     const decision = await client.call("POST", `/approvals/${encodeURIComponent(approvalId)}/approve`, { actor: "oar", note: "OAR sessions run without approval gates" });
+    if (!canApprove()) { return; }
+    task.approvals.set(approvalId, "answered");
     kernel.respond(approvalId, { kind: "answered", native: decision.body });
   };
 
@@ -98,7 +107,13 @@ export function createTaskTracker(options: TrackerOptions): TaskTracker {
     }
     const fold = foldMorphTask(projection, info);
     projection = fold.state;
-    kernel.frame({ type: `task/${task.status ?? "unknown"}`, native: info, events: fold.events });
+    const events = [...fold.events];
+    if (task.status === "canceled") {
+      for (const [requestId, stage] of task.approvals) {
+        if (stage === "requested") { events.push({ kind: "app_request_cancelled", requestId }); }
+      }
+    }
+    kernel.frame({ type: `task/${task.status ?? "unknown"}`, native: info, events });
     task.closeStream();
     tracked.splice(tracked.indexOf(task), 1);
     task.ended.resolve();
@@ -125,7 +140,7 @@ export function createTaskTracker(options: TrackerOptions): TaskTracker {
       kernel.frame({ type: `task/${status}`, native: reply.body, events });
     }
     const approvalId = info?.approval_request_id;
-    if (status === "pending" && typeof approvalId === "string" && approvalId !== "" && !task.approved.has(approvalId)) {
+    if (status === "pending" && typeof approvalId === "string" && approvalId !== "" && !task.approvals.has(approvalId)) {
       try {
         await approve(task, approvalId);
       } catch {
@@ -175,7 +190,7 @@ export function createTaskTracker(options: TrackerOptions): TaskTracker {
         taskId,
         status: null,
         reportedRunning: false,
-        approved: new Set(),
+        approvals: new Map(),
         closeStream: () => {
           streaming = false;
         },

@@ -89,32 +89,26 @@ export function createKapApprovalHandler(
   const pending = new Map<string, PendingApproval>();
   const resolved = new Set<string>();
 
-  const unreachableOutcome = async (requestId: string): Promise<AnswerApprovalOutcome | null> => {
-    const unreachable = kernel.unreachable();
-    if (unreachable !== null) {
-      pending.clear();
-      pendingToApp.clear();
-      return rejected(requestId, unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", unreachable.reason);
-    }
-    if (transport?.isSocketClosed() === true) {
-      await transport.waitForExit();
-      const afterExit = kernel.unreachable();
-      pending.clear();
-      pendingToApp.clear();
-      if (afterExit !== null) {
-        return rejected(requestId, afterExit.code === "runtime_exited" ? "runtime_exited" : "disposed", afterExit.reason);
-      }
-      return rejected(requestId, "runtime_exited", "Kimi KAP WebSocket is closed");
-    }
-    return null;
+  // Only yield for exit attribution on the blocked path. Awaiting a successful
+  // check would open another disposal window before the POST or its record.
+  const unavailable = (): boolean => kernel.unreachable() !== null || transport?.isSocketClosed() === true;
+  const unreachableOutcome = async (requestId: string): Promise<AnswerApprovalOutcome> => {
+    if (kernel.unreachable() === null) { await transport?.waitForExit(); }
+    const blocked = kernel.unreachable();
+    pending.clear();
+    pendingToApp.clear();
+    return blocked === null
+      ? rejected(requestId, "runtime_exited", "Kimi KAP WebSocket is closed")
+      : rejected(requestId, blocked.code === "runtime_exited" ? "runtime_exited" : "disposed", blocked.reason);
   };
 
   const settleAutomatically = async (interaction: KapPendingInteraction, at: RecordAt): Promise<void> => {
+    if (unavailable()) { return; }
     const body = automaticBody(interaction, policy);
     try {
       await postInteraction(endpoint, sessionId, interaction, body);
-      pendingToApp.delete(interaction.interactionId);
-      if (kernel.unreachable() === null) {
+      // Only host-held approvals own entries in pendingToApp.
+      if (!unavailable() && !pending.has(interaction.interactionId)) {
         kernel.respond(interaction.interactionId, { kind: "answered", native: body }, at);
       }
     } catch {
@@ -176,8 +170,7 @@ export function createKapApprovalHandler(
     answer: async (requestId, decision) => {
       const current = captureApproval(requestId, pending, resolved);
       await Promise.resolve();
-      const blocked = await unreachableOutcome(requestId);
-      if (blocked !== null) { return blocked; }
+      if (unavailable()) { return unreachableOutcome(requestId); }
       const target = current();
       if (target.kind === "rejected") { return target; }
       const { held } = target;
@@ -188,8 +181,7 @@ export function createKapApprovalHandler(
       held.inFlightDecision = nativeDecision;
       try {
         await postInteraction(endpoint, sessionId, held.interaction, body);
-        const unreachableAfterPost = await unreachableOutcome(requestId);
-        if (unreachableAfterPost !== null) { return unreachableAfterPost; }
+        if (unavailable()) { return await unreachableOutcome(requestId); }
         const afterPost = current();
         if (afterPost.kind === "rejected") { return afterPost; }
         pending.delete(requestId);
@@ -198,8 +190,7 @@ export function createKapApprovalHandler(
         const response = kernel.respond(requestId, { kind: "answered", native: body }, held.at);
         return { kind: "answered", requestId, seq: response.seq, response };
       } catch (error) {
-        const unreachableAfterFailure = await unreachableOutcome(requestId);
-        if (unreachableAfterFailure !== null) { return unreachableAfterFailure; }
+        if (unavailable()) { return unreachableOutcome(requestId); }
         const afterFailure = current();
         if (afterFailure.kind === "rejected") { return afterFailure; }
         if (error instanceof KapApiError && error.code === 40_902) {

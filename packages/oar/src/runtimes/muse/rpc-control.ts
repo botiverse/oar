@@ -5,6 +5,7 @@ import type {
   ResponseBody,
   ResponseRecord,
 } from "../../contracts/session.js";
+import { automaticAppReply } from "../../shared/automatic-app-reply.js";
 import { carriesRefusal, emptyInputRefusal } from "../../shared/control-input.js";
 import type { LoadedImage } from "../../shared/input-images.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
@@ -123,15 +124,18 @@ export function handleMuseServerRequest(
     const held = approvals.hold(requestId, params);
     kernel.request("toApp", { kind: "native", type: method, native: structuredClone(params) }, { ...at, id: requestId });
     // This receipt only acknowledges presentation. The decision is a separate command.
+    if (kernel.unreachable() !== null) { return; }
     client.respond(id, { result: {} });
     if (!held) {
-      kernel.respond(requestId, { kind: "answered", native: approvals.answer(params) }, at);
+      automaticAppReply(kernel, requestId, () => approvals.answer(params), at);
     }
     return;
   }
   const request = kernel.request("toApp", { kind: "native", type: method, native: params }, at);
-  client.respond(id, { error: { code: -32_601, message: `OAR does not handle server request ${method}` } });
-  kernel.respond(request.id, { kind: "answered", native: { declined: true } }, at);
+  automaticAppReply(kernel, request.id, () => {
+    client.respond(id, { error: { code: -32_601, message: `OAR does not handle server request ${method}` } });
+    return { declined: true };
+  }, at);
 }
 
 /** Build the `withdraw` (`turn/unqueue`) RPC plan. */

@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { AppServerClient } from "../../packages/oar/src/runtimes/codex/app-server-client.js";
 import type { MspClient } from "../../packages/oar/src/runtimes/muse/msp-client.js";
 import type { JsonRecord } from "../../packages/oar/src/shared/json.js";
 import type { SessionKernel } from "../../packages/oar/src/shared/session-kernel.js";
@@ -55,4 +56,23 @@ export function stubMuseClient(): { readonly client: MspClient; readonly sent: {
     resources: async () => null,
   };
   return { client, sent };
+}
+
+export function stubCodexClient(): { readonly client: AppServerClient; readonly replies: { readonly id: string; readonly reply: unknown }[] } {
+  const replies: { readonly id: string; readonly reply: unknown }[] = [];
+  const client: AppServerClient = {
+    spawned: Promise.resolve(),
+    exited: Promise.resolve(0),
+    rootPid: () => undefined,
+    observeCancellation: async () => { throw new Error("unused"); },
+    request: async () => { throw new Error("unused"); },
+    notify: () => {},
+    respond: (id, reply) => { replies.push({ id, reply }); },
+    handle: () => {},
+    mark: () => {},
+    onExit: () => {},
+    kill: () => {},
+    resources: async () => null,
+  };
+  return { client, replies };
 }

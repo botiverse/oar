@@ -93,7 +93,12 @@ export function createAcpSessionState(profile: AcpSessionProfile, options: Sessi
   const hooks: AcpClientHooks = {
     ...(options.nativePermissions === undefined ? {} : { nativePermissions: options.nativePermissions }),
     ...(options.approvals === undefined ? {} : { approvals: options.approvals }),
-    ...(options.approvals !== "host" ? {} : { /* oxlint-disable-next-line eslint/require-await -- This callback preserves the SDK's async request contract. */ approvalRequest: async (id: string, request: RequestPermissionRequest) => approvalState.request(id, request), approvalCancelled: (id: string, request?: RequestPermissionRequest) => { approvalState.withdraw(id, request); } }),
+    canAnswerPermission: recorder.canAnswerPermission,
+    ...(options.approvals !== "host" ? { approvalCancelled: recorder.cancelled } : {
+      /* oxlint-disable-next-line eslint/require-await -- Preserve the SDK's async request contract. */
+      approvalRequest: async (id: string, request: RequestPermissionRequest) => approvalState.request(id, request),
+      approvalCancelled: approvalState.withdraw,
+    }),
     update: (notification, receivedAt) => {
       recorder.update(notification, receivedAt);
       configUpdates.observe(notification);

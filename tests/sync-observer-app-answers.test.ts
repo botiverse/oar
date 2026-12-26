@@ -1,7 +1,6 @@
 /* oxlint-disable import/max-dependencies -- Cross-runtime regression exercises all approval and user-question adapters in one suite. */
 import { expect, test, vi } from "vitest";
 import { viewOf } from "../packages/oar/src/observe/session-view.js";
-import type { AppServerClient } from "../packages/oar/src/runtimes/codex/app-server-client.js";
 import { createCodexApprovals } from "../packages/oar/src/runtimes/codex/approvals.js";
 import { codexServerRequests } from "../packages/oar/src/runtimes/codex/runtime-requests.js";
 import { createMuseApprovals } from "../packages/oar/src/runtimes/muse/approvals.js";
@@ -11,30 +10,11 @@ import { createAcpApprovals } from "../packages/oar/src/shared/acp/approvals.js"
 import { factoryAppRequests } from "../packages/oar/src/runtimes/factory/approvals.js";
 import { createKapApprovalHandler } from "../packages/oar/src/runtimes/kimi/kap-approvals.js";
 import type { KapPendingInteraction } from "../packages/oar/src/runtimes/kimi/kap-projection-state.js";
-import { attachSyncAnswer, stubMuseClient } from "./fixtures/app-request-observer.js";
+import { attachSyncAnswer, stubCodexClient, stubMuseClient } from "./fixtures/app-request-observer.js";
 import { createSessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 import { streamJsonAppRequest } from "../packages/oar/src/shared/stream-json/permission.js";
 import { createStreamJsonApprovals } from "../packages/oar/src/shared/stream-json/approvals.js";
 import { createUserQuestions } from "../packages/oar/src/shared/user-questions.js";
-
-function stubCodexClient(): { readonly client: AppServerClient; readonly replies: { readonly id: string; readonly reply: unknown }[] } {
-  const replies: { readonly id: string; readonly reply: unknown }[] = [];
-  const client: AppServerClient = {
-    spawned: Promise.resolve(),
-    exited: Promise.resolve(0),
-    rootPid: () => undefined,
-    observeCancellation: async () => { throw new Error("unused"); },
-    request: async () => { throw new Error("unused"); },
-    notify: () => {},
-    respond: (id, reply) => { replies.push({ id, reply }); },
-    handle: () => {},
-    mark: () => {},
-    onExit: () => {},
-    kill: () => {},
-    resources: async () => null,
-  };
-  return { client, replies };
-}
 
 const sampleQuestions = [{ id: "k1", header: "Pick", question: "Continue?", options: [{ label: "Yes", description: "Proceed" }] }];
 
