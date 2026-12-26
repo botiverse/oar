@@ -12,6 +12,51 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## No start-only task projections without native settlement (2026-12-26)
+
+**Considered:** emitting `task_started` (`taskType: "agent"`, `background: true`)
+and advertising `SessionCapabilityDeclaration.taskEventTypes: ["agent"]` on
+Antigravity (`>= 1.6.2`, from successful `invoke_subagent` tool completions) and
+Vibe (`>= 3.2.9`, from successful tool completions carrying
+`_meta.tool_name === "agents.spawn"`, `_meta.effect_kind === "subagent"`, and a
+nonempty `_meta.child_session_id`, invoked through `run_typescript`) even though
+neither ACP stream emits a child completion or cancellation event
+([#1800](https://github.com/botiverse/oar/pull/1800)).
+
+**Refused:** OAR's task projection (`contracts/tasks.ts`, `observe/tasks.ts`)
+models observed task lifecycles rather than one-sided launch announcements:
+
+- **Start-only rows block idle-session disposal under the `tasksOf` contract.**
+  [Tasks at runtime exit](../spec/record-stream.md#tasks-at-runtime-exit)
+  specifies that a host recycling idle isolated sessions while letting
+  background work finish must not dispose a session whose `tasksOf(records)`
+  still reports running tasks. Emitting `task_started` without a native
+  `task_ended` leaves `status: "running"` permanently after the subagent
+  finishes, preventing compliant hosts from ever disposing an idle Antigravity
+  or Vibe session once it launches a single subagent.
+- **Process-exit inference misattributes already-completed subagents.**
+  `reduceTaskState` keeps an unsettled row `running` across every subsequent
+  turn and stamps it `stopped` (after `dispose` or an exit-aborted turn) or
+  `failed` (`error: "runtime exited"`) when the root runtime exits, falsifying
+  the outcome of a subagent that succeeded earlier.
+- **`taskEventTypes` declares lifecycle coverage without runtime-named exceptions.**
+  `SessionCapabilityDeclaration.taskEventTypes` (`contracts/runtime.ts`)
+  declares observed native task classes with lifecycle events, and every
+  runtime advertising a task class (`claude`, `codex`, `dsh`, `grok`, `kimi`,
+  `muse`, `opencode`, `qoder`, `qwen`) pairs `task_started` with a native
+  terminal `task_ended`. Advertising `taskEventTypes: ["agent"]` for start-only
+  launches would force hosts to branch on `runtime.id` to ignore stuck
+  `running` rows, breaking [capability honesty](capabilities.md). Meanwhile,
+  `tool_call_started` and `tool_call_ended` preserve the parent tool lifecycle
+  and inputs (`Role` and `TypeName`), and `Frame.body.native` preserves the
+  full ACP update (including `_meta.child_session_id`) without loss.
+
+**What would reopen it:** upstream Antigravity CLI (`agy acp`) or `vibe-acp`
+emits a verified native child settlement event over ACP (`completed`, `failed`,
+or `stopped` / `cancelled`) correlated with the launched task so OAR can project
+both `task_started` and `task_ended` without guessing settlement from parent
+tool closure or turn boundaries.
+
 ## MiniMax Code host approvals remain refused while ACP replies persist rules (2026-12-25)
 
 **Considered:** supporting `SessionOptions.approvals: "host" | "decline"` on
