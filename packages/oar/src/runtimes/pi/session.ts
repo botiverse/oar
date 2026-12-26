@@ -21,6 +21,7 @@ import { disposePiAgentSession } from "./lifecycle.js";
 import { openPiAgentSession, piEffectiveModel } from "./open.js";
 import { snapshotPiNative } from "./snapshot.js";
 import { configurePiSdk, validatePiLiveConfigure } from "./live-configure.js";
+import { reportedToolNames, sameToolNames } from "../../shared/tool-names.js";
 
 /** pi's ImageContent: base64 data and its type. */
 const piImages = (images: readonly LoadedImage[]): { type: "image"; data: string; mimeType: string }[] =>
@@ -59,6 +60,16 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
     }
   };
   let projection: PiProjectionState = initialPiProjection;
+  let reportedTools: readonly string[] | null = null;
+  const activePiTools = (): readonly string[] | null => reportedToolNames(piAgentSession.getActiveToolNames());
+  const changedPiTools = (): readonly string[] | null => {
+    const tools = activePiTools();
+    return tools !== null && (reportedTools === null || !sameToolNames(tools, reportedTools)) ? tools : null;
+  };
+  const emitPiTools = (tools: readonly string[]): void => {
+    reportedTools = [...tools];
+    kernel.frame({ type: "pi/tools", native: { tools: [...tools] }, events: [{ kind: "tools", tools: [...tools] }] });
+  };
   // Preflight belongs to a request; a native run can also start independently
   // from an extension while that preflight is awaiting its input hook.
   interface Admission { readonly request: RequestRecord; abort: boolean }
@@ -195,6 +206,9 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       releasedExternalCompaction = true;
     }
     const extra = event.type === "agent_settled" ? { context: contextOf() } : { overflow: overflowOf(event) };
+    const checksTools = event.type === "agent_start" || event.type === "tool_execution_end" || event.type === "agent_settled";
+    const changedTools = checksTools ? changedPiTools() : null;
+    if (event.type === "agent_settled" && changedTools !== null) { emitPiTools(changedTools); }
     const { state: nextProjection, commands } = foldPiEvent(projection, event, extra);
     projection = nextProjection;
     if (projection.runStarted) { nativeActive = true; queueBarrier.observeRun(); }
@@ -203,6 +217,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       const body = { ...command.body, native: snapshotPiNative(command.body.native) };
       kernel.frame(unstarted === null ? body : { ...body, events: [refusedInput(unstarted.request, "Pi settled before agent_start"), ...body.events] });
     }
+    if (event.type !== "agent_settled" && changedTools !== null) { emitPiTools(changedTools); }
     if (abortStarted) { void abortNative(); }
     if (releasedExternalCompaction) { drainHeld(); }
     if (event.type === "agent_settled") {
@@ -224,16 +239,21 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
   }, options.modelRequests === "latest");
   queueBarrier.observeRun();
   const openedModel = piEffectiveModel(piAgentSession);
-  if (openedModel !== null) {
-    // The SDK's own report of the model and thinking level in effect at open,
-    // captured as the runtime's word (never the request echoed: the mismatch
-    // checks in open.ts already rejected a request pi did not apply).
-    const { thinkingLevel } = piAgentSession;
+  const openedTools = activePiTools();
+  const openedEvents = [
+    ...(openedModel === null ? [] : [{ kind: "model" as const, model: openedModel }, { kind: "effort" as const, effort: piAgentSession.thinkingLevel }]),
+    ...(openedTools === null ? [] : [{ kind: "tools" as const, tools: [...openedTools] }]),
+  ];
+  if (openedEvents.length > 0) {
+    // The SDK's own report of the model, thinking level and active tools in
+    // effect at open, captured as the runtime's word (never the request echoed:
+    // the mismatch checks in open.ts already rejected a request pi did not apply).
     kernel.frame({
       type: "pi/session_opened",
-      native: { sessionId: piAgentSession.sessionId, model: openedModel, thinkingLevel },
-      events: [{ kind: "model", model: openedModel }, { kind: "effort", effort: thinkingLevel }],
+      native: { sessionId: piAgentSession.sessionId, ...(openedModel === null ? {} : { model: openedModel, thinkingLevel: piAgentSession.thinkingLevel }), ...(openedTools === null ? {} : { tools: [...openedTools] }) },
+      events: openedEvents,
     });
+    if (openedTools !== null) { reportedTools = [...openedTools]; }
   }
 
   const capabilities = { queue: { durable: false }, attribution: "none", images: true } as const;

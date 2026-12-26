@@ -1010,16 +1010,17 @@ in [user configuration](#user-configuration).
 Claude's root `system/init` carries its own `tools` list for the turn: the
 built-in tool names and any MCP names as `mcp__<server>__<tool>`
 ([recorded init with a host MCP tool](../../tests/replay/fixtures/claude-tool-input-stream.raw.jsonl)).
-OAR emits a `tools` event for each init whose `tools` is a string array and
-folds the latest root report into `Session.tools()`. It is `null` before the
-first turn's init (the init arrives when a turn starts, not at open) and
-never derived from `SessionOptions.disallowedTools` or other requested
-options; an empty array means Claude reported no tools, so null is unknown,
-not an empty set. A child init does not change the root's list. A later root
-init replaces the list; an init without a well-formed `tools` array emits no
-event and leaves the previous report. `get_context_usage` lists only MCP
-tools and counts their tokens, so it is not a substitute for the complete
-effective-tool list.
+OAR's shared stream-json init fold emits a `tools` event for each init whose
+`tools` is an array of non-empty strings, and `Session.tools()` folds the
+latest root report (also exposed through `toolsOf` and `SessionView.tools`).
+It is `null` before the first turn's init (the init arrives when a turn
+starts, not at open) and never derived from `SessionOptions.disallowedTools`
+or other requested options; an empty array means Claude reported no tools, so
+null is unknown, not an empty set. A child init does not change the root's
+list. A later root init replaces the list; an init without a well-formed
+`tools` array emits no event and leaves the previous report.
+`get_context_usage` lists only MCP tools and counts their tokens, so it is not
+a substitute for the complete effective-tool list.
 
 Without an explicit mode, OAR passes `--dangerously-skip-permissions`.
 To tighten native policy without interactive approval, prefer

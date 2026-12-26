@@ -4,6 +4,7 @@ import { streamJsonDuplicateInput, streamJsonInitialized, streamJsonInputLifecyc
 import { streamJsonContent, streamJsonToolResults, contentBlocks } from "./content.js";
 import type { StreamJsonProjectionState } from "./state.js";
 import type { StreamJsonProjectionProfile, StreamJsonUpdate } from "./profile.js";
+import { reportedToolNames } from "../tool-names.js";
 
 export type ProjectionCommand =
   | { readonly kind: "frame"; readonly body: FrameBody; readonly agentPath: readonly string[] }
@@ -138,7 +139,8 @@ export function foldStreamJsonStdout<S extends StreamJsonProjectionState>(
         const selection = profile.childAssistantModel === true && agentPath.length > 0
           ? childModel(initialized.state, agentPath, message.model)
           : { state: initialized.state, events: typeof message.model === "string" ? [{ kind: "model" as const, model: message.model }] : [] };
-        return event({ events: [...initialized.events, ...selection.events, ...profile.init(message)] }, selection.state);
+        const tools = reportedToolNames(message.tools);
+        return event({ events: [...initialized.events, ...selection.events, ...(tools === null ? [] : [{ kind: "tools" as const, tools }]), ...profile.init(message)] }, selection.state);
       }
       const next = profile.system(state, message, agentPath);
       if (profile.compactingStatus === true && message.subtype === "status") {

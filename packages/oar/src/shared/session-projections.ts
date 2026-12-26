@@ -165,7 +165,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
             if (event.kind === "model") { modelValue = event.model; }
             else if (event.kind === "effort") { effortValue = event.effort; }
             else if (event.kind === "service_tier") { serviceTierValue = event.serviceTier; }
-            else if (event.kind === "tools") { toolsValue = event.tools; }
+            else if (event.kind === "tools") { toolsValue = [...event.tools]; }
             else if (event.kind === "usage" && event.usage.context !== undefined) { contextUsageValue = event.usage.context; }
             else if (statusState.kind === "running" && event.kind === "tool_call_started") { openTools.add(event.callId); }
             else if (statusState.kind === "running" && event.kind === "tool_call_ended") { openTools.delete(event.callId); }
@@ -202,7 +202,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
     model: () => ({ value: modelValue, seq: inSessionSeq }),
     effort: () => ({ value: effortValue, seq: inSessionSeq }),
     serviceTier: () => ({ value: serviceTierValue, seq: inSessionSeq }),
-    tools: () => ({ value: toolsValue, seq: inSessionSeq }),
+    tools: () => ({ value: toolsValue === null ? null : [...toolsValue], seq: inSessionSeq }),
     contextUsage: () => ({ value: contextUsageValue, seq: inSessionSeq }),
     usage(graph) {
       if (cachedUsageVersion === usageVersion && cachedUsageGraph === graph) {

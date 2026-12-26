@@ -35,6 +35,9 @@ test("system/init.tools folds the latest root report and never a child report", 
   child.emit(init({ tools: ["Bash", 7] }));
   expect(session.tools().value).toEqual(["Bash", "Read", "mcp__echo__echo"]);
 
+  child.emit(init({ tools: [""] }));
+  expect(session.tools().value).toEqual(["Bash", "Read", "mcp__echo__echo"]);
+
   child.emit(init({ tools: [] }));
   expect(session.tools().value).toEqual([]);
   expect(toolsOf(session.records(), session.id)).toEqual(session.tools());

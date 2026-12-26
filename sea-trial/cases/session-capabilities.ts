@@ -98,7 +98,11 @@ export const sessionCapabilitiesCases: readonly TrialCase[] = [
     async run(subject) {
       const session = await subject.startSession();
       try {
-        assert.equal(session.tools().value, null, "tools are unknown before the runtime reports them");
+        const opened = session.tools().value;
+        assert.deepEqual(opened, latestRootTools(session), "tools() reads the latest root runtime report and nothing else at open");
+        if (opened !== null) {
+          assert.ok(opened.every((name) => typeof name === "string" && name.length > 0), "reported tool names are non-empty strings");
+        }
         await runTurn(session, "hello");
         assert.deepEqual(session.tools().value, latestRootTools(session), "tools() reads the latest root runtime report and nothing else");
         const reported = session.tools().value;

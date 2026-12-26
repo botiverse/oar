@@ -1446,17 +1446,21 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   the latest root report, with null before any. Child reports do not change
   the root's selection. The voyage header's optional `serviceTier` is the
   requested choice, kept separate from these reported facts.
-- `tools`: the effective tool names the runtime reports the root agent
-  offers the model, in its own spelling and order, never derived from
-  `SessionOptions.disallowedTools` or any other requested option. Claude
-  reads `system/init.tools` (built-in and `mcp__<server>__<tool>` names) and
-  emits a `tools` event for each init carrying a string array; an init
-  without a well-formed `tools` array emits none and leaves the previous
-  report. `Session.tools()` folds the latest root report, with null before
-  any and null where a runtime reports none; an empty array means the runtime
-  reported no tools, so null is unknown, not an empty tool set. Child reports
-  do not change the root's list. No other runtime has a verified per-session
-  effective-tool report yet.
+- `tools`: the effective tool names the runtime reports for the agent that
+  produced the frame, in its own spelling and order, never derived from
+  `SessionOptions.disallowedTools` or any other requested option. The shared
+  stream-json init fold reads `system/init.tools` for Claude, Qwen and Qoder
+  (built-in and `mcp__<server>__<tool>` names) and emits a `tools` event when
+  every entry is a non-empty string; a missing or malformed list emits none
+  and leaves the previous report. DSH emits the names from a well-formed
+  `request/header.header.tools[].name` list when it changes, and Pi SDK emits
+  its active tools at open and when an extension changes them. `Session.tools()`
+  and `SessionView.tools` fold only the root session's root agent
+  (`agentPath: []`), with null before any report and null where a runtime
+  reports none; an empty array means the runtime reported no tools, so null is
+  unknown, not an empty tool set. Child-agent and derived-child-session reports
+  do not change the root's list. The folded lists and `toolsOf` are copies;
+  mutating a returned or source list does not change folded state.
 - `app_request` / `app_answered`: any adapter that records `toApp` requests
   (claude and qwen `control_request`, codex server requests, muse
   `approval/request` and `userInput/request` / `userInput/requested`, Kimi KAP

@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-lines -- One pure fold covers the native DSH log, requests and bridge lines. */
 import type { FailureClass, FrameBody, RuntimeEventBody, TokenTotals, TurnOutcome } from "../../contracts/session.js";
 import { asNumber, asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import { failureFromStatus } from "../../shared/failure-class.js";
@@ -5,6 +6,7 @@ import { addTokens, noTokens } from "../../shared/token-totals.js";
 import { toolContent } from "../../shared/tool-output.js";
 import { dshGoal, dshGoalEvents } from "./goal.js";
 import { dshJobEvents } from "./jobs.js";
+import { reportedToolNames, sameToolNames } from "../../shared/tool-names.js";
 
 /** What one session's native log has said so far. An input without a native id keeps its position as null. */
 export interface DshSessionFold {
@@ -15,6 +17,8 @@ export interface DshSessionFold {
   readonly contextWindow: number | null;
   readonly model: string | undefined;
   readonly effort: string | null | undefined;
+  /** Last tool names a native request header reported for this session; undefined before any. */
+  readonly tools: readonly string[] | undefined;
 }
 
 export interface DshProjection {
@@ -30,7 +34,7 @@ export interface DshFolded {
   readonly frame: { readonly body: FrameBody; readonly sessionId?: string };
 }
 
-const emptySession: DshSessionFold = { nextTurn: [], nextStep: [], turnOpen: false, tokens: noTokens, contextWindow: null, model: undefined, effort: undefined };
+const emptySession: DshSessionFold = { nextTurn: [], nextStep: [], turnOpen: false, tokens: noTokens, contextWindow: null, model: undefined, effort: undefined, tools: undefined };
 
 export function initialDshProjection(rootId: string): DshProjection {
   return { rootId, sessions: {}, links: [] };
@@ -166,6 +170,11 @@ function selection(session: DshSessionFold, provider: unknown, id: unknown, reas
   return { session: { ...session, model, effort }, events };
 }
 
+/** Names from a native `request/header.header.tools` list; malformed lists leave the previous report. */
+function headerTools(value: unknown): readonly string[] | null {
+  return Array.isArray(value) ? reportedToolNames(value.map((entry) => asRecord(entry)?.name)) : null;
+}
+
 function sessionEvent(state: DshProjection, sessionId: string, session: DshSessionFold, event: JsonRecord, cause: unknown): { readonly session: DshSessionFold; readonly links: readonly string[]; readonly events: readonly RuntimeEventBody[] } {
   const data = asRecord(event.data) ?? {};
   const unchanged = { session, links: state.links };
@@ -199,8 +208,16 @@ function sessionEvent(state: DshProjection, sessionId: string, session: DshSessi
     case "request/context":
       return { session: { ...session, contextWindow: asNumber(data.contextWindow) }, links: state.links, events: [] };
     case "request/header": {
-      const config = asRecord(asRecord(data.header)?.config);
-      return { links: state.links, ...selection(session, config?.provider, config?.model, config?.reasoningEffort) };
+      const header = asRecord(data.header);
+      const config = asRecord(header?.config);
+      const selected = selection(session, config?.provider, config?.model, config?.reasoningEffort);
+      const tools = headerTools(header?.tools);
+      const changed = tools !== null && (session.tools === undefined || !sameToolNames(tools, session.tools));
+      return {
+        links: state.links,
+        session: tools !== null && changed ? { ...selected.session, tools: [...tools] } : selected.session,
+        events: [...selected.events, ...(tools !== null && changed ? [{ kind: "tools" as const, tools: [...tools] }] : [])],
+      };
     }
     case "subagent/descriptor":
       return { links: state.links, ...selection(session, data.agentProvider, data.agentModel, data.agentReasoningEffort, true) };

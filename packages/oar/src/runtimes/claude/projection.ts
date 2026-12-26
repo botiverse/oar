@@ -170,13 +170,6 @@ function linkChildTask(
   };
 }
 
-/** The effective tools claude reports in `system/init.tools`; malformed or absent lists leave the previous report. */
-function claudeToolEvents(message: JsonRecord): RuntimeEventBody[] {
-  const tools = message.tools;
-  if (!Array.isArray(tools) || !tools.every((name): name is string => typeof name === "string")) { return []; }
-  return [{ kind: "tools", tools: [...tools] }];
-}
-
 export const claudeProjectionProfile: StreamJsonProjectionProfile<ClaudeProjectionState> = {
   name: "claude",
   childAssistantModel: true,
@@ -218,7 +211,7 @@ export const claudeProjectionProfile: StreamJsonProjectionProfile<ClaudeProjecti
     return { state: { ...(accumulated?.state ?? state), modelUsage: running.usage, context: reading, assistantFailures: remaining, ...(root ? { lastAssistantUuid: null } : {}) },
       outcome, before, ...(anchor === null ? {} : { forkAnchor: anchor }) };
   },
-  init: (message) => [...claudeToolEvents(message), ...claudeServiceTierEvents(message)],
+  init: (message) => claudeServiceTierEvents(message),
   compacted: (state, root) => root ? { ...state, context: claudeContextCompacted(state.context) } : state,
   system: (state, message, agentPath) => {
     const task = claudeTaskViews(message, state.taskDescriptions, agentPath, state.agentSpawnPaths, state.taskChildAgentPaths);

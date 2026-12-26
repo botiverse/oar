@@ -6,6 +6,11 @@ import { checkQwenLaunchArgs } from "../../packages/oar/src/runtimes/qwen/option
 import { streamJsonPrompted } from "../../packages/oar/src/shared/stream-json/input-lifecycle.js";
 import { foldStreamJsonStdout } from "../../packages/oar/src/shared/stream-json/projection.js";
 
+function initEvents(frame: Record<string, unknown>) {
+  return foldStreamJsonStdout(qwenProjectionProfile, initialQwenProjection(), frame)
+    .commands.flatMap((command) => command.kind === "frame" ? command.body.events : []);
+}
+
 test("no-lifecycle input identities never enter the Claude acknowledgement sets", () => {
   let state = initialQwenProjection();
   for (const inputId of ["a", "b", "c"]) {
@@ -18,6 +23,12 @@ test("no-lifecycle input identities never enter the Claude acknowledgement sets"
     expect(state.promptInputs.size).toBe(0);
     expect(state.pendingInputId).toBeNull();
   }
+});
+
+test("Qwen's init reports effective tools through the shared stream-json fold", () => {
+  expect(initEvents({ type: "system", subtype: "init", tools: ["Read", "Bash"] }).find((event) => event.kind === "tools")).toEqual({ kind: "tools", tools: ["Read", "Bash"] });
+  expect(initEvents({ type: "system", subtype: "init", tools: [""] }).some((event) => event.kind === "tools")).toBe(false);
+  expect(initEvents({ type: "system", subtype: "init", tools: [] }).find((event) => event.kind === "tools")).toEqual({ kind: "tools", tools: [] });
 });
 
 test("reported usage includes cache reads once; missing usage is unknown", () => {

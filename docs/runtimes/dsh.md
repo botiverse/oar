@@ -407,6 +407,12 @@ cover both supported release lines on Linux, first host turns, resume,
 forged calls, opening failures and two agents in one process. Windows native
 execution is not part of this observation.
 
+Separately, each native `request/header` carries `header.tools` entries with
+`name`; the projection extracts those names and emits a `tools` event when a
+well-formed list differs from that session's previous report. `Session.tools()`
+folds the latest root-session report; malformed lists leave the previous
+report and child sessions' reports do not change the root's list.
+
 ## System prompts
 
 **Hosts that replace system prompts on resume should avoid DSH 0.3.0-rc.2 through 0.3.0-rc.4.**

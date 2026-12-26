@@ -22,6 +22,7 @@ class FakePiSession {
 
   subscribe(listener: (event: unknown) => void): () => void { this.listeners.push(listener); return () => {}; }
   getContextUsage(): undefined { return undefined; }
+  getActiveToolNames(): string[] { return []; }
   getAvailableThinkingLevels(): string[] { return ["off", "low", "medium", "high"]; }
   async prompt(_input: string, options?: PromptOptions): Promise<void> {
     options?.preflightResult?.("started"); this.isStreaming = true; this.emit({ type: "agent_start" });
