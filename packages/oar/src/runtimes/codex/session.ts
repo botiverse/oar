@@ -76,7 +76,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     }, { version, serviceTier: options.serviceTier, resumeId: options.resume, through: options.fork?.through, ephemeral: options.ephemeral });
     const threadId = asRecord(started.thread)?.id;
     if (typeof threadId !== "string") { throw new TypeError("codex thread/start, thread/resume or thread/fork returned no thread id"); }
-    const readback = codexOpenReadback(openMethod, options, started);
+    const readback = codexOpenReadback(openMethod, options, started, sandboxMode);
     if (readback.refusal !== null) { throw typeof readback.refusal === "string" ? new Error(readback.refusal) : readback.refusal; }
     const kernel = credentials.kernel(threadId);
     const state: CodexSessionState = {
