@@ -234,7 +234,11 @@ export function claudeOpenSettings(child: ClaudeProcess, limits: ClaudeOpenLimit
       deadline.start("get_usage", resolve);
       try {
         // skip_behaviors: the answer's local-transcript scan is not needed.
-        child.write(`${JSON.stringify({ type: "control_request", request_id: id, request: { subtype: "get_usage", skip_behaviors: true } })}\n`);
+        try {
+          child.write(`${JSON.stringify({ type: "control_request", request_id: id, request: { subtype: "get_usage", skip_behaviors: true } })}\n`);
+        } catch (error) {
+          resolve(error instanceof Error ? error : new Error(String(error)));
+        }
         return claudeUsageBaseline(await promise);
       } finally {
         deadline.stop();
