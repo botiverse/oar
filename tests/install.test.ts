@@ -1,7 +1,7 @@
 import { withFixtureDeadline } from "./fixtures/fixture-deadline.js";
-import guardedFixtureArgs from "./fixtures/guard-processes.js";
+import { fakeInstaller, fakeInstall } from "./fixtures/install.js";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -15,8 +15,6 @@ import {
   type InstallHost,
   type ScriptInstallMethod,
 } from "../packages/oar/src/shared/install.js";
-// oxlint-disable-next-line import/max-dependencies -- The installer test checks both the resulting installation and its worker identity.
-import { executableInstallation } from "../packages/oar/src/shared/installation.js";
 
 let dir = "";
 
@@ -27,41 +25,6 @@ beforeAll(() => {
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
-
-type Mode = "install" | "elsewhere" | "fail" | "fail-after" | "prompt" | "hang";
-
-interface FakeInstall {
-  /** Where the fake installer puts the runtime, and where the probe looks. */
-  readonly target: string;
-  readonly plan: InstallPlanner;
-  readonly probe: ReturnType<typeof executableInstallation>;
-  readonly read: () => Record<string, unknown>;
-}
-
-const fakeInstaller = path.join(import.meta.dirname, "fixtures", "fake-installer.mjs");
-
-/** A vendor installer (fixtures/fake-installer.mjs) and a probe that looks only where it installs. */
-function fakeInstall(name: string, mode: Mode): FakeInstall {
-  const stateFile = path.join(dir, `${name}.json`);
-  const target = path.join(dir, process.platform === "win32" ? `${name}.cmd` : name);
-  writeFileSync(stateFile, JSON.stringify({ target, mode }));
-  const plan: InstallPlanner = async () => {
-    await Promise.resolve();
-    return {
-      kind: "plan",
-      steps: [{ command: [process.execPath, ...guardedFixtureArgs(fakeInstaller, stateFile)], display: `install ${name}` }],
-      source: "https://example.invalid/install",
-      network: true,
-      privileges: false,
-    };
-  };
-  const read = (): Record<string, unknown> => {
-    const parsed: unknown = JSON.parse(readFileSync(stateFile, "utf8"));
-    assert.ok(typeof parsed === "object" && parsed !== null);
-    return Object.fromEntries(Object.entries(parsed));
-  };
-  return { target, plan, probe: executableInstallation("OAR_FIXTURE_INSTALL_BIN", "oar-fixture-not-on-path", [target]), read };
-}
 
 async function withUserAgent<T>(body: () => Promise<T>): Promise<T> {
   const previous = process.env.npm_config_user_agent;
@@ -78,7 +41,7 @@ async function withUserAgent<T>(body: () => Promise<T>): Promise<T> {
 }
 
 test("an install is judged by the installation probe afterwards", async () => {
-  const fake = fakeInstall("installs", "install");
+  const fake = fakeInstall(dir, "installs", "install");
   const result = await withUserAgent(async () => planInstaller(fake.probe, fake.plan)());
   assert.deepEqual(result, {
     kind: "installed",
@@ -89,7 +52,7 @@ test("an install is judged by the installation probe afterwards", async () => {
 });
 
 test("an installation the probe finds first means no installer runs", async () => {
-  const fake = fakeInstall("present", "fail");
+  const fake = fakeInstall(dir, "present", "fail");
   writeFileSync(fake.target, process.platform === "win32" ? "@echo fake 0.9.0\r\n" : "#!/bin/sh\necho 'fake 0.9.0'\n");
   chmodSync(fake.target, 0o755);
   const result = await planInstaller(fake.probe, fake.plan)();
@@ -103,7 +66,7 @@ test("an installation the probe finds first means no installer runs", async () =
 const lineOf: InstallLineOf = (installation) => (installation.via === "executable" && installation.version?.includes(" v2.") === true ? "v2" : "v1");
 
 test("a copy of another release line is already installed, and nothing replaces it", async () => {
-  const fake = fakeInstall("other-line", "install");
+  const fake = fakeInstall(dir, "other-line", "install");
   writeFileSync(fake.target, process.platform === "win32" ? "@echo opencode v2.0.26\r\n" : "#!/bin/sh\necho 'opencode v2.0.26'\n");
   chmodSync(fake.target, 0o755);
   const result = await planInstaller(fake.probe, fake.plan, lineOf)({ line: "v1" });
@@ -116,13 +79,13 @@ test("a copy of another release line is already installed, and nothing replaces 
 });
 
 test("an installer that claims success but leaves nothing the probe finds is failed", async () => {
-  const fake = fakeInstall("elsewhere", "elsewhere");
+  const fake = fakeInstall(dir, "elsewhere", "elsewhere");
   const result = await planInstaller(fake.probe, fake.plan)();
   assert.deepEqual(result, { kind: "failed", reason: "not_found_after_install", exitCode: 0, output: "fake installed successfully!\n" });
 });
 
 test("an installer that leaves an unsupported installation reports unusable_after_install with probeCode", async () => {
-  const fake = fakeInstall("too-old", "elsewhere");
+  const fake = fakeInstall(dir, "too-old", "elsewhere");
   let calls = 0;
   const probe: Parameters<typeof planInstaller>[0] = async () => {
     await Promise.resolve();
@@ -151,7 +114,7 @@ test("an installer that leaves an unsupported installation reports unusable_afte
 });
 
 test("an installer followed by a throwing probe omits reason and records the probe error", async () => {
-  const fake = fakeInstall("broken-probe", "elsewhere");
+  const fake = fakeInstall(dir, "broken-probe", "elsewhere");
   let calls = 0;
   const probe: Parameters<typeof planInstaller>[0] = async () => {
     await Promise.resolve();
@@ -169,20 +132,20 @@ test("an installer followed by a throwing probe omits reason and records the pro
 });
 
 test("a failing installer is failed with its exit code and output", async () => {
-  const fake = fakeInstall("fails", "fail");
+  const fake = fakeInstall(dir, "fails", "fail");
   const result = await planInstaller(fake.probe, fake.plan)();
   assert.deepEqual(result, { kind: "failed", reason: "installer_failed", exitCode: 3, output: "error: failed to download fake\n" });
 });
 
 test("a non-zero exit after the runtime is in place is installed, not failed", async () => {
-  const fake = fakeInstall("fails-after", "fail-after");
+  const fake = fakeInstall(dir, "fails-after", "fail-after");
   const result = await planInstaller(fake.probe, fake.plan)();
   assert.ok(result.kind === "installed");
   assert.equal(result.output, "Installed fake 1.0.0\nerror: could not write shell completions\n");
 });
 
 test("an unsupported plan is the install's answer, steps included, and nothing runs", async () => {
-  const fake = fakeInstall("unsupported", "install");
+  const fake = fakeInstall(dir, "unsupported", "install");
   const unsupported: InstallUnsupported = {
     kind: "unsupported",
     reason: "missing_tool",
@@ -199,17 +162,15 @@ test("an unsupported plan is the install's answer, steps included, and nothing r
 });
 
 test("an installer that prompts reads end of input instead of waiting", async () => {
-  const fake = fakeInstall("prompts", "prompt");
+  const fake = fakeInstall(dir, "prompts", "prompt");
   const started = Date.now();
   const result = await planInstaller(fake.probe, fake.plan)({ timeoutMs: 20_000 });
   assert.equal(result.kind, "failed");
   assert.ok(Date.now() - started < 15_000);
 });
 
-
-
 test.skipIf(process.platform === "win32")("a timed out installer is stopped with everything it started", async () => {
-  const fake = fakeInstall("hangs", "hang");
+  const fake = fakeInstall(dir, "hangs", "hang");
   const result = await withFixtureDeadline(() => fake.read().workerPid !== undefined,
     async () => planInstaller(fake.probe, fake.plan)({ timeoutMs: 5000 }));
   assert.ok(result.kind === "failed");

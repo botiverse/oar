@@ -1,3 +1,4 @@
+import { addAbortListener } from "node:events";
 import { spawnChecked } from "./diagnostics.js";
 import type { ChildProcess } from "node:child_process";
 import spawn from "cross-spawn";
@@ -14,6 +15,7 @@ export interface IsolatedResult {
 
 export interface IsolatedRunOptions {
   readonly env: NodeJS.ProcessEnv;
+  readonly signal?: AbortSignal | undefined;
   readonly timeoutMs: number;
   /** File descriptor passed as child stdin; defaults to `"ignore"`. */
   readonly stdinFd?: number;
@@ -51,6 +53,7 @@ function stopTree(child: ChildProcess): void {
  * is cut off midway without the caller seeing a timeout or left running after it.
  */
 export async function runIsolated(command: string, args: readonly string[], options: IsolatedRunOptions): Promise<IsolatedResult> {
+  options.signal?.throwIfAborted();
   assertPositiveTimerMs(options.timeoutMs);
   const target = windowsSpawnTarget(command, args, options);
   const child = spawnChecked(() => spawn(target.command, [...target.args], {
@@ -99,8 +102,14 @@ export async function runIsolated(command: string, args: readonly string[], opti
     stderr += error.message;
     finish(null);
   });
+  const abort = options.signal === undefined ? undefined : addAbortListener(options.signal, () => {
+    clearTimeout(timer);
+    if (!stop.timedOut) { stopTree(child); }
+  });
   const exitCode = await exitPromise;
+  abort?.[Symbol.dispose]();
   clearTimeout(timer);
+  options.signal?.throwIfAborted();
   return { exitCode: stop.timedOut ? null : exitCode, timedOut: stop.timedOut, stdout, stderr };
 }
 

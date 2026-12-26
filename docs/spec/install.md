@@ -158,6 +158,13 @@ throws and rejected promises from `onProgress` are isolated. `oar install`
 renders an in-place determinate or indeterminate progress bar on TTY `stderr`
 (and milestone lines on non-TTY `stderr`), suppressed with `--json` or `--plan`.
 
+Pass an `AbortSignal` to `runtime.install({ signal })` to cancel. An already
+aborted signal skips the initial probe. Aborting during a download or install
+stops the active transfer or installer process tree and prevents later stages
+from starting. An in-flight probe or planning query may finish first. The
+promise rejects with `signal.reason`. Cancellation leaves any files already
+installed in place. Probe again before deciding whether to retry.
+
 When oar knows the vendor's step but will not run it here
 (`requires_privileges`, `missing_tool`, `location_unknown`), the
 `unsupported` answer still carries the `steps` and `source` the plan would

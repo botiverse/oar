@@ -169,6 +169,8 @@ export type InstallResult =
   | InstallUnsupported;
 
 export interface InstallOptions {
+  /** Cancel install() and reject with the signal's reason. Files already written may remain. */
+  readonly signal?: AbortSignal;
   /** Bound for the installer run; downloads can take minutes. */
   readonly timeoutMs?: number;
   /**
