@@ -1,5 +1,6 @@
 import type { ControlResult, Session } from "../../contracts/session.js";
 import type { JsonRecord } from "../../shared/json.js";
+import { snapshotNativeRequest } from "../../shared/native-request.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { AppServerClient } from "./app-server-client.js";
 import { codexControlRefusal } from "./refusal.js";
@@ -21,13 +22,14 @@ export function experimentalCodexNative(session: Session): CodexNativeSession | 
 /** Bind an open Codex session to its existing app-server connection and record stream. */
 export function registerCodexNativeSession(session: Session, kernel: SessionKernel, client: AppServerClient): void {
   codexNativeRegistry.set(session, {
-    request: async (method: string, params: JsonRecord = {}): Promise<ControlResult> => {
-      if (method.trim().length === 0) { throw new Error("method must not be empty"); }
+    request: async (method: string, params?: JsonRecord): Promise<ControlResult> => {
+      if (typeof method !== "string" || method.trim().length === 0) { throw new Error("method must not be empty"); }
+      const { recorded, wire } = snapshotNativeRequest(params, "params");
       const result = await rpcControl(kernel, client, {
-        body: { kind: "native", type: method, native: params },
+        body: { kind: "native", type: method, native: recorded },
         gate: () => null,
         method,
-        params: () => params,
+        params: () => wire,
         onReply: (native) => ({ kind: "accepted", native }),
         onError: (message, native) => codexControlRefusal(message, native),
       });

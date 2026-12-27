@@ -133,10 +133,13 @@ change. Add experimental, read-only Claude entry points on
   host-owned: OAR does not interpret, roll back, or claim a turn outcome for
   it, and a later OAR fold changes only from frames the runtime actually
   emits.
-  - It validates a non-empty `subtype` and a plain request object, assigns
-    each call a unique `request_id` that is not one of the adapter's private
-    `oar-*` readback ids, and correlates only a `control_response` for that
-    id. A native `control_response` with `subtype: "error"` (for example
+  - It validates a non-empty `subtype` and a JSON-serializable plain request
+    object before recording, snapshotting separate copies for the retained
+    request record and the wire frame so post-call mutation or synchronous
+    observers cannot alter either copy. It assigns each call a unique
+    `request_id` that is not one of the adapter's private `oar-*` readback
+    ids, and correlates only a `control_response` for that id. A native
+    `control_response` with `subtype: "error"` (for example
     `error_code: "unsupported_request"`) becomes a rejected `runtime_refused`
     response carrying the native reply. `options.timeoutMs` (default 30 seconds,
     matching stream-json task control) ends the wait as a rejected `error`
@@ -145,16 +148,20 @@ change. Add experimental, read-only Claude entry points on
     child: native calls are rejected `busy` while one is in flight, so a
     native request cannot race the configure rollback snapshot.
   - `Session.records()` and `rawEvents` never retain user `settings.json`
-    environment secrets through this channel. The helper refuses the private
-    opening readback subtypes OAR already owns (`initialize`, `get_status`,
-    `get_usage`) without sending them; `get_settings` is allowed only through
-    a Claude native-control scrubber that replaces `effective.env`, every
-    `sources[].settings.env` and nested equivalent environment maps with
-    `"[redacted]"` before the response is recorded. Standard explicit-env
-    credential redaction applies as well, and the returned `ControlResult`
-    carries the same scrubbed payload so record and return cannot disagree.
-    Any other private-readback subtype OAR adds later follows the same rule
-    or stays internal.
+    credential or header secrets through this channel. The helper refuses the
+    private opening readback subtypes OAR already owns (`initialize`,
+    `get_status`, `get_usage`) without sending them; `get_settings` is allowed
+    only through a Claude native-control scrubber that replaces sensitive
+    settings keys (`env`, `envHelper`, `headers`, `httpHeaders`,
+    `headersHelper`, `customHeadersHelper`, `otelHeadersHelper`,
+    `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `gcpAuthRefresh`,
+    `proxyAuthHelper`, `proxyAuthHelperConfig`, `clientSecret`, and
+    `clientSecretHelper`) across `effective`, every `sources[].settings`, and
+    nested maps with `"[redacted]"` before the response is recorded. Standard
+    explicit-env credential redaction applies as well, and the returned
+    `ControlResult` carries the same scrubbed payload so record and return
+    cannot disagree. Any other private-readback subtype OAR adds later follows
+    the same rule or stays internal.
 
 The local transcript reader is an explicitly private-store adapter, not a
 new OAR storage format or index. Its first slices cover only the verified

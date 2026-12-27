@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ControlResult, RequestBody, ResponseBody, ResponseRecord, Session } from "../../contracts/session.js";
 import type { LineProcess } from "../../shared/executable/index.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
+import { snapshotNativeRequest } from "../../shared/native-request.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import { assertPositiveTimerMs } from "../../shared/timer.js";
 
@@ -22,6 +23,23 @@ const PRIVATE_READBACK_SUBTYPES: ReadonlySet<string> = new Set(["initialize", "g
 const SETTINGS_SUBTYPE = "get_settings";
 const REDACTED = "[redacted]";
 const BUSY_REASON = "Claude native control is unavailable while opening readbacks or a configure is in progress";
+const SENSITIVE_SETTINGS_KEYS: ReadonlySet<string> = new Set([
+  "env",
+  "envHelper",
+  "headers",
+  "httpHeaders",
+  "headersHelper",
+  "customHeadersHelper",
+  "otelHeadersHelper",
+  "apiKeyHelper",
+  "awsAuthRefresh",
+  "awsCredentialExport",
+  "gcpAuthRefresh",
+  "proxyAuthHelper",
+  "proxyAuthHelperConfig",
+  "clientSecret",
+  "clientSecretHelper",
+]);
 
 interface PendingNativeRequest {
   readonly timer: NodeJS.Timeout;
@@ -49,14 +67,9 @@ export function registerClaudeNativeSession(session: Session, native: ClaudeNati
   claudeNativeRegistry.set(session, native);
 }
 
-function isPlainRequest(value: unknown): value is JsonRecord {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
-}
-
-function scrubEnvironmentMaps(value: unknown): unknown {
+function scrubSensitiveSettings(value: unknown): unknown {
   if (Array.isArray(value)) {
-    return value.map((entry) => scrubEnvironmentMaps(entry));
+    return value.map((entry) => scrubSensitiveSettings(entry));
   }
   const record = asRecord(value);
   if (record === null) {
@@ -64,13 +77,13 @@ function scrubEnvironmentMaps(value: unknown): unknown {
   }
   const scrubbed: JsonRecord = {};
   for (const [key, entry] of Object.entries(record)) {
-    scrubbed[key] = key === "env" ? REDACTED : scrubEnvironmentMaps(entry);
+    scrubbed[key] = SENSITIVE_SETTINGS_KEYS.has(key) ? REDACTED : scrubSensitiveSettings(entry);
   }
   return scrubbed;
 }
 
 function scrubSettingsResponse(message: JsonRecord): JsonRecord {
-  return asRecord(scrubEnvironmentMaps(message)) ?? message;
+  return asRecord(scrubSensitiveSettings(message)) ?? message;
 }
 
 function refusalReason(response: JsonRecord): string {
@@ -147,15 +160,11 @@ export function claudeNativeControl(
       if (typeof subtype !== "string" || subtype.trim().length === 0) {
         throw new Error("subtype must be a non-empty string");
       }
-      let payload: unknown = request;
-      if (payload === undefined) { payload = {}; }
-      if (!isPlainRequest(payload)) {
-        throw new Error("request must be a plain object");
-      }
+      const { recorded, wire } = snapshotNativeRequest(request, "request");
       const timeoutMs = options?.timeoutMs ?? DEFAULT_NATIVE_TIMEOUT_MS;
       assertPositiveTimerMs(timeoutMs);
       const requestId = `claude-native-${randomUUID()}`;
-      const requestRecord = reserve(() => kernel.request("toRuntime", nativeRequestBody(subtype, payload), { id: requestId }));
+      const requestRecord = reserve(() => kernel.request("toRuntime", nativeRequestBody(subtype, recorded), { id: requestId }));
       const refused = kernel.unreachable() ?? requestRefusal(subtype, driverBusy);
       if (refused !== null) {
         return { request: requestRecord, response: kernel.respond(requestRecord.id, refused) };
@@ -168,7 +177,7 @@ export function claudeNativeControl(
       pending.set(requestId, { timer, resolve });
       written.add(requestId);
       try {
-        child.write(`${JSON.stringify({ type: "control_request", request_id: requestId, request: { ...payload, subtype } })}\n`);
+        child.write(`${JSON.stringify({ type: "control_request", request_id: requestId, request: { ...wire, subtype } })}\n`);
       } catch (error) {
         written.delete(requestId);
         settingsIds.delete(requestId);

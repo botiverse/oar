@@ -39,13 +39,40 @@ function settingsPayload(): JsonRecord {
     effective: {
       model: "claude-sonnet",
       env: { SETTINGS_ENV_SECRET: "settings-env-secret-1" },
+      envHelper: "echo env-helper-secret-4",
+      apiKeyHelper: "echo api-key-helper-secret-5",
+      otelHeadersHelper: "echo otel-headers-secret-6",
+      awsAuthRefresh: "echo aws-refresh-secret-7",
+      awsCredentialExport: "echo aws-export-secret-8",
+      gcpAuthRefresh: "echo gcp-refresh-secret-9",
+      proxyAuthHelper: "echo proxy-auth-secret-10",
+      proxyAuthHelperConfig: { token: "proxy-auth-config-secret-11" },
+      mcpServers: {
+        s1: {
+          type: "http",
+          url: "https://example.invalid",
+          headers: { Authorization: "Bearer mcp-headers-secret-12" },
+          httpHeaders: { "X-Api-Key": "mcp-http-headers-secret-13" },
+          headersHelper: "echo headers-helper-secret-14",
+          customHeadersHelper: "echo custom-headers-helper-secret-15",
+          oauth: {
+            clientSecret: "oauth-client-secret-16",
+            clientSecretHelper: "echo oauth-client-secret-helper-17",
+          },
+        },
+      },
     },
     sources: [
       {
         source: "userSettings",
         settings: {
           env: { SOURCE_ENV_SECRET: "source-env-secret-2" },
-          nested: { env: { NESTED_ENV_SECRET: "nested-env-secret-3" } },
+          apiKeyHelper: "echo source-api-key-secret-18",
+          nested: {
+            env: { NESTED_ENV_SECRET: "nested-env-secret-3" },
+            headers: { Authorization: "Bearer nested-headers-secret-19" },
+            clientSecret: "nested-client-secret-20",
+          },
           permissions: { allow: ["Bash"] },
         },
       },
@@ -186,14 +213,54 @@ test("experimentalClaudeNative scrubs settings environment maps in records, rawE
   if (result.response.body.kind !== "accepted") { return; }
   const response = asRecord(asRecord(result.response.body.native)?.response);
   const payload = asRecord(response?.response);
-  expect(asRecord(payload?.effective)?.env).toBe("[redacted]");
+  const effective = asRecord(payload?.effective);
+  expect(effective?.env).toBe("[redacted]");
+  expect(effective?.envHelper).toBe("[redacted]");
+  expect(effective?.apiKeyHelper).toBe("[redacted]");
+  expect(effective?.otelHeadersHelper).toBe("[redacted]");
+  expect(effective?.awsAuthRefresh).toBe("[redacted]");
+  expect(effective?.awsCredentialExport).toBe("[redacted]");
+  expect(effective?.gcpAuthRefresh).toBe("[redacted]");
+  expect(effective?.proxyAuthHelper).toBe("[redacted]");
+  expect(effective?.proxyAuthHelperConfig).toBe("[redacted]");
+  const mcpServer = asRecord(asRecord(effective?.mcpServers)?.s1);
+  expect(mcpServer?.headers).toBe("[redacted]");
+  expect(mcpServer?.httpHeaders).toBe("[redacted]");
+  expect(mcpServer?.headersHelper).toBe("[redacted]");
+  expect(mcpServer?.customHeadersHelper).toBe("[redacted]");
+  expect(asRecord(mcpServer?.oauth)?.clientSecret).toBe("[redacted]");
+  expect(asRecord(mcpServer?.oauth)?.clientSecretHelper).toBe("[redacted]");
   const source = asRecord(Array.isArray(payload?.sources) ? payload.sources[0] : undefined);
   expect(asRecord(source?.settings)?.env).toBe("[redacted]");
+  expect(asRecord(source?.settings)?.apiKeyHelper).toBe("[redacted]");
   expect(asRecord(asRecord(source?.settings)?.nested)?.env).toBe("[redacted]");
+  expect(asRecord(asRecord(source?.settings)?.nested)?.headers).toBe("[redacted]");
+  expect(asRecord(asRecord(source?.settings)?.nested)?.clientSecret).toBe("[redacted]");
   expect(asRecord(asRecord(source?.settings)?.permissions)?.allow).toEqual(["Bash"]);
   expect(asRecord(payload?.applied)?.model).toBe("claude-sonnet");
 
-  const secretValues = ["settings-env-secret-1", "source-env-secret-2", "nested-env-secret-3"];
+  const secretValues = [
+    "settings-env-secret-1",
+    "source-env-secret-2",
+    "nested-env-secret-3",
+    "env-helper-secret-4",
+    "api-key-helper-secret-5",
+    "otel-headers-secret-6",
+    "aws-refresh-secret-7",
+    "aws-export-secret-8",
+    "gcp-refresh-secret-9",
+    "proxy-auth-secret-10",
+    "proxy-auth-config-secret-11",
+    "mcp-headers-secret-12",
+    "mcp-http-headers-secret-13",
+    "headers-helper-secret-14",
+    "custom-headers-helper-secret-15",
+    "oauth-client-secret-16",
+    "oauth-client-secret-helper-17",
+    "source-api-key-secret-18",
+    "nested-headers-secret-19",
+    "nested-client-secret-20",
+  ];
   for (const secret of secretValues) {
     expect(JSON.stringify(result)).not.toContain(secret);
     expect(JSON.stringify(session.records())).not.toContain(secret);
@@ -223,14 +290,58 @@ test("experimentalClaudeNative validates subtype, request object and timeout bef
   const session = await openSession(fake);
   const native = nativeFor(session);
   const before = session.records().length;
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
   await expect(native.request("", {})).rejects.toThrow(/subtype/u);
   await expect(native.request("   ", {})).rejects.toThrow(/subtype/u);
   await expect(rawRequest(native, null)).rejects.toThrow(/plain object/u);
   await expect(rawRequest(native, [])).rejects.toThrow(/plain object/u);
   await expect(rawRequest(native, new Date())).rejects.toThrow(/plain object/u);
+  await expect(rawRequest(native, circular)).rejects.toThrow(TypeError);
+  await expect(rawRequest(native, { count: 1n })).rejects.toThrow(TypeError);
+  await expect(rawRequest(native, { toJSON: () => 42 })).rejects.toThrow(/JSON object/u);
   await expect(native.request("custom_ping", {}, { timeoutMs: 0 })).rejects.toThrow(RangeError);
   expect(session.records()).toHaveLength(before);
+  expect(() => JSON.stringify(session.records())).not.toThrow();
   expect(fake.written).toHaveLength(0);
+});
+
+test("experimentalClaudeNative isolates retained records and wire frames from caller and observer mutation", async () => {
+  const seenWire: JsonRecord[] = [];
+  const fake = fakeLineProcess((text, process) => {
+    const request = parseControlRequest(text);
+    if (request?.request.subtype === "custom_snapshot") {
+      seenWire.push(request.request);
+      process.emit(success(request.requestId, { ok: true }));
+    }
+  });
+  const session = await openSession(fake);
+  const native = nativeFor(session);
+  const unsubscribe = session.rawEvents((record) => {
+    if (record.kind === "request" && record.body.kind === "native" && record.body.type === "custom_snapshot") {
+      const nativeBody = record.body.native;
+      if (nativeBody !== null && typeof nativeBody === "object") {
+        Object.assign(nativeBody, { observerTop: true });
+        const nested: unknown = Reflect.get(nativeBody, "nested");
+        if (nested !== null && typeof nested === "object") {
+          Object.assign(nested, { observerField: "observer" });
+        }
+      }
+    }
+  });
+  const payload = { nested: { callerField: "original", observerField: "original" } };
+  const pending = native.request("custom_snapshot", payload);
+  payload.nested.callerField = "mutated-by-caller";
+  const result = await pending;
+  unsubscribe();
+
+  expect(result.response.body).toMatchObject({ kind: "accepted" });
+  expect(seenWire).toEqual([{ subtype: "custom_snapshot", nested: { callerField: "original", observerField: "original" } }]);
+  const stored = session.records().find((record) => record.kind === "request" && record.id === result.request.id);
+  expect(stored?.kind === "request" && stored.body.kind === "native" ? stored.body.native : null).toEqual({
+    observerTop: true,
+    nested: { callerField: "original", observerField: "observer" },
+  });
 });
 
 test("experimentalClaudeNative times out as an error without killing the child and records a late reply as a raw frame", async () => {
