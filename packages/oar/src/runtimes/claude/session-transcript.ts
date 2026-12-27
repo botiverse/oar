@@ -190,14 +190,14 @@ function processMetadataFields(record: JsonRecord, metadata: TranscriptMetadata,
   if (type === "tag" && typeof record.tag === "string") {
     metadata.tag = currentMetadataValue(record.tag);
   }
-  if (typeof record.lastPrompt === "string") {
+  if (type === "last-prompt" && typeof record.lastPrompt === "string") {
     metadata.lastPrompt = currentMetadataValue(record.lastPrompt);
   }
-  if (typeof record.summary === "string") {
+  if (type === "summary" && typeof record.summary === "string") {
     metadata.summary = currentMetadataValue(record.summary);
   }
-  if (typeof record.gitBranch === "string") {
-    metadata.gitBranch = currentMetadataValue(record.gitBranch);
+  if (typeof record.gitBranch === "string" && record.gitBranch.trim() !== "") {
+    metadata.gitBranch = record.gitBranch;
   }
   if (typeof record.cwd === "string" && record.cwd.trim() !== "" && metadata.firstCwd === undefined) {
     metadata.firstCwd = record.cwd;
@@ -214,6 +214,7 @@ function processMetadataFields(record: JsonRecord, metadata: TranscriptMetadata,
 }
 
 function processRecord(record: JsonRecord, metadata: TranscriptMetadata): void {
+  if (record.isSidechain === true) { return; }
   if (!metadata.firstTimestampSeen && typeof record.timestamp === "string") {
     metadata.firstTimestampSeen = true;
     const parsed = timestampMs(record.timestamp);
@@ -231,10 +232,6 @@ function processRecord(record: JsonRecord, metadata: TranscriptMetadata): void {
   }
 }
 
-function isSidechainLine(line: string): boolean {
-  return line.includes("\"isSidechain\":true") || line.includes("\"isSidechain\": true");
-}
-
 export async function scanTranscript(handle: FileHandle, context: ScanContext): Promise<TranscriptMetadata | null> {
   const metadata = emptyMetadata();
   let firstRecord = true;
@@ -242,7 +239,6 @@ export async function scanTranscript(handle: FileHandle, context: ScanContext): 
     if (line.trim() === "") { continue; }
     const isFirst = firstRecord;
     firstRecord = false;
-    if (isFirst && isSidechainLine(line)) { return null; }
     if (!mayContainSessionMetadata(line)) { continue; }
     const record = asRecord(parseJson(line));
     if (record === null) { continue; }

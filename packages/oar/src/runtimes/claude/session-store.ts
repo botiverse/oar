@@ -11,6 +11,7 @@ const CHUNK_SIZE = 64 * 1024;
 const MAX_LINE_RETAINED = 8 * 1024 * 1024;
 const FILE_FLAGS = constants.O_RDONLY | constants.O_NONBLOCK
   | (process.platform === "win32" ? 0 : constants.O_NOFOLLOW);
+const GIT_REPO_OVERRIDE_VARS = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"]);
 
 /** Deadline and cancellation shared by one local-store scan. */
 export interface ScanContext {
@@ -94,13 +95,18 @@ function normalizedPathKey(directory: string): string {
   return process.platform === "win32" ? normalized.toLowerCase() : normalized;
 }
 
+const sanitizedGitEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(Object.entries(env).filter(([key]) => !GIT_REPO_OVERRIDE_VARS.has(key.toUpperCase()))),
+  GIT_OPTIONAL_LOCKS: "0",
+});
+
 async function worktreePaths(directory: string, env: NodeJS.ProcessEnv, context: ScanContext): Promise<string[]> {
   const availableMs = Math.trunc(context.deadlineAt - performance.now());
   const remaining = Math.max(1, Math.min(5000, availableMs));
   const result = await runExecutable(
     "git",
     ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=", "worktree", "list", "--porcelain"],
-    { cwd: directory, env: { ...env, GIT_OPTIONAL_LOCKS: "0" }, timeoutMs: remaining, signal: context.signal },
+    { cwd: directory, env: sanitizedGitEnv(env), timeoutMs: remaining, signal: context.signal },
   );
   checkDeadline(context);
   if (!result.ok) { return []; }

@@ -117,3 +117,32 @@ test("experimentalClaudeReadSession relinks compact boundary preserved messages 
   if (segment.kind !== "ok") { return; }
   expect(segment.messages.map((message) => message.uuid)).toEqual(["u-0", "h-1", "t-1", "u-2", "a-2"]);
 });
+
+test("experimentalClaudeReadSession keeps pre-compaction history when preservedSegment endpoints are missing", async () => {
+  const config = await temporaryDirectory("oar-claude-config-");
+  const projects = path.join(config, "projects");
+  const project = await temporaryDirectory("oar-claude-project-");
+  const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  await writeSession({
+    projectsRoot: projects,
+    projectPath: project,
+    id,
+    records: [
+      record("user", id, { uuid: "u-0", parentUuid: null, timestamp: "2026-01-01T00:00:00.000Z", message: { role: "user", content: "first" } }),
+      assistant(id, "a-0", "u-0", "answer", { timestamp: "2026-01-01T00:00:01.000Z" }),
+      record("system", id, {
+        uuid: "cmp",
+        parentUuid: "a-0",
+        subtype: "compact_boundary",
+        timestamp: "2026-01-01T00:00:02.000Z",
+        compactMetadata: { preservedSegment: { anchorUuid: "a-0", headUuid: "missing-head", tailUuid: "missing-tail" } },
+      }),
+      record("user", id, { uuid: "u-2", parentUuid: "a-0", timestamp: "2026-01-01T00:00:03.000Z", message: { role: "user", content: "second" } }),
+    ],
+  });
+
+  const outcome = await experimentalClaudeReadSession(installation, { sessionId: id, env: { CLAUDE_CONFIG_DIR: config } });
+  expect(outcome.kind).toBe("ok");
+  if (outcome.kind !== "ok") { return; }
+  expect(outcome.messages.map((message) => message.uuid)).toEqual(["u-0", "a-0", "u-2"]);
+});
