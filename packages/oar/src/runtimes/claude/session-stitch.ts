@@ -85,7 +85,8 @@ function relinkPreservedSegment(
   const head = typeof metadata.headUuid === "string" ? metadata.headUuid : undefined;
   const anchor = typeof metadata.anchorUuid === "string" ? metadata.anchorUuid : undefined;
   const tail = typeof metadata.tailUuid === "string" ? metadata.tailUuid : undefined;
-  if (head !== undefined) { relinkParent(byUuid, childrenByAnchor, head, anchor); }
+  if (head === undefined || tail === undefined || !byUuid.has(head) || !byUuid.has(tail)) { return; }
+  relinkParent(byUuid, childrenByAnchor, head, anchor);
   if (anchor === undefined) { return; }
   for (const child of snapshotChildren(childrenByAnchor, anchor)) {
     if (child !== head) { relinkParent(byUuid, childrenByAnchor, child, tail); }

@@ -1,4 +1,5 @@
 /* oxlint-disable eslint/max-statements, eslint/max-lines-per-function -- Each case exercises one isolated local-store environment, error boundary or deadline. */
+import { execFileSync } from "node:child_process";
 import { chmod, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -149,4 +150,89 @@ test("experimentalClaudeListSessions bounds an expired scan", async () => {
   await expect(experimentalClaudeListSessions(installation, {
     env: { CLAUDE_CONFIG_DIR: config }, timeoutMs: 1,
   })).rejects.toThrow("Failed to list Claude sessions");
+});
+
+test("experimentalClaudeListSessions ignores nested sidechain markers, unrelated metadata fields, blank gitBranch and sidechain rows", async () => {
+  const config = await temporaryDirectory("oar-claude-config-");
+  const projects = path.join(config, "projects");
+  const project = await temporaryDirectory("oar-claude-project-");
+  const rootId = "15151515-1515-4515-8515-151515151515";
+  const sidechainId = "16161616-1616-4616-8616-161616161616";
+  await writeSession({
+    projectsRoot: projects,
+    projectPath: project,
+    id: rootId,
+    records: [
+      {
+        type: "user",
+        sessionId: rootId,
+        uuid: "u-1",
+        isSidechain: false,
+        extra: { isSidechain: true },
+        cwd: project,
+        gitBranch: "feature/real",
+        timestamp: "2026-01-01T00:00:00.000Z",
+        message: { role: "user", content: "root prompt" },
+      },
+      { type: "system", sessionId: rootId, gitBranch: "", summary: "not-a-summary-row", lastPrompt: "not-a-last-prompt-row" },
+      { type: "custom-title", sessionId: rootId, isSidechain: true, customTitle: "sidechain-title", gitBranch: "sidechain-branch", entrypoint: "sdk-cli" },
+    ],
+  });
+  await writeSession({
+    projectsRoot: projects,
+    projectPath: project,
+    id: sidechainId,
+    records: [
+      { type: "user", sessionId: sidechainId, isSidechain: true, cwd: project, message: { role: "user", content: "pure sidechain" } },
+    ],
+  });
+
+  const outcome = await experimentalClaudeListSessions(installation, {
+    env: { CLAUDE_CONFIG_DIR: config }, cwd: project, includeWorktrees: false, includeProgrammatic: false,
+  });
+  expect(outcome.kind).toBe("ok");
+  if (outcome.kind !== "ok") { return; }
+  expect(outcome.sessions).toHaveLength(1);
+  expect(outcome.sessions[0]).toMatchObject({
+    sessionId: rootId,
+    summary: "root prompt",
+    firstPrompt: "root prompt",
+    gitBranch: "feature/real",
+  });
+  expect(outcome.sessions[0]).not.toHaveProperty("customTitle");
+});
+
+test("experimentalClaudeListSessions ignores GIT_DIR overrides when discovering worktrees for cwd", async () => {
+  const config = await temporaryDirectory("oar-claude-config-");
+  const projects = path.join(config, "projects");
+  const repoA = await temporaryDirectory("oar-claude-repo-a-");
+  const repoB = await temporaryDirectory("oar-claude-repo-b-");
+  const idA = "17171717-1717-4717-8717-171717171717";
+  const idB = "18181818-1818-4818-8818-181818181818";
+  for (const repo of [repoA, repoB]) {
+    execFileSync("git", ["init", "--quiet"], { cwd: repo, stdio: "ignore" });
+    execFileSync("git", ["config", "user.email", "oar@example.invalid"], { cwd: repo, stdio: "ignore" });
+    execFileSync("git", ["config", "user.name", "OAR Test"], { cwd: repo, stdio: "ignore" });
+    execFileSync("git", ["commit", "--allow-empty", "--quiet", "-m", "initial"], { cwd: repo, stdio: "ignore" });
+  }
+  await writeSession({
+    projectsRoot: projects, projectPath: repoA, id: idA,
+    records: sessionRecords(idA, { customTitle: "Repo A", cwd: repoA }),
+  });
+  await writeSession({
+    projectsRoot: projects, projectPath: repoB, id: idB,
+    records: sessionRecords(idB, { customTitle: "Repo B", cwd: repoB }),
+  });
+
+  const outcome = await experimentalClaudeListSessions(installation, {
+    env: {
+      CLAUDE_CONFIG_DIR: config,
+      GIT_DIR: path.join(repoB, ".git"),
+      GIT_WORK_TREE: repoB,
+    },
+    cwd: repoA,
+  });
+  expect(outcome.kind).toBe("ok");
+  if (outcome.kind !== "ok") { return; }
+  expect(outcome.sessions.map((session) => session.sessionId)).toEqual([idA]);
 });
