@@ -1,4 +1,5 @@
 import type { FrameBody, ResponseBody } from "../../contracts/session.js";
+import { compactionSize } from "../compaction-size.js";
 import { asRecord, type JsonRecord } from "../json.js";
 import { streamJsonDuplicateInput, streamJsonInitialized, streamJsonInputLifecycle } from "./input-lifecycle.js";
 import { streamJsonContent, streamJsonToolResults, contentBlocks } from "./content.js";
@@ -131,8 +132,10 @@ export function foldStreamJsonStdout<S extends StreamJsonProjectionState>(
     case "system": {
       if (message.subtype === "compact_boundary") {
         // This boundary reports completion, not the start of compaction.
-        const trigger = asRecord(message.compact_metadata)?.trigger;
-        return event({ events: [{ kind: "compaction_ended", outcome: "completed", ...(typeof trigger === "string" ? { trigger } : {}) }] }, profile.compacted(withCompactingAgent(state, agentPath, false), agentPath.length === 0));
+        // `post_tokens` counts the kept messages only, without system prompt and tools.
+        const metadata = asRecord(message.compact_metadata);
+        const trigger = metadata?.trigger;
+        return event({ events: [{ kind: "compaction_ended", outcome: "completed", ...(typeof trigger === "string" ? { trigger } : {}), ...compactionSize(metadata?.pre_tokens) }] }, profile.compacted(withCompactingAgent(state, agentPath, false), agentPath.length === 0));
       }
       if (message.subtype === "init") {
         const initialized = streamJsonInitialized(state, agentPath.length === 0, profile.commandLifecycle !== false);

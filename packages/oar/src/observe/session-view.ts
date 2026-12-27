@@ -55,6 +55,7 @@ export type ViewNotice =
       readonly outcome: "completed" | "aborted" | "failed";
       readonly trigger?: string;
       readonly reason?: string;
+      readonly tokensBefore?: number; readonly tokensAfter?: number;
     }
   | {
       readonly cause: "retry";

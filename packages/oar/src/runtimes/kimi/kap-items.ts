@@ -1,4 +1,5 @@
 import type { ReasoningContent, RuntimeEventBody } from "../../contracts/session.js";
+import { compactionSize } from "../../shared/compaction-size.js";
 import { asNumber, asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import { toolContent } from "../../shared/tool-output.js";
 import { asString, asStringArray, stringifyToolInput, type KapProjectionOptions, type KapProjectionState } from "./kap-projection-state.js";
@@ -190,6 +191,7 @@ function projectCompactionItem(
     compactionId: itemId,
     outcome: mapCompactionOutcome(asString(item.outcome)),
     trigger,
+    ...compactionSize(item.tokens_before, item.tokens_after),
   });
 }
 

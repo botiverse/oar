@@ -810,7 +810,7 @@ new pi event type a compile error.
 | `tool_execution_update` | `tool_call_progress`, `output` = the whole current partial result as JSON, replacing the earlier preview |
 | `tool_execution_end` | `tool_call_ended` (below) |
 | `compaction_start` | `compaction_started`, `trigger` = pi's reason (`manual` / `threshold` / `overflow`) |
-| `compaction_end` | `compaction_ended`: `aborted` → aborted, an `errorMessage` → failed with that reason, else completed; `willRetry` stays in `native` and the retry announces itself |
+| `compaction_end` | `compaction_ended`: `aborted` → aborted, an `errorMessage` → failed with that reason, else completed; `tokensBefore` = `result.tokensBefore`; `willRetry` stays in `native` and the retry announces itself |
 | `auto_retry_start`, `summarization_retry_scheduled` | `retry` with `attempt`, `maxAttempts`, `delayMs`, and the error message as `reason` [src 0.84.2 types] |
 | `thinking_level_changed` | `effort` |
 | `agent_settled` | context `usage` event (when available), then `turn_ended` if native run evidence was observed |

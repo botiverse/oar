@@ -183,8 +183,11 @@ export type RuntimeEventBody =
    * is the native operation identity. Optional `requestId` identifies an OAR
    * compact request explicitly answered by this native response (Grok RPC),
    * never one inferred from timing. `trigger` and `reason` stay native.
+   * `tokensBefore` and `tokensAfter` are the runtime's own measure or estimate
+   * of the whole context around the compaction. Each is absent where the
+   * runtime gives none or counts only the messages it kept.
    */
-  | { readonly kind: "compaction_ended"; readonly compactionId?: string; readonly outcome: "completed" | "aborted" | "failed"; readonly trigger?: string; readonly reason?: string; readonly requestId?: string }
+  | { readonly kind: "compaction_ended"; readonly compactionId?: string; readonly outcome: "completed" | "aborted" | "failed"; readonly trigger?: string; readonly reason?: string; readonly requestId?: string; readonly tokensBefore?: number; readonly tokensAfter?: number }
   /** The runtime announced another attempt. The delay, when available, is in milliseconds at observation time. */
   | { readonly kind: "retry"; readonly attempt: number; readonly maxAttempts?: number; readonly delayMs?: number; readonly reason?: string }
   | { readonly kind: "usage"; readonly usage: UsageReport }

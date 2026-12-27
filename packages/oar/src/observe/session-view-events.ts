@@ -131,6 +131,7 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
         outcome: event.outcome,
         ...(event.trigger === undefined ? {} : { trigger: event.trigger }),
         ...(event.reason === undefined ? {} : { reason: event.reason }),
+        ...(event.tokensBefore === undefined ? {} : { tokensBefore: event.tokensBefore }), ...(event.tokensAfter === undefined ? {} : { tokensAfter: event.tokensAfter }),
       });
       return;
     case "retry":

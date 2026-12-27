@@ -7,6 +7,7 @@ import type {
   TurnOutcome,
 } from "../../contracts/session.js";
 import { piFailure, type PiProviderError } from "./failure.js";
+import { compactionSize } from "../../shared/compaction-size.js";
 import { asNumber, asRecord } from "../../shared/json.js";
 import { addTokens, cacheParts, noTokens, reasoningPart } from "../../shared/token-totals.js";
 import { toolContent } from "../../shared/tool-output.js";
@@ -184,13 +185,14 @@ function step(state: PiProjectionState, event: AgentSessionEvent, extra: PiFoldE
     case "compaction_end": {
       // pi's own flags decide: aborted wins, then an error message, else done.
       // `willRetry` means pi will try again; the retry announces itself.
+      // `estimatedTokensAfter` counts the kept messages only.
       let outcome: "completed" | "aborted" | "failed" = "completed";
       if (event.aborted) {
         outcome = "aborted";
       } else if (event.errorMessage !== undefined) {
         outcome = "failed";
       }
-      return { state, events: [{ kind: "compaction_ended", outcome, trigger: event.reason, ...(event.errorMessage === undefined ? {} : { reason: event.errorMessage }) }] };
+      return { state, events: [{ kind: "compaction_ended", outcome, trigger: event.reason, ...(event.errorMessage === undefined ? {} : { reason: event.errorMessage }), ...compactionSize(event.result?.tokensBefore) }] };
     }
     case "thinking_level_changed":
       // pi's own report after a level change (setThinkingLevel, a model
