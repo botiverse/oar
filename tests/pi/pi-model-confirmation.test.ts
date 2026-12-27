@@ -77,11 +77,10 @@ test("Pi applies an MCP-only exclusion without dropping native settings", async 
   expect(session.bindExtensions).toHaveBeenCalledOnce();
 });
 
-test("Pi normalizes include and empty exclusion without applying host-only controls", async () => {
-  await Promise.all((["include", { exclude: [] }] as const).map(async (userConfiguration) => {
-    fakeServices({ provider: "fixture", id: "requested" });
-    await createPiSession()({ kind: "available", via: "bundled" }, { cwd: "/work", userConfiguration });
-  }));
+// One at a time: with two opens at once, Vitest gives the second the real SDK, which reads the developer's own ~/.pi/agent.
+test.each(["include", { exclude: [] }] as const)("Pi normalizes include and empty exclusion without applying host-only controls: %j", async (userConfiguration) => {
+  fakeServices({ provider: "fixture", id: "requested" });
+  await createPiSession()({ kind: "available", via: "bundled" }, { cwd: "/work", userConfiguration });
   expect(sdk.SettingsManager.inMemory).not.toHaveBeenCalled();
   expect(sdk.createAgentSessionServices).not.toHaveBeenCalledWith({
     resourceLoaderOptions: { noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true },
