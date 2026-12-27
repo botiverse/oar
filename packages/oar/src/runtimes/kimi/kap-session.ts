@@ -97,7 +97,10 @@ export async function openKimiKapSession(
       token: opened.endpoint.token,
       sessionId: opened.sessionId,
       busy: () => isKapTurnBusy(runtimeState) || runtimeState.held.length > 0 || runtimeState.configureBusy,
-      released: () => { scheduleDrainHeld(runtimeState); },
+      released: () => {
+        runtimeState.abortFallback.clear();
+        scheduleDrainHeld(runtimeState);
+      },
       isSocketClosed: () => opened.socket.closed(),
     });
     compactionBusyRef.fn = (): boolean => compaction.busy();

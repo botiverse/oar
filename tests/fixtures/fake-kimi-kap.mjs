@@ -155,8 +155,23 @@ function handleProfile(ctx, res) {
   else { send(); }
 }
 
+// What Kimi 2.11.1 sends for a compaction that did not finish: a failed one has an item, then the notice; a cancelled one only the notice.
+function emitUnfinishedCompaction(wsHub, error) {
+  const base = { session_id: "kap-sess-1", agent_id: "main", event_created_at: new Date().toISOString() };
+  if (error !== undefined) {
+    wsHub.broadcast({ ...base, type: "turn.started", turn: { turn_id: "sys-compact-1", ordinal: 1, kind: "system", status: "ended", outcome: "completed", steps: [] } });
+    wsHub.broadcast({ ...base, type: "item.ended", turn_id: "sys-compact-1", item: { type: "system", kind: "compaction", item_id: "cmp-1", status: "ended", outcome: "failed", trigger: "manual", error } });
+  }
+  wsHub.broadcast({ ...base, type: "notice", level: "warning", title: "Context compaction did not finish", code: "compaction.cancelled" });
+}
+
 function handleCompact(wsHub, res) {
   sendOk(res, { compacting: true });
+  if (scenario === "held_compact" || scenario === "held_compact_late_reply") { return; }
+  if (scenario === "failed_compact") {
+    setTimeout(() => { emitUnfinishedCompaction(wsHub, { code: "compaction.failed", message: "APIStatusError: Controlled summary failure", name: "Error2", status_code: 400, retryable: false }); }, 20);
+    return;
+  }
   setTimeout(() => {
     const now = new Date().toISOString();
     wsHub.broadcast({ type: "turn.started", session_id: "kap-sess-1", agent_id: "main", event_created_at: now, turn: { turn_id: "sys-compact-1", ordinal: 1, kind: "system", status: "ended", outcome: "completed", steps: [] } });
@@ -303,6 +318,11 @@ function dispatchSecondaryRoute(ctx, res) {
   if (ctx.method === "POST" && ctx.url.endsWith(":compact")) { handleCompact(ctx.wsHub, res); return; }
   if (ctx.method === "POST" && ctx.url.endsWith(":cancel")) {
     if (scenario === "cancel_false") { sendOk(res, { cancelled: false }); return; }
+    if (scenario === "held_compact_late_reply") {
+      emitUnfinishedCompaction(ctx.wsHub);
+      setTimeout(() => { sendOk(res, { cancelled: true }); }, 60);
+      return;
+    }
     if (scenario === "late_cancel_reply") {
       ctx.state.heldPromptRelease = null;
       const turnId = ctx.state.activeTurnId ?? `turn-${ctx.state.latestPromptId}`;
@@ -311,6 +331,10 @@ function dispatchSecondaryRoute(ctx, res) {
       return;
     }
     sendOk(res, { cancelled: true });
+    if (scenario === "held_compact") {
+      setTimeout(() => { emitUnfinishedCompaction(ctx.wsHub); }, 15);
+      return;
+    }
     if (scenario !== "abort_hang") {
       setTimeout(() => {
         ctx.state.heldPromptRelease = null;

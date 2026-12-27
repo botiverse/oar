@@ -67,6 +67,8 @@ export interface KapProjectionState {
   readonly endedTaskIds: Set<string>;
   readonly startedCompactions: Set<string>;
   readonly endedCompactions: Set<string>;
+  /** Agent paths whose failed compaction item still awaits its `compaction.cancelled` notice. */
+  readonly failedCompactionPaths: Set<string>;
   readonly seenPendingInteractions: Set<string>;
 }
 
@@ -96,6 +98,7 @@ export function createKapProjection(rootSessionId: string): KapProjectionState {
     endedTaskIds: new Set(),
     startedCompactions: new Set(),
     endedCompactions: new Set(),
+    failedCompactionPaths: new Set(),
     seenPendingInteractions: new Set(),
   };
 }
