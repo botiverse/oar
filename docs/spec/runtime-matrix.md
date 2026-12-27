@@ -1844,7 +1844,8 @@ documentation.
 
 **Special classes.**
 - `model_refused`: the model declined to answer (`stop_reason: "refusal"` on
-  Claude, bare ACP `stopReason: "refusal"`). Where a runtime reuses `refusal`
+  Claude, bare ACP `stopReason: "refusal"`, or Codex `cyberPolicy` /
+  `bioPolicy` / `misalignmentPolicyViolation`). Where a runtime reuses `refusal`
   for non-model errors (CodeBuddy with `_meta["codebuddy.ai/errorMessage"]` or
   `FAILED*` outcome), its native category/status or `unknown` takes precedence.
 - `limit_reached` and `output_schema`: host-configured turn/budget limits
