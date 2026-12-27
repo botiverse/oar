@@ -1,4 +1,4 @@
-/* oxlint-disable import/max-dependencies -- Cross-runtime regression suite verifies the affected RPC transports together. */
+/* oxlint-disable import/max-dependencies, eslint/max-statements -- Cross-runtime regression suite verifies the affected RPC transports together. */
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
@@ -7,6 +7,8 @@ import { observeAcpSession } from "../packages/oar/src/shared/acp/session-stream
 import type { spawnLineProcess } from "../packages/oar/src/shared/executable/index.js";
 import type { LoginProcess, spawnLoginProcess } from "../packages/oar/src/shared/login.js";
 import { claudeCommands } from "../packages/oar/src/runtimes/claude/inventory.js";
+import { experimentalClaudeNative } from "../packages/oar/src/runtimes/claude/index.js";
+import { claudeSession } from "../packages/oar/src/runtimes/claude/session.js";
 import { codebuddyAccountControl } from "../packages/oar/src/runtimes/codebuddy/account-control.js";
 import { startAppServerClient } from "../packages/oar/src/runtimes/codex/app-server-client.js";
 import { dshControl } from "../packages/oar/src/runtimes/dsh/control.js";
@@ -173,6 +175,25 @@ test("claudeInventory clears pending entry on write throw without unhandledRejec
   expect(unhandled).toEqual([]);
 });
 
+test("experimentalClaudeNative clears pending entry and timer on write throw without killing child", async () => {
+  const child = failingChild();
+  mocks.nextLineProcess = child;
+  const session = await claudeSession({ kind: "available", via: "executable", command: "claude" }, { cwd: "/work" });
+  try {
+    const native = experimentalClaudeNative(session);
+    expect(native).not.toBeNull();
+    if (native === null) { return; }
+    const result = await native.request("custom_method", {}, { timeoutMs: 30 });
+    expect(result.response.body).toMatchObject({ kind: "rejected", code: "error", reason: "EPIPE" });
+    await delay(50);
+    expect(session.records().filter((record) => record.kind === "response" && record.requestId === result.request.id)).toHaveLength(1);
+    expect(child.killed()).toBe(false);
+    expect(unhandled).toEqual([]);
+  } finally {
+    await session.dispose();
+  }
+});
+
 test("factoryAuthStatus clears pending entry on write throw without unhandledRejection during exit cleanup", async () => {
   const child = failingChild();
   mocks.nextLineProcess = child;
@@ -198,6 +219,7 @@ function listNonCommunityTsFiles(dir: string): string[] {
 
 const COVERED_PENDING_WRITE_TRANSPORTS: readonly string[] = [
   "runtimes/bottega/control.ts",
+  "runtimes/claude/native-session.ts",
   "runtimes/codebuddy/account-control.ts",
   "runtimes/codex/app-server-client.ts",
   "runtimes/dsh/control.ts",
