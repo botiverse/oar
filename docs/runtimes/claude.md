@@ -263,8 +263,10 @@ with `"[redacted]"` in both records and the returned `ControlResult`.
 `options.timeoutMs` defaults to 30 seconds; a timeout rejects with `error`
 without killing the child, and a late or duplicate reply remains a raw frame.
 Opening readbacks and `Session.configure` reserve the child, so native calls
-are rejected `busy` while one is in flight. OAR refuses its private
-`initialize`, `get_status` and `get_usage` subtypes without sending them,
+are rejected `busy` while one is in flight; likewise, a reserved or pending
+native call rejects `Session.configure` as `busy` until it settles. OAR
+refuses its private `initialize`, `get_status` and `get_usage` subtypes without
+sending them,
 answers pending calls when the session exits or is disposed, and leaves native
 mutations host-owned: it interprets no turn outcome. Higher-level native
 mutation wrappers are **not exposed**.

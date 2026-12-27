@@ -32,6 +32,8 @@ export interface StreamJsonNativeControlContext {
 export interface StreamJsonNativeControl {
   /** Consume and record a matching native reply before it enters the projection. */
   consume(message: JsonRecord): boolean;
+  /** True while a native call reserves or waits on the child. */
+  busy(): boolean;
   /** Answer pending native requests after the driver records the process exit. */
   exited(): void;
   /** Answer pending native requests while the driver disposes the session. */

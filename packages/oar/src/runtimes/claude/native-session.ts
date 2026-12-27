@@ -32,6 +32,7 @@ interface PendingNativeRequest {
 export interface ClaudeNativeControl {
   readonly native: ClaudeNativeSession;
   consume(message: JsonRecord): boolean;
+  busy(): boolean;
   exited(): void;
   disposing(): void;
 }
@@ -73,8 +74,9 @@ function scrubSettingsResponse(message: JsonRecord): JsonRecord {
 }
 
 function refusalReason(response: JsonRecord): string {
-  if (typeof response.error === "string") { return response.error; }
-  return typeof response.error_code === "string" ? response.error_code : "Claude control request failed";
+  if (typeof response.error === "string" && response.error.length > 0) { return response.error; }
+  if (typeof response.error_code === "string" && response.error_code.length > 0) { return response.error_code; }
+  return "Claude control request failed";
 }
 
 function controlRejection(message: JsonRecord, response: JsonRecord | null): ResponseBody {
@@ -97,17 +99,29 @@ function nativeRequestBody(subtype: string, request: JsonRecord): RequestBody {
 
 /**
  * Native stream-json control bound to one live Claude child. Opening readbacks
- * and `Session.configure` mark `busy()` so a native call cannot race the
- * configure rollback snapshot; native request ids are neither OAR's private
- * `oar-*` ids nor shared with task/interrupt controls.
+ * and `Session.configure` mark `driverBusy()` so a native call cannot race the
+ * configure rollback snapshot; a reserved or pending native call marks
+ * `busy()` so `Session.configure` cannot race an in-flight native request.
+ * Native request ids are neither OAR's private `oar-*` ids nor shared with
+ * task/interrupt controls.
  */
 export function claudeNativeControl(
   kernel: SessionKernel,
   child: Pick<LineProcess, "write">,
-  busy: () => boolean,
+  driverBusy: () => boolean,
 ): ClaudeNativeControl {
   const pending = new Map<string, PendingNativeRequest>();
   const settingsIds = new Set<string>();
+  let reserving = 0;
+  const busy = (): boolean => reserving > 0 || pending.size > 0;
+  const reserve = <T>(build: () => T): T => {
+    reserving += 1;
+    try {
+      return build();
+    } finally {
+      reserving -= 1;
+    }
+  };
 
   const settle = (id: string, body: ResponseBody): void => {
     const entry = pending.get(id);
@@ -139,8 +153,8 @@ export function claudeNativeControl(
       const timeoutMs = options?.timeoutMs ?? DEFAULT_NATIVE_TIMEOUT_MS;
       assertPositiveTimerMs(timeoutMs);
       const requestId = `claude-native-${randomUUID()}`;
-      const requestRecord = kernel.request("toRuntime", nativeRequestBody(subtype, payload), { id: requestId });
-      const refused = kernel.unreachable() ?? requestRefusal(subtype, busy);
+      const requestRecord = reserve(() => kernel.request("toRuntime", nativeRequestBody(subtype, payload), { id: requestId }));
+      const refused = kernel.unreachable() ?? requestRefusal(subtype, driverBusy);
       if (refused !== null) {
         return { request: requestRecord, response: kernel.respond(requestRecord.id, refused) };
       }
@@ -153,6 +167,7 @@ export function claudeNativeControl(
       try {
         child.write(`${JSON.stringify({ type: "control_request", request_id: requestId, request: { ...payload, subtype } })}\n`);
       } catch (error) {
+        settingsIds.delete(requestId);
         settle(requestId, { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) });
       }
       return { request: requestRecord, response: await promise };
@@ -182,6 +197,7 @@ export function claudeNativeControl(
       }
       return false;
     },
+    busy,
     exited() { endPending({ kind: "rejected", code: "runtime_exited", reason: "runtime exited" }); },
     disposing() { endPending({ kind: "rejected", code: "disposed", reason: "session disposed" }); },
   };

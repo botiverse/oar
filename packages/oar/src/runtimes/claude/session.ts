@@ -58,7 +58,7 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
     steer: true,
     stopTask: (taskId) => ({ subtype: "stop_task", task_id: taskId }),
     compaction: { busyReason: CLAUDE_COMPACTION_BUSY, create: compaction.create },
-    ...(liveConfigureSupported ? { configureBusyReason: "Claude configure requires an idle session without an active turn, queued input, compaction or another configure in progress" } : {}),
+    ...(liveConfigureSupported ? { configureBusyReason: "Claude configure requires an idle session without an active turn, queued input, compaction, another configure or a native control request in progress" } : {}),
     cancelQueuedCapability: "interrupt_cancel_queued_v1",
     consume: (message) => {
       requests?.observe(message);

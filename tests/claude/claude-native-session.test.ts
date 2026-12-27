@@ -123,14 +123,23 @@ test("experimentalClaudeNative records the request, matching response and later 
 
   const second = await native.request("custom_ping", { value: 8 });
   expect(second.request.id).not.toBe(result.request.id);
+
+  const precedence = await native.request("custom_ping", { subtype: "get_settings", value: 9 });
+  expect(parseControlRequest(fake.written.at(-1) ?? "")?.request).toEqual({ subtype: "custom_ping", value: 9 });
+  expect(precedence.response.body).toMatchObject({ kind: "accepted" });
 });
 
 test("experimentalClaudeNative preserves native errors with session credential redaction", async () => {
   const secret = "sk-native-claude-secret-991";
   const fake = fakeLineProcess((text, process) => {
     const request = parseControlRequest(text);
-    if (request?.request.subtype !== "custom_error") { return; }
-    process.emit(failure(request.requestId, `native refusal ${secret}`, "unsupported_request"));
+    if (request?.request.subtype === "custom_error") {
+      process.emit(failure(request.requestId, `native refusal ${secret}`, "unsupported_request"));
+      return;
+    }
+    if (request?.request.subtype === "custom_empty_error") {
+      process.emit(`${JSON.stringify({ type: "control_response", response: { subtype: "error", request_id: request.requestId, error: "", error_code: "unsupported_request" } })}\n`);
+    }
   });
   const session = await openSession(fake, { ANTHROPIC_API_KEY: secret });
   const native = nativeFor(session);
@@ -142,6 +151,9 @@ test("experimentalClaudeNative preserves native errors with session credential r
   });
   expect(JSON.stringify(result)).not.toContain(secret);
   expect(JSON.stringify(session.records())).not.toContain(secret);
+
+  const empty = await native.request("custom_empty_error");
+  expect(empty.response.body).toMatchObject({ kind: "rejected", code: "runtime_refused", reason: "unsupported_request" });
 });
 
 test("experimentalClaudeNative refuses private readback subtypes without writing them", async () => {
@@ -308,6 +320,57 @@ test("experimentalClaudeNative rejects native calls busy while configure reserve
   const accepted = await native.request("custom_ping", {});
   expect(accepted.response.body).toMatchObject({ kind: "accepted" });
   expect(fake.written.some((text) => text.includes('"subtype":"custom_ping"'))).toBe(true);
+});
+
+test("experimentalClaudeNative rejects configure busy until a pending native call settles", async () => {
+  let applied: JsonRecord = { model: "claude-sonnet", effort: "low" };
+  const releases: (() => void)[] = [];
+  const fake = fakeLineProcess((text, process) => {
+    const request = parseControlRequest(text);
+    if (request === null) { return; }
+    const respond = (payload: JsonRecord): void => { process.emit(success(request.requestId, payload)); };
+    if (request.request.subtype === "custom_hold") {
+      releases.push(() => { respond({ held: true }); });
+      return;
+    }
+    if (request.request.subtype === "get_settings") { respond({ applied }); return; }
+    if (request.request.subtype === "set_model") {
+      applied = { ...applied, model: "claude-opus" };
+      respond({ model: "claude-opus" });
+    }
+  });
+  const session = await openSession(fake);
+  const native = nativeFor(session);
+  const observedConfigures: Promise<ControlResult>[] = [];
+  const stop = session.rawEvents((record) => {
+    if (record.kind !== "request" || record.body.kind !== "native" || record.body.type !== "custom_hold") { return; }
+    const configure = session.configure?.({ model: "opus" });
+    if (configure !== undefined) { observedConfigures.push(configure); }
+  });
+  const pending = native.request("custom_hold", {});
+  await expect.poll(() => releases.length).toBe(1);
+  expect(observedConfigures).toHaveLength(1);
+  const [observedConfigure] = observedConfigures;
+  expect(observedConfigure).toBeDefined();
+  if (observedConfigure !== undefined) {
+    expect(await observedConfigure).toMatchObject({ kind: "rejected", code: "busy" });
+  }
+
+  const direct = session.configure?.({ model: "opus" });
+  expect(direct).toBeDefined();
+  expect(await direct).toMatchObject({ kind: "rejected", code: "busy" });
+  const configureWrites = fake.written.filter((text) => {
+    const wire = parseControlRequest(text);
+    return wire?.request.subtype === "get_settings" || wire?.request.subtype === "set_model";
+  });
+  expect(configureWrites).toHaveLength(0);
+
+  releases[0]?.();
+  const settled = await pending;
+  expect(settled.response.body).toMatchObject({ kind: "accepted" });
+  const accepted = session.configure?.({ model: "opus" });
+  expect(await accepted).toMatchObject({ kind: "accepted" });
+  stop();
 });
 
 test("experimentalClaudeNative answers pending requests when the session is disposed", async () => {
