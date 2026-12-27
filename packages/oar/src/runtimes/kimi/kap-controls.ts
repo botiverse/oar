@@ -278,7 +278,9 @@ export function createKapControls(state: KapRuntimeState): Pick<
     abort: async () => {
       const result = await state.kernel.control({ kind: "abort" }, async () => {
         if (state.socket.closed()) { return WS_CLOSED_REJECTION; }
-        if (!hasActiveRootTurn(state) && state.pendingSteers.length === 0) {
+        // Kimi's session cancel stops a running compaction too. Its end comes from the compaction, not from a turn.
+        const compacting = state.compactionBusy();
+        if (!compacting && !hasActiveRootTurn(state) && state.pendingSteers.length === 0) {
           return { kind: "rejected", code: "no_active_turn", reason: "no active turn to abort" };
         }
         const turnBefore = state.activeRootTurn;
@@ -294,7 +296,10 @@ export function createKapControls(state: KapRuntimeState): Pick<
           const stillActive = turnBefore !== null
             ? state.activeRootTurn === turnBefore
             : (hasActiveRootTurn(state) || state.pendingSteers.length > 0);
-          if (stillActive) { state.abortRequested = true; } else { disarm(); }
+          if (compacting) {
+            // A turn active by now was held behind the compaction. The abort was not for it.
+            if (!state.compactionBusy()) { disarm(); }
+          } else if (stillActive) { state.abortRequested = true; } else { disarm(); }
           return { kind: "accepted", native: data };
         } catch (error) {
           disarm();

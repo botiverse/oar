@@ -186,13 +186,47 @@ function projectCompactionItem(
   if (state.endedCompactions.has(itemId)) { return; }
   state.endedCompactions.add(itemId);
   emitStart();
+  const outcome = mapCompactionOutcome(asString(item.outcome));
+  const reason = asString(asRecord(item.error)?.message);
   events.push({
     kind: "compaction_ended",
     compactionId: itemId,
-    outcome: mapCompactionOutcome(asString(item.outcome)),
+    outcome,
     trigger,
+    ...(reason === undefined ? {} : { reason }),
     ...compactionSize(item.tokens_before, item.tokens_after),
   });
+}
+
+/**
+ * Remembers a failed item until its notice. Only for live frames: an item in a
+ * `turns` snapshot has no notice to come. Any other live item starts afresh.
+ */
+export function trackFailedCompaction(
+  state: KapProjectionState,
+  eventType: "item.started" | "item.ended",
+  agentPath: readonly string[],
+  item: JsonRecord,
+): void {
+  if (asString(item.kind) !== "compaction") { return; }
+  const path = agentPath.join("/");
+  if (eventType === "item.ended" && item.outcome === "failed") { state.failedCompactionPaths.add(path); }
+  else { state.failedCompactionPaths.delete(path); }
+}
+
+/**
+ * Kimi sends this notice for every compaction that did not finish. A failed one
+ * has its item first. A cancelled one has no item, so the notice is its only end.
+ */
+export function projectCompactionCancelled(
+  state: KapProjectionState,
+  agentPath: readonly string[],
+  options: KapProjectionOptions,
+  events: RuntimeEventBody[],
+): void {
+  if (state.failedCompactionPaths.delete(agentPath.join("/"))) { return; }
+  const trigger = agentPath.length === 0 && options.manualCompactionActive ? "manual" : "auto";
+  events.push({ kind: "compaction_started", trigger }, { kind: "compaction_ended", outcome: "aborted", trigger });
 }
 
 export function projectItemEvents(

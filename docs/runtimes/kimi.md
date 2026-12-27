@@ -695,7 +695,11 @@ in `sessionCapabilities(installation)` while `>= 2.7.3` omits it until
 `POST /sessions/{id}:compact` and settled by WebSocket `compaction_started` /
 `compaction_ended` events (`trigger: "manual"`). The compaction item's
 `tokens_before` and `tokens_after` become `tokensBefore` and `tokensAfter`; Kimi
-writes `0` for a size it did not keep, and OAR leaves that one out.
+writes `0` for a size it did not keep, and OAR leaves that one out. A failed compaction ends with a
+`compaction` item whose `error.message` becomes the `reason`, then a
+`compaction.cancelled` notice, which adds nothing. A cancelled one has no item:
+the notice alone ends it as `aborted` (measured on 2.11.1). `abort()` during
+`compact()` sends the same `POST /sessions/{id}:cancel` as for a turn.
 
 ### Tools, permissions, and extensions
 
