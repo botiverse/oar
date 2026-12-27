@@ -61,7 +61,7 @@ provider's echoed authentication header across live delivery and replay.
 | User turn and `result` | The `prompt` request records intent. After native `command_lifecycle queued`, its turn starts at the matching `started`; otherwise the request remains the fallback start. The root `result` frame emits any `service_tier` and `usage` event (the root's tokens from the main loop's `usage`, the session total from `modelUsage` ([tokens](#token-totals)), and the context the root's latest model call sent ([context](#models-instructions-and-context))) before ending the turn with `turn_ended` (`aborted` while OAR's own interrupt is outstanding, `failed` on `is_error`, else `completed`; a model refusal is `model_refused`; a subscription limit is `quota` with any reported reset, [below](#usage-limits)). |
 | Subagent messages (`parent_tool_use_id`) | `agentPath = [...parentPath, taskCallId]` ([details](#observation-children-and-history)); `capabilities.attribution` is `attributed`. |
 | `tool_use` / `tool_result` blocks | A streamed `content_block_start` gives `tool_call_started` (`callId`, `tool`, no input); `input_json_delta.partial_json` gives append-only `tool_call_input_delta`; the completed `tool_use` gives `tool_call_input` with the whole input. Without a partial opening, the completed block gives one `tool_call_started` carrying its input. `tool_call_ended` (`callId`, `content`, `result`): `is_error: true` is `failed`; `false` or an absent field is `ok` ([evidence](#tool-call-outcome-reporting)). |
-| `control_request` / `control_response` | OAR's interrupt is an `abort` request record whose id is the `control_request` id; claude's `control_response` becomes its `accepted`/`rejected` response. A `control_request` from claude is recorded as a Frame plus a `toApp` request (`app_request` with the request subtype as `type`). For unattended MCP `elicitation` requests, OAR automatically sends `{ action: "decline" }` (matching Claude's Agent SDK default when no handler is configured) and records the `answered` response (`app_answered`), preventing hangs. With `approvals: "host"`, `can_use_tool` remains pending until `Session.answerApproval`; with `approvals: "decline"`, it is denied. Other unexpected subtypes remain recorded and unanswered. A `control_cancel_request` (claude withdrawing an unanswered request it sent) reads as `app_request_cancelled`. |
+| `control_request` / `control_response` | OAR's interrupt is an `abort` request record whose id is the `control_request` id; claude's `control_response` becomes its `accepted`/`rejected` response. Native calls through `experimentalClaudeNative` are `native` request records whose id is the `control_request` id; their matching `control_response` is the response record (never a frame), while a timed-out or duplicate reply may remain a frame. A `control_request` from claude is recorded as a Frame plus a `toApp` request (`app_request` with the request subtype as `type`). For unattended MCP `elicitation` requests, OAR automatically sends `{ action: "decline" }` (matching Claude's Agent SDK default when no handler is configured) and records the `answered` response (`app_answered`), preventing hangs. With `approvals: "host"`, `can_use_tool` remains pending until `Session.answerApproval`; with `approvals: "decline"`, it is denied. Other unexpected subtypes remain recorded and unanswered. A `control_cancel_request` (claude withdrawing an unanswered request it sent) reads as `app_request_cancelled`. |
 | `system/task_*` | `task_started`, `task_updated`, `task_ended` events for commands, subagents, workflow runs and backgrounded MCP calls (claude moves a main-conversation MCP call past two minutes to the background). A changed `task_progress.description` emits `task_updated`; repeated descriptions do not. `background_tasks_changed` and nested `workflow_progress` stay native. |
 | `command_lifecycle` | Read by `command_uuid` only for inputs OAR wrote as prompts (a `prompt`, a `queue()` written while idle, a held queue message a turn end drains), never for a steer. `queued` gives `input_queued { inputId }`, which only arms the pending input and changes no status; `started` gives `turn_active { inputId }`. `cancelled` before that input has `started` gives `input_dropped { inputId, reason: "turn_interrupted" }`. A replayed user message or `completed` before this write has received either `queued` or `started` proves an ignored duplicate input id and gives `input_dropped` with `reason: "runtime_refused"`, `failure: "invalid_request"` and a diagnostic `message`. Other `completed` frames, steer lifecycle frames, and `cancelled` after `started` remain native-only ([attribution](#prompt-steering-queueing-and-abort)). |
 | `system/init` | The reported model, effective tool names (`tools`) and service tier; additionally `turn_active` without input identity when a root turn starts on its own, including while a host prompt is still natively queued. A repeated init in an active turn gives no second start. |
@@ -236,8 +236,8 @@ and returns SDK-shaped stored messages (`type`, `uuid`, `session_id`,
 in chronological order, with system-message filtering and pagination; a
 missing, empty or malformed transcript yields an empty message list. Neither
 reader becomes a live `Session` event stream. Rewind, reset identity
-management, subagent readers, store mutations and the live control escape
-hatch are **not exposed**. Their design and evidence are recorded in
+management, subagent readers and store mutations are **not exposed**. Their
+design and evidence are recorded in
 [decisions.md](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)
 and the [local-store probe](../../experiments/claude-session-store-2026-12-26.md).
 [Unit regressions](../../tests/claude/claude-session-list.test.ts),
@@ -249,6 +249,28 @@ deferred, unverified edge: the readers do not follow their continuation link
 yet, so both the predecessor and its continuation can appear as separate
 sessions. Duplicate transcripts and concurrent controllers resuming one ID
 are **unverified**.
+
+The live stream-json control channel is exposed as
+`experimentalClaudeNative(session)` on `@botiverse/oar/runtimes/claude`; it
+returns a `ClaudeNativeSession` for an open Claude session (or `null` for
+another runtime). `request(subtype, request?, options?)` sends one native
+`control_request` over the existing child and records the request and matching
+`control_response` in wire order, as `accepted` or `rejected`
+`runtime_refused` carrying the native reply. Known `SessionOptions.env`
+credentials are redacted, and a `get_settings` reply has its environment maps
+(`effective.env`, `sources[].settings.env` and nested equivalents) replaced
+with `"[redacted]"` in both records and the returned `ControlResult`.
+`options.timeoutMs` defaults to 30 seconds; a timeout rejects with `error`
+without killing the child, and a late or duplicate reply remains a raw frame.
+Opening readbacks and `Session.configure` reserve the child, so native calls
+are rejected `busy` while one is in flight. OAR refuses its private
+`initialize`, `get_status` and `get_usage` subtypes without sending them,
+answers pending calls when the session exits or is disposed, and leaves native
+mutations host-owned: it interprets no turn outcome. Higher-level native
+mutation wrappers are **not exposed**.
+[Unit regressions](../../tests/claude/claude-native-session.test.ts) and the
+real-CLI [native regression](../../sea-trial/vendor/claude-native-session.vendor.test.ts)
+pin this slice.
 
 ### Opening with SessionStart hooks
 
@@ -2225,6 +2247,7 @@ Where an SDK option has a counterpart:
 | hooks callbacks | no OAR callback API; native configured hooks remain native |
 | `listSessions` | `experimentalClaudeListSessions` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
 | `getSessionMessages` | `experimentalClaudeReadSession` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
+| stream-json `control_request` subtypes / SDK control methods | `experimentalClaudeNative(session).request(subtype, request?, options?)` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
 | `result.usage`, `modelUsage` | `session.usage()`, `contextBreakdown()`; `contextUsage()` from the last call's assistant `usage` |
 | `result.total_cost_usd` | not reported (list-price estimate) |
 | `q.accountInfo()` | `claudeRuntime.authStatus()`, `accountUsage()`, `login()` |

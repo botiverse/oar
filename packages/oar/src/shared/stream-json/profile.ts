@@ -21,6 +21,23 @@ export interface StreamJsonConfigureContext<S extends StreamJsonProjectionState>
   readonly report: (body: FrameBody) => void;
 }
 
+/** Runtime-owned native control bound to the shared driver's kernel, child and reservations. */
+export interface StreamJsonNativeControlContext {
+  readonly kernel: SessionKernel;
+  readonly child: LineProcess;
+  /** True while opening readbacks or a `Session.configure` reserve the child. */
+  readonly busy: () => boolean;
+}
+
+export interface StreamJsonNativeControl {
+  /** Consume and record a matching native reply before it enters the projection. */
+  consume(message: JsonRecord): boolean;
+  /** Answer pending native requests after the driver records the process exit. */
+  exited(): void;
+  /** Answer pending native requests while the driver disposes the session. */
+  disposing(): void;
+}
+
 /** Runtime meanings, never selected by a runtime name inside the shared fold. */
 export interface StreamJsonProjectionProfile<S extends StreamJsonProjectionState> {
   readonly name: string;
@@ -92,4 +109,6 @@ export interface StreamJsonSessionProfile<S extends StreamJsonProjectionState> {
   readonly validateConfigure?: (configuration: SessionConfiguration) => ResponseBody | null;
   /** Busy refusal prose for the optional configure control. */
   readonly configureBusyReason?: string;
+  /** Runtime-specific native control sharing the driver's kernel, child and lifecycle. */
+  readonly nativeControl?: (context: StreamJsonNativeControlContext) => StreamJsonNativeControl;
 }

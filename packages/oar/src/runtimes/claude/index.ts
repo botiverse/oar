@@ -74,3 +74,8 @@ export {
   type ClaudeSessionReadOptions,
   type ClaudeSessionReadOutcome,
 } from "./session-read.js";
+export {
+  experimentalClaudeNative,
+  type ClaudeNativeRequestOptions,
+  type ClaudeNativeSession,
+} from "./native-session.js";

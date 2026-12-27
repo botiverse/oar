@@ -18,6 +18,7 @@ import { claudeApprovalRefusal } from "./options.js";
 import { createStreamJsonApprovals } from "../../shared/stream-json/approvals.js";
 import { isStreamJsonQuestionTool } from "../../shared/user-question-prompt.js";
 import { semverAtLeast } from "../../shared/semver.js";
+import { claudeNativeControl, registerClaudeNativeSession, type ClaudeNativeControl } from "./native-session.js";
 
 /** Decline unattended MCP elicitations as Claude's Agent SDK does when no handler is set; leave other control requests unanswered. */
 export function claudeAppRequestResponse(type: string, requestId: string): {
@@ -44,8 +45,14 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
   const readback = claudeOpenSettings(child, undefined, options.openReadbackTimeoutMs);
   const contextBreakdown = claudeContextBreakdownReader(child);
   const compaction = claudeCompaction(child);
+  const nativeControls: ClaudeNativeControl[] = [];
   const session = await streamJsonSession<ClaudeProjectionState>(child, sessionId, credentials, {
     projection: claudeProjectionProfile,
+    nativeControl: ({ kernel, child: nativeChild, busy }) => {
+      const control = claudeNativeControl(kernel, nativeChild, busy);
+      nativeControls.push(control);
+      return control;
+    },
     initial: options.resume === undefined ? initialClaudeProjection : resumedClaudeProjection,
     capabilities: { queue: { durable: false }, attribution: "attributed", images: true },
     steer: true,
@@ -98,5 +105,7 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
   if (requests !== undefined) {
     session.events((event) => { if (event.agentPath.length === 0 && event.kind === "turn_ended") { requests.ended(event.outcome); } });
   }
+  const nativeControl = nativeControls[0];
+  if (nativeControl !== undefined) { registerClaudeNativeSession(session, nativeControl.native); }
   return session;
 });

@@ -45,6 +45,8 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
   const userMessage = profile.userMessage ?? streamJsonUserMessage;
   const state: StreamJsonSessionState<S> = { child, active: null, projection: profile.initial };
   let configuring = false;
+  let opening = true;
+  const nativeControl = profile.nativeControl?.({ kernel, child, busy: () => opening || configuring });
   // Hold queues until turn end; active-turn writes may steer or become an irreversible native queue.
   const commandLifecycle = profile.projection.commandLifecycle !== false;
   const writtenQueues = new Map<string, RequestRecord>();
@@ -173,6 +175,9 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     },
     process: processMessage,
     consume: (message) => {
+      if (nativeControl?.consume(message) === true) {
+        return true;
+      }
       if (message.type === "system" && message.subtype === "init" && typeof message.parent_tool_use_id !== "string" && Array.isArray(message.capabilities)) {
         canCancelQueued = profile.cancelQueuedCapability !== undefined && message.capabilities.includes(profile.cancelQueuedCapability);
       }
@@ -197,6 +202,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
       kernel.respond(requestId, { kind: "rejected", code: "runtime_exited", reason: "runtime exited" });
     }
     tasks?.end();
+    nativeControl?.exited();
   };
   messages.listen();
   try {
@@ -206,6 +212,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     const failure = messages.hasExited() ? appendStartupStderr(error, diagnostics, credentials.redact, messages.nonJsonStdout()) : error;
     throw appendCleanupFailure(failure, cleanupFailureReason(diagnostics.cleanup));
   }
+  opening = false;
   let interruptCounter = 0;
   const capabilities = profile.capabilities;
   const configureProfile = profile.configure;
@@ -349,12 +356,13 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     dispose: async () => {
       await kernel.dispose(async () => {
         approvals?.clear();
+        nativeControl?.disposing();
         profile.disposing();
         tasks?.end();
         if (profile.close === undefined) { child.kill(); }
         else { await profile.close(busy()); }
         await child.exited; // release point for anything the process held; the exit response is recorded by onExit
-      }, () => { profile.disposing(); });
+      }, () => { nativeControl?.disposing(); profile.disposing(); });
     },
   });
 }
