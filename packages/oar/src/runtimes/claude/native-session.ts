@@ -111,9 +111,10 @@ export function claudeNativeControl(
   driverBusy: () => boolean,
 ): ClaudeNativeControl {
   const pending = new Map<string, PendingNativeRequest>();
+  const written = new Set<string>();
   const settingsIds = new Set<string>();
   let reserving = 0;
-  const busy = (): boolean => reserving > 0 || pending.size > 0;
+  const busy = (): boolean => reserving > 0 || pending.size > 0 || written.size > 0;
   const reserve = <T>(build: () => T): T => {
     reserving += 1;
     try {
@@ -138,6 +139,7 @@ export function claudeNativeControl(
     for (const id of pending.keys()) {
       settle(id, refusal);
     }
+    written.clear();
   };
 
   const session: ClaudeNativeSession = {
@@ -164,9 +166,11 @@ export function claudeNativeControl(
         settle(requestId, { kind: "rejected", code: "error", reason: `Claude native control ${subtype} timed out after ${String(timeoutMs)} ms` });
       }, timeoutMs);
       pending.set(requestId, { timer, resolve });
+      written.add(requestId);
       try {
         child.write(`${JSON.stringify({ type: "control_request", request_id: requestId, request: { ...payload, subtype } })}\n`);
       } catch (error) {
+        written.delete(requestId);
         settingsIds.delete(requestId);
         settle(requestId, { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) });
       }
@@ -185,6 +189,7 @@ export function claudeNativeControl(
       if (typeof id !== "string") {
         return false;
       }
+      written.delete(id);
       const entry = pending.get(id);
       const nativeMessage = settingsIds.has(id) ? scrubSettingsResponse(message) : message;
       if (entry !== undefined) {

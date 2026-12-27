@@ -262,6 +262,8 @@ credentials are redacted, and a `get_settings` reply has its environment maps
 with `"[redacted]"` in both records and the returned `ControlResult`.
 `options.timeoutMs` defaults to 30 seconds; a timeout rejects with `error`
 without killing the child, and a late or duplicate reply remains a raw frame.
+A timed-out call keeps `Session.configure` busy until its reply arrives, the
+session exits or it is disposed.
 Opening readbacks and `Session.configure` reserve the child, so native calls
 are rejected `busy` while one is in flight; likewise, a reserved or pending
 native call rejects `Session.configure` as `busy` until it settles. OAR
