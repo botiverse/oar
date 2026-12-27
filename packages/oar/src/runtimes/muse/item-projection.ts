@@ -3,6 +3,7 @@ import type {
   SessionEdge,
   ToolOutputPart,
 } from "../../contracts/session.js";
+import { compactionSize } from "../../shared/compaction-size.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 
 export interface OpenItemMeta {
@@ -135,6 +136,7 @@ export function foldMuseItemLifecycle(
         outcome,
         ...(trigger === undefined ? {} : { trigger }),
         ...(reason === undefined ? {} : { reason }),
+        ...compactionSize(item.tokensBefore, item.tokensAfter),
       });
     }
   } else if (kind === "subagent") {

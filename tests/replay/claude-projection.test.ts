@@ -246,7 +246,7 @@ test("claude compact_boundary is the runtime's after-the-fact compaction report"
   const { commands } = foldClaudeStdout(claudePrompted(initialClaudeProjection), {
     type: "system",
     subtype: "compact_boundary",
-    compact_metadata: { trigger: "manual", pre_tokens: 120_000 },
+    compact_metadata: { trigger: "manual" },
     session_id: "s",
     uuid: "u",
   });

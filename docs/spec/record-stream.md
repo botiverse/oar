@@ -845,7 +845,7 @@ interface FrameBody {
 //   goal_changed {goal: GoalSnapshot | null} |
 //   effort {effort: string | null} | service_tier {serviceTier} | app_request_cancelled {requestId} |
 //   compaction_started {compactionId?, trigger?} |
-//   compaction_ended {outcome: completed | aborted | failed, compactionId?, requestId?, trigger?, reason?} |
+//   compaction_ended {outcome: completed | aborted | failed, compactionId?, requestId?, trigger?, reason?, tokensBefore?, tokensAfter?} |
 //   retry {attempt, maxAttempts?, delayMs?, reason?} |
 //   task_started {taskId, taskType, nativeType?, subagentType?, description?, toolCallId?, childSessionId?, childAgentPath?, model?, background?, ambient?} |
 //   task_updated {taskId, status?, background?, description?, error?, childAgentPath?} |   // status: pending | running | paused | completed | failed | stopped
@@ -1296,7 +1296,16 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   `trigger` and `reason`. Devin `_cognition.ai/compaction` maps
   `status: "completed"` to completed and `"failed"` to failed. Community Morph maps
   `context_compaction_done` to completed and `context_compaction_failed` to
-  failed. An
+  failed. `tokensBefore` and `tokensAfter` are the size of the whole context
+  around the compaction, by the runtime's own measure or estimate. OAR never
+  computes them, and they are not comparable across runtimes. Kimi KAP
+  (`tokens_before`, `tokens_after`) and Muse (`tokensBefore`, `tokensAfter`)
+  report both; Claude and Qoder (`compact_metadata.pre_tokens`) and pi
+  (`result.tokensBefore`) only the first. Their second native number counts the
+  kept messages alone, without the system prompt and tools, so it stays in
+  `native`: `Session.contextUsage()` has the new size after the next model call.
+  Grok puts its sizes on a separate notification, not on the RPC answer that
+  ends the compaction. An
   ended compaction starts no work: `statusOf` keeps an idle agent idle, and
   only moves an already-running ordinary agent to `waiting_model`. Which
   `compactionId`, `responseTo` or `requestId` can settle a manual operation
