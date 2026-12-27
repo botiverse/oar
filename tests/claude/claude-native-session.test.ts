@@ -373,6 +373,40 @@ test("experimentalClaudeNative rejects configure busy until a pending native cal
   stop();
 });
 
+test("experimentalClaudeNative keeps configure busy after a native timeout until the late reply", async () => {
+  let applied: JsonRecord = { model: "claude-sonnet", effort: "low" };
+  let slowId = "";
+  const fake = fakeLineProcess((text, process) => {
+    const request = parseControlRequest(text);
+    if (request === null) { return; }
+    const respond = (payload: JsonRecord): void => { process.emit(success(request.requestId, payload)); };
+    if (request.request.subtype === "custom_slow") { slowId = request.requestId; return; }
+    if (request.request.subtype === "get_settings") { respond({ applied }); return; }
+    if (request.request.subtype === "set_model") {
+      applied = { ...applied, model: "claude-opus" };
+      respond({ model: "claude-opus" });
+    }
+  });
+  const session = await openSession(fake);
+  const native = nativeFor(session);
+  const timedOut = await native.request("custom_slow", {}, { timeoutMs: 20 });
+  expect(timedOut.response.body).toMatchObject({ kind: "rejected", code: "error" });
+  expect(slowId).not.toBe("");
+
+  const blocked = session.configure?.({ model: "opus" });
+  expect(blocked).toBeDefined();
+  expect(await blocked).toMatchObject({ kind: "rejected", code: "busy" });
+  expect(fake.written.filter((text) => {
+    const wire = parseControlRequest(text);
+    return wire?.request.subtype === "get_settings" || wire?.request.subtype === "set_model";
+  })).toHaveLength(0);
+
+  fake.emit(success(slowId, { late: true }));
+  await expect.poll(() => session.records().some((record) => record.kind === "frame" && record.body.type === "control_response")).toBe(true);
+  const accepted = session.configure?.({ model: "opus" });
+  expect(await accepted).toMatchObject({ kind: "accepted" });
+});
+
 test("experimentalClaudeNative answers pending requests when the session is disposed", async () => {
   const fake = fakeLineProcess();
   const session = await openSession(fake);
