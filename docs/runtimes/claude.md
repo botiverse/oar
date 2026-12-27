@@ -253,13 +253,18 @@ are **unverified**.
 The live stream-json control channel is exposed as
 `experimentalClaudeNative(session)` on `@botiverse/oar/runtimes/claude`; it
 returns a `ClaudeNativeSession` for an open Claude session (or `null` for
-another runtime). `request(subtype, request?, options?)` sends one native
-`control_request` over the existing child and records the request and matching
-`control_response` in wire order, as `accepted` or `rejected`
-`runtime_refused` carrying the native reply. Known `SessionOptions.env`
-credentials are redacted, and a `get_settings` reply has its environment maps
-(`effective.env`, `sources[].settings.env` and nested equivalents) replaced
-with `"[redacted]"` in both records and the returned `ControlResult`.
+another runtime). `request(subtype, request?, options?)` validates a
+JSON-serializable plain object, snapshots separate copies for the retained
+record and wire payload, sends one native `control_request` over the existing
+child, and records the request and matching `control_response` in wire order,
+as `accepted` or `rejected` `runtime_refused` carrying the native reply. Known
+`SessionOptions.env` credentials are redacted, and a `get_settings` reply has
+its sensitive settings keys (`env`, `envHelper`, `headers`, `httpHeaders`,
+`headersHelper`, `customHeadersHelper`, `otelHeadersHelper`, `apiKeyHelper`,
+`awsAuthRefresh`, `awsCredentialExport`, `gcpAuthRefresh`, `proxyAuthHelper`,
+`proxyAuthHelperConfig`, `clientSecret`, and `clientSecretHelper`) across
+`effective`, `sources[].settings`, and nested maps replaced with `"[redacted]"`
+in both records and the returned `ControlResult`.
 `options.timeoutMs` defaults to 30 seconds; a timeout rejects with `error`
 without killing the child, and a late or duplicate reply remains a raw frame.
 A timed-out call keeps `Session.configure` busy until its reply arrives, the

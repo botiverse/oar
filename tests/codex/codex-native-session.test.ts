@@ -1,8 +1,31 @@
 import { expect, onTestFinished, test, vi } from "vitest";
-import { codexRuntime, experimentalCodexNative } from "../../packages/oar/src/runtimes/codex/index.js";
+import { codexRuntime, experimentalCodexNative, type CodexNativeSession } from "../../packages/oar/src/runtimes/codex/index.js";
 import { scriptedRuntime } from "../../packages/oar/src/testing/index.js";
 import { createFakeCodexRealtime, type FakeCodexRealtime } from "../fixtures/fake-codex-realtime.js";
 import type { ControlResult, Session } from "../../packages/oar/src/contracts/session.js";
+
+async function openNative(env: Record<string, string> = {}): Promise<{ readonly session: Session; readonly native: CodexNativeSession }> {
+  const { session } = await openFake(env);
+  const native = experimentalCodexNative(session);
+  if (native === null) { throw new Error("expected native handle"); }
+  return { session, native };
+}
+
+function tamperObservedRequest(session: Session, type: string): () => void {
+  return session.rawEvents((record) => {
+    if (record.kind !== "request" || record.body.kind !== "native" || record.body.type !== type) { return; }
+    const nativeBody = record.body.native;
+    if (nativeBody === null || typeof nativeBody !== "object") { return; }
+    Object.assign(nativeBody, { observerTop: true });
+    const nested: unknown = Reflect.get(nativeBody, "nested");
+    if (nested !== null && typeof nested === "object") { Object.assign(nested, { observerField: "observer" }); }
+  });
+}
+
+async function rawCodexRequest(native: CodexNativeSession, params: unknown): Promise<ControlResult> {
+  // oxlint-disable-next-line typescript/unbound-method, typescript/no-unsafe-return -- Runtime validation tests pass values outside the declared params type.
+  return await Reflect.apply(native.request, native, ["oar/test/echoParams", params]);
+}
 
 async function openFake(env: Record<string, string> = {}): Promise<{ readonly fake: FakeCodexRealtime; readonly session: Session }> {
   const fake = await createFakeCodexRealtime();
@@ -61,13 +84,41 @@ test("experimentalCodexNative preserves native errors with session credential re
 });
 
 test("experimentalCodexNative validates method names and rejects new requests after disposal", async () => {
-  const { session } = await openFake();
-  const native = experimentalCodexNative(session);
-  if (native === null) { throw new Error("expected native handle"); }
+  const { session, native } = await openNative();
   const before = session.records().length;
   await expect(native.request("  ")).rejects.toThrow("method must not be empty");
   expect(session.records()).toHaveLength(before);
   await session.dispose();
   const result = await native.request("thread/loaded/list");
   expect(result.response.body).toMatchObject({ kind: "rejected", code: "runtime_exited" });
+});
+
+test("experimentalCodexNative rejects non-plain and non-JSON params before recording", async () => {
+  const { session, native } = await openNative();
+  const before = session.records().length;
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  await Promise.all([null, [], new Date(), circular, { count: 1n }, { toJSON: () => 42 }]
+    .map(async (invalid) => { await expect(rawCodexRequest(native, invalid)).rejects.toThrow(Error); }));
+  expect(session.records()).toHaveLength(before);
+  expect(() => JSON.stringify(session.records())).not.toThrow();
+});
+
+test("experimentalCodexNative isolates retained records and wire params from caller and observer mutation", async () => {
+  const { session, native } = await openNative();
+  const unsubscribe = tamperObservedRequest(session, "oar/test/echoParams");
+  const params = { nested: { callerField: "original", observerField: "original" } };
+  const pending = native.request("oar/test/echoParams", params);
+  params.nested.callerField = "mutated-by-caller";
+  const result = await pending;
+  unsubscribe();
+  expect(result.response.body).toEqual({
+    kind: "accepted",
+    native: { echoed: { nested: { callerField: "original", observerField: "original" } } },
+  });
+  const stored = session.records().find((record) => record.kind === "request" && record.id === result.request.id);
+  expect(stored?.kind === "request" && stored.body.kind === "native" ? stored.body.native : null).toEqual({
+    observerTop: true,
+    nested: { callerField: "original", observerField: "observer" },
+  });
 });

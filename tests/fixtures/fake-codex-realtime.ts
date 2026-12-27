@@ -82,6 +82,9 @@ rl.on("line", (line) => {
     case "oar/test/nativeError":
       send({ id: req.id, error: { code: -32_000, message: "native refusal " + secret } });
       return;
+    case "oar/test/echoParams":
+      send({ id: req.id, result: { echoed: req.params ?? null } });
+      return;
     case "thread/start":
       send({ id: req.id, result: { thread: { id: "thread-rt-1" }, model: "gpt-5.4" } });
       return;
