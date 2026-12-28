@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { build, type Metafile } from "esbuild";
 import { expect, test } from "vitest";
 import { defaultRuntimes } from "../packages/oar/src/index.js";
@@ -36,7 +37,9 @@ function staticPackages(metafile: Metafile, file: string, reached = new Set<stri
 }
 
 const BUILTIN_IDS = ["claude", "codex", "pi", "cursor", "opencode", "kimi", "grok", "antigravity", "qwen", "qoder", "codebuddy", "dsh", "devin", "factory", "bottega", "muse"];
-const COMMUNITY_IDS = ["bub", "cybion", "dim", "fx", "minimax-code", "morph", "oi", "omp", "vibe"];
+const COMMUNITY_IDS = readdirSync("packages/oar/src/community", { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
 
 test("every runtime in the default registry is covered by the lazy-entry check", () => {
   const covered = new Set(BUILTIN_IDS);
