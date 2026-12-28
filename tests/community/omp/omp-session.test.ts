@@ -121,6 +121,11 @@ test("the fold reads text, reasoning, tools, usage, compaction, retries and thin
     .toEqual([{ kind: "usage", usage: { tokens: { input: 10_244, output: 112, reasoning: 110, cacheRead: 256, cacheWrite: 0 } } }]);
   expect(fold({ type: "auto_compaction_start", reason: "overflow", action: "compact" })).toEqual([{ kind: "compaction_started", trigger: "overflow" }]);
   expect(fold({ type: "auto_compaction_end", action: "compact", aborted: false, willRetry: true })).toEqual([{ kind: "compaction_ended", outcome: "completed", trigger: "auto" }]);
+  // One threshold compaction on omp 19.8.15: two methods that changed nothing, then the one that did.
+  expect(fold({ type: "auto_compaction_end", action: "snapcompact", aborted: false, willRetry: false, errorMessage: "snapcompact could not leave room" })).toEqual([{ kind: "compaction_ended", outcome: "failed", trigger: "auto", reason: "snapcompact could not leave room" }]);
+  expect(fold({ type: "auto_compaction_end", action: "shake", aborted: false, willRetry: false, skipped: true, errorMessage: "Auto-shake found nothing eligible to drop" })).toEqual([{ kind: "compaction_ended", outcome: "failed", trigger: "auto", reason: "Auto-shake found nothing eligible to drop" }]);
+  expect(fold({ type: "auto_compaction_end", action: "context-full", aborted: false, willRetry: false, result: { summary: "s", tokensBefore: 17_355 } })).toEqual([{ kind: "compaction_ended", outcome: "completed", trigger: "auto", tokensBefore: 17_355 }]);
+  expect(fold({ type: "manual_compaction_end", aborted: false, skipped: true, errorMessage: "Already compacted" })).toEqual([{ kind: "compaction_ended", outcome: "failed", trigger: "manual", reason: "Already compacted" }]);
   expect(fold({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 1000, errorMessage: "429" })).toEqual([{ kind: "retry", attempt: 1, maxAttempts: 3, delayMs: 1000, reason: "429" }]);
   expect(fold({ type: "thinking_level_changed", thinkingLevel: "low" })).toEqual([{ kind: "effort", effort: "low" }]);
   expect(fold({ type: "advisor_cost_changed" })).toEqual([]);

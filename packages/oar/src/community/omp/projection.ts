@@ -1,5 +1,6 @@
 import type { ContextUsage, RuntimeEventBody, TokenTotals } from "../../contracts/session.js";
 import { asNumber, asRecord, type JsonRecord } from "../../shared/json.js";
+import { compactionSize } from "../../shared/compaction-size.js";
 import { addTokens, cacheParts, noTokens, reasoningPart } from "../../shared/token-totals.js";
 import { toolContent } from "../../shared/tool-output.js";
 
@@ -82,12 +83,17 @@ function accumulate(state: OmpProjection, message: JsonRecord | null): Step {
   return { state: { ...state, tokens }, events: [{ kind: "usage", usage: { tokens } }] };
 }
 
+/**
+ * omp tries its automatic compaction methods in turn, one start/end pair each.
+ * A `skipped` one left the context as it was (nothing to drop, a method it
+ * could not run), so it did not complete.
+ */
 function compactionEnded(frame: JsonRecord, trigger: string): RuntimeEventBody {
   const reason = text(frame.errorMessage);
   let outcome: "completed" | "aborted" | "failed" = "completed";
   if (frame.aborted === true) { outcome = "aborted"; }
-  else if (reason !== undefined && frame.skipped !== true) { outcome = "failed"; }
-  return { kind: "compaction_ended", outcome, trigger, ...(reason === undefined ? {} : { reason }) };
+  else if (reason !== undefined || frame.skipped === true) { outcome = "failed"; }
+  return { kind: "compaction_ended", outcome, trigger, ...(reason === undefined ? {} : { reason }), ...compactionSize(asRecord(frame.result)?.tokensBefore) };
 }
 
 /** Fold one omp frame into the next state and the events OAR reads out of it. */
