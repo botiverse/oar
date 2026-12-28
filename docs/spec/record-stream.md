@@ -1256,10 +1256,11 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   summary status `running` (no trigger); Claude and Qoder `system/status compacting`
   (no trigger); OpenCode v2 `opencode/compaction.status: started`, with native
   reason and `messageId` as `compactionId`; DSH `compaction/start`, with its
-  native `compactionId` (no trigger); Kimi KAP `item.started` (`type: "system"`,
-  `kind: "compaction"`, keeping `item_id` as `compactionId`) and
-  `compaction.cancelled` when no failed compaction item preceded it on that
-  agent; Muse
+  native `compactionId` (no trigger); Kimi KAP `agent.compacting: true` with a new
+  `compacting_started_at` (no `compactionId`: Kimi has none before the end; the
+  trigger is `manual` during OAR's own compact control, else `auto`), or,
+  when that state was never sent, the compaction item (`item_id` as
+  `compactionId`) or `compaction.cancelled` notice that ends it; Muse
   `item/started` (`kind: "compaction"`, keeping `itemId` as `compactionId` and
   optional `trigger`); Devin `_cognition.ai/compaction` (`status: "started"`);
   and community Morph `context_compaction_start`. Claude can repeat the status during a slow
