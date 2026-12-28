@@ -6,7 +6,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** The stand-in agent (fake-agent-process.mjs): run it with `process.execPath`. */
 export const fakeAgent = fileURLToPath(new URL("fake-agent-process.mjs", import.meta.url));
@@ -135,7 +135,7 @@ export interface TreeProbe {
 /** How the fake agent behaves (agent-tree.mjs): see the env switches there. */
 export interface TreeProbeOptions {
   readonly ignoreSigterm: boolean;
-  /** Its tool runs in a session of its own (POSIX). */
+  /** Detach its tool (own session on POSIX, no libuv job assignment on Windows). */
   readonly detachTool?: boolean;
   /** With `ignoreSigterm`: the SIGTERM starts one more tool, in a session of its own. */
   readonly lateTool?: boolean;
@@ -258,6 +258,26 @@ async function reap(tree: AgentTree | undefined, files: { pidFile: string; lateF
   await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+// cmd.exe decodes batch text with the console's active code page. A UTF-8
+// checkout path can name a different file there. Keep the .cmd process in
+// the tree but let Node read the original module path, without changing the
+// console code page or moving the fixture away from its relative imports.
+function batchCommand(dir: string, entry: readonly string[]): string {
+  const script = entry.findIndex(arg => path.isAbsolute(arg) && arg.endsWith(".mjs"));
+  const args = [process.execPath, ...entry].map(arg => `"${arg.replaceAll("%", "%%")}"`);
+  const file = entry[script];
+  if (file !== undefined && Buffer.byteLength(file) !== file.length) {
+    // %~f0 is the full batch filename. A %~dp0-relative script resembles
+    // an npm shim and can be unwrapped, dropping the fixed arguments.
+    writeFileSync(path.join(dir, "fake-agent.cmd.mjs"), [
+      `process.argv[1] = ${JSON.stringify(file)};`,
+      `await import(${JSON.stringify(pathToFileURL(file).href)});`,
+    ].join("\n"));
+    args[script + 1] = '"%~f0.mjs"';
+  }
+  return args.join(" ");
+}
+
 /**
  * An adapter's installation.command. POSIX exec keeps the agent's pid;
  * Windows deliberately keeps a .cmd launcher, so killing only that wrapper
@@ -266,8 +286,7 @@ async function reap(tree: AgentTree | undefined, files: { pidFile: string; lateF
 export function fakeAgentBinary(dir: string, entry: readonly string[] = [fakeAgent]): string {
   const windows = process.platform === "win32";
   const binary = path.join(dir, windows ? "fake-agent.cmd" : "fake-agent");
-  // Even inside quotes a batch file expands percent escapes in file URLs as positional arguments.
-  const command = [process.execPath, ...entry].map((arg) => `"${windows ? arg.replaceAll("%", "%%") : arg}"`).join(" ");
+  const command = windows ? batchCommand(dir, entry) : [process.execPath, ...entry].map(arg => `"${arg}"`).join(" ");
   writeFileSync(binary, windows ? `@echo off\r\n${command} %*\r\n` : `#!/bin/sh\nexec ${command} "$@"\n`);
   chmodSync(binary, 0o755);
   return binary;

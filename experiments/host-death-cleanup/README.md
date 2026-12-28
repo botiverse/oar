@@ -1,5 +1,9 @@
 # What a killed host leaves running (2026-12-17)
 
+[Windows follow-up with cmd and Pi SDK/RPC](windows.md) (2026-12-28):
+ordinary shell-launched descendants can also survive. The original Windows
+rows below cover a Node agent spawning a Node child directly.
+
 [#1523](https://github.com/botiverse/oar/issues/1523): a host that dies without running any cleanup
 (SIGKILL, a crash, the OOM killer) never calls `dispose()`, and the Node `exit` hook does not run.
 
@@ -27,9 +31,9 @@ macOS 26 (Darwin 27.2), Linux 6.8 (x86-64), Windows 11 build 26200; main at `0ce
 `6314e41`, guarded = this change applied to main.
 
 On POSIX nothing ends a runtime once its host is gone: each leads a process group of its own. On
-Windows, Node puts every child it does not detach in a job object whose last handle is the host's, so
-the kernel ends the runtime and every descendant that stays in the job. A descendant started with
-`detached: true` is outside the job and survives.
+Windows, Node puts the ordinary direct child in a job that ends with the host.
+The Node agent in this fixture also assigns its ordinary child to a job.
+With `detached: true` the agent skips that assignment and the child survives here.
 
 ## Why the guardian holds the runtime's stdin
 
