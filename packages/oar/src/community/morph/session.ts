@@ -1,4 +1,3 @@
-import type { RefusedSessionOptions } from "../../contracts/runtime.js";
 import type { ControlResult, InputOptions, InputOrigin, RequestRecord, ResponseBody, Session, StartSession } from "../../contracts/session.js";
 import { enqueueHeld, withdrawControl } from "../../shared/held-input.js";
 import { inputImagesRefusal } from "../../shared/input-images.js";
@@ -6,6 +5,7 @@ import { sealSession } from "../../shared/seal-session.js";
 import { createSessionKernel } from "../../shared/session-kernel.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { acquireConsole, morphStateDir, type ConsoleLease } from "./console.js";
+import { morphRefusedSessionOptions } from "./options.js";
 import { MorphRefusalError, carrierTask, morphRefusal, prepareTopic, stopTask, submitTask } from "./topic.js";
 import { createTaskTracker } from "./tracker.js";
 
@@ -35,28 +35,7 @@ import { createTaskTracker } from "./tracker.js";
 /** How long dispose waits for a stopped task's own `canceled` before letting go. */
 const DISPOSE_SETTLE_MS = 3000;
 
-export const morphRefusedSessionOptions: RefusedSessionOptions = {
-  resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
-  modelRequests: "This adapter has no verified capture of the root agent's provider request",
-  fork: "OAR has not verified a native Morph fork that opens a copy of a saved session under a new id, cut after a chosen turn",
-  goals: "This runtime interface exposes no structured native goal controls",
-  ephemeral: "This adapter has no verified switch to open an ephemeral session without native persistence",
-  endTurnProcessesOnAbort: "OAR has not verified reading and ending one aborted Morph turn's processes while its session stays usable",
-  userConfiguration: "morph shares its Console process; no per-session exclusion of user configuration is verified",
-  systemPrompt: "The morph Runtime API has no system prompt override",
-  appendSystemPrompt: "The morph Runtime API has no system prompt override",
-  env: "morph runs tools inside its Console process, which a session neither starts nor owns",
-  mcpServers: "OAR does not attach MCP servers to morph: no per-session channel is known",
-  launchArgs: "morph sessions run in its Console process, which a session neither starts nor owns",
-  name: "OAR knows no morph session name setting",
-  effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
-  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
-  sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
-  maxTokens: "This adapter has no verified per-session output token limit",
-  nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-  userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
-  approvals: "This adapter has no verified non-bypass approval path for host control",
-};
+export { morphRefusedSessionOptions } from "./options.js";
 
 interface Held {
   readonly request: RequestRecord;

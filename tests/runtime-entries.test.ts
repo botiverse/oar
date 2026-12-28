@@ -1,5 +1,7 @@
+import { readdirSync } from "node:fs";
 import { build, type Metafile } from "esbuild";
 import { expect, test } from "vitest";
+import { defaultRuntimes } from "../packages/oar/src/index.js";
 
 /*
  * `@botiverse/oar/runtimes/<id>` loads one runtime without the others (a host
@@ -34,8 +36,24 @@ function staticPackages(metafile: Metafile, file: string, reached = new Set<stri
   return found;
 }
 
-test.each(["claude", "codex", "pi", "cursor", "opencode", "kimi", "grok", "antigravity", "qwen", "qoder", "codebuddy", "dsh", "devin", "factory", "bottega"])("the %s entry statically imports no runtime SDK", async (id) => {
+const BUILTIN_IDS = ["claude", "codex", "pi", "cursor", "opencode", "kimi", "grok", "antigravity", "qwen", "qoder", "codebuddy", "dsh", "devin", "factory", "bottega", "muse"];
+const COMMUNITY_IDS = readdirSync("packages/oar/src/community", { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+
+test("every runtime in the default registry is covered by the lazy-entry check", () => {
+  const covered = new Set(BUILTIN_IDS);
+  expect(defaultRuntimes.list().map((runtime) => runtime.id).filter((id) => !covered.has(id))).toEqual([]);
+});
+
+test.each(BUILTIN_IDS)("the %s entry statically imports no runtime SDK", async (id) => {
   const entry = `packages/oar/src/runtimes/${id}/index.ts`;
+  const result = await build({ entryPoints: [entry], bundle: true, platform: "node", format: "esm", write: false, metafile: true, packages: "external" });
+  expect([...staticPackages(result.metafile, entry)].filter((name) => !light(name))).toEqual([]);
+});
+
+test.each(COMMUNITY_IDS)("the community %s entry statically imports no runtime SDK", async (id) => {
+  const entry = `packages/oar/src/community/${id}/index.ts`;
   const result = await build({ entryPoints: [entry], bundle: true, platform: "node", format: "esm", write: false, metafile: true, packages: "external" });
   expect([...staticPackages(result.metafile, entry)].filter((name) => !light(name))).toEqual([]);
 });

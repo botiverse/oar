@@ -1,9 +1,9 @@
 import type { RuntimeBrand } from "../../contracts/brand.js";
 import type { Runtime } from "../../contracts/runtime.js";
 import { defineRedactedRuntime } from "../../shared/runtime.js";
+import { onFirstCall } from "../../shared/lazy.js";
 import { morphInstallation } from "./installation.js";
-import { morphListModels } from "./list-models.js";
-import { morphRefusedSessionOptions, morphSession } from "./session.js";
+import { morphRefusedSessionOptions } from "./options.js";
 
 /** The Mister Morph mark (assets/brands/morph*.svg; see assets/brands/NOTICE.md). */
 const morphBrand: RuntimeBrand = {
@@ -30,8 +30,8 @@ export function createMorphRuntime(): MorphRuntime {
     sessionCapabilities: () => ({ taskEventTypes: [], steer: true, images: false }),
     brand: morphBrand,
     installation: morphInstallation,
-    listModels: morphListModels,
-    session: morphSession,
+    listModels: onFirstCall(async () => { const { morphListModels } = await import("./list-models.js"); return morphListModels; }),
+    session: onFirstCall(async () => { const { morphSession } = await import("./session.js"); return morphSession; }),
     refusedSessionOptions: morphRefusedSessionOptions,
   });
 }
