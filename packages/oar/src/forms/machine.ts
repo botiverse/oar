@@ -210,7 +210,8 @@ export function effectiveForm(hostForm: RuntimeConfigForm, state: MachineFormSta
 export type StoredValueOutcome =
   | { readonly outcome: "launchable" }
   | { readonly outcome: "needs_fix"; readonly field: string; readonly code: "stored_value_unsupported_on_machine" }
-  | { readonly outcome: "unconfirmed"; readonly code: "machine_capabilities_pending" | "config_form_incompatible" };
+  | { readonly outcome: "unconfirmed"; readonly code: "machine_capabilities_pending" | "config_form_incompatible" }
+  | { readonly outcome: "unavailable"; readonly code: "runtime_not_detected" | "config_form_unsupported" };
 
 /**
  * Whether the stored active values are all inside the effective form on this
@@ -218,8 +219,9 @@ export type StoredValueOutcome =
  * stored active value is `needs_fix` naming the field — never dropped — so the
  * launch refuses it with `stored_value_unsupported_on_machine`; keeping it
  * byte-identical while the outcome names it lets the user edit or move the
- * agent. `pending` and `incompatible` leave the decision to the daemon
- * (`unconfirmed`).
+ * agent. Unknown stored field ids are `needs_fix` too. `pending` and
+ * `incompatible` leave the decision to the daemon (`unconfirmed`); a runtime
+ * missing from the report or detected without a form is `unavailable`.
  */
 export function storedValueOutcome(
   hostForm: RuntimeConfigForm,
@@ -234,8 +236,14 @@ export function storedValueOutcome(
   }
   const effective = effectiveForm(hostForm, state);
   if (!effective.ok) {
+    if (effective.code === "config_form_unsupported" && effective.field !== undefined) {
+      return { outcome: "needs_fix", field: effective.field, code: "stored_value_unsupported_on_machine" };
+    }
     if (effective.code === "config_form_unsupported") {
-      return { outcome: "needs_fix", field: effective.field ?? "", code: "stored_value_unsupported_on_machine" };
+      return { outcome: "unavailable", code: "config_form_unsupported" };
+    }
+    if (effective.code === "runtime_not_detected") {
+      return { outcome: "unavailable", code: "runtime_not_detected" };
     }
     return {
       outcome: "unconfirmed",
@@ -243,23 +251,33 @@ export function storedValueOutcome(
     };
   }
   const byId = new Map(effective.form.fields.map((field) => [field.id, field]));
-  for (const field of activeFields(hostForm, values)) {
-    const value = values[field.id];
+  const hostIds = new Set(hostForm.fields.map((field) => field.id));
+  const activeIds = new Set([
+    ...activeFields(hostForm, values).map((field) => field.id),
+    ...activeFields(effective.form, values).map((field) => field.id),
+  ]);
+  for (const [id, value] of Object.entries(values)) {
     if (isEmpty(value)) {
       continue;
     }
-    const effectiveField = byId.get(field.id);
+    const effectiveField = byId.get(id);
+    if (!hostIds.has(id) && effectiveField === undefined) {
+      return { outcome: "needs_fix", field: id, code: "stored_value_unsupported_on_machine" };
+    }
+    if (!activeIds.has(id)) {
+      continue;
+    }
     if (effectiveField === undefined) {
-      return { outcome: "needs_fix", field: field.id, code: "stored_value_unsupported_on_machine" };
+      return { outcome: "needs_fix", field: id, code: "stored_value_unsupported_on_machine" };
     }
     if (effectiveField.kind === "model") {
       const model = asModelValue(value);
-      if (model === null || !effectiveField.modes.includes(model.kind)) {
-        return { outcome: "needs_fix", field: field.id, code: "stored_value_unsupported_on_machine" };
+      if (model === null || !(effectiveField.launchModes ?? effectiveField.modes).includes(model.kind)) {
+        return { outcome: "needs_fix", field: id, code: "stored_value_unsupported_on_machine" };
       }
     }
     if (effectiveField.kind === "select" && !effectiveField.options.some((option) => option.value === value)) {
-      return { outcome: "needs_fix", field: field.id, code: "stored_value_unsupported_on_machine" };
+      return { outcome: "needs_fix", field: id, code: "stored_value_unsupported_on_machine" };
     }
   }
   return { outcome: "launchable" };

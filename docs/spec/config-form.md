@@ -452,6 +452,7 @@ outcome, shown on the agent and returned by the launch path:
 | `launchable` | every stored active value is in the effective form | allowed |
 | `needs_fix` | a stored active value (field, model mode or select value) is unsupported on this machine | refused with `stored_value_unsupported_on_machine`, naming the field; the user edits it or moves the agent |
 | `unconfirmed` | the machine is `pending` or `incompatible` | the host does not decide; the daemon's own check below is final |
+| `unavailable` | the runtime is missing from the report (`runtime_not_detected`) or detected without a form (`config_form_unsupported` with no field) | not offered on this machine |
 
 The rules that keep data and the rules that refuse a launch are separate:
 

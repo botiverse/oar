@@ -226,6 +226,27 @@ test("a branch-hidden stored value does not participate; an active unsupported o
     .toEqual({ outcome: "needs_fix", field: "provider", code: "stored_value_unsupported_on_machine" });
 });
 
+test("a branch-hidden stored value whose field the report drops is ignored; an active dropped one is needs_fix", () => {
+  const withKey = form([
+    ...hostFields,
+    { id: "extraKey", kind: "secret", required: false, label: copy, visibleWhen: { field: "provider", in: ["custom"] } },
+  ]);
+  const keyDropped = reported({
+    probe: {
+      status: "present",
+      fields: [
+        { id: "model", kind: "model", modes: ["inherit", "preset"] },
+        { id: "provider", kind: "select", values: ["default", "custom"] },
+        { id: "apiKey", kind: "secret" },
+      ],
+    },
+  });
+  expect(storedValueOutcome(withKey, { provider: "default", extraKey: { kind: "set", value: "old" } }, keyDropped))
+    .toEqual({ outcome: "launchable" });
+  expect(storedValueOutcome(withKey, { provider: "custom", apiKey: { kind: "set", value: "s" }, extraKey: { kind: "set", value: "old" } }, keyDropped))
+    .toEqual({ outcome: "needs_fix", field: "extraKey", code: "stored_value_unsupported_on_machine" });
+});
+
 test("a needs_fix agent is fixed by clearing or replacing the unsupported optional value", () => {
   const state = reported({
     probe: {
@@ -248,4 +269,31 @@ test("a runtime missing from a complete report is not_detected; an absent entry 
   expect(effectiveForm(host, reported({ probe: { status: "absent" } }))).toEqual({
     ok: false, code: "config_form_unsupported",
   });
+  expect(storedValueOutcome(host, {}, reported({}))).toEqual({ outcome: "unavailable", code: "runtime_not_detected" });
+  expect(storedValueOutcome(host, {}, reported({ probe: { status: "absent" } }))).toEqual({
+    outcome: "unavailable", code: "config_form_unsupported",
+  });
+});
+
+test("a stored model mode accepted by launchModes is launchable even when the form no longer offers it", () => {
+  const narrowedHost = form([
+    { id: "model", kind: "model", modes: ["preset"], launchModes: ["preset", "custom"], required: false, label: copy },
+  ]);
+  const state = reported({
+    probe: { status: "present", fields: [{ id: "model", kind: "model", modes: ["preset", "custom"] }] },
+  });
+  expect(storedValueOutcome(narrowedHost, { model: { kind: "custom", name: "m1" } }, state))
+    .toEqual({ outcome: "launchable" });
+});
+
+test("a stored field id the host form does not list is needs_fix, never silently ignored", () => {
+  expect(storedValueOutcome(host, { legacy: "kept" }, partialMachine)).toEqual({
+    outcome: "needs_fix", field: "legacy", code: "stored_value_unsupported_on_machine",
+  });
+});
+
+test("a legacy baseline field removed from the current host form stays known and launchable", () => {
+  const baseline = form([...hostFields, { id: "retired", kind: "text", required: false, label: copy }]);
+  const state: MachineFormState = { state: "legacy", baseline };
+  expect(storedValueOutcome(host, { retired: "kept" }, state)).toEqual({ outcome: "launchable" });
 });
