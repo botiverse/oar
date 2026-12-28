@@ -95,7 +95,9 @@ the memory too. Not remembered: version-manager shims (a `shims` directory,
 Volta's `bin` directory, or a resolved `volta-shim`, `mise`, `rtx` or `asdf`
 binary), whose file stays the same while the tool behind it changes; a
 `not_found` result; a failed readiness check or a missing version; and probes
-with a custom version reader (devin, antigravity, muse's `readMuseVersion`). Two cases can report a
+with an unkeyed custom version reader whose launcher file can stay unchanged
+across upgrades (muse's `readMuseVersion`, and community `minimax-code`, `dim`,
+`vibe` and `bub`). Two cases can report a
 stale version: a launcher that is neither recognized nor rewritten on upgrade
 (an `OAR_*_BIN` pointing at a wrapper script, an editable `pip install -e`)
 until the host restarts or calls `install()`/`upgrade()`; and kimi's staged

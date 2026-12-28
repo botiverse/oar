@@ -84,7 +84,7 @@ root tools, withdraws the held inputs, aborts the turn and, after the
 runtime's own turn end, sends them as one merged prompt
 ([interrupting](https://github.com/botiverse/oar/blob/main/docs/spec/conversation.md#interrupting-and-merging-held-inputs)).
 `session.steer` exists only on a session whose runtime can steer (qwen,
-codebuddy, community dim, minimax-code, vibe and oi, and kimi ACP fallback sessions have none, nor
+codebuddy, community dim, bub, minimax-code, vibe and oi, and kimi ACP fallback sessions have none, nor
 opencode v2 sessions whose `initialize` does not advertise steering, devin
 sessions whose `initialize` does not advertise `cognition.ai/midTurnPrompts`,
 community fx sessions whose `initialize` does not advertise `_meta.fx.steering`,
@@ -121,7 +121,8 @@ session remains busy until native completion or session loss. See
 and/or reasoning effort between turns while idle, confirmed by native readback
 (present on Claude Code `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi ACP fallback
 sessions when `model` `configOptions` is advertised, Grok ACP when its opening
-model readback is present, and Pi SDK/RPC; omitted elsewhere). See
+model readback is present, Antigravity ACP when its opening response reports a
+`model` `configOptions` selector and native model readback, and Pi SDK/RPC; omitted elsewhere). See
 [live configuration](https://github.com/botiverse/oar/blob/main/docs/spec/configure.md).
 Claude's and Kimi KAP's `turn_ended.inputId` and `inputIds`, and Bottega's
 `turn_ended.inputIds`, copy each runtime's independently reported input
@@ -272,8 +273,8 @@ refuses at open, each with the reason, so a host can leave them out before
 opening. One key names a value rather than an option: `mcpServerCredentials`,
 an `mcpServers` entry carrying `env` or `headers` (below). Some refusals
 depend on the value or operation: Kimi, OpenCode, Antigravity, Devin,
-Factory and DSH refuse a `resume` in another directory than the session's own
-(the first four also one whose directory `session/list` cannot confirm)
+Factory, DSH, and community Bub, MiniMax Code, Mistral Vibe and oi refuse a `resume` in another directory than the session's own
+(the ACP adapters also one whose directory `session/list` cannot confirm)
 with `ResumeCwdError` (an `UnsupportedOptionError` with `option: "cwd"`, whose
 `name` stays `"UnsupportedOptionError"`), carrying `sessionId`,
 `requestedCwd`, a typed `reason` and, for `other_cwd`, `savedCwd`

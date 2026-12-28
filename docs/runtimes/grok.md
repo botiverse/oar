@@ -904,8 +904,8 @@ then holds `session/request_permission` for `Session.answerApproval`.
 `"decline"` launches with `--permission-mode dontAsk`, answers each request
 immediately with its unique `reject_once` choice or `cancelled`, and exposes
 no `answerApproval`. Omitted `approvals` keeps the existing
-`--always-approve` launch. `launchArgs` containing `--always-approve` or
-`--yolo` are refused with `UnsupportedOptionError` when `approvals` is set,
+`--always-approve` launch. `launchArgs` containing `--always-approve`, `--yolo` or `--permission-mode`
+are refused with `UnsupportedOptionError` when `approvals` is set,
 and `nativePermissions` remains refused.
 
 Grok emits a permission request only for actions its permission rules ask
@@ -1165,7 +1165,7 @@ Evidence and verification limits: [tool-denial audit](../../experiments/disallow
 
 ## Launch arguments
 
-`SessionOptions.launchArgs` go before `stdio`: `grok agent [OPTIONS] stdio [OPTIONS]` takes the agent's options (`--model`, `--agent-profile`, `--plugin-dir`) before `stdio`, which itself takes only `--debug` and `--leader-socket`. OAR passes them unchecked and never records them; give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
+`SessionOptions.launchArgs` go before `stdio`: `grok agent [OPTIONS] stdio [OPTIONS]` takes the agent's options (`--model`, `--agent-profile`, `--plugin-dir`) before `stdio`, which itself takes only `--debug` and `--leader-socket`. Except for `--always-approve`, `--yolo` and `--permission-mode` when `SessionOptions.approvals` is set, OAR passes them unchecked and never records them; give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
 
 ## Additional directories
 

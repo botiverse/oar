@@ -869,9 +869,9 @@ does not silently ignore a requested tier or alter a global default.
 ### Models, instructions, and context
 
 **Mapped:** initial/resume `provider/model` selection uses the
-extension-aware ModelRuntime. `Session.model()` folds the `model` event of
-the `pi/session_opened` frame, which carries `AgentSession.model` as the SDK
-reported it at open (pi exposes no later model-change event to OAR). The
+extension-aware ModelRuntime. `Session.model()` folds the opening `model` event (`pi/session_opened` in SDK,
+`get_state` in RPC) and any later `Session.configure` readback frames
+(`pi/configure/model` and `pi/configure/readback` in SDK, `get_state` in RPC). The
 SDK and RPC adapters refuse a different or missing open-time model with
 [`ModelConfirmationError`](../spec/runtime-matrix.md#model-confirmation-failures):
 `requested` is the caller's selector, `reported` is `provider/model` or
@@ -895,8 +895,8 @@ exposes only `get_available_models` and not the unfiltered catalog, so RPC
 cannot distinguish "no credentials" from "nothing exists" and keeps `ok []`. It
 builds services for `ListModelsOptions.cwd`
 as a session there would: that project's settings can save another default,
-and its extensions under `.pi/extensions` load and run. Live model setters and detailed model
-metadata are **not exposed** on the session. Hosts use `piRuntime.listModels`
+and its extensions under `.pi/extensions` load and run. Live model and effort changes use `Session.configure({ model?, effort? })` (below); detailed model
+metadata is **not exposed** on the session. Hosts use `piRuntime.listModels`
 for supported discovery; the separate detailed catalog facade is internal.
 
 **Effort (mapped):** `SessionOptions.effort` is pi's thinking level, the
@@ -1042,7 +1042,8 @@ The Pi SDK session reports its active tools (`AgentSession.getActiveToolNames()`
 on the `pi/session_opened` frame as a `tools` event, even when no model is open;
 extensions that change the active set with `pi.setActiveTools(...)` are
 reported on a `pi/tools` frame when the list changes at `agent_start`,
-`tool_execution_end` or `agent_settled`. `Session.tools()`, `toolsOf` and
+`tool_execution_end`, `compaction_end`, `agent_settled`, an extension-handled
+prompt or steer, or `Session.configure()`. `Session.tools()`, `toolsOf` and
 `SessionView.tools` fold the latest root-session report, null before any and
 `[]` when Pi reported no tools. Pi RPC exposes no active-tool list, so its
 `Session.tools()` stays null.

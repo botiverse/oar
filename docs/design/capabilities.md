@@ -272,3 +272,11 @@ budget each page independently where the adapter performs this check.
 The budget cannot weaken positive directory verification or affect any
 other call. A new session needs no pages. Adapters without this mechanism
 declare the option refused.
+
+Opening handshakes that send separate control-channel readbacks of session
+identity, settings, models or usage before returning a session follow the same
+rule
+([`SessionOptions.openReadbackTimeoutMs`](../spec/runtime-matrix.md#opening-readback-budget)):
+a caller can bound each opening readback where the adapter budgets this
+mechanism without changing post-open control timeouts, and adapters without an
+adjustable opening-readback budget declare the option refused.

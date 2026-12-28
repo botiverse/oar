@@ -129,7 +129,7 @@ call id and input with the native behavior options `allow` and `deny`.
 and explicit `approvals` also rejects permission-bypassing flags such as
 `--allowed-tools`, `--approval-mode`, `--auto-approve`,
 `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, and
-`--yolo`. The [native permission regression](../../sea-trial/vendor/qoder-permission.vendor.test.ts)
+`--yolo`/`-y`. The [native permission regression](../../sea-trial/vendor/qoder-permission.vendor.test.ts)
 and [approval regression](../../sea-trial/vendor/qoder-approvals.vendor.test.ts)
 exercise the real CLI (including the `1.1.81` daemon transport in
 `qoder-native` CI), alongside [unit coverage](../../tests/qoder/approvals.test.ts).
@@ -231,7 +231,7 @@ open returns.
 | MCP | Native stdio and HTTP servers through `--mcp-config <path>`: on POSIX, a 0600 FIFO in a private 0700 directory removed as soon as Qoder reads it; where FIFOs are unavailable (Windows), a 0600 file removed as soon as `initialize` finishes. Credentials never enter argv, are redacted from public records, and were verified not to persist in Qoder's home directory on Linux 1.1.78. |
 | System and tools | Native system/append prompt files, additional-directory and disallowed-tool startup flags. Native global configuration still applies. |
 | Effective tools | Native `system/init.tools` through the shared stream-json init fold; a well-formed list of non-empty names becomes a `tools` event and `Session.tools()` folds the latest root report (`null` before any report, `[]` when none are offered; child reports do not change the root). |
-| Unsupported options | `fork`, `goals: true`, `endTurnProcessesOnAbort: true`, `serviceTier`, `outputSchema`, persisted session `name` and `userConfiguration: "exclude"` ([below](#user-configuration-selection)) are explicitly refused. Image input is refused. `launchArgs` cannot override OAR-owned protocol, session, permission, model, effort, system-prompt, name, replay or `--` flags (including `--flag=value`, attached short flags and camelCase aliases; see [options.ts](../../packages/oar/src/runtimes/qoder/options.ts)). |
+| Unsupported options | `fork`, `goals: true`, `endTurnProcessesOnAbort: true`, `serviceTier`, `outputSchema`, persisted session `name`, `userConfiguration: "exclude"` ([below](#user-configuration-selection)), and the remaining options in `Runtime.refusedSessionOptions` ([options.ts](../../packages/oar/src/runtimes/qoder/options.ts)) are explicitly refused. Image input is refused. `launchArgs` cannot override OAR-owned protocol, session, permission, model, effort, system-prompt, name, replay or `--` flags (including `--flag=value`, attached short flags and camelCase aliases; see [options.ts](../../packages/oar/src/runtimes/qoder/options.ts)). |
 | Cleanup | EOF permits normal idle shutdown; active disposal and bounded shutdown use process-tree cleanup. Native exit is recorded. |
 
 System prompts use `--system-prompt-file` and `--append-system-prompt-file`.

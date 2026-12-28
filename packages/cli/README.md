@@ -121,7 +121,7 @@ Then it prints readable progress from the session's `events()`: assistant text v
 via `coalesceText`), and other facts as bracketed meta lines
 (`[compacting: threshold]`, `[compacted]` or `[compaction failed] reason`,
 `[retry 2/3] reason`, `[waiting for app: type]`, `[task shell started]`).
-Turn starts and `turn_active`, usage, model, service tier and effort reports,
+Turn starts and `turn_active`, usage, model, service tier, effort and tools reports,
 `session_linked`, `mcp_server_startup`, `goal_changed`, native user message
 echoes, queued, withdrawn, handled and dropped inputs, `ambient: true`
 `task_started` and `task_ended`, task updates, tool input and progress deltas

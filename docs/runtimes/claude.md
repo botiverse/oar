@@ -128,13 +128,13 @@ Resume restores context for new requests, not a prior process.
 
 **Mapped:** `await claudeRuntime.session(installation, { cwd, resume: sessionId })`
 sends the native `initialize` control request and waits for success within
-a 30-second active readback budget, with the bounded
+`SessionOptions.openReadbackTimeoutMs` (default 30 seconds of active readback time), with the bounded
 [SessionStart hook pause](#opening-with-sessionstart-hooks) described below.
 A requested `serviceTier` uses that
 same answer, and requested `effort` is read back afterward. Next, `get_status`
 confirms that Claude's `Session ID` row matches `sessionId` (rejecting a
 saved `--name` title match that opened another UUID), and `get_usage` reads
-its [token baseline](#token-totals), each within a 30-second wall-clock bound;
+its [token baseline](#token-totals), each under the same active readback budget and shared `SessionStart` hook pause;
 the usage answer never fails the open. Fresh opens without those readbacks,
 `modelRequests`, or a non-FIFO `mcpServers` handoff keep the immediate
 post-spawn path; no fresh open sends `get_usage`.
@@ -185,8 +185,8 @@ message ([env] 2.1.323: the source transcript is unchanged, the copy resumes
 later under its id). Before the open returns, the private `get_status`
 readback must report that id in its `Session ID` row (claude names its
 session in no other answer at open; the same answer carries the account
-email, so it is not recorded); another id, none, or no answer within 30
-seconds fails the open and stops the process, as does a failed write of
+email, so it is not recorded); another id, none, or no answer within `SessionOptions.openReadbackTimeoutMs`
+(default 30 seconds of active readback time) fails the open and stops the process, as does a failed write of
 the request. A claude without `get_status` fails the fork open too (2.1.323
 answers an unknown control request with `Unsupported control request
 subtype`, which the open reports; no release without `get_status` was
@@ -283,8 +283,9 @@ pin this slice.
 
 ### Opening with SessionStart hooks
 
-Claude runs SessionStart hooks before answering opening `initialize` and
-`get_settings` requests. OAR pauses each request's 30-second clock only
+Claude runs SessionStart hooks before answering opening `initialize`,
+`get_settings`, `get_status` and `get_usage` requests. OAR pauses each
+request's `SessionOptions.openReadbackTimeoutMs` active clock (default 30 seconds) only
 between native root `system/hook_started` and `system/hook_response` frames
 whose `hook_event` is `SessionStart`, paired by `hook_id`. After the last
 running hook responds, the request has only its unused active time left.
@@ -298,7 +299,6 @@ still running, and OAR kills the process tree. The error does not copy hook
 stdout, stderr or output. Hook frames remain in the record stream; private
 readback answers remain excluded. Fresh opens without resume, effort or
 serviceTier still return after spawn, with no extra handshake or hook wait.
-The later `get_usage` baseline query keeps its ordinary 30-second bound.
 
 Observed with real CLI hooks and aimock on 2.1.292 and 2.1.304 (2026-10-20): effort,
 serviceTier and a cold resume waited past a shortened active deadline;
@@ -708,7 +708,7 @@ a successful `initialize` reporting `fast_mode_state` `off` or `cooldown` when
 tier names, `initialize` errors, and timeouts still fail the open. Private
 `initialize` remains unrecorded, so `Session.serviceTier()` stays `null` until
 turn 1's `system/init` or `result` reports `default` or `fast`. The wait has
-the same 30-second active budget and bounded
+the same `SessionOptions.openReadbackTimeoutMs` active budget (default 30 seconds) and bounded
 [SessionStart hook pause](#opening-with-sessionstart-hooks); failure stops the child.
 Native error answers to this `initialize` or the effort `get_settings`
 call are retained as `{ method, native }` in the thrown error's `cause`,
@@ -1946,8 +1946,10 @@ former only.
    child under the Task call that spawned it. There is no lease against
    another controller and no connection id. Source: adapter, projection.
 5. **Capability honesty.** Declared `{ queue: { durable: false },
-   attribution: "attributed", images: true }`, and the session has `steer`
-   and `withdraw`; what an accepted steer or queue means is in the
+   attribution: "attributed", images: true }`, and the session has `steer`,
+   `withdraw`, `compact`, `stopTask`, `contextBreakdown`, and (on `>= 2.1.284`)
+   `configure` (plus opt-in `answerApproval`, `answerQuestion`, and
+   `lastModelRequest`); what an accepted steer or queue means is in the
    [steering section](#prompt-steering-queueing-and-abort).
    Source: adapter; observed: steering section.
 6. **Deployment and lifecycle.** Local subprocess only. Process exit is an
@@ -2238,7 +2240,7 @@ Where an SDK option has a counterpart:
 | `forkSession`, `resumeSessionAt` | `SessionOptions.fork` (with `resume`), `fork.through` ([fork](#session-creation-and-resume)) |
 | `options.continue` | not offered; `--continue` and `--fork-session` in `launchArgs` are refused |
 | `options.model`, `options.effort` | `SessionOptions.model`, `SessionOptions.effort` (the open fails when claude would apply another level, or none: [effort](#models-instructions-and-context)) |
-| `q.setModel`, `applyFlagSettings` mid-session | not yet ([live configuration](live-configure.md)); reopen with `resume` |
+| `q.setModel`, `applyFlagSettings` mid-session | `session.configure({ model?, effort? })` on Claude Code `>= 2.1.284` ([live configuration](live-configure.md); `effort: null` rejected); reopen with `resume` below `2.1.284` or to clear effort |
 | `options.cwd`, `options.env` | `SessionOptions.cwd`, `SessionOptions.env` (parent-session markers dropped) |
 | `options.additionalDirectories` | `SessionOptions.additionalDirectories` |
 | `options.disallowedTools` | `SessionOptions.disallowedTools` |

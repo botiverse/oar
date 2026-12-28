@@ -41,7 +41,7 @@ other surveyed runtimes, OAR applies both at open only
 (`SessionOptions.model` / `effort`, read back against the runtime's own report),
 so a host switching mid-conversation disposes the Session at a turn boundary
 and resumes the native id with new options. Claude stream-json, Kimi KAP and
-Kimi ACP and Antigravity ACP keep the process alive and wait for the runtime's read-back before
+Kimi ACP, Grok ACP, Antigravity ACP, and Pi SDK/RPC keep the session alive and wait for the runtime's read-back before
 draining held input. Restarting remains the recovery path for unsupported transports,
 and it causes a new handshake where Claude re-runs its SessionStart hooks and
 every runtime starts its MCP servers again.
@@ -156,27 +156,25 @@ is pending. Claude's adapter uses the same idle boundary and holds adapter
 queue input until the configure read-back settles
 ([configure](../spec/configure.md)).
 
-## What a `Session.configure` would have to settle
+## What `Session.configure` settles
 
-- **A control like the others.** A `configure` request record answered by
-  the runtime's own acknowledgement. The effect is the `model` / `effort`
+- **A control like the others.** A `configure` request record is answered by
+  the runtime's own acknowledgement ([contract](../spec/configure.md)). The effect is the `model` / `effort`
   events the runtime then says, never the request echoed (the rule the
   open-time read-back follows). claude's `set_model` reports only `{model}`
   and `apply_flag_settings` reports a bare `success`; only `get_settings`
   reports `applied.{model, effort}`, alongside the merged user settings. As at
   open ([decision](../design/decisions.md#recording-claudes-effort-read-back-2026-09-29)),
-  the raw `get_settings` answer would be redacted to `applied` before entering
-  the stream, and switching to a model whose `applied.effort` is `null` would
-  also need an explicit cleared-effort representation so `Session.effort()`
-  does not retain a stale level.
+  OAR redacts the raw `get_settings` answer to `applied` before recording it,
+  and switching to a model whose `applied.effort` is `null` emits
+  `effort: null` so `Session.effort()` does not retain a stale level.
 - **Turn boundaries and queues.** Every accepted input must keep the settings
   in force when it was admitted. On the adapter-held queues (claude, grok,
-  kimi, pi, cursor) the adapter drains one held input at each turn end, while
+  kimi, antigravity, pi, cursor) the adapter drains one held input at each turn end, while
   codex's native `thread/queue/add` drains without snapshotting thread settings
   and would be retroactively mutated by an earlier `thread/settings/update`
   (see `experiments/codex-configure-queue-order.ts` above). Refusing
-  `configure` with `busy` while a turn is active or queued input is pending (or
-  deferring it behind all already queued inputs at an explicit idle boundary)
+  `configure` with `busy` while a turn is active or queued input is pending
   preserves causal ordering across both queue models.
 - **Where the setter has side effects.** pi 0.84.2 rewrote the user's global
   defaults on every setter call, which blocked an early design; from 0.84.3

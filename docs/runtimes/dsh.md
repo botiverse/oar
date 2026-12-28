@@ -131,7 +131,7 @@ captured probe frames of both versions. One native payload is one frame, its
 Durable events read: `turn/start`, `turn/end` (`turn_ended`), `agent/inbox/spliced`,
 `user/message` (only `source.kind: "user"`), `tool/call` (`tool_call_started`),
 `tool/result` (`tool_call_ended` with `isError` as `result`), `request/header`
-(`model` as `provider/model`, `effort`), `request/context` (window),
+(`model` as `provider/model`, `effort`, and changed `tools`), `request/context` (window),
 `assistant/message` and `assistant/attempt` (usage), `subagent/catalog`
 (`session_linked`), `compaction/start` and `compaction/end`. `assistant/message`
 adds no second text. On 0.2.1-rc.5 and 0.2.2-rc.5, automatic compaction emitted both boundaries
@@ -273,7 +273,8 @@ report links those results; its manual Claude/Codex comparisons are Linux only.
 
 Supported: `cwd`, `resume`, `env`, `model` as `provider/model` (a bare name is
 refused at open: it has no route), `effort` as `reasoningEffort`, `maxTokens`
-([output token limit](#output-token-limit)), and per-session
+([output token limit](#output-token-limit)), `additionalDirectories` (Linux and
+macOS on `>= 0.2.2-rc.3`), and per-session
 stdio or streamable HTTP `mcpServers` ([MCP details](#session-mcp-servers)), `name`,
 `disallowedTools` ([native title and tool boundaries](#session-name-and-tool-denial)),
 `systemPrompt` and `appendSystemPrompt` ([prompt boundaries](#system-prompts)),
@@ -287,7 +288,7 @@ tools run and the native `permission/preset` frame is recorded.
 
 Refused with `UnsupportedOptionError` until an effective native mapping is verified:
 `fork`, `launchArgs`, `serviceTier`, `outputSchema`,
-`userConfiguration: "exclude"`, `endTurnProcessesOnAbort: true`
+`userConfiguration: "exclude"`, `endTurnProcessesOnAbort: true`, and the remaining options in `Runtime.refusedSessionOptions`
 ([`options.ts`](../../packages/oar/src/runtimes/dsh/options.ts)). The opened session reports image support when its selected model advertises
 image input and DSH mounts a matching attachment store. Images are saved as
 native attachments. A scripted vision model received the original PNG bytes,
