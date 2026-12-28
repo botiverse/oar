@@ -7,10 +7,7 @@
 > [Machine capability reporting](#machine-capability-reporting), with its
 > machine states and launch outcomes, is a draft (2026-10-16): nothing in it
 > is built.
-> Codex and Built-in / Pi are not migrated. Origin: Raft
-> `#wg-runtime-form:3fb4c626`, at artin's direction (the agent-creation form
-> moves from the Raft host into OAR). Interface shape: HaoHao. Runtime
-> contract review: Huaihuai. Draft and Raft integration: archer.
+> Codex and Built-in / Pi are not migrated.
 
 A host that lets a person create an agent asks the same question for every
 runtime: which settings can this runtime take, which values may each have,
@@ -347,7 +344,10 @@ not value semantics: a host may replace them.
 
 > **Draft, not built.** The entry has no report type, `toMachineReport` or
 > `effectiveForm` yet, and no machine state or launch outcome below exists
-> in code.
+> in code. Per [duplicate public helpers without host use](../design/decisions.md#duplicate-public-helpers-without-host-use-2026-11-16),
+> do not export standalone report or reduction functions from
+> `@botiverse/oar/forms` ahead of an end-to-end daemon emitter and live host
+> consumer.
 
 The host and every machine pin their own OAR. A form built from the host's
 form can name a field, a mode or a value that the machine's OAR does not
@@ -540,7 +540,7 @@ existing code. They are kept out of the migration pull requests:
 
 | new state or outcome | today's surface it maps to | protocol change |
 |---|---|---|
-| machine `pending` | runtime detection pending (Raft task #1268): the runtime is listed as still detecting and not yet creatable | none |
+| machine `pending` | runtime detection pending: the runtime is listed as still detecting and not yet creatable | none |
 | machine `incompatible` | "this Computer must be updated" (the daemon requirement label in the runtime list; `recovery: "upgrade_required"` on the form request) | none |
 | `config_form_unsupported` (a required field unsupported) | the runtime is not creatable on this Computer, with the existing availability reason and copy | none if an existing reason fits; otherwise a new reason value, in that pull request |
 | stored value `needs_fix` | the agent's existing start-failure state, with a typed reason naming the field | a new start-failure reason value; clients that do not know it must fall back to the generic start-failure copy, verified before that pull request lands |
@@ -575,8 +575,8 @@ OAR, verify the following against that runtime's current host implementation.
   refuses the conditional schema: the Raft v2 protocol already has a generic
   renderer for fields, option sources and dependent selects, so OAR describes
   fields and the host emits the protocol it already serves.
-- Decisions carried from `#wg-oar:32cdfc4f`: encapsulate only bounded
-  differences (xxchan); unknown capability means no options, not guessed
+- Design constraints: encapsulate only bounded
+  differences; unknown capability means no options, not guessed
   required ones; "not enumerated" is a status, never an empty list; a
   provider belongs to the authentication axis.
 - **Refused: inferring configurability from `refusedSessionOptions`.** It

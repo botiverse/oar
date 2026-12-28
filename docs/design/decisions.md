@@ -527,16 +527,26 @@ keeps the function, its snapshot types and the
 [orientation contract](../spec/orientation.md). Independent readers remain
 available for hosts that own their scheduling and caching.
 
-**Removed:** `usability()` and its readiness types. Airwing can derive this
-policy itself; a boolean verdict is not another native fact. Hosts decide
-which observations are required, how fresh they must be, and how to select
-or suspend a runtime. Removing the projection does not change the snapshot
-or its readers.
+**Removed:** `usability()` and its readiness types, and the `oar orient` CLI
+command ([#819](https://github.com/botiverse/oar/pull/819), re-rejected in
+[#1818](https://github.com/botiverse/oar/pull/1818)). Airwing can derive
+readiness policy itself; a boolean verdict is not another native fact. Hosts
+decide which observations are required, how fresh they must be, and how to
+select or suspend a runtime. On a terminal, `@botiverse/oar-cli` exposes
+single-surface read commands (`oar installation`, `oar account status`,
+`oar account usage`, `oar models`, and `oar inventory`) that inspect one
+explicit surface and cost boundary at a time without inventing an aggregate CLI
+exit-code verdict across installed and unavailable runtimes. Removing the
+projection and the CLI command does not change the snapshot or its readers.
 
 **Gate for future composition:** a host must explicitly need the combined
 operation. A new shared readiness policy would also need evidence that
 hosts require the same interpretation; having the underlying facts alone
-is not sufficient.
+is not sufficient. Reopening a CLI orientation command requires an operator or
+automation workflow that cannot be served by the single-surface JSON read
+commands or a small `@botiverse/oar` `orient()` script, paired with an agreed
+exit-code contract that does not conflate partial per-runtime probe failures
+with overall command failure.
 
 ## CI installs accepted runtime versions, not latest (2026-11-17)
 
@@ -1370,7 +1380,16 @@ host import counts: the image guard and held-queue helper remain public.
 Other survey candidates that still need host confirmation remain public too.
 The form data and its types stay public; host validation and launch mapping
 are host responsibilities. This change only repairs references to retired
-exports in spec pages; reorganizing those pages is separate work.
+exports in spec pages; reorganizing those pages is separate work. Likewise, the
+drafted machine capability reporting and reduction helpers (`toMachineReport`
+and `effectiveForm` in
+[config forms](../spec/config-form.md#machine-capability-reporting), plus
+`acceptMachineReport` and `storedValueOutcome` proposed in
+[#1819](https://github.com/botiverse/oar/pull/1819)) stay unbuilt and
+unexported from `@botiverse/oar/forms` until an end-to-end daemon emitter and
+live host consumer migrate additional runtime forms and demonstrate that
+multiple hosts share the exact wire report, connection-epoch freshness rules,
+and launch-outcome verdicts.
 
 **What would reopen it:** a host needs a removed observation or operation that
 cannot be expressed through the retained contracts. Review the common need
