@@ -143,6 +143,7 @@ from `initialize`. Before open, `kimiRuntime.sessionCapabilities(installation)`
 version:
 
 - **`>= 2.7.2-botiverse.1` (fork KAP builds):** declares
+  `refusedSessionOptions: { resumeCwdPageTimeoutMs }`,
   `taskEventTypes: ["agent", "shell"]`,
   `subagentResults: { foreground: "parent_tool_result", background: "child_text" }`,
   `steer: true`, `images: true`, `stopTask: true`,
@@ -153,13 +154,16 @@ version:
   `appendSystemPrompt` refusal). `SessionOptions.additionalDirectories` is
   supported on create and refused on resume.
 - **`>= 2.7.3` (official upstream candidates):** declares only
-  `{ subagentResults: { foreground: "parent_tool_result" }, contextUsage: { tokens: true, contextWindow: true }, mcpTransports: ["stdio", "http"] }`,
+  `{ refusedSessionOptions: { resumeCwdPageTimeoutMs }, subagentResults: { foreground: "parent_tool_result" }, contextUsage: { tokens: true, contextWindow: true }, mcpTransports: ["stdio", "http"] }`,
   leaving KAP-only capabilities (`steer`, `stopTask`, `taskEventTypes`,
   `manualCompaction`, `compactionEvents`, and `appendSystemPrompt` refusal)
   unknown until open-time `/api/v1/meta` negotiation succeeds or falls back to
   ACP.
 - **Non-KAP builds (`<= 2.7.2-botiverse.0`):**
   declares `taskEventTypes: []`, `steer: false`, `stopTask: false`,
+  `contextUsage: { tokens: true, contextWindow: true }`,
+  `subagentResults: { foreground: "parent_tool_result" }` (`>= 2.6.3`),
+  `mcpTransports: ["stdio", "http"]` (`>= 2.1.1`),
   `manualCompaction: { kind: "unsupported" }`, and refuses
   `appendSystemPrompt`. (Unpatched `>= 2.7.3` binaries that fall back to ACP at
   open keep the unknown pre-open declaration above and expose ACP session
@@ -202,7 +206,7 @@ version:
    unresolved (an active root turn is required for `steer()`).
 4. **Unexpected WS closure and shutdown:** When the event WebSocket drops
    unexpectedly, controls (`prompt`, `steer`, `queue`, `abort`, `stopTask`,
-   `compact`) immediately reject with `runtime_exited`, held input is dropped,
+   `compact`, `configure`, `answerApproval`) immediately reject with `runtime_exited`, held input is dropped,
    and OAR terminates the owned subprocess to settle the kernel cleanly. Normal
    disposal closes the WebSocket before `POST /api/v1/shutdown` and preserves
    persisted workspaces and sessions.

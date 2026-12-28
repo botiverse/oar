@@ -321,7 +321,7 @@ front, the latest root `exited` or `released` response is kept at the head of
 `records()` if post-terminal records would otherwise push it out, and byte
 accounting for `retainedBytes` releases evicted frames so remaining frames stay
 un-elided when within budget. `SessionKernel` folds `placement`, `status()`,
-`model()`, `effort()`, `serviceTier()`, `usage()` (including child session
+`model()`, `effort()`, `serviceTier()`, `tools()`, `usage()` (including child session
 totals reported before `session_linked`), `contextUsage()`, `graph()`, and
 unsettled or withdrawn `carries` ownership incrementally as each record enters
 the stream, in O(1) query time and bounded memory, and `createStatusFold`

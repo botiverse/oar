@@ -187,7 +187,7 @@ built-in tools inside an outer `Script` call: `Script` arrives through
 `tool_result`. Projecting unseen assistant `tool_use` blocks restores
 `tool_call_started` before `tool_result` for those nested calls, and
 `classifyTool` maps those recorded built-in names (`Script` remains `other`)
-plus `<server>___<tool>` as `mcp` and extracts `Execute` `command` and `summary`.
+plus `<server>___<tool>` (and `<server>__<tool>` from droid 1.32.2) as `mcp` and extracts `Execute` `command` and `summary`.
 
 `assistant_message_retracted` stays a native frame: OAR has no event that
 takes streamed text back. droid's `tool_result` carries no exit code field, so
@@ -301,7 +301,7 @@ reported.
 | `env` | the process environment |
 | `approvals` | [Host control or automatic cancellation](#host-approvals) on 1.12.1 and later |
 | `launchArgs` | after OAR's own arguments; OAR reserves the protocol, session, fork, cwd, file (`-f`/`--file`) and `--` flags (including `--flag=value` and attached short flags; see [options.ts](../../packages/oar/src/runtimes/factory/options.ts)) |
-| refused | `fork`, `serviceTier` (none), `outputSchema` (droid's `structuredOutputFormat` not yet verified across turns), `name` (title persistence not verified), `additionalDirectories` (none), `disallowedTools` (`disabledToolIds` not yet verified against these names), `userConfiguration: "exclude"` (no verified separation), `goals`, `endTurnProcessesOnAbort` |
+| refused | `fork`, `serviceTier` (none), `outputSchema` (droid's `structuredOutputFormat` not yet verified across turns), `name` (title persistence not verified), `additionalDirectories` (none), `disallowedTools` (`disabledToolIds` not yet verified against these names), `userConfiguration: "exclude"` (no verified separation), `goals`, `endTurnProcessesOnAbort`, and the remaining options in `Runtime.refusedSessionOptions` (see [options.ts](../../packages/oar/src/runtimes/factory/options.ts)) |
 
 #### Session MCP servers
 

@@ -58,9 +58,11 @@ protocol version 2 over stdio, and exposes it as the
 [record stream](../spec/README.md): every notification is one Frame record
 (params verbatim in `native`, OAR's reading in `events`), every control call is
 a request record answered by the RPC reply, and codex's own `turn/completed`
-ends the turn. The adapter declares `capabilities: { queue: { durable: true
-}, attribution: "nested", images: true }`; the session has `steer` and no
-`withdraw` ([queue](#prompt-steering-queueing-and-abort)).
+ends the turn. On persistent threads the adapter declares `capabilities: { queue: { durable: true
+}, attribution: "nested", images: true }` with `steer` and no `withdraw`; on
+`ephemeral: true` threads (`>= 0.169.0`) OAR holds queued input in memory
+(`queue: { durable: false }`) and exposes `withdraw`
+([queue](#prompt-steering-queueing-and-abort)).
 
 | Native concept or boundary | Current OAR mapping |
 |---|---|
@@ -562,10 +564,12 @@ running, the queue refusal remains a rejected delivery.
 [Native probe and evidence](../../experiments/codex-idle-queue/README.md);
 scripted-provider regressions cover normal completion and interruption.
 
-**Withdraw (not exposed):** the session has no `withdraw`. The queue is codex's
-own, and its `thread/queue/delete` is experimental and not live-verified (its
-`deleted: false` cannot tell "already dispatched" from "never there"), so OAR
-does not claim it ([input cancellation](input-cancellation.md)).
+**Withdraw (ephemeral threads only):** persistent threads have no `withdraw`:
+the queue is codex's own, and its `thread/queue/delete` is experimental and
+not live-verified (its `deleted: false` cannot tell "already dispatched" from
+"never there"), so OAR does not claim it ([input cancellation](input-cancellation.md)).
+When opened with `SessionOptions.ephemeral: true` (`>= 0.169.0`), OAR holds
+queued input in an adapter queue (`queue.durable: false`) and exposes `withdraw`.
 
 **Abort (mapped):** native `turn/interrupt { threadId, turnId }` targets an
 execution; `turn/completed` reports whether the interrupt won the race.
@@ -808,7 +812,9 @@ history contract.
 
 `experimentalCodexNative(session)` returns a `CodexNativeSession` for an open
 Codex session and `null` for another runtime. Its `request(method, params?)`
-sends one JSON-RPC method over that session's existing app-server connection;
+validates that `params` is omitted or a JSON-serializable plain object,
+snapshots separate copies for the retained record and wire payload, and sends
+one JSON-RPC method over that session's existing app-server connection;
 it does not start another process or resume the thread. The returned
 `ControlResult` contains the native result under an accepted response's
 `native` field, or Codex's native error under a rejected response.
@@ -1939,9 +1945,11 @@ material" row describes the former only.
    the creating client's `clientInfo.name`, so a thread OAR created is marked
    `oar`; it is self reported and not verifiable (observed by @Faye).
 5. **Capability honesty.** Declared as in the [mapping](#high-level-mapping-to-oar).
-   Steer (`turn/steer { expectedTurnId }`) and queue (`thread/queue/add
-   { clientUserMessageId }`) are held by codex, which is why queue is
-   declared durable and the session has no `withdraw`; survival of process
+   On persistent threads, steer (`turn/steer { expectedTurnId }`) and queue
+   (`thread/queue/add { clientUserMessageId }`) are held by codex, which is
+   why queue is declared durable and the session has no `withdraw`
+   (`ephemeral: true` uses an adapter-held queue with `queue.durable: false`
+   and `withdraw`); survival of process
    tree death was observed once ([queue](#prompt-steering-queueing-and-abort)).
 6. **Deployment and lifecycle.** Local subprocess only. Process exit is an
    `exited` response answering `dispose`, or with `requestId ""` when codex
@@ -1964,7 +1972,9 @@ material" row describes the former only.
    filters under `disallowedTools`
    ([disallowed tools](#disallowed-tools)) and `features.goals` under
    `goals: true` ([native goals](#native-goals)). A Session's control calls
-   are `turn/start`, `turn/steer`, `thread/queue/add` and `turn/interrupt`,
+   are `turn/start`, `turn/steer`, `thread/queue/add`, `turn/interrupt`,
+   `thread/settings/update` (`configure`, `>= 0.133.0`) and
+   `thread/compact/start` (`compact`),
    plus `thread/goal/set`, `/get` and `/clear` with goals; inventories, account usage, model listing (`model/list`)
    and login each run their own app-server process.
 

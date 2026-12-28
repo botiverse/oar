@@ -1082,7 +1082,7 @@ rules ([conversation](conversation.md#withdrawing-held-input)).
 `withdraw` exists where OAR holds the queue: claude, qoder, qwen, pi, bottega,
 cursor, factory, `ephemeral: true` codex (`>= 0.169.0`), kimi (KAP and ACP
 fallback), grok, antigravity, codebuddy, devin, opencode, and community adapters
-cybion and morph. pi-durable's queue is native, and its `withdraw`
+cybion, morph, dim, bub, minimax-code, fx, vibe and oi. pi-durable's queue is native, and its `withdraw`
 aborts the input's native submission before it runs (`submission.abort()`).
 dsh's queue is native too, and its `withdraw` is the native `inbox.remove`, answered
 from native state. muse's queue is native (`turn/start` with `ifBusy: "queue"`),
@@ -1257,7 +1257,9 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   (no trigger); OpenCode v2 `opencode/compaction.status: started`, with native
   reason and `messageId` as `compactionId`; DSH `compaction/start`, with its
   native `compactionId` (no trigger); Kimi KAP `item.started` (`type: "system"`,
-  `kind: "compaction"`, keeping `item_id` as `compactionId`); Muse
+  `kind: "compaction"`, keeping `item_id` as `compactionId`) and
+  `compaction.cancelled` when no failed compaction item preceded it on that
+  agent; Muse
   `item/started` (`kind: "compaction"`, keeping `itemId` as `compactionId` and
   optional `trigger`); Devin `_cognition.ai/compaction` (`status: "started"`);
   and community Morph `context_compaction_start`. Claude can repeat the status during a slow
@@ -1289,8 +1291,10 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   Factory's `session_compacted` supplies completed without a request id
   or trigger. Its correlated RPC answer settles manual compaction. Factory has
   no projected start. Kimi KAP `item.ended` (`type: "system"`,
-  `kind: "compaction"`) supplies completed/aborted/failed with `compactionId`
-  and `trigger` (`manual` or `auto`). Muse `item/completed`
+  `kind: "compaction"`) supplies completed/aborted/failed with `compactionId`,
+  `trigger` (`manual` or `auto`), and `item.error.message` as `reason` when
+  present, while `compaction.cancelled` without a preceding failed compaction
+  item supplies aborted with `trigger` and no `compactionId`. Muse `item/completed`
   (`kind: "compaction"`) maps `status: "completed"` to completed, `"cancelled"`
   to aborted, else failed, keeping `itemId` as `compactionId` and optional
   `trigger` and `reason`. Devin `_cognition.ai/compaction` maps
@@ -1435,9 +1439,11 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   (codex's case: OAR checks the level against the model's menu first); DSH:
   `reasoningEffort` in its request header and model configuration (explicit
   `null` clears a prior level); Bottega: `thinking` on `bottega/opened`;
-  Cybion: `thread.effort` on `thread/opened`. claude emits `effort` only when
-  its open-time `get_settings` read-back runs (`effort` or `modelRequests`
-  set) and reports a string `applied.effort`. A requested `SessionOptions.effort`
+  Cybion: `thread.effort` on `thread/opened`. claude emits `effort` when its
+  open-time `get_settings` read-back runs (`effort` or `modelRequests` set) and
+  reports a string `applied.effort`, and after `Session.configure` from redacted
+  `get_settings.applied.effort` (a string, or `null` when the model takes none).
+  A requested `SessionOptions.effort`
   is never an event of its own: what the runtime says back is, and silence
   never clears an earlier report.
 - `service_tier`: the tier reported by the runtime, never the requested option
@@ -1471,7 +1477,8 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   do not change the root's list. The folded lists and `toolsOf` are copies;
   mutating a returned or source list does not change folded state.
 - `app_request` / `app_answered`: any adapter that records `toApp` requests
-  (claude, qwen and qoder `control_request`, codex server requests, muse
+  (claude, qwen and qoder `control_request`, codex server requests, Factory
+  reverse RPCs such as `droid.request_permission`, muse
   `approval/request` and `userInput/request` / `userInput/requested`, Kimi KAP
   `interaction/*`, Morph task approvals, ACP permission and terminal requests, pi RPC
   `extension_ui_request`) and, for
@@ -1483,7 +1490,7 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   body (what a question asks, the tool or command an approval is for), and is
   undefined where OAR does not know where they are.
 - A synchronous `app_request` observer can call `dispose()` before an
-  automatic approval is sent. Stream JSON, Codex, Muse, Kimi KAP and Morph
+  automatic approval is sent. Stream JSON, Codex, Factory, Muse, Kimi KAP and Morph
   skip the decision once the session is disposing, released or exited.
   ACP settles the SDK request with a cancelled outcome if the owning session
   or shared route becomes unavailable during publication. Neither path
@@ -1498,9 +1505,10 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   is present on the session, holds the open `toApp` approval without a deadline,
   and records the chosen native reply as `answered` (a rejected `answerApproval`
   call writes no record). `approvalOf(type, body)` (`@botiverse/oar/observe` and
-  root) reads ACP `session/request_permission`, Muse `approval/request`, Kimi
-  KAP `interaction/approval`, Codex `item/*/requestApproval` and non-question
-  Claude/Qwen `can_use_tool` bodies into one `ApprovalPrompt` shape while
+  root) reads ACP `session/request_permission`, Factory `droid.request_permission`,
+  Muse `approval/request`, Kimi KAP `interaction/approval`, Codex
+  `item/*/requestApproval` and non-question Claude/Qwen/Qoder `can_use_tool`
+  bodies into one `ApprovalPrompt` shape while
   keeping the runtime's native option IDs and kinds.
 - A question answered by the host (`Session.answerQuestion`, present only with
   `SessionOptions.userQuestions: "host"`) is the same pair: the runtime's
@@ -1524,19 +1532,21 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   a cancellation applies to the latest request with that ID. The end
   of the root turn withdraws any remaining held questions and approvals.
 - `app_request_cancelled`: a pending `toApp` request was withdrawn and no
-  longer waits on an answer: claude and qwen `control_cancel_request` (an
+  longer waits on an answer: claude, qwen and qoder `control_cancel_request` (an
   interrupt cancels a pending question or approval), codex
   `serverRequest/resolved` for an unanswered host question or approval (after a
   host answer codex sends the same notification and it produces no event; on an
   interrupted turn codex can send a question's resolution after
-  `turn/completed`, following `turn_ended`), muse `approval/resolved` (when not
+  `turn/completed`, following `turn_ended`), Factory `permission_resolved` for a
+  pending approval, muse `approval/resolved` (when not
   decided by OAR's own command) and `userInput/settled`, Kimi KAP cancelled
   interactions, a Morph `task/canceled` report with an outstanding approval,
   or ACP request-signal cancellation (`$/cancel_request`).
   Pending `approvals: "host"` requests are also withdrawn with
-  `app_request_cancelled` when their turn closes (claude/qwen, codex and Kimi
-  KAP attach the cancellation to the closing `result` / `turn/completed` / root
-  `turn.ended` frame, dropping still-pending state without a synthetic frame if
+  `app_request_cancelled` when their turn closes (claude/qwen/qoder, codex,
+  Factory and Kimi KAP attach the cancellation to the closing `result` /
+  `turn/completed` / `agent_turn_completed` or `droid.interrupt_session` reply /
+  root `turn.ended` frame, dropping still-pending state without a synthetic frame if
   the process exits or disposes before a closing frame arrives), while ACP (`$/cancel_request` on turn close,
   accepted `abort()`, exit or `dispose()`) and Muse (`oar/approval_withdrawn` on
   `turn/completed`, exit or `dispose()`) emit explicit adapter withdrawal frames

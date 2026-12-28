@@ -874,7 +874,8 @@ including a map whose only entries are `null` removals. In subprocess mode
 ([child environment](#child-environment)), and the agent's tools inherit
 it. `refusedSessionOptions` declares the in-process `env` refusal, and in
 both modes `fork`, `goals`, `endTurnProcessesOnAbort`, `outputSchema`, `name`,
-`serviceTierFallback`, `systemPrompt`, `appendSystemPrompt` and `launchArgs`
+`serviceTierFallback`, `systemPrompt`, `appendSystemPrompt`, `launchArgs`, and
+the other options in `Runtime.refusedSessionOptions`
 ([refused session options](../spec/runtime-matrix.md#refused-session-options)),
 before any session opens. The
 `@botiverse/oar/agents` crew passes its depth variable through `env`, so it

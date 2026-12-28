@@ -6,7 +6,8 @@ increments, not a promise to add every feature listed.
 ## Shipped foundation
 
 - A provider-independent runtime registry with installation (including multi-stage
-  user-space Node.js 24 LTS bootstrap and live `InstallOptions.onProgress` reporting),
+  user-space Node.js 24 LTS bootstrap, live `InstallOptions.onProgress` reporting
+  and `InstallOptions.signal` cancellation),
   model, account usage, native inventory, dictation, update check and session entry points.
 - One lossless, attributed, resumable record stream with explicit, typed
   controls (`prompt`, `steer`, `queue`, `withdraw`, `abort`, `deliver`,
@@ -37,8 +38,8 @@ increments, not a promise to add every feature listed.
   `createDimRuntime`, `createBubRuntime`, `createMiniMaxCodeRuntime`, `createFxRuntime`,
   `createVibeRuntime`, `createOiRuntime`),
   optional Pi SDK and Bottega CLI packages in `@botiverse/oar`, one package entry per
-  built-in runtime (`@botiverse/oar/runtimes/<id>`, with driver-native thread and session
-  inspection on Codex and OpenCode) so a host loads only what it uses,
+  built-in runtime (`@botiverse/oar/runtimes/<id>`, with driver-native session or thread
+  inspection on Claude, Codex and OpenCode, and native control on Claude and Codex) so a host loads only what it uses,
   and a clean-install check of the published packages.
 - Placement as a declared runtime choice ([system](system.md#placement)):
   `Runtime.execution`, Pi through its own RPC process
