@@ -4,9 +4,13 @@ import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { asString, type KapProjectionOptions, type KapProjectionState } from "./kap-projection-state.js";
 
 function mapCompactionOutcome(outcome: string | undefined): "completed" | "aborted" | "failed" {
-  if (outcome === "interrupted") { return "aborted"; }
+  if (outcome === "interrupted" || outcome === "cancelled" || outcome === "canceled") { return "aborted"; }
   if (outcome === "failed") { return "failed"; }
   return "completed";
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 function inferredTrigger(agentPath: readonly string[], options: KapProjectionOptions): "manual" | "auto" {
@@ -42,9 +46,20 @@ function startReported(state: KapProjectionState, path: string, itemAt?: string)
   return itemAt === undefined || Date.parse(itemAt) >= Date.parse(live.startedAt);
 }
 
+function predatesLiveCompaction(state: KapProjectionState, path: string, itemAt?: string): boolean {
+  const live = state.liveCompactions.get(path);
+  if (live === undefined || live.ended || itemAt === undefined) { return false; }
+  return Date.parse(itemAt) < Date.parse(live.startedAt);
+}
+
 function endLiveCompaction(state: KapProjectionState, path: string): void {
   const live = state.liveCompactions.get(path);
   if (live !== undefined) { state.liveCompactions.set(path, { ...live, ended: true }); }
+}
+
+/** Any live non-historical item or non-system turn on this agent ends the window for an earlier failed compaction's notice. */
+export function clearFailedCompaction(state: KapProjectionState, agentPath: readonly string[]): void {
+  state.failedCompactionPaths.delete(agentPath.join("/"));
 }
 
 export function projectCompactionItem(
@@ -55,43 +70,38 @@ export function projectCompactionItem(
   item: JsonRecord,
   options: KapProjectionOptions,
   events: RuntimeEventBody[],
+  liveFrame = false,
 ): void {
   if (state.endedCompactions.has(itemId)) { return; }
   const path = agentPath.join("/");
-  const trigger = asString(item.trigger) ?? (options.manualCompactionActive ? "manual" : "auto");
-  const live = startReported(state, path, asString(item.created_at));
+  const itemAt = asString(item.created_at);
+  const live = startReported(state, path, itemAt);
+  const trigger = nonEmptyString(item.trigger)
+    ?? (predatesLiveCompaction(state, path, itemAt) ? "auto" : inferredTrigger(agentPath, options));
   if (!live && !state.startedCompactions.has(itemId)) {
     events.push({ kind: "compaction_started", compactionId: itemId, trigger });
   }
   state.startedCompactions.add(itemId);
-  if (eventType === "item.started") { return; }
+  if (eventType === "item.started") {
+    if (liveFrame) { state.failedCompactionPaths.delete(path); }
+    return;
+  }
   state.endedCompactions.add(itemId);
   if (live) { endLiveCompaction(state, path); }
+  const outcome = mapCompactionOutcome(asString(item.outcome));
+  if (liveFrame) {
+    if (outcome === "failed") { state.failedCompactionPaths.add(path); }
+    else { state.failedCompactionPaths.delete(path); }
+  }
   const reason = asString(asRecord(item.error)?.message);
   events.push({
     kind: "compaction_ended",
     compactionId: itemId,
-    outcome: mapCompactionOutcome(asString(item.outcome)),
+    outcome,
     trigger,
     ...(reason === undefined ? {} : { reason }),
     ...compactionSize(item.tokens_before, item.tokens_after),
   });
-}
-
-/**
- * Remembers a failed item until its notice. Only for live frames: an item in a
- * `turns` snapshot has no notice to come. Any other live item starts afresh.
- */
-export function trackFailedCompaction(
-  state: KapProjectionState,
-  eventType: "item.started" | "item.ended",
-  agentPath: readonly string[],
-  item: JsonRecord,
-): void {
-  if (asString(item.kind) !== "compaction") { return; }
-  const path = agentPath.join("/");
-  if (eventType === "item.ended" && item.outcome === "failed") { state.failedCompactionPaths.add(path); }
-  else { state.failedCompactionPaths.delete(path); }
 }
 
 /**

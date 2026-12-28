@@ -2,7 +2,7 @@ import type { RuntimeEventBody } from "../../contracts/session.js";
 import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import type { RecordAt } from "../../shared/session-kernel.js";
 import { projectContextUsage, projectRetryUpdate, projectStepUsage } from "./kap-failures.js";
-import { projectCompactingState, projectCompactionCancelled, trackFailedCompaction } from "./kap-compaction-events.js";
+import { clearFailedCompaction, projectCompactingState, projectCompactionCancelled } from "./kap-compaction-events.js";
 import { projectItemEvents, recordTaskAgent, registerChildAgentsFromRefs } from "./kap-items.js";
 import {
   asString,
@@ -204,6 +204,7 @@ export function projectKapFrame(
   }
   if (type === "turn.started" && turnRecord !== null) {
     const openedTurn = projectTurnStartedEvents(state, agentId, turnRecord, events);
+    if (openedTurn !== undefined) { clearFailedCompaction(state, agentPath); }
     const spanId = openedTurn === undefined ? resolvedSpan : openedTurn.turnId;
     return {
       at: { agentPath, ...(spanId === undefined ? {} : { spanId }) },
@@ -229,8 +230,7 @@ export function projectKapFrame(
     const item = asRecord(rawFrame.item);
     let rootUserPromptIds: readonly string[] | null = null;
     if (item !== null) {
-      projectItemEvents(state, type, agentPath, frameTurnId, item, options, events, subscribeAgents);
-      trackFailedCompaction(state, type, agentPath, item);
+      projectItemEvents(state, type, agentPath, frameTurnId, item, options, events, subscribeAgents, true);
       if (
         agentId === "main" &&
         asString(item.type) === "user_message" &&
