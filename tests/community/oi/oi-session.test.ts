@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { RequestError } from "../../../packages/oar/node_modules/@agentclientprotocol/sdk/dist/acp.js";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
@@ -123,11 +123,9 @@ test("the runtime is a community ACP runtime over a process that does not steer"
   assert.equal(typeof rt.refusedSessionOptions.fork, "string");
 });
 
-test("the brand is the distributed asset, inline, on its own dark tile", () => {
+test("the brand exposes its name without bundled icons", () => {
   const { brand } = createOiRuntime();
-  assert.ok(brand.icon?.startsWith("data:image/svg+xml,") === true);
-  const inline = decodeURIComponent(brand.icon.slice("data:image/svg+xml,".length));
-  assert.equal(inline, readFileSync(new URL("../../../packages/oar/assets/brands/oi.svg", import.meta.url), "utf8"));
-  assert.doesNotMatch(inline, /currentColor|<script|<foreignObject|\son\w+=|(?:href|src)=/iu);
+  assert.equal(brand.name, "oi");
+  assert.equal(brand.icon, null);
   assert.equal(brand.icons, undefined);
 });

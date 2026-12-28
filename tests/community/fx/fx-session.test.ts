@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
@@ -134,20 +134,9 @@ test("the runtime is a community ACP runtime over a process that steers", () => 
   assert.equal(typeof rt.refusedSessionOptions.fork, "string");
 });
 
-function svg(uri: string | null | undefined): string {
-  assert.ok(uri?.startsWith("data:image/svg+xml,") === true);
-  return decodeURIComponent(uri.slice("data:image/svg+xml,".length));
-}
-function asset(file: string): string {
-  return readFileSync(new URL(`../../../packages/oar/assets/brands/${file}`, import.meta.url), "utf8");
-}
-
-test("the brand is the distributed assets, inline, black on light and white on dark", () => {
+test("the brand exposes its name without bundled icons", () => {
   const { brand } = createFxRuntime();
-  assert.equal(svg(brand.icon), asset("fx.svg"));
-  assert.equal(svg(brand.icons?.light), asset("fx-on-light.svg"));
-  assert.equal(svg(brand.icons?.dark), asset("fx-on-dark.svg"));
-  for (const variant of [brand.icon, brand.icons?.light, brand.icons?.dark]) {
-    assert.doesNotMatch(svg(variant), /currentColor|<script|<foreignObject|\son\w+=|(?:href|src)=/iu);
-  }
+  assert.equal(brand.name, "fx");
+  assert.equal(brand.icon, null);
+  assert.equal(brand.icons, undefined);
 });

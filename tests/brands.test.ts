@@ -1,6 +1,5 @@
 import { createPiDurableRuntime } from "../packages/oar/src/pi-durable.js";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai-durable/models";
@@ -16,22 +15,22 @@ async function durableFixture() {
   return { harness, durable };
 }
 
-function assertAsset(id: string, brand: RuntimeBrand) {
-  assert.ok(brand.name.length > 0);
-  assert.ok(brand.icon?.startsWith("data:image/svg+xml,") === true);
-  const svg = decodeURIComponent(brand.icon.slice("data:image/svg+xml,".length));
-  assert.equal(svg, readFileSync(new URL(`../packages/oar/assets/brands/${id}.svg`, import.meta.url), "utf8"));
-  assert.match(svg, /<svg\s/u);
-  assert.doesNotMatch(svg, /<script|<foreignObject|\son\w+=|(?:href|src)=/iu);
+function assertBrandWithoutIcon(brand: RuntimeBrand) {
+  assert.equal(brand.icon, null);
+  assert.equal(brand.icons, undefined);
+  assert.equal(runtimeBrandIcon(brand, "light"), null);
+  assert.equal(runtimeBrandIcon(brand, "dark"), null);
 }
 
-test("built-in brands are offline SVGs matching the distributed assets", async () => {
+test("built-in runtimes expose their registered brands without bundled icons", async () => {
   const { harness, durable } = await durableFixture();
   try {
-  for (const [id, brand] of Object.entries(runtimeBrands)) {
-    assert.equal((id === durable.id ? durable : allRuntimes.require(id)).brand, brand);
-    assertAsset(id, brand);
-  }
+    for (const [id, registered] of Object.entries(runtimeBrands)) {
+      const { brand } = id === durable.id ? durable : allRuntimes.require(id);
+      assert.equal(registered, brand);
+      assert.ok(brand.name.length > 0);
+      assertBrandWithoutIcon(brand);
+    }
   } finally { await harness.close(BACKGROUND_CONTEXT); }
 });
 
@@ -47,18 +46,4 @@ test("theme selection falls back to the default for missing variants", () => {
   assert.equal(runtimeBrandIcon(brand, "light"), "default");
   assert.equal(runtimeBrandIcon({ name: "Bare", icon: null }, "dark"), null);
   assert.equal(runtimeBrandIcon({ name: "Light", icon: null, icons: { light: "on-light" } }, "light"), "on-light");
-});
-
-test("theme assets are standalone SVGs for their destination background", () => {
-  for (const [id, brand] of Object.entries(runtimeBrands)) {
-    for (const theme of ["light", "dark"] as const) {
-      const selected = runtimeBrandIcon(brand, theme);
-      assert.ok(selected !== null);
-      assert.ok(selected.startsWith("data:image/svg+xml,"));
-      const variant = decodeURIComponent(selected.slice("data:image/svg+xml,".length));
-      const file = id === "claude" || id === "antigravity" || id === "devin" || id === "factory" || id === "bottega" ? id : `${id}-on-${theme}`;
-      assert.equal(variant, readFileSync(new URL(`../packages/oar/assets/brands/${file}.svg`, import.meta.url), "utf8"));
-      assert.doesNotMatch(variant, /currentColor|<script|<foreignObject|\son\w+=|(?:href|src)=/iu);
-    }
-  }
 });
