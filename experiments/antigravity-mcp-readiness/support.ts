@@ -4,6 +4,8 @@ import path from "node:path";
 import { asRecord, type JsonRecord } from "../../packages/oar/src/shared/json.js";
 import type { RawProviderRequest } from "../../sea-trial/harness/aimock.js";
 
+export { antigravityEchoFixtureForVersion } from "../../sea-trial/vendor/support/antigravity-echo.js";
+
 export interface Mark extends JsonRecord { readonly at: number; readonly event: string }
 export interface Wire { readonly at: number; readonly direction: string; readonly message: unknown }
 
