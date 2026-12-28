@@ -5,13 +5,14 @@ Maintenance is **best effort**: there is no commitment to follow omp
 releases on any schedule, and a newer omp may change behavior this page
 describes until someone re-runs the probe.
 
-- **Verified omp version:** 19.8.4 (Linux x64), 2026-12-20.
+- **Verified omp version:** 19.8.4 (Linux x64), 2026-12-20; the behavior suite
+  and background commands on 19.8.15 (macOS arm64), 2026-12-28.
 - **Minimum omp version:** 19.8.4. The installation probe refuses older
   releases (`version_unsupported`), because nothing here was checked on them.
 
 Verified against the real `omp --mode rpc` with a scripted model provider (a
 raw RPC probe, the shared behavior suite and library checks) and with a live
-OpenCode Go key through `oar run`; not yet on macOS, Windows, or with other
+OpenCode Go key through `oar run`; not yet on Windows, or with other
 providers and subscriptions.
 
 It lives in `packages/oar/src/community/omp/` and is exported from
@@ -67,7 +68,7 @@ native `steer`.
 | Prompt | One `prompt` command, one turn, ended by its `prompt_result`. |
 | Steer | omp's `steer` command, during a turn. |
 | Abort | omp's `abort`; the turn ends `aborted`. |
-| Queue | Held by OAR (`queue.durable: false`) and sent once omp settles. |
+| Queue | Held by OAR (`queue.durable: false`) and sent once omp settles or waits only for background work. |
 | Model and effort | `--model` and `--thinking`, read back from `get_state`. |
 | Usage | Token usage from each assistant `message_end`; context usage from `get_session_stats` at the turn's end. |
 | Subagents | `capabilities.attribution: "opaque"`: omp's subagent events are off by default, so a subagent shows only as the parent's tool call. |
@@ -117,14 +118,22 @@ one `prompt_result` carrying the same id (`completed`, `aborted` or
 `error`), or with `data.agentInvoked: false` on the response when omp
 finished it locally (a builtin slash command). omp refuses a second
 `prompt` while one streams, so OAR rejects it as `busy` and holds queued
-input until `session_settled`.
+input until omp settles or waits only for background work.
 
 `steer` sends omp's `steer` during a turn. With no turn running OAR refuses
 it (`no_active_turn`): omp would accept it and hold it for the next prompt
 (probed). `abort` sends `abort`; the turn ends `aborted` (settled in about
-15 ms against the scripted provider), and an idle abort is refused. A run no
-OAR prompt owns (background work waking the agent) ends when omp reports
-`session_settled`.
+15 ms against the scripted provider), and an idle abort is refused.
+
+**Background commands.** A steer makes omp move a running command to the
+background: its tool call ends with `[backgrounded as …]`, the turn completes,
+and omp stays unsettled until the command is done (five minutes by default).
+`agent_end.awaitingAsyncWork` says that only such work is left, and omp takes
+prompts then, so OAR does too. The command's result wakes the agent in a run no
+OAR prompt owns: `turn_active` and `turn_ended` with no `turn_started`. Its
+outcome is read from the run's last assistant message, as omp itself decides a
+`prompt_result`; it can be aborted, and a prompt sent as it starts runs after
+it, in the same turn.
 
 ### Failures
 
@@ -179,6 +188,10 @@ unsupported for the same reason, though omp has a `compact` command.
   tables in [`experiments/omp-rpc/README.md`](../../experiments/omp-rpc/README.md).
 - `OAR_TEST=omp-aimock pnpm sea-trial`: 18 passed, 2 skipped (account
   usage; `listModels`).
+- `OAR_TEST=omp-aimock` with
+  [`omp-background.vendor.test.ts`](../../sea-trial/vendor/omp-background.vendor.test.ts):
+  a prompt during a background command, and the run its result starts failing
+  and aborted.
 - Pass 2: `oar run omp` with an isolated `HOME` and OpenCode Go key across
   two distinct models:
   - `opencode-go/deepseek-v4.1-flash`: shell tool turn (`--effort low`),
@@ -192,5 +205,5 @@ unsupported for the same reason, though omp has a `compact` command.
 - `listModels`, account usage, MCP, system prompts, `fork`, `name`, goals and
   manual compaction are not wired.
 - No CI job installs omp; the behavior suite runs locally.
-- Not run on macOS or Windows; the Windows installer path is not probed, so
-  Windows finds omp on PATH only.
+- Not run on Windows; its installer path is not probed, so Windows finds omp
+  on PATH only.

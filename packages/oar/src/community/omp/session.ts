@@ -1,6 +1,6 @@
 /* oxlint-disable import/max-dependencies -- Session controls compose the native transport, projection, input admission and lifecycle. */
 /* oxlint-disable eslint/require-await -- Session controls return kernel promises directly; native delivery callbacks may decide synchronously. */
-import type { RequestBody, RequestRecord, ResponseBody, RuntimeEventBody, StartSession } from "../../contracts/session.js";
+import type { RequestRecord, ResponseBody, RuntimeEventBody, StartSession, TurnOutcome } from "../../contracts/session.js";
 import { createAbortFallback } from "../../shared/abort-fallback.js";
 import { automaticAppReply } from "../../shared/automatic-app-reply.js";
 import { sessionExitReason } from "../../shared/executable/reported-stderr.js";
@@ -9,9 +9,11 @@ import { withInputImages, type LoadedImage } from "../../shared/input-images.js"
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { sessionFileLocator } from "../../shared/native-session-file.js";
 import { withSessionCredentials } from "../../shared/session-credentials.js";
-import { ompPromptOutcome } from "./failure.js";
-import { executableOf, modelOf, openOmpRpc, validateOmpOptions } from "./open.js";
-import { foldOmpFrame, initialOmpProjection, ompContextUsage } from "./projection.js";
+import { ompPromptOutcome, ompRunOutcome } from "./failure.js";
+import { ompInput, type HeldInput } from "./input.js";
+import { executableOf, openOmpRpc, validateOmpOptions } from "./open.js";
+import { foldOmpFrame, initialOmpProjection } from "./projection.js";
+import { ompDroppedPrompt, ompRunEnd, ompStateReport } from "./reports.js";
 
 /*
  * One `omp --mode rpc` process per OAR session (docs/rpc.md; probe:
@@ -19,28 +21,20 @@ import { foldOmpFrame, initialOmpProjection, ompContextUsage } from "./projectio
  * - open: open.ts;
  * - prompt: `prompt`; omp completes it with exactly one `prompt_result`
  *   carrying the same id (or `data.agentInvoked: false` when it finished
- *   locally), which is this turn's end; `session_settled` says the session
- *   is idle again;
+ *   locally), which is this turn's end; `session_settled` says nothing can
+ *   wake the session again;
+ * - background work: a command omp moved to the background outlives its turn
+ *   (a steer does that to a running one). omp takes prompts meanwhile, though
+ *   it is not settled, and the result wakes the agent in a run no OAR prompt
+ *   owns;
  * - steer: `steer` during a turn (omp would otherwise hold it for the next
  *   turn, so OAR refuses it with no turn running);
  * - abort: `abort`; the prompt then ends `status: "aborted"`;
- * - queue: held here and sent once omp has settled (omp refuses a second
- *   `prompt` while it streams).
+ * - queue: held here and sent once omp has settled or waits only for
+ *   background work (omp refuses a second `prompt` while it streams).
  */
 
-const nativeImages = (images: readonly LoadedImage[]): { type: "image"; data: string; mimeType: string }[] =>
-  images.map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mediaType }));
-
 interface Turn { readonly request: RequestRecord; readonly queued: boolean; commandId: string | undefined }
-
-interface Held {
-  readonly request: RequestRecord;
-  readonly inputId?: string | undefined;
-  readonly input: string;
-  readonly images: readonly LoadedImage[];
-  readonly body: Extract<RequestBody, { readonly kind: "queue" }>;
-  accepted?: boolean;
-}
 
 const DIALOG_METHODS: ReadonlySet<string> = new Set(["select", "confirm", "input", "editor", "form", "ask"]);
 
@@ -56,11 +50,15 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
   let turn: Turn | null = null;
   /** omp's run is open: `agent_start` seen, its prompt_result (or a closing session_settled) not yet. */
   let runOpen = false;
-  /** No session_settled is owed since the last prompt or run. */
+  /** omp takes a prompt: the last prompt or run owes no session_settled, or only background work does. */
   let settled = true;
+  /** The last run ended and only background work can wake the agent again (`agent_end.awaitingAsyncWork`). */
+  let awaitingWork = false;
+  /** How the last run no OAR prompt owns ended. */
+  let unownedOutcome: TurnOutcome = { kind: "completed" };
   let dispatching = false;
   const commands = new Map<string, RequestRecord>();
-  const held: Held[] = [];
+  const held: HeldInput[] = [];
   let pump = Promise.resolve();
   let exitSettled: Promise<void> = Promise.resolve();
   const busy = (): boolean => turn !== null || runOpen || !settled || dispatching;
@@ -89,7 +87,7 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
     dispatching = false;
     try {
       const response = await control.request(
-        { type: "prompt", message: input, ...(images.length === 0 ? {} : { images: nativeImages(images) }) },
+        { type: "prompt", ...ompInput(input, images) },
         (id) => { owned.commandId = id; commands.set(id, request); },
       );
       // The raw response frame is folded (and a local completion recorded) before the decision is published.
@@ -125,38 +123,24 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
     })();
   }
 
-  /** The end of the prompt OAR sent: context usage first, then the turn's outcome. */
+  const endRun = async (outcome: TurnOutcome): Promise<RuntimeEventBody[]> => {
+    runOpen = false;
+    fallback.clear();
+    return ompRunEnd(control, outcome);
+  };
+
+  /** The end of the prompt OAR sent. */
   const closeTurn = async (frame: JsonRecord, owner: Turn): Promise<RuntimeEventBody[]> => {
     turn = null;
-    fallback.clear();
     if (owner.commandId !== undefined) { commands.delete(owner.commandId); }
-    if (!runOpen) {
-      // Completed before omp started a run (refused after admission, dropped by an abort).
-      const error = asRecord(frame.error);
-      return frame.status === "aborted"
-        ? [{ kind: "input_dropped", reason: "turn_interrupted", requestId: owner.request.id }]
-        : [{ kind: "input_dropped", reason: "runtime_refused", requestId: owner.request.id, ...(typeof error?.message === "string" ? { message: error.message } : {}) }];
-    }
-    runOpen = false;
-    const events: RuntimeEventBody[] = [];
-    try {
-      const stats = await control.request({ type: "get_session_stats" });
-      const context = stats.success ? ompContextUsage(stats.data) : null;
-      if (context !== null) { events.push({ kind: "usage", usage: { context } }); }
-    } catch { /* An exit can race the turn's end; the boundary stands without a reading. */ }
-    events.push({ kind: "turn_ended", outcome: ompPromptOutcome(frame) });
-    return events;
+    if (runOpen) { return endRun(ompPromptOutcome(frame)); }
+    fallback.clear();
+    return [ompDroppedPrompt(frame, owner.request.id)];
   };
 
   /** What a command's response says: get_state's model and level, and a prompt omp refused or finished locally. */
   const responseEvents = (frame: JsonRecord, request: RequestRecord | undefined): RuntimeEventBody[] => {
-    const events: RuntimeEventBody[] = [];
-    if (frame.command === "get_state" && frame.success === true) {
-      const reported = asRecord(frame.data) ?? {};
-      const model = modelOf(reported);
-      if (model !== null) { events.push({ kind: "model", model }); }
-      if (typeof reported.thinkingLevel === "string") { events.push({ kind: "effort", effort: reported.thinkingLevel }); }
-    }
+    const events = ompStateReport(frame);
     if (request === undefined || frame.command !== "prompt" || typeof frame.id !== "string") { return events; }
     if (frame.success !== true) {
       // Refused before admission; a prompt_result for the same id may still follow, owned by no turn.
@@ -188,17 +172,31 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
       return;
     }
     const events: RuntimeEventBody[] = [];
-    if (type === "agent_start" && !runOpen) { runOpen = true; settled = false; events.push({ kind: "turn_active" }); }
-    if (type === "prompt_result") {
+    if (type === "agent_start") {
+      awaitingWork = false;
+      if (!runOpen) {
+        runOpen = true;
+        settled = false;
+        unownedOutcome = { kind: "completed" };
+        events.push({ kind: "turn_active" });
+      }
+    }
+    if (type === "agent_end") {
+      awaitingWork = frame.awaitingAsyncWork === true;
+      if (runOpen && turn === null) {
+        unownedOutcome = ompRunOutcome(frame);
+        // More background work is running, so session_settled may be long in coming.
+        if (awaitingWork) { events.push(...await endRun(unownedOutcome)); settled = true; }
+      }
+    } else if (type === "prompt_result") {
       const id = typeof frame.id === "string" ? frame.id : undefined;
       const owner = turn !== null && turn.commandId === id ? turn : null;
       if (owner !== null) { events.push(...await closeTurn(frame, owner)); }
-      settled = frame.sessionSettled === true && !runOpen && turn === null;
+      settled = (frame.sessionSettled === true || awaitingWork) && !runOpen && turn === null;
     } else if (type === "session_settled") {
       if (runOpen && turn === null) {
         // A run no OAR prompt owns (background work woke the agent) ends with the session going quiet.
-        runOpen = false;
-        events.push({ kind: "turn_ended", outcome: { kind: "completed" } });
+        events.push(...await endRun(unownedOutcome));
       }
       settled = !runOpen && turn === null;
     } else {
@@ -207,7 +205,7 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
       events.push(...step.events);
     }
     kernel.frame({ type, native: frame, events });
-    if (type === "prompt_result" || type === "session_settled") { drain(); }
+    if (type === "agent_end" || type === "prompt_result" || type === "session_settled") { drain(); }
   };
 
   receive = (frame): void => {
@@ -250,7 +248,7 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
       return withInputImages(capabilities, inputOptions?.images, async (images): Promise<ResponseBody> => {
         try {
           const response = await control.request(
-            { type: "steer", message: input, ...(images.length === 0 ? {} : { images: nativeImages(images) }) },
+            { type: "steer", ...ompInput(input, images) },
             (id) => { commands.set(id, request); },
           );
           await pump;

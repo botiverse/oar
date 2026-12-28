@@ -1,0 +1,33 @@
+import type { RuntimeEventBody, TurnOutcome } from "../../contracts/session.js";
+import { asRecord, type JsonRecord } from "../../shared/json.js";
+import type { OmpRpcControl } from "./control.js";
+import { modelOf } from "./open.js";
+import { ompContextUsage } from "./projection.js";
+
+/** The model and thinking level a `get_state` response reports; nothing for any other frame. */
+export function ompStateReport(frame: JsonRecord): RuntimeEventBody[] {
+  if (frame.command !== "get_state" || frame.success !== true) { return []; }
+  const reported = asRecord(frame.data) ?? {};
+  const model = modelOf(reported);
+  return [
+    ...(model === null ? [] : [{ kind: "model" as const, model }]),
+    ...(typeof reported.thinkingLevel === "string" ? [{ kind: "effort" as const, effort: reported.thinkingLevel }] : []),
+  ];
+}
+
+/** A prompt that ended before omp started a run for it (refused after admission, dropped by an abort). */
+export function ompDroppedPrompt(frame: JsonRecord, requestId: string): RuntimeEventBody {
+  if (frame.status === "aborted") { return { kind: "input_dropped", reason: "turn_interrupted", requestId }; }
+  const error = asRecord(frame.error);
+  return { kind: "input_dropped", reason: "runtime_refused", requestId, ...(typeof error?.message === "string" ? { message: error.message } : {}) };
+}
+
+/** A run's end: context usage first, then its outcome. An exit can race the reading; the boundary stands without it. */
+export async function ompRunEnd(control: OmpRpcControl, outcome: TurnOutcome): Promise<RuntimeEventBody[]> {
+  const ended: RuntimeEventBody = { kind: "turn_ended", outcome };
+  try {
+    const stats = await control.request({ type: "get_session_stats" });
+    const context = stats.success ? ompContextUsage(stats.data) : null;
+    return context === null ? [ended] : [{ kind: "usage", usage: { context } }, ended];
+  } catch { return [ended]; }
+}

@@ -68,3 +68,24 @@ export function ompPromptOutcome(frame: JsonRecord): TurnOutcome {
   };
   return ompFailure(detail);
 }
+
+/** omp's own diagnostics in an assistant message's error: paths of request dumps on this machine (`prompt_result` leaves them out). */
+const LOCAL_DIAGNOSTIC = /^raw-http-request(?:-save-failed)?=/u;
+
+/**
+ * How a run ended, from its `agent_end`: the last assistant message, as omp
+ * itself decides a `prompt_result`. For a run no prompt owns, which gets no
+ * `prompt_result`.
+ */
+export function ompRunOutcome(frame: JsonRecord): TurnOutcome {
+  const messages = Array.isArray(frame.messages) ? frame.messages : [];
+  const last = messages.map((message) => asRecord(message)).findLast((message) => message?.role === "assistant");
+  if (last?.stopReason === "aborted") { return { kind: "aborted" }; }
+  if (last?.stopReason !== "error") { return { kind: "completed" }; }
+  const text = typeof last.errorMessage === "string" ? last.errorMessage : "omp reported a failed run without an error";
+  return ompFailure({
+    message: text.split("\n").filter((line) => !LOCAL_DIAGNOSTIC.test(line)).join("\n"),
+    retryable: false,
+    ...(typeof last.errorStatus === "number" ? { httpStatus: last.errorStatus } : {}),
+  });
+}
