@@ -149,7 +149,11 @@ ownership, see [Android Linux/proot readiness](../../experiments/android-proot/R
 
 ## CLI and verification
 
-The CLI has no orientation command. `oar installation`,
+`oar orient [runtime]` runs `orient()` for the selected runtimes with the CLI
+process's environment: `--depth local|account|models` (default `local`),
+`--include customization` for native inventory counts, `--timeout <ms>` for
+the overall wall-clock bound, and `--json` for the `Orientation` snapshot.
+A failed or timed-out probe exits 1. `oar installation`,
 `oar account status`, `oar account usage` and `oar models` read one surface
 each, with the CLI process's environment. To read another account, set that
 runtime's variable for the child process, for example

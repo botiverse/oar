@@ -113,7 +113,24 @@ function describeUsage(usage: AccountUsageSnapshot): string {
 }
 
 function describeProviders(providers: readonly ProviderAuthStatus[]): string {
-  return `${String(providers.length)} configured`;
+  return `${String(providers.filter((provider) => provider.configured).length)} configured`;
+}
+
+function capabilityLabel(value: boolean | undefined): string {
+  if (value === true) {
+    return "yes";
+  }
+  return value === false ? "no" : "unknown";
+}
+
+const PROBE_FIELDS = ["installation", "auth", "providers", "accountUsage", "models", "customization"] as const;
+
+/** True when any probe failed or timed out, so the command can exit 1 like the other per-runtime reads. */
+export function orientationFailed(report: Orientation): boolean {
+  return report.runtimes.some((runtime) => PROBE_FIELDS.some((field) => {
+    const probe = runtime[field];
+    return probe !== undefined && (probe.kind === "failed" || probe.kind === "timed_out");
+  }));
 }
 
 function describeCustomization(value: Customization): string {
@@ -142,8 +159,8 @@ export function renderOrientation(report: Orientation): string[] {
   for (const runtime of report.runtimes) {
     lines.push(installationLine(runtime));
     if (runtime.sessionCapabilities !== undefined) {
-      const steer = runtime.sessionCapabilities.steer === true ? "yes" : "no";
-      const images = runtime.sessionCapabilities.images === true ? "yes" : "no";
+      const steer = capabilityLabel(runtime.sessionCapabilities.steer);
+      const images = capabilityLabel(runtime.sessionCapabilities.images);
       lines.push(`  capabilities: steer ${steer}, images ${images}`);
     }
     const rows = [
@@ -166,12 +183,12 @@ export function registerOrientCommand(
     .command("orient [runtime]")
     .description("One bounded read of installation, account, usage, models and (opt-in) inventories for each runtime")
     .addOption(
-      new Option("--depth <depth>", "how deep to read: local (default, no network), account or models")
+      new Option("--depth <depth>", "how deep to read: local (default, no account I/O and no network), account or models")
         .choices(["local", "account", "models"])
         .default("local"),
     )
     .addOption(
-      new Option("--include <part>", "opt in to an extra read: customization (native inventory counts)")
+      new Option("--include <part>", "opt in to an extra read: customization (native inventory counts; starts native inventories that can reach the network even at local depth)")
         .choices(["customization"]),
     )
     .option("--timeout <ms>", "overall wall-clock bound in milliseconds")
@@ -190,6 +207,9 @@ export function registerOrientCommand(
           ...(flags.include === undefined ? {} : { include: [flags.include] }),
           ...(timeoutMs === undefined ? {} : { timeoutMs }),
         });
+        if (orientationFailed(report)) {
+          process.exitCode = 1;
+        }
         if (flags.json === true) {
           process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
           return;
