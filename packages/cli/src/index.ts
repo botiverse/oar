@@ -11,6 +11,7 @@ import { registerInstallCommand } from "./install.js";
 import { registerUpgradeCommand } from "./upgrade.js";
 import { registerLoginCommand, registerLogoutCommand, registerStatusCommand } from "./login.js";
 import { registerMcpCommand } from "./mcp-command.js";
+import { registerOrientCommand } from "./orient.js";
 import { registerRunCommand } from "./run.js";
 import { runtimeNamed } from "./runtime-named.js";
 import { runtimes } from "./runtimes.js";
@@ -41,6 +42,7 @@ const program = new Command()
     "",
     "Examples:",
     "  oar installation              which runtimes are installed here, and their versions",
+    "  oar orient                    one bounded probe: installation, auth, usage and models",
     "  oar install codex --plan      show what the official installer would run",
     "  oar account login claude      sign in through the runtime's own login",
     "  oar account usage             plan, usage windows and resets for each runtime",
@@ -198,6 +200,7 @@ program
     }
   });
 
+registerOrientCommand(program, selected);
 registerDictationCommand(program);
 registerMcpCommand(program, packageVersion());
 registerRunCommand(program, packageVersion());

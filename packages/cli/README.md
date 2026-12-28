@@ -34,6 +34,11 @@ result, the others still report, and the exit code is 1.
   each with the version and the command that runs, with no account or usage
   I/O. `--json` prints the full snapshots, where `shadowed` lists the other
   copies of the command on PATH after the one found, which never run.
+- `oar orient [runtime]`: one bounded read of every selected runtime through
+  `orient()` — installation, auth, usage and models — with `--depth
+  local|account|models` (default `local`, no network), `--include
+  customization` for native inventory counts, `--timeout <ms>` for the overall
+  wall-clock bound, and `--json` for the full `Orientation` snapshot.
 - `oar install <runtime>`: install the runtime with its vendor's official
   installer, non-interactively, when no usable installation is found; the
   result is judged by the installation probe afterwards, not the installer's
