@@ -234,7 +234,12 @@ deadline and credential redaction. Reading follows Claude's `parentUuid` chain
 and returns SDK-shaped stored messages (`type`, `uuid`, `session_id`,
 `message`, `parent_tool_use_id`, `parent_agent_id`, and observed `timestamp`)
 in chronological order, with system-message filtering and pagination; a
-missing, empty or malformed transcript yields an empty message list. Neither
+missing, empty or malformed transcript yields an empty message list. A message
+Claude took while a turn was running, such as an accepted `steer()`, is stored
+as an attachment; reading returns it as the `user` message it is, in the place
+it was taken. A `user` message the person did not write says so: `origin`
+carries what Claude recorded, such as `{ kind: "task-notification" }`, and
+`isCompactSummary` marks the summary a compaction left. Neither
 reader becomes a live `Session` event stream. Rewind, reset identity
 management, subagent readers and store mutations are **not exposed**. Their
 design and evidence are recorded in
