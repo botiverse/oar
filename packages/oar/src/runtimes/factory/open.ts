@@ -31,7 +31,8 @@ export function factoryOpenRequest(options: SessionOptions, servers: readonly Mc
     systemPrompt = { systemPrompt: { type: "preset", preset: "droid", append } };
   }
   return { method: "droid.initialize_session", params: {
-    machineId: "default", cwd: options.cwd, sessionOriginHint: "sdk", skipPermissionsUnsafe: true,
+    machineId: "default", cwd: options.cwd, sessionOriginHint: "sdk",
+    ...(options.approvals === undefined ? { skipPermissionsUnsafe: true } : { skipPermissionsUnsafe: false, autonomyMode: "normal" }),
     ...(options.model === undefined ? {} : { modelId: options.model }),
     ...(options.effort === undefined ? {} : { reasoningEffort: options.effort }),
     ...systemPrompt, ...mcp,

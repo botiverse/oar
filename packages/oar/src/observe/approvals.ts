@@ -1,13 +1,13 @@
 import type { ApprovalPrompt, ApprovalOption } from "../contracts/approvals.js";
 import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
-import { claudeQuestion } from "../shared/user-question-prompt.js";
+import { isStreamJsonQuestionTool } from "../shared/user-question-prompt.js";
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
 /** Claude's `can_use_tool` callback has a behavior allow/deny wire shape rather than a choice array. */
 function claudeApproval(record: JsonRecord): ApprovalPrompt | null {
   const request = asRecord(record.request);
-  if (request === null || claudeQuestion("can_use_tool", record) !== null) { return null; }
+  if (request === null || isStreamJsonQuestionTool(request)) { return null; }
   const toolName = text(request.tool_name);
   const toolCallId = text(request.tool_use_id);
   const title = text(request.description) ?? toolName;
@@ -22,6 +22,35 @@ function claudeApproval(record: JsonRecord): ApprovalPrompt | null {
     options: [
       { optionId: "allow", kind: "allow" },
       { optionId: "deny", kind: "deny" },
+    ],
+  };
+}
+
+/** Kimi KAP sends a pending interaction over WebSocket and accepts one native decision. */
+function kimiKapApproval(record: JsonRecord): ApprovalPrompt | null {
+  const request = asRecord(record.request);
+  const tool = asRecord(record.tool_call) ?? asRecord(record.toolCall);
+  const toolCallId = text(record.tool_call_id) ?? text(record.toolCallId) ?? text(tool?.id) ?? text(tool?.tool_call_id);
+  const requestToolCallId = text(request?.tool_call_id);
+  const requestToolName = text(request?.tool_name);
+  const requestAction = text(request?.action);
+  const toolName = requestToolName ?? text(record.tool_name) ?? text(record.toolName) ?? text(tool?.name) ?? text(tool?.tool_name);
+  const resolvedToolCallId = toolCallId ?? requestToolCallId;
+  const title = requestAction ?? text(record.title) ?? text(record.description) ?? toolName ?? resolvedToolCallId;
+  const input = request?.tool_input_display ?? record.input ?? record.arguments ?? record.tool_input ?? tool?.input ?? tool?.arguments;
+  return {
+    action: {
+      ...(title === undefined ? {} : { title }),
+      kind: "tool",
+      ...(resolvedToolCallId === undefined ? {} : { toolCallId: resolvedToolCallId }),
+      ...(toolName === undefined ? {} : { toolName }),
+      ...(input === undefined ? {} : { input }),
+    },
+    // Keep KAP's native option vocabulary. There is no persistent grant choice.
+    options: [
+      { optionId: "approved", kind: "approved" },
+      { optionId: "rejected", kind: "rejected" },
+      { optionId: "cancelled", kind: "cancelled" },
     ],
   };
 }
@@ -108,15 +137,55 @@ function codexApproval(type: string, record: Record<string, unknown>): ApprovalP
   return null;
 }
 
+/** Droid can ask for one decision covering several tool calls in the same request. */
+function factoryApproval(record: JsonRecord): ApprovalPrompt | null {
+  const params = asRecord(record.params);
+  if (params === null || !Array.isArray(params.toolUses) || params.toolUses.length === 0) { return null; }
+  const options: ApprovalOption[] = [];
+  for (const option of asRecordList(params.options)) {
+    const value = text(option.value);
+    if (value === undefined) { continue; }
+    const label = text(option.label);
+    options.push({ optionId: value, kind: value, ...(label === undefined ? {} : { label }) });
+  }
+  const calls = asRecordList(params.toolUses);
+  const titles = calls.flatMap(entry => {
+    const tool = asRecord(entry.toolUse);
+    return text(asRecord(entry.details)?.fullCommand) ?? text(asRecord(tool?.input)?.command) ?? text(tool?.name) ?? [];
+  });
+  if (titles.length !== params.toolUses.length) { return null; }
+  const title = titles.join("\n");
+  const [first] = calls;
+  if (calls.length > 1) { return { action: { title, input: params.toolUses }, options }; }
+  const tool = asRecord(first?.toolUse);
+  if (tool === null) { return null; }
+  const toolName = text(tool.name);
+  const toolCallId = text(tool.id);
+  const kind = text(first?.confirmationType);
+  return {
+    action: {
+      title,
+      ...(kind === undefined ? {} : { kind }),
+      ...(toolName === undefined ? {} : { toolName }),
+      ...(toolCallId === undefined ? {} : { toolCallId }),
+      ...(tool.input === undefined ? {} : { input: tool.input }),
+    },
+    options,
+  };
+}
+
 /**
  * Read a native approval request without changing its option vocabulary.
- * ACP's `session/request_permission`, Muse MSP's `approval/request` and
- * codex's app-server approval requests are supported shapes. Unknown request
+ * ACP's `session/request_permission`, Muse MSP's `approval/request`, Kimi
+ * KAP's `interaction/approval`, Factory's `droid.request_permission` and codex's app-server requests are
+ * supported shapes. Unknown request
  * types return null so hosts can preserve the native request body.
  */
 export function approvalOf(type: string, body: unknown): ApprovalPrompt | null {
   const record = asRecord(body);
   if (type === "can_use_tool") { return record === null ? null : claudeApproval(record); }
+  if (type === "droid.request_permission") { return record === null ? null : factoryApproval(record); }
+  if (type === "interaction/approval") { return record === null ? null : kimiKapApproval(record); }
   if (type === "approval/request") {
     if (record === null) { return null; }
     const options: ApprovalOption[] = [];

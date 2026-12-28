@@ -30,6 +30,7 @@ export interface AcpClientHooks {
   /** Scoped to the owning session, including its routed children. */
   readonly nativePermissions?: SessionOptions["nativePermissions"];
   readonly approvals?: SessionOptions["approvals"];
+  readonly canAnswerPermission?: () => boolean;
   readonly approvalRequest?: (id: string, request: RequestPermissionRequest) => Promise<RequestPermissionResponse>;
   readonly approvalCancelled?: (id: string, request?: RequestPermissionRequest) => void;
   readonly update: (notification: SessionNotification, receivedAt?: number) => void;
@@ -119,12 +120,16 @@ export function createRoutedAcpClientApp(routing: {
     hooks.requested(id, method, context.params, receivedAt);
     try {
       context.signal.throwIfAborted();
-      if (active?.() === false) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
+      if (active?.() === false || hooks.canAnswerPermission?.() === false) {
+        throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests");
+      }
       const reply = await handle(context.params, terminal, hooks);
-      hooks.answered(id, reply);
+      if (hooks.canAnswerPermission?.() !== false) { hooks.answered(id, reply); }
       return reply;
     } catch (error) {
-      hooks.answered(id, { error: error instanceof Error ? error.message : String(error) });
+      if (hooks.canAnswerPermission?.() !== false) {
+        hooks.answered(id, { error: error instanceof Error ? error.message : String(error) });
+      }
       throw error;
     }
   };
@@ -132,24 +137,37 @@ export function createRoutedAcpClientApp(routing: {
     .onRequest(methods.client.session.requestPermission, async (context): Promise<RequestPermissionResponse> => {
       const id = requestIdOf(context);
       const { hooks, receivedAt, active } = await routing.target(methods.client.session.requestPermission, context.params, context.requestId);
-      hooks.requested(id, methods.client.session.requestPermission, context.params, receivedAt);
+      // Register before publishing so a synchronous host answer captures this
+      // request. Pre-aborted and inactive routes still record their request.
+      const available = !context.signal.aborted && active?.() !== false && hooks.canAnswerPermission?.() !== false;
+      const pending = available && hooks.approvals === "host" ? hooks.approvalRequest?.(id, context.params) : undefined;
+      // The recorder publishes synchronously. Keep the SDK's option IDs and
+      // session identity private, including requests queued during open.
+      hooks.requested(id, methods.client.session.requestPermission, structuredClone(context.params), receivedAt);
       let wasCancelled = false;
       const cancelled = (): void => { if (!wasCancelled && hooks.approvalCancelled !== undefined) { wasCancelled = true; hooks.approvalCancelled(id, context.params); } };
-      const approvalRequest = hooks.approvalRequest;
       context.signal.addEventListener("abort", cancelled, { once: true });
       try {
         if (context.signal.aborted) { cancelled(); context.signal.throwIfAborted(); }
-        if (active?.() === false) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
+        // Publication can synchronously dispose the kernel while a shared
+        // route is still live, or detach the route while its process lives.
+        // Withdraw a held answer and settle the SDK without selecting a grant.
+        if (available && (hooks.canAnswerPermission?.() === false || active?.() === false)) {
+          cancelled();
+          return { outcome: { outcome: "cancelled" } };
+        }
+        if (!available) { throw RequestError.invalidParams(undefined, "ACP native session no longer accepts host requests"); }
         if (hooks.approvals === "host") {
-          if (approvalRequest === undefined) { throw new Error("approval handler is not ready"); }
-          return await approvalRequest(id, context.params);
+          if (pending === undefined) { throw new Error("approval handler is not ready"); }
+          return await pending;
         }
         const reply = hooks.approvals === "decline" ? answerPermission(context.params, "inherit") : answerPermission(context.params, hooks.nativePermissions);
-        hooks.answered(id, reply);
+        // The SDK serializes the reply only after this handler returns.
+        hooks.answered(id, structuredClone(reply));
         return reply;
       } catch (error) {
         // oxlint-disable-next-line typescript/no-unnecessary-condition -- The abort callback can mutate this state while approvalRequest awaits.
-        if (!wasCancelled) { hooks.answered(id, { error: error instanceof Error ? error.message : String(error) }); }
+        if (!wasCancelled && hooks.canAnswerPermission?.() !== false) { hooks.answered(id, { error: error instanceof Error ? error.message : String(error) }); }
         throw error;
       } finally { context.signal.removeEventListener("abort", cancelled); }
     })

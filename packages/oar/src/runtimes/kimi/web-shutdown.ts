@@ -1,9 +1,13 @@
 import { type LineProcess } from "../../shared/executable/index.js";
+import { killGraceMs } from "../../shared/executable/process-signals.js";
 import { kimiWebRequest, type WebEndpoint } from "./web-query.js";
 
-// Native 2.6.3 preserved a cancelled 600 ms refresh and exited in 693-709 ms.
-// Two seconds gives that measured path headroom, not a remote-service guarantee.
-export const KIMI_WEB_SHUTDOWN_GRACE_MS = 2000;
+/*
+ * After /shutdown kimi finishes a credential refresh in flight, then exits by
+ * itself (2.10.2: 1.4, 2.9 and 5.9 s for refreshes answered after 1.5, 3 and
+ * 6 s). Stopping it sooner can lose the login (refresh-settle.ts), so it gets
+ * the ordinary kill grace period. With no refresh it exits at once.
+ */
 
 /** Use a fresh cleanup signal: a cancelled query must still request native shutdown. */
 export async function stopKimiWeb(child: LineProcess, web: WebEndpoint): Promise<void> {
@@ -13,7 +17,7 @@ export async function stopKimiWeb(child: LineProcess, web: WebEndpoint): Promise
   const timer = setTimeout(() => {
     deadline.reject(new Error("Kimi native shutdown timed out"));
     controller.abort();
-  }, KIMI_WEB_SHUTDOWN_GRACE_MS);
+  }, killGraceMs());
   let graceful = false;
   const shutdown = async (): Promise<void> => {
     await child.prepareShutdown();

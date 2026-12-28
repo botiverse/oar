@@ -1,30 +1,13 @@
 import { observeState } from "./cursor.js";
 import type {
-  ContextUsage,
-  ControlAction,
-  Cursor,
-  Event,
-  RawEvent,
-  ReasoningContent,
-  Session,
-  SessionUsage,
-  SessionGraph,
-  TokenTotals,
-  FileChange,
-  ToolOutputPart,
-  TurnOutcome,
-  Unsubscribe,
+  ContextUsage, ControlAction, Cursor, Event, RawEvent, ReasoningContent, Session,
+  SessionUsage, SessionGraph, TokenTotals, FileChange, ToolOutputPart, TurnOutcome, Unsubscribe,
 } from "../contracts/session.js";
 import { prepareViewRoot, recordedRoot, rootEvidence } from "./session-view-root.js";
 import type { SessionTokens } from "./usage-totals.js";
 import { initialStatus, reduceStatus, type AgentStatus, type StatusState } from "./agent-status.js";
-import {
-  initialConversation,
-  reduceConversation,
-  type ConversationInput,
-  type ConversationState,
-} from "./conversation.js";
-import { assemble, draftOf, stampTurnOutcome } from "./session-view-fold.js";
+import { initialConversation, reduceConversation, type ConversationInput, type ConversationState } from "./conversation.js";
+import { assemble, draftOf, stampTurnOutcome, ViewReplay } from "./session-view-fold.js";
 import { deferWaitingInputs, foldInputUpdate, turnOpenedBy, upsertInput } from "./session-view-inputs.js";
 import { foldEvent, recordFacts } from "./session-view-events.js";
 import { upgradeLegacyEvent } from "./legacy.js";
@@ -72,6 +55,7 @@ export type ViewNotice =
       readonly outcome: "completed" | "aborted" | "failed";
       readonly trigger?: string;
       readonly reason?: string;
+      readonly tokensBefore?: number; readonly tokensAfter?: number;
     }
   | {
       readonly cause: "retry";
@@ -185,6 +169,8 @@ export interface SessionView {
   readonly effort: string | null;
   /** Latest native service-tier report, null before any. */
   readonly serviceTier: string | null;
+  /** Latest runtime-reported effective tool names for this session's root agent (`agentPath: []`), null before any report or where the runtime reports none, `[]` when it reported no tools. */
+  readonly tools: readonly string[] | null;
   readonly context: ContextUsage | null;
   readonly usage: SessionUsage;
   /** `toApp` requests someone is waited on for: unanswered, not withdrawn by the runtime (`app_request_cancelled`), and emptied when the process exits or OAR releases the session. */
@@ -211,7 +197,7 @@ export function initialSessionView(rootSessionId?: string): SessionView {
     pendingInputs: [],
     openTurn: -1,
     status: initialStatus,
-    model: null, effort: null, serviceTier: null,
+    model: null, effort: null, serviceTier: null, tools: null,
     context: null,
     usage: { total: null },
     pendingRequests: [],
@@ -225,27 +211,47 @@ export function initialSessionView(rootSessionId?: string): SessionView {
 }
 
 /**
- * Fold one record into the view. `streamId` scopes input/request identity the
- * same way it does for `reduceConversation`: one value per native stream,
- * changed across resume so restarted seq domains never collide.
+ * Fold one record or an ordered batch from a single stream. A batch returns
+ * only the last checkpoint, including just the last record's conversation
+ * updates. An empty batch returns the previous view. Change `streamId` across
+ * resume so restarted seq domains never collide.
  */
-export function reduceSessionView(
-  previous: SessionView,
-  record: RawEvent,
-  streamId = "",
-): SessionView {
+export function reduceSessionView(previous: SessionView, records: readonly RawEvent[], streamId?: string): SessionView;
+// oxlint-disable-next-line typescript/unified-signatures -- Keep Parameters<typeof reduceSessionView>[1] a RawEvent for existing hosts.
+export function reduceSessionView(previous: SessionView, record: RawEvent, streamId?: string): SessionView;
+export function reduceSessionView(previous: SessionView, record: RawEvent | readonly RawEvent[], streamId = ""): SessionView {
+  if (!isBatch(record)) { return foldRecord(previous, record, streamId); }
+  if (record.length === 0) { return previous; }
+  const [first] = record;
+  if (record.length === 1 && first !== undefined) { return foldRecord(previous, first, streamId); }
+  const fold = replayFrom(previous, streamId);
+  let view = previous;
+  for (const item of record) { view = fold(view, item); }
+  return view;
+}
+
+function isBatch(record: RawEvent | readonly RawEvent[]): record is readonly RawEvent[] {
+  return Array.isArray(record);
+}
+
+function replayFrom(previous: SessionView, streamId: string): (state: SessionView, record: RawEvent) => SessionView {
+  const replay = new ViewReplay(previous);
+  return (state, record) => foldRecord(state, record, streamId, replay);
+}
+
+function foldRecord(previous: SessionView, record: RawEvent, streamId: string, replay?: ViewReplay): SessionView {
   if (record.seq <= (previous.conversation.cursors.get(streamId) ?? -1)) {
     // Already folded in this stream (an overlapping history and live push): a no-op.
     return { ...previous, conversation: { ...previous.conversation, updates: [] } };
   }
-  const draft = draftOf(previous);
+  const draft = draftOf(previous, replay);
   prepareViewRoot(draft, record.sessionId, rootEvidence(record), record.kind === "frame" ? record.body.events : []);
   const priorStatus = previous.rootSessionId === draft.rootSessionId ? previous.statusState ?? previous.status : initialStatus;
   const status = reduceStatus(priorStatus, record, draft.rootSessionId);
   if (record.kind === "response" && (record.body.kind === "exited" || record.body.kind === "released") && previous.status.kind === "running" && status.kind === "idle" && status.lastTurnOutcome !== undefined) {
     stampTurnOutcome(draft, `turn:${streamId}:${record.sessionId}:${record.seq}`, status.lastTurnOutcome);
   }
-  const conversation = reduceConversation(previous.conversation, record, streamId);
+  const conversation = replay?.conversation(record, streamId) ?? reduceConversation(previous.conversation, record, streamId);
   for (const update of conversation.updates) {
     if (update.kind === "input") {
       foldInputUpdate(draft, update.input, conversation);
@@ -280,7 +286,7 @@ export function reduceSessionViewInput(previous: SessionView, input: Conversatio
 /** Replay a whole record log into a view. One `streamId` per call. */
 export function viewOf(records: readonly RawEvent[], streamId = "", rootSessionId?: string): SessionView {
   const start = initialSessionView(rootSessionId ?? recordedRoot(records));
-  const result = records.reduce((state, record) => reduceSessionView(state, record, streamId), start);
+  const result = reduceSessionView(start, records, streamId);
   if (rootSessionId !== undefined) { return result; }
   const { rootProvided: _provided, ...inferred } = result;
   return inferred;
@@ -288,6 +294,7 @@ export function viewOf(records: readonly RawEvent[], streamId = "", rootSessionI
 
 /** Observe the current view and live updates, or resume delivering views after an explicit cursor. */
 export function observeSessionView(session: Session, observer: (view: SessionView) => void, cursor?: Cursor): Unsubscribe {
-  return observeState(session, cursor, initialSessionView(session.id),
-    (state, record) => reduceSessionView(state, record, session.id), observer);
+  const initial = initialSessionView(session.id);
+  return observeState(session, cursor, initial,
+    (state, record) => reduceSessionView(state, record, session.id), observer, replayFrom(initial, session.id));
 }

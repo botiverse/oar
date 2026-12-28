@@ -5,7 +5,7 @@ import { onFirstCall } from "../../shared/lazy.js";
 import { vibeAuthStatus } from "./auth.js";
 import { vibeInstall, vibeInstallPlan } from "./install.js";
 import { vibeInstallation } from "./installation.js";
-import { vibeRefusedSessionOptions } from "./options.js";
+import { vibeApprovalRefusal, vibeRefusedSessionOptions } from "./options.js";
 
 /**
  * Mistral's mark, `assets/brands/vibe.svg` (see `assets/brands/NOTICE.md`),
@@ -35,7 +35,8 @@ export function createVibeRuntime(): VibeRuntime {
     // [env] 3.2.1: an overlapping prompt fails -32603 "A turn is already running"
     // (no queue, no steer); usage_update carries used/size, and stdio and http
     // MCP entries both attach (experiments/vibe-acp/README.md).
-    sessionCapabilities: () => ({
+    sessionCapabilities: installation => ({
+      refusedSessionOptions: vibeApprovalRefusal(installation),
       taskEventTypes: [],
       steer: false,
       stopTask: false,

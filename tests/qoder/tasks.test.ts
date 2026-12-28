@@ -36,6 +36,9 @@ test("Qoder description progress is projected only on change, including replay",
     return next.commands.flatMap(c => c.kind === "frame" ? c.body.events : []);
   });
   expect(events).toEqual([[{ kind: "task_started", taskId: "child", taskType: "agent", nativeType: "local_agent", description: "One" }], [{ kind: "task_updated", taskId: "child", description: "Two" }], []]);
+  expect(qoderTaskViews({ subtype: "task_started", task_id: "child2", task_type: "local_agent", subagent_type: "Explore", description: "Scan" }, undefined)).toEqual([
+    { kind: "task_started", taskId: "child2", taskType: "agent", nativeType: "local_agent", subagentType: "Explore", description: "Scan" },
+  ]);
   expect(qoderTaskViews({ subtype: "task_notification", task_id: "child", status: "constructor" }, undefined)).toEqual([]);
   expect(qoderTaskViews({ subtype: "task_started" }, undefined)).toEqual([]);
 });

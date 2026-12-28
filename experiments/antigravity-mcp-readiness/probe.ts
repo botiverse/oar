@@ -9,7 +9,7 @@ import { createAcpClient, methods, startAcpProcess, withAcpDeadline } from "../.
 import { asRecord, type JsonRecord } from "../../packages/oar/src/shared/json.js";
 import { startAntigravityAimock } from "../../sea-trial/harness/aimock-acp.js";
 import { echoFixtures, echoesReceived, ECHO_SERVER } from "../../sea-trial/vendor/support/echo-mcp.js";
-import { copyLogs, type Mark, type Wire, summarize } from "./support.js";
+import { antigravityEchoFixtureForVersion, copyLogs, type Mark, type Wire, summarize } from "./support.js";
 
 const [binaryArg, outputArg] = process.argv.slice(2);
 assert.ok(binaryArg !== undefined && outputArg !== undefined,
@@ -19,6 +19,7 @@ const binary: string = binaryArg;
 const output = path.resolve(outputArg);
 await mkdir(output, { recursive: false, mode: 0o700 });
 const version = execFileSync(binary, ["--version"], { encoding: "utf8" }).trim();
+const echoShape = antigravityEchoFixtureForVersion(version);
 const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => ["PATH", "LANG", "LC_ALL", "TMPDIR", "SystemRoot", "SYSTEMROOT"].includes(key)));
 const wrapper = path.join(import.meta.dirname, "delayed-echo.mjs");
 const all: JsonRecord[] = [];
@@ -43,9 +44,7 @@ async function run(config: Configuration, delayMs: number): Promise<JsonRecord> 
     echoFixtures(mock, /READINESS_FIRST/u, [
       { server: "echo", text: "first-session" },
       ...(config === "session-only" ? [] : [{ server: "userecho", text: "first-user" }]),
-    ], (server, text) => server === "userecho"
-      ? { name: "call_mcp_tool", arguments: { ServerName: server, ToolName: "echo", Arguments: { text } } }
-      : { name: `mcp_${server}_echo`, arguments: { text, toolSummary: "Echo test marker" } });
+    ], echoShape.call, echoShape.toolTurn);
     mock.on({ predicate: (request) => JSON.stringify(request.messages).includes("READINESS_SECOND") }, { content: "second done" });
     mock.on({ predicate: () => true }, { content: "title" });
   }, userMcp);

@@ -122,6 +122,7 @@ async function runWithStdinFile(
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
   scriptPath: string,
+  signal: AbortSignal | undefined,
   onOutput?: (stream: "stdout" | "stderr", chunk: string) => void,
 ): Promise<IsolatedResult> {
   const stdinFd = openSync(scriptPath, "r");
@@ -130,6 +131,7 @@ async function runWithStdinFile(
       env,
       timeoutMs,
       stdinFd,
+      signal,
       ...(onOutput === undefined ? {} : { onOutput }),
     });
   } finally {
@@ -148,6 +150,7 @@ export async function runScriptStep(
   totalTimeoutMs: number,
   baseEnv: NodeJS.ProcessEnv,
   reportProgress?: StageProgressReporter,
+  signal?: AbortSignal,
 ): Promise<ScriptRunOutcome> {
   const deadline = Date.now() + remainingTimeoutMs;
   const downloadBudgetMs = deadline - Date.now();
@@ -165,6 +168,7 @@ export async function runScriptStep(
     const scriptPath = path.join(temp.path, "install.sh");
     const download = await runIsolated("curl", ["-fsSL", "-o", scriptPath, "--", spec.url], {
       env: baseEnv,
+      signal,
       timeoutMs: downloadBudgetMs,
     });
     const downloadOutput = isolatedOutput(download, totalTimeoutMs, "installer");
@@ -190,7 +194,7 @@ export async function runScriptStep(
     reportProgress?.({ message: "Running vendor installer..." });
     const execEnv = Object.keys(spec.env).length === 0 ? baseEnv : { ...baseEnv, ...spec.env };
     const onOutput = reportProgress === undefined ? undefined : createStreamProgressObserver(reportProgress);
-    const execRun = await runWithStdinFile(spec.shell, spec.args, execEnv, shellBudgetMs, scriptPath, onOutput);
+    const execRun = await runWithStdinFile(spec.shell, spec.args, execEnv, shellBudgetMs, scriptPath, signal, onOutput);
     const combinedOutput = appendStepOutput(downloadOutput, isolatedOutput(execRun, totalTimeoutMs, "installer"));
     if (execRun.timedOut) {
       return { outcome: "timed_out", exitCode: null, output: combinedOutput, ranInstaller: true };

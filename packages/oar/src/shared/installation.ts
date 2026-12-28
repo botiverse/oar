@@ -26,6 +26,13 @@ export interface ExecutableInstallationOptions {
   readonly argsPrefix?: readonly string[];
   /** For executables whose `--version` does not lead with the version. */
   readonly readVersion?: VersionReader;
+  /**
+   * Names `readVersion` so its result can be cached while the resolved file is
+   * unchanged. Set it only when every upgrade changes that file. Muse and
+   * MiniMax Code install a launcher that stays the same while the release
+   * behind it changes, so they must not set it.
+   */
+  readonly readVersionKey?: string;
   readonly identity?: ExecutableIdentity;
   readonly versionPolicy?: ExecutableVersionPolicy;
 }

@@ -1,9 +1,12 @@
+/* oxlint-disable import/max-dependencies -- KAP session assembly wires transport, projection, approval, controls and lifecycle. */
 import type { AvailableInstallation } from "../../contracts/installation.js";
 import type { AdapterSession, Session, SessionOptions } from "../../contracts/session.js";
 import type { JsonRecord } from "../../shared/json.js";
 import type { SessionCredentials } from "../../shared/session-credentials.js";
+import { createKapApprovalHandler, type KapApprovalHandler } from "./kap-approvals.js";
 import { kimiKapCompaction } from "./kap-compaction.js";
 import { createKapControls, isKapTurnBusy, KAP_SESSION_CAPABILITIES, scheduleDrainHeld, type KapRuntimeState } from "./kap-controls.js";
+import { rejectKapAgentWaiters } from "./kap-configure.js";
 import { createRuntimeState, processWsFrame } from "./kap-dispatch.js";
 import { ignoreRejection } from "./kap-errors.js";
 import { openKapTransport } from "./kap-open.js";
@@ -27,6 +30,7 @@ export async function openKimiKapSession(
   const taskAgentById = new Map<string, string>();
   let projection: KapProjectionState | null = null;
   let state: KapRuntimeState | null = null;
+  let approvals: KapApprovalHandler | null = null;
   type OwnedChild = Extract<Awaited<ReturnType<typeof openKapTransport>>, { readonly kind: "ready" }>["child"];
   let openedChild: OwnedChild | null = null;
   let unexpectedWsClose = false;
@@ -37,7 +41,7 @@ export async function openKimiKapSession(
       bufferedRaw.push(rawFrame);
       return;
     }
-    processWsFrame(projection, state, pendingToApp, rawFrame);
+    processWsFrame(projection, state, pendingToApp, rawFrame, approvals ?? undefined);
   };
 
   const killOwnedChild = (): void => {
@@ -49,6 +53,8 @@ export async function openKimiKapSession(
   const onUnexpectedClose = (): void => {
     if (intentionallyDisposing || unexpectedWsClose) { return; }
     unexpectedWsClose = true;
+    approvals?.clear();
+    if (state !== null) { rejectKapAgentWaiters(state, new Error("Kimi KAP WebSocket closed")); }
     if (state !== null) {
       state.abortFallback.clear();
       state.awaitingTurnStart = false;
@@ -67,6 +73,19 @@ export async function openKimiKapSession(
 
   projection = createKapProjection(opened.sessionId);
   const activeKernel = credentials.kernel(opened.sessionId);
+  const exitRecorded = Promise.withResolvers<void>();
+  const kapApprovals = createKapApprovalHandler(
+    activeKernel,
+    opened.endpoint,
+    opened.sessionId,
+    options.approvals,
+    pendingToApp,
+    {
+      isSocketClosed: () => opened.socket.closed(),
+      waitForExit: async () => { await exitRecorded.promise; },
+    },
+  );
+  approvals = kapApprovals;
   const compactionBusyRef: { fn: () => boolean } = { fn: alwaysFalse };
   const runtimeState = createRuntimeState(opened, activeKernel, taskAgentById, (): boolean => compactionBusyRef.fn());
   state = runtimeState;
@@ -77,17 +96,22 @@ export async function openKimiKapSession(
       origin: opened.endpoint.origin,
       token: opened.endpoint.token,
       sessionId: opened.sessionId,
-      busy: () => isKapTurnBusy(runtimeState) || runtimeState.held.length > 0,
-      released: () => { scheduleDrainHeld(runtimeState); },
+      busy: () => isKapTurnBusy(runtimeState) || runtimeState.held.length > 0 || runtimeState.configureBusy,
+      released: () => {
+        runtimeState.abortFallback.clear();
+        scheduleDrainHeld(runtimeState);
+      },
       isSocketClosed: () => opened.socket.closed(),
     });
     compactionBusyRef.fn = (): boolean => compaction.busy();
 
     for (const rawFrame of bufferedRaw.splice(0)) {
-      processWsFrame(projection, runtimeState, pendingToApp, rawFrame);
+      processWsFrame(projection, runtimeState, pendingToApp, rawFrame, kapApprovals);
     }
 
     opened.child.onExit((code, reason) => {
+      kapApprovals.clear();
+      rejectKapAgentWaiters(runtimeState, new Error("Kimi KAP process exited"));
       runtimeState.abortFallback.clear();
       runtimeState.awaitingTurnStart = false;
       runtimeState.abortRequested = false;
@@ -99,6 +123,7 @@ export async function openKimiKapSession(
         ? (baseReason === undefined ? "Kimi KAP WebSocket closed unexpectedly" : `Kimi KAP WebSocket closed unexpectedly (${baseReason})`)
         : baseReason;
       activeKernel.processExited(code, exitDetail);
+      exitRecorded.resolve();
     });
     if (opened.socket.closed()) {
       unexpectedWsClose = true;
@@ -108,6 +133,7 @@ export async function openKimiKapSession(
     const adapter: AdapterSession = {
       id: opened.sessionId,
       capabilities: KAP_SESSION_CAPABILITIES,
+      ...(options.approvals === "host" ? { answerApproval: kapApprovals.answer } : {}),
       ...createKapControls(runtimeState),
       compact: compaction.compact,
       rawEvents: (observer, cursor) => activeKernel.rawEvents(observer, cursor),
@@ -120,6 +146,8 @@ export async function openKimiKapSession(
       dispose: async (): Promise<void> => {
         intentionallyDisposing = true;
         await activeKernel.dispose(async () => {
+          kapApprovals.clear();
+          rejectKapAgentWaiters(runtimeState, new Error("Kimi KAP session disposed"));
           runtimeState.abortFallback.clear();
           runtimeState.awaitingTurnStart = false;
           runtimeState.abortRequested = false;

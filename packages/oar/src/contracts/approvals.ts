@@ -34,6 +34,12 @@ export type AnswerApprovalOutcome =
   | { readonly kind: "rejected"; readonly requestId: string; readonly code: AnswerApprovalRejectionCode; readonly reason: string };
 
 export interface ApprovalControl {
-  /** Answer a pending runtime approval. Present only with `SessionOptions.approvals: "host"`. */
+  /**
+   * Answer a pending runtime approval. Present only with `SessionOptions.approvals: "host"`.
+   * The decision applies to the request pending at call time. Later edits to
+   * the decision object and subsequent requests with the same ID cannot change it.
+   * The adapter uses the original native options and tool input. Treat records
+   * and projected inputs as read-only and copy them before editing for display.
+   */
   answerApproval?(requestId: string, decision: ApprovalDecision): Promise<AnswerApprovalOutcome>;
 }

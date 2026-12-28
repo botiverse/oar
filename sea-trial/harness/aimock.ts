@@ -10,7 +10,7 @@ import { startRawCapture, type RawCapture, type RawProviderRequest, type Request
 
 export type { LLMock } from "@copilotkit/aimock";
 export type { RawProviderRequest } from "./raw-capture.js";
-export { namespaceMcpToolCalls } from "./raw-capture.js";
+export { namespaceCodexGoalCalls, namespaceMcpToolCalls } from "./raw-capture.js";
 
 /**
  * Backend setup for the aimock-backed instances: the REAL claude/codex

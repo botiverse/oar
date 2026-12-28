@@ -11,9 +11,10 @@ export const hostAppend = "OAR_HOST_APPEND_MARKER";
 /**
  * Where the runtime places native configured instructions relative to the host append:
  * - `"system"`: both configured instructions and host append are in the system/developer prompt, configured first.
+ * - `"system_after_append"`: both are in the system prompt, host append first (droid 1.26.0 and later).
  * - `"user_context"`: host append is in the system prompt; native configured instructions travel in user-role context.
  */
-export type ConfiguredPlacement = "system" | "user_context";
+export type ConfiguredPlacement = "system" | "system_after_append" | "user_context";
 
 export interface ConfiguredAppendFixture {
   readonly raw: readonly RawProviderRequest[];
@@ -34,6 +35,9 @@ function assertConfiguredAppendRequests(
   for (const { system, history } of requests) {
     if (placement === "system") {
       expect(system.match(MARKERS)).toEqual([configured, hostAppend]);
+    } else if (placement === "system_after_append") {
+      expect(system.match(MARKERS)).toEqual([hostAppend, configured]);
+      expect(history.match(MARKERS)).toBeNull();
     } else {
       expect(system.match(MARKERS)).toEqual([hostAppend]);
       expect(history.match(MARKERS)).toEqual([configured]);

@@ -35,6 +35,10 @@ class FakePiSession {
     return undefined;
   }
 
+  getActiveToolNames(): string[] {
+    return [];
+  }
+
   async prompt(input: string, options?: PromptOptions): Promise<void> {
     this.preflight = options?.preflightResult;
     this.prompts.push(input);

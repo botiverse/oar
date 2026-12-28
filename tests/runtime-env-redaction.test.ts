@@ -116,8 +116,9 @@ test("codexRuntime installation timeout and logout redact options.env secrets fr
   const proxyPass = "proxy-secret-canary-87654321";
   const proxyUrl = `https://u:${proxyPass}@127.0.0.1:1`;
 
+  // The fixture must write its stderr before this deadline, also on a loaded machine.
   const caught: unknown = await codexRuntime.installation({
-    timeoutMs: 120,
+    timeoutMs: 2000,
     env: { OAR_CODEX_BIN: hangingCommand, OPENAI_API_KEY: apiKey, HTTPS_PROXY: proxyUrl },
   }).catch((error: unknown) => error);
   expect(caught).toBeInstanceOf(Error);

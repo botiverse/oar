@@ -6,7 +6,8 @@ increments, not a promise to add every feature listed.
 ## Shipped foundation
 
 - A provider-independent runtime registry with installation (including multi-stage
-  user-space Node.js 24 LTS bootstrap and live `InstallOptions.onProgress` reporting),
+  user-space Node.js 24 LTS bootstrap, live `InstallOptions.onProgress` reporting
+  and `InstallOptions.signal` cancellation),
   model, account usage, native inventory, dictation, update check and session entry points.
 - One lossless, attributed, resumable record stream with explicit, typed
   controls (`prompt`, `steer`, `queue`, `withdraw`, `abort`, `deliver`,
@@ -37,8 +38,8 @@ increments, not a promise to add every feature listed.
   `createDimRuntime`, `createBubRuntime`, `createMiniMaxCodeRuntime`, `createFxRuntime`,
   `createVibeRuntime`, `createOiRuntime`, `createOmpRuntime`),
   optional Pi SDK and Bottega CLI packages in `@botiverse/oar`, one package entry per
-  built-in runtime (`@botiverse/oar/runtimes/<id>`, with driver-native thread and session
-  inspection on Codex and OpenCode) so a host loads only what it uses,
+  built-in runtime (`@botiverse/oar/runtimes/<id>`, with driver-native session or thread
+  inspection on Claude, Codex and OpenCode, and native control on Claude and Codex) so a host loads only what it uses,
   and a clean-install check of the published packages.
 - Placement as a declared runtime choice ([system](system.md#placement)):
   `Runtime.execution`, Pi through its own RPC process
@@ -66,6 +67,7 @@ increments, not a promise to add every feature listed.
   eliding old frame content (`retainedBytes`) and capping retained record
   count with incremental projections (`retainedRecords`), attributed latest model
   request (`SessionOptions.modelRequests: "latest"`, `Session.lastModelRequest`),
+  effective tool names reported by the runtime (`Session.tools`),
   host question answering (`SessionOptions.userQuestions: "host"`, `Session.answerQuestion`),
   host-managed approvals (`SessionOptions.approvals: "host" | "decline"`, `Session.answerApproval`, `approvalOf`),
   between-turn live configuration (`Session.configure`),
@@ -104,20 +106,36 @@ parsing prose; rejected input is provably caller-owned.
 
 ### 2. Make continuation first-class
 
-If a consumer needs a handoff, define only a provider-independent shape for
-runtime identity, model, cursor, graph, capability decision and next action;
-storage and lifecycle stay wholly host-owned. What a native resume keeps
-after a crash is measured per runtime in
-[crash and resume](../runtimes/crash-resume.md).
+What a native resume keeps after a crash is measured per runtime in
+[crash and resume](../runtimes/crash-resume.md), and open-time resume failures
+surface through `SessionNotFoundError`, `SessionUnavailableError`, and
+`ResumeCwdError`. OAR exposes no speculative handoff JSON envelope or offline
+validator while storage, delivery logs, and recovery policy (`resume`, `fork`,
+or rollover) belong to each host
+([decision](decisions.md#no-speculative-continuation-handoff-envelope-or-offline-validator-2026-12-22)).
 
-**Acceptance:** a new worker can resume or reject a handoff from the artifact
-alone and explain every irrecoverable gap.
+**Gate:** a production host demonstrates nontrivial, runtime-independent
+handoff derivation over OAR facts shared by two or more hosts without encoding
+host policy verdicts.
+
+**Acceptance:** when gated in by real host demand, a new worker can evaluate
+the shared facts without duplicating runtime-specific rules and explain every
+irrecoverable gap.
 
 ### 3. Make evidence economical
 
 Add bounded replay and projection helpers only for measured needs. Prefer
 incremental folds and cursors to rescanning unbounded logs; keep the voyage
 format versioned and forward compatible.
+
+**Shipped and verified.** The kernel maintains projections across record
+eviction. Hosts can fold ordered batches into a published session view and
+resume from its stream cursor. The [long session experiments](../../experiments/session-view-replay/README.md)
+cover interleaved agent tools, bounded retention and reconnects with a host
+archive. [Reconnect tests](../../tests/retained-replay.test.ts) check that
+overlapping replay and restored gaps produce the offline view without
+reissuing controls. A complete reconstruction still requires the host to
+preserve the records and payloads it needs beyond the in-memory window.
 
 **Acceptance:** live reconnect and offline replay produce equivalent
 projections without duplicate controls.
@@ -151,16 +169,45 @@ whenever the opening response reports the `model` selector, checking the
 active or switched model's `thinking` selector before applying effort and
 rolling back combined `{ model, effort }` changes on refusal
 ([contract](../spec/configure.md#kimi-acp-mapping),
-[runtime](../runtimes/kimi.md#models-instructions-and-context)). KAP remains a
-separate transport and is not covered by this slice.
+[runtime](../runtimes/kimi.md#models-instructions-and-context)). KAP is a
+separate transport with the same control through its native
+`POST /sessions/{id}/profile` setter, with positive `agent` readback required.
 
-**Next:** the same `Session.configure` control over the remaining native live
-setters surveyed in [live-configure](../runtimes/live-configure.md) (claude,
-grok, kimi (KAP) and pi; cursor's SDK types a model per send, not yet probed,
-and antigravity is unprobed), which would record the request, answer with the
-runtime's acknowledgement, and let the `model` and `effort` events carry the
-effect. Today a host on those runtimes switches by disposing at a turn
-boundary and resuming with new options.
+**Shipped for Claude stream-json:** `Session.configure({ model?, effort? })`
+uses Claude's `set_model` and `apply_flag_settings` controls, then confirms
+the effective state with a redacted `get_settings` read-back. Unknown or
+clamped effort acknowledgements are refused from that read-back, and adapter-
+held queue input drains only after the configure response
+([contract](../spec/configure.md#claude-stream-json-mapping),
+[runtime](../runtimes/claude.md#models-instructions-and-context)).
+
+**Shipped for Grok ACP and Pi SDK/RPC:** `Session.configure({ model?, effort? })`
+now uses Grok's verified ACP setters and Pi's native SDK/RPC controls. Both
+paths require runtime read-back, refuse busy boundaries, and drain held input
+only after the accepted or rejected configure response. Pi's SDK path passes
+`persist: false`, so a live change does not rewrite global defaults. Grok and Pi
+combined changes report native refusal and restore the prior model where the
+runtime supports rollback ([contract](../spec/configure.md),
+[Grok unit](../../tests/acp/acp-grok-configure.test.ts),
+[Pi SDK/RPC units](../../tests/pi/pi-live-configure.test.ts)).
+
+**Shipped for Antigravity ACP:** `Session.configure({ model?, effort? })` uses
+`session/set_config_option` for the model and the native `thought_level` option.
+The adapter requires opening model read-back, checks the target effort menu,
+waits for each setter's matching `config_option_update` before proceeding so a
+delayed model notification cannot overwrite a subsequent effort change,
+clears stale effort when a model exposes no thought-level option, and restores
+the prior model and effort after a refused combined change. The idle boundary
+and adapter-held queue preserve ordering across the native process
+([contract](../spec/configure.md#antigravity-acp-mapping),
+[runtime](../runtimes/antigravity.md#between-turn-live-configuration),
+[unit](../../tests/acp/acp-antigravity-configure.test.ts),
+[vendor trial](../../sea-trial/vendor/antigravity-configure.vendor.test.ts)).
+
+**Cursor deliberately omits `Session.configure`.** `@cursor/sdk` 1.5.3 takes a
+model per run. Revisit this decision when the SDK can apply and confirm a
+selection before the next input is sent
+([SDK review](../runtimes/cursor.md#models-instructions-and-context)).
 
 **Gate:** a host whose restart cost is measured (hook reruns, MCP startup,
 lost prompt cache), an idle or between-turn ordering rule that does not

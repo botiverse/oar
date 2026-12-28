@@ -19,20 +19,21 @@ import { observeProcessTable, type ProcessEntry, type ProcessTableObservation } 
 import { endTurnEntries, turnEntries, type ProcessTableReading } from "../../packages/oar/src/shared/executable/process-turn-scope.js";
 import { asRecord, type JsonRecord } from "../../packages/oar/src/shared/json.js";
 import { fakeLineProcess, type FakeLineProcess } from "../fixtures/fake-line-process.js";
+import { syntheticPid } from "../fixtures/synthetic-pids.js";
 
 const spawnLineProcess = vi.hoisted(() => vi.fn<() => FakeLineProcess>());
 vi.mock("../../packages/oar/src/shared/executable/index.js", () => ({ spawnLineProcess }));
 
 const installation = { kind: "available", via: "executable", command: "codex" } as const;
 const threadId = "thread-1";
-const ROOT = 910_000;
-const HOST_GROUP = 910_001;
+const ROOT = syntheticPid(0);
+const HOST_GROUP = process.pid;
 /** The launcher case: the spawned root's native child runs the commands. */
-const NATIVE = 910_002;
-const MCP = 910_003;
-const EARLIER = 910_004;
-const COMMAND = 910_005;
-const DETACHED = 910_006;
+const NATIVE = syntheticPid(2);
+const MCP = syntheticPid(3);
+const EARLIER = syntheticPid(4);
+const COMMAND = syntheticPid(5);
+const DETACHED = syntheticPid(6);
 
 function entry(pid: number, ppid: number, pgid: number = pid, start = "100"): ProcessEntry { return { pid, ppid, pgid, start }; }
 const host = entry(process.pid, 1, HOST_GROUP);
@@ -351,14 +352,15 @@ test("a next prompt sent from an aborted turn's end frame: each turn's cleanup a
   const fake = appServer();
   const firstEnding = Promise.withResolvers<ProcessTableObservation>();
   // First baseline; second baseline, as the observer prompts before the first ending begins; first revalidation, still running; second revalidation.
-  const reads = [BASELINE, read(root, native, mcp, earlier, command, detached), firstEnding.promise, read(root, native, mcp, earlier, command, detached, entry(910_030, NATIVE, 910_030, "300"))];
+  const laterPid = syntheticPid(30);
+  const reads = [BASELINE, read(root, native, mcp, earlier, command, detached), firstEnding.promise, read(root, native, mcp, earlier, command, detached, entry(laterPid, NATIVE, laterPid, "300"))];
   vi.spyOn(budget, "observeProcessTableWithin").mockImplementation(async () => {
     const next = reads.shift();
     if (next === undefined) { throw new Error("an unexpected process table read"); }
     const result = await next;
     return result;
   });
-  const later = entry(910_030, NATIVE, 910_030, "300");
+  const later = entry(laterPid, NATIVE, laterPid, "300");
   vi.spyOn(fake, "observeCancellation").mockResolvedValueOnce(staged(SNAPSHOT)).mockResolvedValueOnce(staged(read(root, native, mcp, earlier, command, detached, later)));
   const session = await promptedSession(fake);
   let next: ReturnType<Session["prompt"]> | undefined;
@@ -706,16 +708,17 @@ function reading(...entries: readonly ProcessEntry[]): ProcessTableReading {
 }
 
 test("the app-server's own group is its work, not the turn's: a helper there is not a target", () => {
-  const helper = entry(910_010, NATIVE, ROOT, "200");
+  const helper = entry(syntheticPid(10), NATIVE, ROOT, "200");
   const baseline = reading(root, native).table;
   expect(turnEntries(ROOT, baseline, reading(root, native, helper, command)).map((item) => item.pid)).toEqual([COMMAND]);
 });
 
 test("what an earlier process outside the app-server's group starts is spared, detached or not; what is reached through its group is not", () => {
-  const worker = entry(910_020, MCP, MCP, "200");
-  const detachedWorker = entry(910_021, MCP, 910_021, "200");
-  const grandchild = entry(910_022, 910_021, 910_021, "200");
-  const earlierChild = entry(910_023, EARLIER, 910_023, "200");
+  const worker = entry(syntheticPid(20), MCP, MCP, "200");
+  const detachedWorkerPid = syntheticPid(21);
+  const detachedWorker = entry(detachedWorkerPid, MCP, detachedWorkerPid, "200");
+  const grandchild = entry(syntheticPid(22), detachedWorkerPid, detachedWorkerPid, "200");
+  const earlierChild = entry(syntheticPid(23), EARLIER, syntheticPid(23), "200");
   const baseline = reading(root, native, mcp, earlier).table;
   expect(turnEntries(ROOT, baseline, reading(root, native, mcp, earlier, worker, detachedWorker, grandchild, earlierChild, command, detached)).map((item) => item.pid).toSorted((left, right) => left - right))
     .toEqual([COMMAND, DETACHED]);
@@ -723,8 +726,9 @@ test("what an earlier process outside the app-server's group starts is spared, d
 
 test("a reused pid is not an earlier process, so it shelters nothing below it", () => {
   const reused = { ...mcp, start: "300" };
-  const child = entry(910_024, MCP, MCP, "300");
-  expect(turnEntries(ROOT, reading(root, native, mcp).table, reading(root, native, reused, child)).map((item) => item.pid).toSorted((left, right) => left - right)).toEqual([MCP, 910_024]);
+  const childPid = syntheticPid(24);
+  const child = entry(childPid, MCP, MCP, "300");
+  expect(turnEntries(ROOT, reading(root, native, mcp).table, reading(root, native, reused, child)).map((item) => item.pid).toSorted((left, right) => left - right)).toEqual([MCP, childPid]);
 });
 
 test("Windows reads nothing for this, interrupts at once and ends nothing, saying why", async () => {
@@ -742,7 +746,7 @@ test("Windows reads nothing for this, interrupts at once and ends nothing, sayin
 });
 
 test("a group holding anything but targets is not signalled: the app-server's, or one an earlier process shares", () => {
-  const sharing = entry(910_011, NATIVE, MCP, "200");
+  const sharing = entry(syntheticPid(11), NATIVE, MCP, "200");
   const targets = [sharing, command];
   const fresh = reading(root, native, mcp, sharing, command);
   expect(endTurnEntries(ROOT, targets, reading(root, native, mcp).table, fresh)).toMatchObject({ signalled: 2, failed: 0 });
@@ -750,7 +754,7 @@ test("a group holding anything but targets is not signalled: the app-server's, o
 });
 
 test("a process a target started since the snapshot is ended too, and the app-server and the host never are", () => {
-  const late = entry(910_012, DETACHED, DETACHED, "300");
+  const late = entry(syntheticPid(12), DETACHED, DETACHED, "300");
   const self = entry(process.pid, DETACHED, HOST_GROUP);
   const fresh = reading(root, native, detached, late);
   expect(endTurnEntries(ROOT, [detached, { ...root, ppid: DETACHED }, self], reading(root, native).table, fresh)).toMatchObject({ signalled: 2, failed: 0 });

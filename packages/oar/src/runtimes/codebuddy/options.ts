@@ -15,6 +15,7 @@ export const codebuddyRefusedSessionOptions: RefusedSessionOptions = {
   name: "CodeBuddy has no verified session name option",
   serviceTier: "CodeBuddy ACP has no verified service-tier setting and readback",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   additionalDirectories: "CodeBuddy ACP does not advertise additionalDirectories",
   nativeMemoryDefault: "CodeBuddy has no verified settings layer below user configuration for autoMemoryEnabled",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
@@ -30,6 +31,19 @@ const CODEBUDDY_MANAGED_LAUNCH_ARGS = new Set([
   "--model", "-m", "--system-prompt", "--system-prompt-file", "--append-system-prompt", "--append-system-prompt-file", "--",
 ]);
 
-export function checkCodebuddyLaunchArgs(args: SessionOptions["launchArgs"]): void {
-  checkManagedLaunchArgs(args, CODEBUDDY_MANAGED_LAUNCH_ARGS, (flag) => `CodeBuddy launchArgs cannot override ${flag}; OAR owns the protocol, session identity, model and system prompt`, { camelCase: true });
+const CODEBUDDY_APPROVAL_MANAGED_LAUNCH_ARGS = new Set([
+  ...CODEBUDDY_MANAGED_LAUNCH_ARGS,
+  "--allowed-tools",
+  "--dangerously-skip-permissions",
+  "--allow-dangerously-skip-permissions",
+  "--settings",
+]);
+
+export function checkCodebuddyLaunchArgs(args: SessionOptions["launchArgs"], approvals?: SessionOptions["approvals"]): void {
+  checkManagedLaunchArgs(
+    args,
+    approvals === undefined ? CODEBUDDY_MANAGED_LAUNCH_ARGS : CODEBUDDY_APPROVAL_MANAGED_LAUNCH_ARGS,
+    (flag) => `CodeBuddy launchArgs cannot override ${flag}; OAR owns the protocol, session identity, approval policy, model and system prompt`,
+    { camelCase: true },
+  );
 }

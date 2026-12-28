@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, expect, test, vi } from "vitest";
 import { kimiAccountUsage } from "../../packages/oar/src/runtimes/kimi/account-usage.js";
 
@@ -37,4 +38,22 @@ test("a fresh token still reads usage on a platform without locking", async () =
   await setup("synthetic-refresh", false);
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ usage: { used: 1, limit: 10 } })));
   await expect(kimiAccountUsage(installation)).resolves.toMatchObject({ kind: "available", windows: [{ usedRatio: 0.1 }] });
+});
+
+test("concurrent reads without the lock let one kimi process renew the login first", async () => {
+  const file = await setup(); const listed: unknown = await runExecutable();
+  const starts: boolean[] = [];
+  const fresh = async (): Promise<boolean> => { const text = await readFile(file, "utf8"); return text.includes("synthetic-fresh"); };
+  runExecutable.mockReset().mockImplementation(async () => {
+    const first = starts.length === 0; starts.push(await fresh());
+    if (first) {
+      await delay(200);
+      await writeFile(file, JSON.stringify({ access_token: "synthetic-fresh", refresh_token: "synthetic-rotated", expires_at: Date.now() / 1000 + 900, expires_in: 900 }));
+    }
+    return listed;
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ usage: { used: 1, limit: 10 } })));
+  const results = await Promise.all([1, 2, 3].map(async () => kimiAccountUsage(installation)));
+  expect(results.map(result => result.kind)).toEqual(["available", "available", "available"]);
+  expect(starts).toEqual([false, true, true]);
 });

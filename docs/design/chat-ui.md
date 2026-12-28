@@ -35,16 +35,34 @@ framework:
 - `SessionView`: `messages` (inputs, turn segments and outside-turn activity, each content segment holding per
   lane sections and parts), `pendingInputs` (steered or queued inputs the
   runtime has not taken yet; a withdrawn one leaves it), `openTurn`, `status`, `model`, `effort`, `serviceTier`,
-  `context`, `usage`, `usageByAgent`, `pendingRequests`, `exited`, and the
+  `tools`, `context`, `usage`, `usageByAgent`, `pendingRequests`, `exited`, and the
   underlying `conversation` fold.
 - `initialSessionView(session.id)` creates the initial view with the known root. Pass the root when replaying cross-session slices; without it the initial root is provisional.
-  `reduceSessionView(view, record, streamId?)` folds each raw record, including
-  when replaying a saved log.
+  `reduceSessionView(view, record, streamId?)` folds one raw record. Pass an
+  ordered array from the same stream as the second argument when the host
+  only needs the next checkpoint.
 
 The framework binding (a React hook, an assistant-ui runtime) is the
 application's, and is small: rowrow folds its timeline with
 `reduceSessionView` and renders from the view. Everything above the binding
 stays pure, replayable from a recorded log, and testable without a DOM.
+
+## Publishing a checkpoint
+
+`reduceSessionView(view, records, streamId)` has the same result as folding
+the records one at a time in array order. It keeps the starting view intact
+and can reuse its private copies until the batch returns. An empty batch
+returns the original view. An overlapping sequence number still counts as
+a duplicate, including at the end of a batch where it clears
+`conversation.updates`. That field always describes the last record only.
+Fold individually when consuming each record's updates.
+
+Keep the whole view between batches. Change the stream ID at resume, and
+start a new batch there. A batch uses the checkpoint's root and any later
+root corrections. It does no lookahead or sorting. The host controls when
+to flush. The [Pi Durable demo](../../apps/pi-durable/transcript.ts) groups
+text and reasoning until the next paint, bounds the number of queued records
+and flushes controls immediately. Session subscriptions remain synchronous.
 
 ## Mapping: events to the view
 
@@ -57,12 +75,12 @@ stays pure, replayable from a recorded log, and testable without a DOM.
 | `text_delta`, `reasoning` | named text and readable reasoning rejoin their existing part of the same kind, lane and `messageId` anywhere in the current turn segment; sections retain first-appearance order. Text parts also keep any native `phase` (`text_delta.phase`), updating it in place when a later event for the same `messageId` supplies one (such as Codex's zero-text completion phase attribution). An input seal prevents joining across segments. Content without `messageId` keeps stream order, separates distinct text phases, and can still fragment across interleaved lanes; `redacted` and `empty` reasoning remain separate lifecycle-only parts ([grouping contract](../spec/conversation.md#session-view-message-grouping)) |
 | `tool_call_started` / `input_delta` / `input` / `progress` / `ended` | one tool part per lane and call id, settled where its start landed even after the turn ended; an end without a start still renders. Input or an end that arrives before its start leaves a placeholder (`tool: "?"`) that the start names in place, keeping what it gathered (DSH streams a call's arguments before its durable `tool/call`), so a call never renders twice; a complete start input replaces the fragments. `tool_call_input_delta` appends raw text to `input` and sets `inputPartial: true`; no partial JSON parsing. `tool_call_input` replaces the whole input and removes the flag, leaving its result state alone. An interrupted call may retain partial input. The end copies `content`, `fileChanges` and `exitCode` as the runtime reported them (absent when it reported none, never derived from `result` or output; a non-zero code leaves `result` alone). `startedAt` / `endedAt` are the `receivedAt` of the start and end records (epoch ms): when OAR observed them, not a time the runtime reported, and only those it saw (a running call has no `endedAt`; an end without a start has no `startedAt`), as `tasksOf` does |
 | `turn_ended` of the root agent in the root session | seals the turn segment and stamps its outcome and `forkAnchor` (the turn's `SessionOptions.fork.through`); unresolved root tools in this turn become `ended`. A child agent's or session's end is a notice and never closes the root turn |
-| `compaction_started` / `ended`, `retry` | notice parts in the current turn or outside-turn activity |
+| `compaction_started` / `ended`, `retry` | notice parts in the current turn or outside-turn activity (carrying reported `tokensBefore`, `tokensAfter` and failure `reason` on `compaction_ended`) |
 | `app_request` / `app_answered` / `app_request_cancelled` | a `pendingRequests` entry and an actionable part carrying the native body, then settled: answered, or `cancelled` when the runtime withdrew it; the exit empties `pendingRequests`. `appRequestKind(type, body)` tells an approval, a question and a call the adapter serves itself apart (`unknown` otherwise); `appRequestText(type, body)` gives the words of the ask. With `SessionOptions.userQuestions: "host"` a question stays pending: draw it from `userQuestionOf(type, body)` and settle it with `session.answerQuestion(requestId, answer)`, offered only where that member exists. With `SessionOptions.approvals: "host"` an approval stays pending: draw it from `approvalOf(type, body)` and settle it with `session.answerApproval(requestId, decision)`, offered only where that member exists (`"decline"` denies permission-gated actions without saving a grant and omits `answerApproval`) |
 | `control_rejected` | a rejected prompt removes its empty turn; a rejected steer, queue or abort adds a notice, as does a refused withdraw of an input the view never held |
 | root `exited` | `exited` set and a notice; the record fold closes the running turn as `aborted` after its accepted abort or dispose request, otherwise `failed: runtime_exited`. Flat events alone lack stop acceptance, so do not assign a turn outcome. Both paths mark unresolved root tools, including outside-turn activity, `ended`. Child exits are lane notices only |
 | `user_message` | folds into the input's observations, never a second bubble. The first echo of a waiting steer or queue moves it from `pendingInputs` into `messages` there and seals the open segment: the input sits where the runtime took it, so replies to earlier input come before it. An unechoed input stays pending; neither a turn end nor text matching places it |
-| `usage`, `model`, `effort` | the matching view fields |
+| `usage`, `model`, `effort`, `service_tier`, `tools` | the matching view fields |
 
 When a root turn ends, its tools still marked `running` become `ended`,
 including tools in earlier segments split by a mid-turn input. This means

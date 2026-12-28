@@ -13,6 +13,7 @@ import { processTreeCleanup } from "../packages/oar/src/shared/executable/proces
 // oxlint-disable-next-line import/no-namespace -- Delay only table observations, retaining real native processes.
 import * as tables from "../packages/oar/src/shared/executable/process-table-async.js";
 import { gone, type ProcessIdentity, reportedCleanupTree, signalFixture } from "./fixtures/process-tree.js";
+import { syntheticPid } from "./fixtures/synthetic-pids.js";
 
 const rejected: unknown[] = [];
 const onRejected = (error: unknown): void => { rejected.push(error); };
@@ -105,14 +106,15 @@ test("final exit waits for asynchronous descendant cleanup and late listeners fi
 
 // oxlint-disable-next-line eslint/max-statements -- Resolve a reused-PID snapshot only after the owned root exits.
 test("a root that exits during capture cannot claim a reused PID or retry its identity", async () => {
+  const rootPid = syntheticPid(1);
   let alive = true;
   const gate = Promise.withResolvers<Awaited<ReturnType<typeof tables.observeProcessTableAsync>>>();
   const read = vi.spyOn(tables, "observeProcessTableAsync").mockReturnValue(gate.promise);
   const signal = vi.spyOn(process, "kill").mockReturnValue(true);
-  const cleanup = processTreeCleanup(123, () => alive);
+  const cleanup = processTreeCleanup(rootPid, () => alive);
   const capture = cleanup.capture();
   alive = false;
-  gate.resolve({ ok: true, source: "windows", elapsedMs: 1, skipped: 0, table: new Map([[123, { pid: 123, ppid: process.pid, pgid: 0, start: "reused" }]]) });
+  gate.resolve({ ok: true, source: "windows", elapsedMs: 1, skipped: 0, table: new Map([[rootPid, { pid: rootPid, ppid: process.pid, pgid: 0, start: "reused" }]]) });
   await capture; await cleanup.finish();
   expect(read).toHaveBeenCalledOnce();
   expect(signal).not.toHaveBeenCalled();
@@ -121,9 +123,11 @@ test("a root that exits during capture cannot claim a reused PID or retry its id
 
 // oxlint-disable-next-line eslint/max-statements -- Each failure phase must settle and preserve diagnostics.
 test.each(["capture", "force", "finish"])("rejected %s observation becomes cleanup diagnostics without an unhandled rejection", async (phase) => {
-  const entries = [{ pid: process.pid, ppid: process.ppid, pgid: 0, start: "host" }, { pid: 123, ppid: process.pid, pgid: 0, start: "root" }, { pid: 456, ppid: 123, pgid: 0, start: "tool" }];
+  const rootPid = syntheticPid(1);
+  const toolPid = syntheticPid(2);
+  const entries = [{ pid: process.pid, ppid: process.ppid, pgid: 0, start: "host" }, { pid: rootPid, ppid: process.pid, pgid: 0, start: "root" }, { pid: toolPid, ppid: rootPid, pgid: 0, start: "tool" }];
   const read = vi.spyOn(tables, "observeProcessTableAsync").mockResolvedValue({ ok: true, source: "windows", elapsedMs: 1, skipped: 0, table: new Map(entries.map((entry) => [entry.pid, entry])) });
-  const cleanup = processTreeCleanup(123);
+  const cleanup = processTreeCleanup(rootPid);
   if (phase !== "capture") { await cleanup.capture(); }
   read.mockRejectedValue(new Error("private observation failure"));
   if (phase === "capture") { await cleanup.capture(); }

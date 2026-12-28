@@ -4,10 +4,14 @@ import { asRecord, asRecordList, type JsonRecord } from "./json.js";
 const CODEX_QUESTION = "item/tool/requestUserInput";
 const MUSE_QUESTIONS = new Set(["userInput/request", "userInput/requested"]);
 
-/** claude asks through its permission request: the tool call is the question. */
-export function claudeQuestion(type: string, body: unknown): JsonRecord | null {
+/** Identify the callback before parsing input. An unreadable question is still a question. */
+export function isStreamJsonQuestionTool(request: JsonRecord): boolean {
+  return request.tool_name === "AskUserQuestion";
+}
+
+export function streamJsonQuestionRequest(type: string, body: unknown): JsonRecord | null {
   const request = type === "can_use_tool" ? asRecord(asRecord(body)?.request) : null;
-  return request?.tool_name === "AskUserQuestion" ? asRecord(request.input) : null;
+  return request !== null && isStreamJsonQuestionTool(request) ? request : null;
 }
 
 function text(value: unknown): string | undefined {
@@ -31,18 +35,26 @@ function questionItem(question: JsonRecord, id: unknown, own: Pick<UserQuestionI
  * A question to the person in one shape, read off a runtime→app request's
  * native body: codex `item/tool/requestUserInput` (0.172.0) and claude
  * `can_use_tool` for `AskUserQuestion` (2.1.332, whose own UI always takes
- * other words). Null for any other request, and for one with a question it
+ * other words), Muse MSP user input and Kimi KAP question interactions.
+ * Reading a prompt does not imply that the adapter accepts a host answer.
+ * Null for any other request, and for one with a question it
  * cannot read (a half-read prompt would hide what is asked) or two under one
  * id (answers are keyed by it).
  */
 export function userQuestionOf(type: string, body: unknown): UserQuestionPrompt | null {
-  const claude = claudeQuestion(type, body);
+  const claude = asRecord(streamJsonQuestionRequest(type, body)?.input);
+  const kap = type === "interaction/question" ? asRecord(asRecord(body)?.request) : null;
   const muse = MUSE_QUESTIONS.has(type) ? asRecord(body) : null;
-  const asked = claude ?? muse ?? (type === CODEX_QUESTION ? asRecord(body) : null);
-  if (asked === null) { return null; }
-  const questions = asRecordList(asked.questions).map((question) => {
+  const asked = claude ?? kap ?? muse ?? (type === CODEX_QUESTION ? asRecord(body) : null);
+  if (!Array.isArray(asked?.questions)) { return null; }
+  const items = asRecordList(asked.questions);
+  if (items.length !== asked.questions.length) { return null; }
+  const questions = items.map((question) => {
     if (claude !== null) {
       return questionItem(question, question.question, { multiSelect: question.multiSelect === true, allowOther: true, secret: false });
+    }
+    if (kap !== null) {
+      return questionItem(question, question.id, { multiSelect: question.multi_select === true, allowOther: question.allow_other === true, secret: false });
     }
     if (muse !== null) {
       const selection = asRecord(question.selection);

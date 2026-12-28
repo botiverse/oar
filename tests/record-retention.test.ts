@@ -85,6 +85,39 @@ test("cursor replay and events say what was elided", () => {
   expect(events.at(-1)).not.toHaveProperty("elided");
 });
 
+function replayFixture(limit: number | undefined): { kernel: SessionKernel; prefixReads: () => number } {
+  // Count reads instead of timing the replay. A control keeps its envelope even
+  // when the byte budget elides older frames.
+  let prefixReads = 0;
+  const kernel = createSessionKernel("s", record => ({
+    ...record,
+    get seq() {
+      if (record.seq === 0) { prefixReads += 1; }
+      return record.seq;
+    },
+  }), limit);
+  kernel.opened({ requested: "auto", placement: "isolated" });
+  kernel.frame({ type: "old", native: { big }, events: [] });
+  kernel.frame({ type: "new", native: {}, events: [] });
+  prefixReads = 0;
+  return { kernel, prefixReads: () => prefixReads };
+}
+
+test.each([undefined, 1])("raw replay skips the consumed prefix with retainedBytes=%s and follows synchronous appends", (limit) => {
+  const { kernel, prefixReads } = replayFixture(limit);
+  const seen: RawEvent[] = [];
+  const stop = kernel.rawEvents(record => {
+    seen.push(record);
+    if (record.seq === 2) { kernel.frame({ type: "nested", native: {}, events: [] }); }
+  }, { sessionId: "s", afterSeq: 1 });
+  expect(prefixReads()).toBe(0);
+  expect(seen.map(record => record.seq)).toEqual([2, 3, 4]);
+  expect(frames(seen)[0]?.body.elided).toBe(limit === undefined ? undefined : true);
+  kernel.frame({ type: "live", native: {}, events: [] });
+  stop();
+  expect(seen.map(record => record.seq)).toEqual([2, 3, 4, 5]);
+});
+
 test("status and usage read the same with and without a limit", () => {
   const read = (limit: number | undefined): unknown => {
     const kernel = createSessionKernel("s", undefined, limit);

@@ -1,9 +1,8 @@
 /* oxlint-disable import/max-dependencies, eslint/max-statements, eslint/max-lines-per-function -- End-to-end multistage toolchain bootstrap, launcher binding, and CLI progress bar verification. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { once } from "node:events";
+import { withDistServer } from "./fixtures/install.js";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -24,7 +23,6 @@ import {
   renderIndeterminateBar,
 } from "../packages/cli/src/install-progress.js";
 
-type HttpHandler = (req: IncomingMessage, res: ServerResponse) => void;
 const tempDirs: string[] = [];
 const shellQuote = (val: string): string => `'${val.replaceAll("'", String.raw`'\''`)}'`;
 
@@ -102,21 +100,6 @@ async function buildFakeNodeDistArchive(
   const archiveBytes = readFileSync(archivePath);
   const sha256 = createHash("sha256").update(archiveBytes).digest("hex");
   return { archiveName, archiveBytes, sha256 };
-}
-
-async function withDistServer(handler: HttpHandler, run: (baseUrl: string) => Promise<void>): Promise<void> {
-  const server: Server = createServer(handler);
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  try {
-    const address = server.address();
-    assert.ok(address !== null && typeof address !== "string");
-    await run(`http://127.0.0.1:${String(address.port)}`);
-  } finally {
-    server.closeAllConnections();
-    server.close();
-    await once(server, "close");
-  }
 }
 
 test.skipIf(process.platform !== "linux" || (process.arch !== "x64" && process.arch !== "arm64"))(

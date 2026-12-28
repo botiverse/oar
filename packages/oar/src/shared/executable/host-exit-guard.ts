@@ -112,6 +112,22 @@ export function guardHostExit(child: ChildProcess, platform: NodeJS.Platform = p
   };
 }
 
+/**
+ * Restore O_NONBLOCK on the parent's write end of the runtime's stdin after
+ * passing it as stdio[3] to the guardian. On macOS, libuv's posix_spawn path
+ * clears O_NONBLOCK on every inherited stdio descriptor in the parent, flipping
+ * the shared open file description to blocking mode; without this, a write
+ * larger than the kernel socketpair buffer stalls the host event loop.
+ */
+function restoreNonblocking(runtimeStdin: Writable): void {
+  const handle: unknown = Reflect.get(runtimeStdin, "_handle");
+  if (typeof handle !== "object" || handle === null) { return; }
+  const setBlocking: unknown = Reflect.get(handle, "setBlocking");
+  if (typeof setBlocking === "function") {
+    Reflect.apply(setBlocking, handle, [false]);
+  }
+}
+
 function startGuardian(args: readonly string[], runtimeStdin: Writable): ChildProcess | undefined {
   try {
     return spawnChecked(() => spawn("/bin/sh", args, {
@@ -120,5 +136,7 @@ function startGuardian(args: readonly string[], runtimeStdin: Writable): ChildPr
   } catch {
     // A guardian that cannot start leaves the runtime exactly as it ran before guardians.
     return undefined;
+  } finally {
+    restoreNonblocking(runtimeStdin);
   }
 }

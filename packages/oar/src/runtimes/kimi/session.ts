@@ -21,15 +21,19 @@ export function selectKimiAuthMethod(initialized: JsonRecord): string | undefine
 }
 
 export function supportsKimiYolo(response: JsonRecord): boolean {
+  return supportsKimiMode(response, "yolo");
+}
+
+function supportsKimiMode(response: JsonRecord, modeId: string): boolean {
   const modes = asRecord(response.modes);
   const availableModes = Array.isArray(modes?.availableModes) ? modes.availableModes : [];
-  if (availableModes.map((mode) => asRecord(mode)).some((mode) => mode?.id === "yolo")) {
+  if (availableModes.map((mode) => asRecord(mode)).some((mode) => mode?.id === modeId)) {
     return true;
   }
   const options = Array.isArray(response.configOptions) ? response.configOptions : [];
   const mode = options.map((option) => asRecord(option)).find((option) => option?.id === "mode");
   const values = Array.isArray(mode?.options) ? mode.options : [];
-  return values.map((value) => asRecord(value)).some((option) => option?.value === "yolo");
+  return values.map((value) => asRecord(value)).some((option) => option?.value === modeId);
 }
 
 function kimiConfigOption(response: JsonRecord, id: string): JsonRecord | null {
@@ -85,7 +89,7 @@ async function configureKimi(context: AcpLiveConfigureContext): Promise<Extract<
     const result = await context.confirmOption("model", modelId, async wait => {
       const response = await context.request("session/set_model", { sessionId: context.sessionId, modelId });
       const current = kimiConfigOption(response, "model")?.currentValue;
-      return current === modelId ? response : wait(AbortSignal.timeout(30_000));
+      return current === modelId ? response : wait();
     });
     return result;
   };
@@ -95,7 +99,7 @@ async function configureKimi(context: AcpLiveConfigureContext): Promise<Extract<
       const current = kimiConfigOption(response, "thinking")?.currentValue;
       if (current === effortLevel) { return response; }
       if (thinkingOption(response) === null) { throw new Error(`Kimi ACP model has no thinking option, so effort ${effortLevel} cannot be applied`); }
-      return wait(AbortSignal.timeout(30_000));
+      return wait();
     });
     return result;
   };
@@ -115,6 +119,7 @@ async function configureKimi(context: AcpLiveConfigureContext): Promise<Extract<
     }
     return { kind: "accepted", native: { ...(modelResponse === undefined ? {} : { model: modelResponse }), ...(effortResponse === undefined ? {} : { effort: effortResponse }) } };
   } catch (error) {
+    if (error instanceof AcpError || (error instanceof Error && error.message === "ACP connection closed")) { throw error; }
     let rollbackError: unknown = undefined;
     if (modelChanged && previousModel !== null) {
       const restoredModelId = previousModel;
@@ -126,8 +131,7 @@ async function configureKimi(context: AcpLiveConfigureContext): Promise<Extract<
       }
     }
     if (rollbackError instanceof AcpError) { throw rollbackError; }
-    if (error instanceof AcpError) { throw error; }
-    if (error instanceof Error && error.message === "ACP connection closed") { throw error; }
+    if (rollbackError instanceof Error && rollbackError.message === "ACP connection closed") { throw rollbackError; }
     const reason = acpErrorReason(error);
     const rollback = rollbackError === undefined ? "" : `; rollback failed: ${acpErrorReason(rollbackError)}`;
     return { kind: "rejected", code: "runtime_refused", reason: `${reason}${rollback}` };
@@ -163,7 +167,17 @@ export const kimiAcpProfile: AcpSessionProfile = {
   // 2026-10-03), so a resume elsewhere is refused (profile.ts).
   resumeKeepsSessionCwd: true,
   // These runtimes lack a unique native missing-session code (#294).
-  configureSession: async ({ request, sessionId, response }) => {
+  configureSession: async ({ request, sessionId, response, options }) => {
+    if (options.approvals !== undefined) {
+      // ACP's `default` mode maps to Kimi's manual permission policy. Refuse
+      // explicitly requested OAR approval control when the handshake does not
+      // advertise that mode rather than silently falling back to yolo.
+      if (!supportsKimiMode(response, "default")) {
+        throw new UnsupportedOptionError("approvals", "Kimi ACP did not advertise the default permission mode");
+      }
+      await request("session/set_mode", { sessionId, modeId: "default" });
+      return;
+    }
     if (supportsKimiYolo(response)) {
       await request(
         "session/set_mode",

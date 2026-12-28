@@ -124,17 +124,22 @@ export type ArchiveFetchResult =
       readonly output: string;
     };
 
+function downloadSignal(timeoutMs: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(boundedAbortTimeoutMs(timeoutMs));
+  return signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
+}
+
 async function streamArchiveToFile(
   url: string,
   archiveName: string,
   destinationPath: string,
   budgetMs: number,
   reportProgress?: StageProgressReporter,
+  signal?: AbortSignal,
 ): Promise<{ readonly ok: true; readonly sha256: string } | { readonly ok: false; readonly timedOut: boolean; readonly detail: string }> {
   let fd: number | null = null;
   try {
-    const timeoutDelay = boundedAbortTimeoutMs(budgetMs);
-    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutDelay) });
+    const response = await fetch(url, { signal: downloadSignal(budgetMs, signal) });
     if (!response.ok) {
       return { ok: false, timedOut: false, detail: `HTTP ${String(response.status)}` };
     }
@@ -163,6 +168,7 @@ async function streamArchiveToFile(
     }
     return { ok: true, sha256: hash.digest("hex") };
   } catch (error) {
+    signal?.throwIfAborted();
     return {
       ok: false,
       timedOut: isTimeoutAbort(error),
@@ -184,6 +190,7 @@ export async function fetchAndVerifyNodeArchive(options: {
   readonly deadline: number;
   readonly totalTimeoutMs: number;
   readonly reportProgress?: StageProgressReporter;
+  readonly signal?: AbortSignal | undefined;
 }): Promise<ArchiveFetchResult & { readonly archivePath?: string }> {
   const shasumsRemaining = options.deadline - Date.now();
   if (shasumsRemaining <= 0) {
@@ -199,8 +206,7 @@ export async function fetchAndVerifyNodeArchive(options: {
 
   let shasumsText = "";
   try {
-    const shasumsDelay = boundedAbortTimeoutMs(shasumsRemaining);
-    const response = await fetch(shasumsUrl, { signal: AbortSignal.timeout(shasumsDelay) });
+    const response = await fetch(shasumsUrl, { signal: downloadSignal(shasumsRemaining, options.signal) });
     if (!response.ok) {
       return {
         ok: false,
@@ -210,6 +216,7 @@ export async function fetchAndVerifyNodeArchive(options: {
     }
     shasumsText = await response.text();
   } catch (error) {
+    options.signal?.throwIfAborted();
     if (isTimeoutAbort(error) || options.deadline - Date.now() <= 0) {
       return {
         ok: false,
@@ -250,7 +257,7 @@ export async function fetchAndVerifyNodeArchive(options: {
   }
   const archivePath = path.join(options.destinationDir, release.archiveName);
   const archiveUrl = `${baseUrl}/${release.archiveName}`;
-  const downloaded = await streamArchiveToFile(archiveUrl, release.archiveName, archivePath, downloadBudget, options.reportProgress);
+  const downloaded = await streamArchiveToFile(archiveUrl, release.archiveName, archivePath, downloadBudget, options.reportProgress, options.signal);
   if (!downloaded.ok) {
     if (downloaded.timedOut || options.deadline - Date.now() <= 0) {
       return {

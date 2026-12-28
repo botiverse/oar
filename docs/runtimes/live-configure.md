@@ -1,28 +1,50 @@
 # Live model and effort changes
 
 Local probes, 2026-09-29: claude 2.1.284, codex-cli 0.155.1, grok 1.0.41,
-kimi 2.0.0, pi SDK 0.84.2. Reproduction:
-[experiments/effort-channels.ts](../../experiments/effort-channels.ts). These
+kimi 2.0.0, pi SDK 0.84.2 ([experiments/effort-channels.ts](../../experiments/effort-channels.ts)),
+and Antigravity ACP 1.6.2 on 2026-12-22 ([sea-trial/vendor/antigravity-configure.vendor.test.ts](../../sea-trial/vendor/antigravity-configure.vendor.test.ts)). These
 are native facts for `Session.configure({ model?, effort? })`, which OAR ships
-for Codex (`>= 0.133.0`,
-[`packages/oar/src/runtimes/codex/configure.ts`](../../packages/oar/src/runtimes/codex/configure.ts))
-and Kimi's ACP fallback (when opening `configOptions` includes `model`,
-[`packages/oar/src/runtimes/kimi/session.ts`](../../packages/oar/src/runtimes/kimi/session.ts)
+for Claude (`>= 2.1.284`,
+[`packages/oar/src/runtimes/claude/live-configure.ts`](../../packages/oar/src/runtimes/claude/live-configure.ts)),
+Codex (`>= 0.133.0`,
+[`packages/oar/src/runtimes/codex/configure.ts`](../../packages/oar/src/runtimes/codex/configure.ts)),
+Kimi KAP (when its native KAP transport is selected), Kimi's ACP fallback
+(when opening `configOptions` includes `model`), Grok ACP, Antigravity ACP,
+and Pi SDK/RPC
+([`packages/oar/src/runtimes/kimi/session.ts`](../../packages/oar/src/runtimes/kimi/session.ts),
+[`packages/oar/src/runtimes/grok/live-configure.ts`](../../packages/oar/src/runtimes/grok/live-configure.ts),
+[`packages/oar/src/runtimes/antigravity/live-configure.ts`](../../packages/oar/src/runtimes/antigravity/live-configure.ts),
+[`packages/oar/src/runtimes/pi/live-configure.ts`](../../packages/oar/src/runtimes/pi/live-configure.ts),
 and [`packages/oar/src/shared/acp/session.ts`](../../packages/oar/src/shared/acp/session.ts);
 see [configure](../spec/configure.md),
-[codex](codex.md#live-configuration) and
-[kimi](kimi.md#models-instructions-and-context)).
+[claude](claude.md#models-instructions-and-context),
+[codex](codex.md#live-configuration),
+[grok](grok.md),
+[kimi](kimi.md#models-instructions-and-context), and
+[pi](pi.md)).
+
+The cross-runtime sea-trial case
+[`session.configure-contract`](../../sea-trial/cases/session-configure.ts)
+is capability-gated on `Session.configure` and checks shared validation
+(including whitespace, NUL and validation-before-busy), recorded
+request/response and snapshot boundaries, observer reservation against a
+prompt or overlapping configure, read-back, busy-boundary, queue-order,
+effort-clearing and post-dispose reachability behavior. Adapter tests remain
+responsible for each native protocol's wire shape.
 
 **The question.** Which native surface changes the model and/or reasoning
 effort of a *running* session between turns without restarting the runtime
 process, and how does that meet each adapter's queue? Where `Session.configure`
-is implemented (Codex `>= 0.133.0` and Kimi's ACP fallback), a host can change
-either setting between turns in place; on the other surveyed runtimes (and Kimi
-KAP), OAR still applies both at open only (`SessionOptions.model` / `effort`,
-read back against the runtime's own report), so a host switching
-mid-conversation disposes the Session at a turn boundary and resumes the native
-id with new options: a process restart and a new handshake, where claude also
-re-runs its SessionStart hooks and every runtime starts its MCP servers again.
+is implemented (Claude `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi's
+ACP fallback, Grok ACP, Antigravity ACP, and Pi SDK/RPC), a host can change either setting between turns in place. On the
+other surveyed runtimes, OAR applies both at open only
+(`SessionOptions.model` / `effort`, read back against the runtime's own report),
+so a host switching mid-conversation disposes the Session at a turn boundary
+and resumes the native id with new options. Claude stream-json, Kimi KAP and
+Kimi ACP, Grok ACP, Antigravity ACP, and Pi SDK/RPC keep the session alive and wait for the runtime's read-back before
+draining held input. Restarting remains the recovery path for unsupported transports,
+and it causes a new handshake where Claude re-runs its SessionStart hooks and
+every runtime starts its MCP servers again.
 
 ## What each runtime offers
 
@@ -32,8 +54,10 @@ re-runs its SessionStart hooks and every runtime starts its MCP servers again.
 | codex 0.155.1 | `thread/settings/update {threadId, model}` (experimental API, which OAR enables; OAR already uses it at open to set a resumed thread's effort) | `thread/settings/update {threadId, effort}` | reply `{}`, then `thread/settings/updated {threadSettings: {model, effort, ...}}` | native (`thread/queue/add`): a drained submission runs the thread's current settings |
 | grok 1.0.41 | `session/set_model` or `session/set_config_option {configId: "model"}` | `session/set_config_option {configId: "reasoning_effort"}` | the answer's `configOptions` (current values), a `config_option_update` push, and `_x.ai/session_notification model_changed {model_id, reasoning_effort}` | adapter-held (OAR drains one prompt per turn end) |
 | kimi 2.0.0 | `session/set_model` (also a `model` config option) | `session/set_config_option {configId: "thinking"}` | the answer's `configOptions` and a `config_option_update` push | adapter-held |
+| kimi KAP `>= 2.7.2-botiverse.1` | `POST /sessions/{id}/profile {agent_config: {model}}` | `POST /sessions/{id}/profile {agent_config: {thinking}}` | `data.agent` and `agent` WebSocket readback | adapter-held |
+| antigravity ACP `>= 1.5.0` | `session/set_config_option {configId: "model"}` | `session/set_config_option` with the native `thought_level` option id | response `configOptions` and a matching `config_option_update` | adapter-held |
 | pi SDK 1.9.0 / RPC | `AgentSession.setModel(model)` / RPC `set_model {provider, modelId}` | `AgentSession.setThinkingLevel(level)` / RPC `set_thinking_level {level}` | `thinking_level_changed {level}`; `AgentSession.model` / `thinkingLevel` getters (`get_state` over RPC) | adapter-held (OAR starts the next held input at `agent_settled`) |
-| cursor `@cursor/sdk` 1.0.35 (SDK types only, not probed) | `agent.send(message, { model })`, per run | the same selection's reasoning parameter (`effort`, `reasoning` or `reasoning_effort` by model family) | `agent.model`, updated after each successful `send({ model })`; each `run.wait()` answers with the run's `model` | adapter-held (OAR sends the next held input as a new run when the current one ends) |
+| cursor [`@cursor/sdk` 1.5.3](cursor.md#models-instructions-and-context) (SDK inspection) | `agent.send(message, { model })` starts a run, so OAR omits `Session.configure` | the same selection's reasoning parameter (`effort`, `reasoning` or `reasoning_effort` by model family) | `agent.model` updates after a successful send with a model. `run.wait()` reports the run's selection. | adapter-held (OAR sends the next held input as a new run when the current one ends) |
 
 Probed, token-free:
 
@@ -83,11 +107,14 @@ Probed, token-free:
   (live: `gpt-6-luna` came back as `gpt-6-astra`), and the rebuild stays with
   the thread even without a turn. `thread/settings/update` to the level a
   thread already runs pushes nothing.
-- **grok, kimi:** `session/set_config_option` works on an idle session, with
-  no prompt needed. A model switch re-derives the effort option's menu for
-  the new model (grok-4.5 offers high/medium/low where grok-4.7 adds xhigh;
-  kimi-k2.5 offers off/on/low where k3 offers low/high/max), keeping a level
-  the new menu still has. An unknown value is refused `-32602 Invalid params`.
+- **grok, kimi, Antigravity:** `session/set_config_option` works on an idle
+  session, with no prompt needed. A model switch re-derives the effort option's
+  menu for the new model (grok-4.5 offers high/medium/low where grok-4.7 adds
+  xhigh; kimi-k2.5 offers off/on/low where k3 offers low/high/max), keeping a
+  level the new menu still has. Antigravity 1.6.2 returns the complete
+  `configOptions` snapshot in the setter response and follows each setter
+  (including a same-value call) with an asynchronous `config_option_update`. An unknown value is refused
+  `-32602 Invalid params`.
 - **pi:** on 0.84.2 both setters rewrote pi's *global* settings as the user's
   new default (`settingsManager.setDefaultModelAndProvider`,
   `setDefaultThinkingLevel` when the level changed). From 0.84.3 onward
@@ -124,31 +151,30 @@ carried `reasoning.effort: "high"` and completed normally.
 This is native protocol evidence of a causal-ordering hazard for
 `Session.configure`: `thread/queue/add` does not snapshot settings for the
 submission, so a later update can retroactively mutate an input admitted
-earlier. A portable control must refuse configuration while a turn or queued
-input is pending, or define an explicit idle / between-turn boundary that
-prevents this mutation ([configure](../spec/configure.md)).
+earlier. OAR's Codex adapter refuses configuration while a turn or queued input
+is pending. Claude's adapter uses the same idle boundary and holds adapter
+queue input until the configure read-back settles
+([configure](../spec/configure.md)).
 
-## What a `Session.configure` would have to settle
+## What `Session.configure` settles
 
-- **A control like the others.** A `configure` request record answered by
-  the runtime's own acknowledgement. The effect is the `model` / `effort`
+- **A control like the others.** A `configure` request record is answered by
+  the runtime's own acknowledgement ([contract](../spec/configure.md)). The effect is the `model` / `effort`
   events the runtime then says, never the request echoed (the rule the
   open-time read-back follows). claude's `set_model` reports only `{model}`
   and `apply_flag_settings` reports a bare `success`; only `get_settings`
   reports `applied.{model, effort}`, alongside the merged user settings. As at
   open ([decision](../design/decisions.md#recording-claudes-effort-read-back-2026-09-29)),
-  the raw `get_settings` answer would be redacted to `applied` before entering
-  the stream, and switching to a model whose `applied.effort` is `null` would
-  also need an explicit cleared-effort representation so `Session.effort()`
-  does not retain a stale level.
+  OAR redacts the raw `get_settings` answer to `applied` before recording it,
+  and switching to a model whose `applied.effort` is `null` emits
+  `effort: null` so `Session.effort()` does not retain a stale level.
 - **Turn boundaries and queues.** Every accepted input must keep the settings
   in force when it was admitted. On the adapter-held queues (claude, grok,
-  kimi, pi, cursor) the adapter drains one held input at each turn end, while
+  kimi, antigravity, pi, cursor) the adapter drains one held input at each turn end, while
   codex's native `thread/queue/add` drains without snapshotting thread settings
   and would be retroactively mutated by an earlier `thread/settings/update`
   (see `experiments/codex-configure-queue-order.ts` above). Refusing
-  `configure` with `busy` while a turn is active or queued input is pending (or
-  deferring it behind all already queued inputs at an explicit idle boundary)
+  `configure` with `busy` while a turn is active or queued input is pending
   preserves causal ordering across both queue models.
 - **Where the setter has side effects.** pi 0.84.2 rewrote the user's global
   defaults on every setter call, which blocked an early design; from 0.84.3

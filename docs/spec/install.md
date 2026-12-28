@@ -95,7 +95,9 @@ the memory too. Not remembered: version-manager shims (a `shims` directory,
 Volta's `bin` directory, or a resolved `volta-shim`, `mise`, `rtx` or `asdf`
 binary), whose file stays the same while the tool behind it changes; a
 `not_found` result; a failed readiness check or a missing version; and probes
-with a custom version reader (devin, antigravity, muse's `readMuseVersion`). Two cases can report a
+with an unkeyed custom version reader whose launcher file can stay unchanged
+across upgrades (muse's `readMuseVersion`, and community `minimax-code`, `dim`,
+`vibe` and `bub`). Two cases can report a
 stale version: a launcher that is neither recognized nor rewritten on upgrade
 (an `OAR_*_BIN` pointing at a wrapper script, an editable `pip install -e`)
 until the host restarts or calls `install()`/`upgrade()`; and kimi's staged
@@ -157,6 +159,13 @@ installer stream; stages without a countable metric omit them. Synchronous
 throws and rejected promises from `onProgress` are isolated. `oar install`
 renders an in-place determinate or indeterminate progress bar on TTY `stderr`
 (and milestone lines on non-TTY `stderr`), suppressed with `--json` or `--plan`.
+
+Pass an `AbortSignal` to `runtime.install({ signal })` to cancel. An already
+aborted signal skips the initial probe. Aborting during a download or install
+stops the active transfer or installer process tree and prevents later stages
+from starting. An in-flight probe or planning query may finish first. The
+promise rejects with `signal.reason`. Cancellation leaves any files already
+installed in place. Probe again before deciding whether to retry.
 
 When oar knows the vendor's step but will not run it here
 (`requires_privileges`, `missing_tool`, `location_unknown`), the

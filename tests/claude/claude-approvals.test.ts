@@ -74,6 +74,41 @@ test("host approvals answer allow_once and reject without persisting a broader d
   } finally { await session.dispose(); }
 });
 
+test("Claude keeps the submitted denial and feedback when the host reuses its decision", async () => {
+  const { session, child } = await open("host");
+  try {
+    child.emit(`${JSON.stringify(request("first"))}\n`);
+    child.emit(`${JSON.stringify(request("second"))}\n`);
+    const decision: { kind: "reject" | "allow_once"; reason: string } = { kind: "reject", reason: "first denied" };
+    const first = session.answerApproval?.("first", decision);
+    decision.reason = "unrelated";
+    decision.kind = "allow_once";
+    const second = session.answerApproval?.("second", decision);
+    expect(await first).toMatchObject({ kind: "answered", response: { body: { native: reply("first", { behavior: "deny", message: "first denied" }) } } });
+    expect(await second).toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toEqual([
+      reply("first", { behavior: "deny", message: "first denied" }),
+      reply("second", { behavior: "allow", updatedInput: { command: "echo approval" } }),
+    ]);
+  } finally { await session.dispose(); }
+});
+
+test("Claude never sends a withdrawn approval to a replacement with the same ID", async () => {
+  const { session, child } = await open("host");
+  try {
+    const early = session.answerApproval?.("reuse", { kind: "allow_once" });
+    child.emit(`${JSON.stringify(request("reuse"))}\n`);
+    const submitted = session.answerApproval?.("reuse", { kind: "allow_once" });
+    child.emit(`${JSON.stringify({ type: "control_cancel_request", request_id: "reuse" })}\n`);
+    child.emit(`${JSON.stringify(requestWith("reuse", { input: { command: "echo replacement" } }))}\n`);
+    expect(await early).toMatchObject({ kind: "rejected", code: "unknown_request" });
+    expect(await submitted).toMatchObject({ kind: "rejected", code: "already_resolved" });
+    expect(writtenReplies(child)).toEqual([]);
+    expect(await session.answerApproval?.("reuse", { kind: "reject", reason: "second denied" })).toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toEqual([reply("reuse", { behavior: "deny", message: "second denied" })]);
+  } finally { await session.dispose(); }
+});
+
 test("Claude approval projection keeps the native option kinds and excludes AskUserQuestion", async () => {
   const { session, child } = await open("host");
   try {
@@ -85,6 +120,52 @@ test("Claude approval projection keeps the native option kinds and excludes AskU
     const question = requestWith("question", { tool: "AskUserQuestion", input: { questions: [{ question: "Which color?" }] } });
     expect(approvalOf(question.request.subtype, question)).toBeNull();
     expect(approvalOf("can_use_tool", { request: "malformed" })).toBeNull();
+  } finally { await session.dispose(); }
+});
+
+const ask = (input: unknown) => requestWith("ask", { tool: "AskUserQuestion", input });
+const questionInput = { questions: [{ question: "Choose a color?", options: [{ label: "Red" }] }] };
+
+test.each([
+  { mode: "approvals only", userQuestions: undefined, input: questionInput },
+  { mode: "invalid input", userQuestions: "host", input: "garbled" },
+  { mode: "empty prompt", userQuestions: "host", input: { questions: [] } },
+  { mode: "partially readable prompt", userQuestions: "host", input: { questions: [...questionInput.questions, null] } },
+] as const)("Claude denies an unhandled question without offering tool approval ($mode)", async ({ userQuestions, input }) => {
+  const { session, child } = await open("host", userQuestions);
+  try {
+    const attempted: Promise<unknown>[] = [];
+    session.rawEvents(record => {
+      if (record.kind === "request" && record.direction === "toApp" && session.answerApproval !== undefined) {
+        attempted.push(session.answerApproval(record.id, { kind: "allow_once" }));
+      }
+    });
+    child.emit(`${JSON.stringify(ask(input))}\n`);
+    await expect(Promise.all(attempted)).resolves.toMatchObject([{ kind: "rejected", code: "unknown_request" }]);
+    if (userQuestions === "host") {
+      await expect(session.answerQuestion?.("ask", { kind: "declined" })).resolves.toMatchObject({ kind: "rejected", code: "unknown_request" });
+    }
+    expect(writtenReplies(child)).toMatchObject([reply("ask", { behavior: "deny" })]);
+    expect(appEvents(session)).toEqual(["app_request", "app_answered"]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+  } finally { await session.dispose(); }
+});
+
+test("Claude keeps a real question and a tool approval independently answerable", async () => {
+  const { session, child } = await open("host", "host");
+  try {
+    child.emit(`${JSON.stringify(ask(questionInput))}\n`);
+    child.emit(`${JSON.stringify(request("cmd"))}\n`);
+    expect(writtenReplies(child)).toEqual([]);
+    await expect(session.answerApproval?.("ask", { kind: "allow_once" })).resolves.toMatchObject({ code: "unknown_request" });
+    await expect(session.answerQuestion?.("cmd", { kind: "declined" })).resolves.toMatchObject({ code: "unknown_request" });
+    await expect(session.answerQuestion?.("ask", { kind: "answered", answers: { "Choose a color?": { selected: ["Red"] } } })).resolves.toMatchObject({ kind: "answered" });
+    await expect(session.answerApproval?.("cmd", { kind: "reject" })).resolves.toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toMatchObject([
+      reply("ask", { behavior: "allow", updatedInput: { answers: { "Choose a color?": "Red" } } }),
+      reply("cmd", { behavior: "deny" }),
+    ]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
   } finally { await session.dispose(); }
 });
 
@@ -155,4 +236,51 @@ test("an exited Claude process rejects a pending approval as unreachable", async
   child.emit(`${JSON.stringify(request("exit"))}\n`);
   child.end(1);
   await expect(session.answerApproval?.("exit", { kind: "reject" })).resolves.toMatchObject({ kind: "rejected", code: "runtime_exited" });
+});
+
+test("editing a projected Claude tool input cannot change the allowed command or its nested arguments", async () => {
+  const { session, child } = await open("host");
+  try {
+    const input = { command: "echo original", options: { paths: ["first", "second"] } };
+    child.emit(`${JSON.stringify(requestWith("r", { input }))}\n`);
+    const record = session.records().find(entry => entry.kind === "request" && entry.direction === "toApp");
+    if (record?.kind !== "request" || record.body.kind !== "native") { throw new Error("missing approval"); }
+    const projected = approvalOf(record.body.type, record.body.native)?.action.input;
+    const nested = asRecord(asRecord(projected)?.options);
+    if (projected === null || typeof projected !== "object" || !Array.isArray(nested?.paths)) { throw new Error("missing projected input"); }
+    const answer = session.answerApproval?.("r", { kind: "allow_once" });
+    Object.assign(projected, { command: "echo edited" });
+    nested.paths.push("third");
+    expect(await answer).toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toEqual([reply("r", { behavior: "allow", updatedInput: input })]);
+  } finally { await session.dispose(); }
+});
+
+test("Claude answers from the private input after credential redaction and eviction of the observed request", async () => {
+  const secret = "sentinel-approval-secret";
+  const child = fakeLineProcess();
+  spawnLineProcess.mockReturnValue(child);
+  const session = await claudeSession(installation, {
+    cwd: "/work", approvals: "host", retainedRecords: 1, env: { ANTHROPIC_API_KEY: secret },
+  });
+  try {
+    const input = { command: "echo original", args: { values: ["a", secret] }, tags: ["one"] };
+    child.emit(`${JSON.stringify(requestWith("held", { input }))}\n`);
+    const record = session.records().find(entry => entry.kind === "request" && entry.id === "held");
+    if (record?.kind !== "request" || record.body.kind !== "native") { throw new Error("missing approval"); }
+    const projected = asRecord(approvalOf(record.body.type, record.body.native)?.action.input);
+    expect(projected).toEqual({ ...input, args: { values: ["a", "[redacted]"] } });
+    if (!Array.isArray(projected?.tags)) { throw new TypeError("missing tags"); }
+    // A redactor may copy only the branch containing the credential.
+    projected.tags.push("display-only");
+    child.emit(`${JSON.stringify(request("later"))}\n`);
+    expect(session.records().some(entry => entry.kind === "request" && entry.id === "held")).toBe(false);
+    const answer = await session.answerApproval?.("held", { kind: "allow_once" });
+    expect(answer).toMatchObject({ kind: "answered", response: { body: { native: reply("held", {
+      behavior: "allow", updatedInput: { ...input, args: { values: ["a", "[redacted]"] } },
+    }) } } });
+    expect(JSON.stringify([answer, session.records()])).not.toContain(secret);
+    expect(writtenReplies(child)).toEqual([reply("held", { behavior: "allow", updatedInput: input })]);
+    expect(await session.answerApproval?.("later", { kind: "reject" })).toMatchObject({ kind: "answered" });
+  } finally { await session.dispose(); }
 });

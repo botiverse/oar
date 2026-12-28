@@ -57,16 +57,16 @@ provider's echoed authentication header across live delivery and replay.
 |---|---|
 | CLI process | One owned subprocess per OAR Session; stdio carries inputs, controls, and frames. Its exit is an `exited` response record (answering `dispose` when OAR caused it). |
 | Persistent session ID | `Session.id`, passed as `--session-id` or `--resume`. Every record carries it as `sessionId`. |
-| stream-json frame | One `Frame` record per stdout line (control traffic below is the exception; the `get_settings` effort read-back at open is emitted as a redacted `control_response` frame): `type` = `type[/subtype]`, `native` = the frame verbatim, `events` = OAR's readings (text_delta, reasoning, tool_call_started/ended, user_message, turn_ended, usage, model, effort, task_*, compaction_started, compaction_ended). Frames OAR does not interpret (`system/thinking_tokens`, …) carry no events; nor does `rate_limit_event`, read only for a failed turn's `resetsAt` ([below](#usage-limits)). No `spanId`: claude frames carry no turn id. |
+| stream-json frame | One `Frame` record per stdout line (control traffic below is the exception; the `get_settings` effort read-back at open is emitted as a redacted `control_response` frame): `type` = `type[/subtype]`, `native` = the frame verbatim, `events` = OAR's readings (text_delta, reasoning, tool_call_started/ended, user_message, turn_ended, usage, model, tools, effort, task_*, compaction_started, compaction_ended). Frames OAR does not interpret (`system/thinking_tokens`, …) carry no events; nor does `rate_limit_event`, read only for a failed turn's `resetsAt` ([below](#usage-limits)). No `spanId`: claude frames carry no turn id. |
 | User turn and `result` | The `prompt` request records intent. After native `command_lifecycle queued`, its turn starts at the matching `started`; otherwise the request remains the fallback start. The root `result` frame emits any `service_tier` and `usage` event (the root's tokens from the main loop's `usage`, the session total from `modelUsage` ([tokens](#token-totals)), and the context the root's latest model call sent ([context](#models-instructions-and-context))) before ending the turn with `turn_ended` (`aborted` while OAR's own interrupt is outstanding, `failed` on `is_error`, else `completed`; a model refusal is `model_refused`; a subscription limit is `quota` with any reported reset, [below](#usage-limits)). |
 | Subagent messages (`parent_tool_use_id`) | `agentPath = [...parentPath, taskCallId]` ([details](#observation-children-and-history)); `capabilities.attribution` is `attributed`. |
 | `tool_use` / `tool_result` blocks | A streamed `content_block_start` gives `tool_call_started` (`callId`, `tool`, no input); `input_json_delta.partial_json` gives append-only `tool_call_input_delta`; the completed `tool_use` gives `tool_call_input` with the whole input. Without a partial opening, the completed block gives one `tool_call_started` carrying its input. `tool_call_ended` (`callId`, `content`, `result`): `is_error: true` is `failed`; `false` or an absent field is `ok` ([evidence](#tool-call-outcome-reporting)). |
-| `control_request` / `control_response` | OAR's interrupt is an `abort` request record whose id is the `control_request` id; claude's `control_response` becomes its `accepted`/`rejected` response. A `control_request` from claude is recorded as a Frame plus a `toApp` request (`app_request` with the request subtype as `type`). For unattended MCP `elicitation` requests, OAR automatically sends `{ action: "decline" }` (matching Claude's Agent SDK default when no handler is configured) and records the `answered` response (`app_answered`), preventing hangs. With `approvals: "host"`, `can_use_tool` remains pending until `Session.answerApproval`; with `approvals: "decline"`, it is denied. Other unexpected subtypes remain recorded and unanswered. A `control_cancel_request` (claude withdrawing an unanswered request it sent) reads as `app_request_cancelled`. |
+| `control_request` / `control_response` | OAR's interrupt is an `abort` request record whose id is the `control_request` id; claude's `control_response` becomes its `accepted`/`rejected` response. Native calls through `experimentalClaudeNative` are `native` request records whose id is the `control_request` id; their matching `control_response` is the response record (never a frame), while a timed-out or duplicate reply may remain a frame. A `control_request` from claude is recorded as a Frame plus a `toApp` request (`app_request` with the request subtype as `type`). For unattended MCP `elicitation` requests, OAR automatically sends `{ action: "decline" }` (matching Claude's Agent SDK default when no handler is configured) and records the `answered` response (`app_answered`), preventing hangs. With `approvals: "host"`, `can_use_tool` remains pending until `Session.answerApproval`; with `approvals: "decline"`, it is denied. Other unexpected subtypes remain recorded and unanswered. A `control_cancel_request` (claude withdrawing an unanswered request it sent) reads as `app_request_cancelled`. |
 | `system/task_*` | `task_started`, `task_updated`, `task_ended` events for commands, subagents, workflow runs and backgrounded MCP calls (claude moves a main-conversation MCP call past two minutes to the background). A changed `task_progress.description` emits `task_updated`; repeated descriptions do not. `background_tasks_changed` and nested `workflow_progress` stay native. |
 | `command_lifecycle` | Read by `command_uuid` only for inputs OAR wrote as prompts (a `prompt`, a `queue()` written while idle, a held queue message a turn end drains), never for a steer. `queued` gives `input_queued { inputId }`, which only arms the pending input and changes no status; `started` gives `turn_active { inputId }`. `cancelled` before that input has `started` gives `input_dropped { inputId, reason: "turn_interrupted" }`. A replayed user message or `completed` before this write has received either `queued` or `started` proves an ignored duplicate input id and gives `input_dropped` with `reason: "runtime_refused"`, `failure: "invalid_request"` and a diagnostic `message`. Other `completed` frames, steer lifecycle frames, and `cancelled` after `started` remain native-only ([attribution](#prompt-steering-queueing-and-abort)). |
-| `system/init` | The reported model and service tier; additionally `turn_active` without input identity when a root turn starts on its own, including while a host prompt is still natively queued. A repeated init in an active turn gives no second start. |
+| `system/init` | The reported model, effective tool names (`tools`) and service tier; additionally `turn_active` without input identity when a root turn starts on its own, including while a host prompt is still natively queued. A repeated init in an active turn gives no second start. |
 | `system/status` with `status: "compacting"` | `compaction_started` on manual compaction and automatic recovery from an oversized prompt in [2.1.326](../../experiments/claude-compaction-start/README.md). The start has no trigger or compaction id. Repeated statuses during the same summary stay in the native stream and produce only one start per agent. |
-| `system/compact_boundary` | The after-the-fact compaction report: a `compaction_ended` event, outcome `completed`, `trigger` from `compact_metadata.trigger` (`manual` \| `auto`). The frame carries `compact_metadata { trigger, pre_tokens, post_tokens?, cumulative_dropped_tokens? }` [sym 2.1.272]. |
+| `system/compact_boundary` | The after-the-fact compaction report: a `compaction_ended` event, outcome `completed`, `trigger` from `compact_metadata.trigger` (`manual` \| `auto`), `tokensBefore` from `pre_tokens`. The frame carries `compact_metadata { trigger, pre_tokens, post_tokens?, cumulative_dropped_tokens? }` [sym 2.1.272]. |
 | SDK configuration and interaction APIs | `--model`, `--effort` (confirmed by `get_settings` at open), service tier ([below](#service-tiers)), the system prompt flags and `--mcp-config` ([session MCP servers](#session-mcp-servers)). |
 
 A status clear with `compact_result: "failed"` reports `compaction_ended` with
@@ -128,13 +128,13 @@ Resume restores context for new requests, not a prior process.
 
 **Mapped:** `await claudeRuntime.session(installation, { cwd, resume: sessionId })`
 sends the native `initialize` control request and waits for success within
-a 30-second active readback budget, with the bounded
+`SessionOptions.openReadbackTimeoutMs` (default 30 seconds of active readback time), with the bounded
 [SessionStart hook pause](#opening-with-sessionstart-hooks) described below.
 A requested `serviceTier` uses that
 same answer, and requested `effort` is read back afterward. Next, `get_status`
 confirms that Claude's `Session ID` row matches `sessionId` (rejecting a
 saved `--name` title match that opened another UUID), and `get_usage` reads
-its [token baseline](#token-totals), each within a 30-second wall-clock bound;
+its [token baseline](#token-totals), each under the same active readback budget and shared `SessionStart` hook pause;
 the usage answer never fails the open. Fresh opens without those readbacks,
 `modelRequests`, or a non-FIFO `mcpServers` handoff keep the immediate
 post-spawn path; no fresh open sends `get_usage`.
@@ -185,8 +185,8 @@ message ([env] 2.1.323: the source transcript is unchanged, the copy resumes
 later under its id). Before the open returns, the private `get_status`
 readback must report that id in its `Session ID` row (claude names its
 session in no other answer at open; the same answer carries the account
-email, so it is not recorded); another id, none, or no answer within 30
-seconds fails the open and stops the process, as does a failed write of
+email, so it is not recorded); another id, none, or no answer within `SessionOptions.openReadbackTimeoutMs`
+(default 30 seconds of active readback time) fails the open and stops the process, as does a failed write of
 the request. A claude without `get_status` fails the fork open too (2.1.323
 answers an unknown control request with `Unsupported control request
 subtype`, which the open reports; no release without `get_status` was
@@ -202,9 +202,10 @@ abort that interrupts a tool call (the saved interruption is lost). An
 aborted turn gets none in any case. An API-error failure's anchor is the
 synthetic `API Error` message claude saves (observed with a 400), and a
 fork through it carries what the source's next prompt carried. A manual
-compaction has no anchor, and after one a fork through an earlier turn
-fails the open with `No message found` (below), while a later turn forks
-normally (2.1.323). The copy keeps
+compaction has no anchor, and a turn after one forks normally (2.1.323).
+From 2.1.341 a turn before one forks too, with the history as it was then:
+neither later turns nor the summary. Earlier builds fail that open with
+`No message found` (below). The copy keeps
 the source's message uuids, so source anchors also fork the fork. Other
 options follow `resumedSessionOptions`, as on a resume. `--resume-session-at`
 is hidden and verified on 2.1.323 only. An unknown uuid ends
@@ -221,14 +222,70 @@ untested)
 [vendor](../../sea-trial/vendor/session-fork.vendor.test.ts),
 [vendor cases](../../sea-trial/vendor/session-fork-cases.vendor.test.ts)).
 
-Session listing, history retrieval, rewind, and reset identity management
-are **not exposed**. Duplicate transcripts and concurrent controllers resuming
-one ID are **unverified**.
+Session listing and stored-message reading are exposed as the experimental
+read-only `experimentalClaudeListSessions` and `experimentalClaudeReadSession`
+on `@botiverse/oar/runtimes/claude`. They read Claude's local transcript store
+under the effective environment's config home without launching Claude or
+mutating the store. Listing returns Claude's session metadata (`summary`,
+`customTitle`, `firstPrompt`, `gitBranch`, `cwd`, `tag`, timestamps,
+`fileSize`, `archived`) with project and worktree filtering,
+programmatic-session filtering, deduplication, sorting, pagination, a
+deadline and credential redaction. Reading follows Claude's `parentUuid` chain
+and returns SDK-shaped stored messages (`type`, `uuid`, `session_id`,
+`message`, `parent_tool_use_id`, `parent_agent_id`, and observed `timestamp`)
+in chronological order, with system-message filtering and pagination; a
+missing, empty or malformed transcript yields an empty message list. Neither
+reader becomes a live `Session` event stream. Rewind, reset identity
+management, subagent readers and store mutations are **not exposed**. Their
+design and evidence are recorded in
+[decisions.md](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)
+and the [local-store probe](../../experiments/claude-session-store-2026-12-26.md).
+[Unit regressions](../../tests/claude/claude-session-list.test.ts),
+[read regressions](../../tests/claude/claude-session-read.test.ts), and the
+real-CLI [listing](../../sea-trial/vendor/claude-session-list.vendor.test.ts)
+and [reading](../../sea-trial/vendor/claude-session-read.vendor.test.ts)
+regressions pin these slices. Superseded `continued-in` transcripts are a
+deferred, unverified edge: the readers do not follow their continuation link
+yet, so both the predecessor and its continuation can appear as separate
+sessions. Duplicate transcripts and concurrent controllers resuming one ID
+are **unverified**.
+
+The live stream-json control channel is exposed as
+`experimentalClaudeNative(session)` on `@botiverse/oar/runtimes/claude`; it
+returns a `ClaudeNativeSession` for an open Claude session (or `null` for
+another runtime). `request(subtype, request?, options?)` validates a
+JSON-serializable plain object, snapshots separate copies for the retained
+record and wire payload, sends one native `control_request` over the existing
+child, and records the request and matching `control_response` in wire order,
+as `accepted` or `rejected` `runtime_refused` carrying the native reply. Known
+`SessionOptions.env` credentials are redacted, and a `get_settings` reply has
+its sensitive settings keys (`env`, `envHelper`, `headers`, `httpHeaders`,
+`headersHelper`, `customHeadersHelper`, `otelHeadersHelper`, `apiKeyHelper`,
+`awsAuthRefresh`, `awsCredentialExport`, `gcpAuthRefresh`, `proxyAuthHelper`,
+`proxyAuthHelperConfig`, `clientSecret`, and `clientSecretHelper`) across
+`effective`, `sources[].settings`, and nested maps replaced with `"[redacted]"`
+in both records and the returned `ControlResult`.
+`options.timeoutMs` defaults to 30 seconds; a timeout rejects with `error`
+without killing the child, and a late or duplicate reply remains a raw frame.
+A timed-out call keeps `Session.configure` busy until its reply arrives, the
+session exits or it is disposed.
+Opening readbacks and `Session.configure` reserve the child, so native calls
+are rejected `busy` while one is in flight; likewise, a reserved or pending
+native call rejects `Session.configure` as `busy` until it settles. OAR
+refuses its private `initialize`, `get_status` and `get_usage` subtypes without
+sending them,
+answers pending calls when the session exits or is disposed, and leaves native
+mutations host-owned: it interprets no turn outcome. Higher-level native
+mutation wrappers are **not exposed**.
+[Unit regressions](../../tests/claude/claude-native-session.test.ts) and the
+real-CLI [native regression](../../sea-trial/vendor/claude-native-session.vendor.test.ts)
+pin this slice.
 
 ### Opening with SessionStart hooks
 
-Claude runs SessionStart hooks before answering opening `initialize` and
-`get_settings` requests. OAR pauses each request's 30-second clock only
+Claude runs SessionStart hooks before answering opening `initialize`,
+`get_settings`, `get_status` and `get_usage` requests. OAR pauses each
+request's `SessionOptions.openReadbackTimeoutMs` active clock (default 30 seconds) only
 between native root `system/hook_started` and `system/hook_response` frames
 whose `hook_event` is `SessionStart`, paired by `hook_id`. After the last
 running hook responds, the request has only its unused active time left.
@@ -242,7 +299,6 @@ still running, and OAR kills the process tree. The error does not copy hook
 stdout, stderr or output. Hook frames remain in the record stream; private
 readback answers remain excluded. Fresh opens without resume, effort or
 serviceTier still return after spawn, with no extra handshake or hook wait.
-The later `get_usage` baseline query keeps its ordinary 30-second bound.
 
 Observed with real CLI hooks and aimock on 2.1.292 and 2.1.304 (2026-10-20): effort,
 serviceTier and a cold resume waited past a shortened active deadline;
@@ -652,7 +708,7 @@ a successful `initialize` reporting `fast_mode_state` `off` or `cooldown` when
 tier names, `initialize` errors, and timeouts still fail the open. Private
 `initialize` remains unrecorded, so `Session.serviceTier()` stays `null` until
 turn 1's `system/init` or `result` reports `default` or `fast`. The wait has
-the same 30-second active budget and bounded
+the same `SessionOptions.openReadbackTimeoutMs` active budget (default 30 seconds) and bounded
 [SessionStart hook pause](#opening-with-sessionstart-hooks); failure stops the child.
 Native error answers to this `initialize` or the effort `get_settings`
 call are retained as `{ method, native }` in the thrown error's `cause`,
@@ -664,6 +720,9 @@ or its arguments.
 `get_settings.effective.fastMode` is **not** sufficient: it is configuration
 intent, and `applied` currently carries no fast-mode status. Sonnet with
 fastMode true still reports off and is correctly refused before a model call.
+From 2.1.354 so does the `opus` alias: it resolves to `claude-opus-5-6`, for
+which claude reports `off`. Name a model whose entry lists the tier, such as
+`claude-opus-5-5`, or set `serviceTierFallback`.
 
 On Claude 2.1.329, `get_settings` reported only the last `--settings`
 value when given an inline object and a settings file in either order.
@@ -760,7 +819,8 @@ Four cases change the level without a word on stdout:
 
 So the adapter asks claude before the session opens with the token-free
 `get_settings` control request, answered once the SessionStart hooks ran
-(30 seconds outside the bounded hook pause). Its `applied.effort` is "what will actually be sent to
+(30 seconds outside the bounded hook pause, or
+`SessionOptions.openReadbackTimeoutMs`). Its `applied.effort` is "what will actually be sent to
 the API", `null` when the model takes none; the first three cases read so
 in its answer on 2.1.292 ([env] 2026-10-14; the 4.6 and Haiku 4.5 refusals
 are pinned by the [vendor test](../../sea-trial/vendor/effort.vendor.test.ts),
@@ -790,8 +850,15 @@ only `applied: { effort }` (replacing all other `response.response` keys with
 ([decision](../design/decisions.md#recording-claudes-effort-read-back-2026-09-29)).
 `Session.effort()` therefore reports the confirmed applied effort immediately
 at open whenever `get_settings` ran (and stays null when neither `effort` nor
-`modelRequests` was given). Live model/effort changes on a running process are
-**not exposed** ([native surfaces](live-configure.md)).
+`modelRequests` was given). On Claude Code `>= 2.1.284`, a running process
+exposes `Session.configure`, which sends Claude's `set_model` and
+`apply_flag_settings` controls, then waits for a
+redacted `get_settings.applied` read-back before admitting held input. The
+native success acknowledgement alone is not trusted because Claude can ignore
+or clamp an effort level. A model-only change reports an explicit null effort
+when the selected model takes none. Older or unreported versions omit
+`configure`
+([live configuration](live-configure.md)).
 [Adapter](../../packages/oar/src/runtimes/claude/session.ts),
 [read-back](../../packages/oar/src/runtimes/claude/effort.ts),
 [open read-backs](../../packages/oar/src/runtimes/claude/open-settings.ts),
@@ -995,6 +1062,22 @@ configuration or `launchArgs`. Native configuration still applies by default.
 `userConfiguration: "exclude"` sets the controls described
 in [user configuration](#user-configuration).
 
+**Effective tool readback ([#253](https://github.com/botiverse/oar/issues/253)).**
+Claude's root `system/init` carries its own `tools` list for the turn: the
+built-in tool names and any MCP names as `mcp__<server>__<tool>`
+([recorded init with a host MCP tool](../../tests/replay/fixtures/claude-tool-input-stream.raw.jsonl)).
+OAR's shared stream-json init fold emits a `tools` event for each init whose
+`tools` is an array of non-empty strings, and `Session.tools()` folds the
+latest root report (also exposed through `toolsOf` and `SessionView.tools`).
+It is `null` before the first turn's init (the init arrives when a turn
+starts, not at open) and never derived from `SessionOptions.disallowedTools`
+or other requested options; an empty array means Claude reported no tools, so
+null is unknown, not an empty set. A child init does not change the root's
+list. A later root init replaces the list; an init without a well-formed
+`tools` array emits no event and leaves the previous report.
+`get_context_usage` lists only MCP tools and counts their tokens, so it is not
+a substitute for the complete effective-tool list.
+
 Without an explicit mode, OAR passes `--dangerously-skip-permissions`.
 To tighten native policy without interactive approval, prefer
 `launchArgs: ["--permission-mode", "dontAsk"]`. OAR also accepts `default`,
@@ -1040,6 +1123,10 @@ against Claude 2.1.346 and the [unit coverage](../../tests/claude/claude-approva
 ### User questions
 
 `SessionOptions.userQuestions: "host"` adds `--permission-prompt-tool stdio`.
+The same channel carries tool approvals. With `approvals: "host"` alone,
+OAR denies an `AskUserQuestion` callback immediately. With both controls
+enabled, only `answerQuestion` can answer a readable question. A malformed
+question receives a native denial and cannot be approved as a tool.
 Without an explicit permission mode it keeps the bypass flag; with
 `--permission-mode` set to `default`, `acceptEdits` or `plan`, OAR omits both
 the bypass flag and `--permission-prompts none` so `AskUserQuestion` reaches
@@ -1638,11 +1725,23 @@ machine is logged out until someone signs in again
 2.1.328, `claude -p` waits up to `2000 ms` on a normal exit for an in-flight
 OAuth refresh and then exits without waiting further, leaving the retired
 refresh token on disk if the exchange takes longer; only subcommands such as
-`auth status` enable the longer 8.5 s startup deadline. OAR closes its
-short-lived `claude -p` queries (`listModels`, `accountUsage`, and inventory
-reads) and idle Claude sessions on `dispose()` through `stdin` EOF, escalating
-to process-tree kill only after `KILL_GRACE_MS` (default 10 s); disposing a
-session with an active turn still kills immediately so dispose stays prompt.
+`auth status` enable the longer 8.5 s startup deadline (2.1.354 gave about
+four seconds on the same fixture). While it refreshes, claude holds
+`<config>/.oauth_refresh.lock` until the new pair is saved. Before stopping a
+short-lived query (`listModels`, `accountUsage`, and inventory reads), OAR
+waits for that lock to be released, bounded by `KILL_GRACE_MS` (default
+10 s); a due file-store login (under five minutes left) first gets one second
+for the refresh to take the lock unless `CLAUDE_CODE_OAUTH_TOKEN` is set (which
+bypasses the file store; 2.1.357 still refreshes a due file store in the
+background under `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`). Only that
+file's expiry is read; the macOS
+Keychain is not, so there only a refresh already holding the lock is awaited.
+A caller's deadline still answers on time and the wait continues behind it.
+OAR closes those queries and idle Claude sessions on `dispose()` through
+`stdin` EOF, escalating to process-tree kill only after the grace period;
+disposing a session with an active turn still kills immediately so dispose
+stays prompt. Side questions and one-shot `authStatus` runs end by natural
+exit and keep the native bound.
 On Windows this replaces an immediate `taskkill /T /F` that killed `claude` at
 0 ms before its shutdown refresh wait could run at all. On POSIX, 2.1.328
 already gives `SIGTERM` the same `2000 ms` refresh wait bound as a normal
@@ -1650,8 +1749,8 @@ already gives `SIGTERM` the same `2000 ms` refresh wait bound as a normal
 through `stdin` EOF mainly removes the race between EOF and `SIGTERM` (and
 avoids truncating any longer normal-exit wait if upstream raises it) rather
 than eliminating POSIX refresh losses. A host that runs many sessions or polls
-those queries still meets the upstream 2000 ms bound more often than one
-person at a terminal.
+those queries still meets the upstream bound more often than one person at a
+terminal.
 
 claude's own way around it is a long-lived token: `claude setup-token` (a
 browser sign-in, like `auth login`) prints an OAuth token valid for a year,
@@ -1847,8 +1946,10 @@ former only.
    child under the Task call that spawned it. There is no lease against
    another controller and no connection id. Source: adapter, projection.
 5. **Capability honesty.** Declared `{ queue: { durable: false },
-   attribution: "attributed", images: true }`, and the session has `steer`
-   and `withdraw`; what an accepted steer or queue means is in the
+   attribution: "attributed", images: true }`, and the session has `steer`,
+   `withdraw`, `compact`, `stopTask`, `contextBreakdown`, and (on `>= 2.1.284`)
+   `configure` (plus opt-in `answerApproval`, `answerQuestion`, and
+   `lastModelRequest`); what an accepted steer or queue means is in the
    [steering section](#prompt-steering-queueing-and-abort).
    Source: adapter; observed: steering section.
 6. **Deployment and lifecycle.** Local subprocess only. Process exit is an
@@ -2139,7 +2240,7 @@ Where an SDK option has a counterpart:
 | `forkSession`, `resumeSessionAt` | `SessionOptions.fork` (with `resume`), `fork.through` ([fork](#session-creation-and-resume)) |
 | `options.continue` | not offered; `--continue` and `--fork-session` in `launchArgs` are refused |
 | `options.model`, `options.effort` | `SessionOptions.model`, `SessionOptions.effort` (the open fails when claude would apply another level, or none: [effort](#models-instructions-and-context)) |
-| `q.setModel`, `applyFlagSettings` mid-session | not yet ([live configuration](live-configure.md)); reopen with `resume` |
+| `q.setModel`, `applyFlagSettings` mid-session | `session.configure({ model?, effort? })` on Claude Code `>= 2.1.284` ([live configuration](live-configure.md); `effort: null` rejected); reopen with `resume` below `2.1.284` or to clear effort |
 | `options.cwd`, `options.env` | `SessionOptions.cwd`, `SessionOptions.env` (parent-session markers dropped) |
 | `options.additionalDirectories` | `SessionOptions.additionalDirectories` |
 | `options.disallowedTools` | `SessionOptions.disallowedTools` |
@@ -2155,7 +2256,9 @@ Where an SDK option has a counterpart:
 | `permissionMode` | `launchArgs: ["--permission-mode", "dontAsk"]` (also default, acceptEdits, plan) for noninteractive local denial, or `SessionOptions.approvals` (`"host"` / `"decline"`, `>= 2.1.274`); must be repeated on resume |
 | `canUseTool` | `SessionOptions.approvals: "host"` (`Session.answerApproval`, or `"decline"`, `>= 2.1.274`) for tool approvals; `SessionOptions.userQuestions: "host"` (`Session.answerQuestion`, `>= 2.1.274`) for `AskUserQuestion` |
 | hooks callbacks | no OAR callback API; native configured hooks remain native |
-| `listSessions`, `getSessionMessages` | not yet ([#340](https://github.com/botiverse/oar/issues/340)) |
+| `listSessions` | `experimentalClaudeListSessions` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
+| `getSessionMessages` | `experimentalClaudeReadSession` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
+| stream-json `control_request` subtypes / SDK control methods | `experimentalClaudeNative(session).request(subtype, request?, options?)` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
 | `result.usage`, `modelUsage` | `session.usage()`, `contextBreakdown()`; `contextUsage()` from the last call's assistant `usage` |
 | `result.total_cost_usd` | not reported (list-price estimate) |
 | `q.accountInfo()` | `claudeRuntime.authStatus()`, `accountUsage()`, `login()` |

@@ -234,19 +234,25 @@ export function planInstaller(probe: InstallationProbe, plan: InstallPlanner, li
     if (options.timeoutMs !== undefined) {
       assertPositiveTimerMs(options.timeoutMs);
     }
+    const { signal } = options;
+    signal?.throwIfAborted();
     const before = await probe();
+    signal?.throwIfAborted();
     if (before.kind === "available") {
       return { kind: "already_installed", ...withLine(before, lineOf) };
     }
     const planned = await plan(options);
+    signal?.throwIfAborted();
     if (planned.kind === "unsupported") {
       return planned;
     }
-    const run = await runInstallSteps(planned.steps, options.timeoutMs ?? INSTALL_TIMEOUT_MS, options.onProgress);
+    const run = await runInstallSteps(planned.steps, options.timeoutMs ?? INSTALL_TIMEOUT_MS, options.onProgress, signal);
+    signal?.throwIfAborted();
     if (PRE_INSTALLER_FAILURES.has(run.outcome) || (run.outcome === "timed_out" && !run.ranInstaller)) {
       return { kind: "failed", reason: run.outcome, exitCode: run.exitCode, output: run.output };
     }
     const after = await probeAfter(probe);
+    signal?.throwIfAborted();
     if (after.snapshot?.kind === "available") {
       return { kind: "installed", ...withLine(after.snapshot, lineOf), output: run.output };
     }

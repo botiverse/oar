@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ProcessEntry, ProcessTableObservation } from "../packages/oar/src/shared/executable/process-tree.js";
+import { syntheticPid } from "./fixtures/synthetic-pids.js";
 
 beforeEach(() => { vi.resetModules(); vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] }); });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -60,9 +61,9 @@ test("completed preparation cannot replace the next capture or authorize signals
   const tables = await import("../packages/oar/src/shared/executable/process-table-async.js");
   const tree = await import("../packages/oar/src/shared/executable/process-tree.js");
   vi.spyOn(tables, "processTableSource").mockReturnValue("windows");
-  const root = { pid: 123, ppid: process.pid, pgid: 0, start: "2026-10-31T00:00:00Z" };
-  const old = { pid: 456, ppid: root.pid, pgid: 0, start: "2026-10-31T00:00:01Z" };
-  const current = { pid: 789, ppid: root.pid, pgid: 0, start: "2026-10-31T00:00:02Z" };
+  const root = { pid: syntheticPid(1), ppid: process.pid, pgid: 0, start: "2026-10-31T00:00:00Z" };
+  const old = { pid: syntheticPid(2), ppid: root.pid, pgid: 0, start: "2026-10-31T00:00:01Z" };
+  const current = { pid: syntheticPid(3), ppid: root.pid, pgid: 0, start: "2026-10-31T00:00:02Z" };
   const final = snapshot([{ ...old, ppid: 0 }, { ...current, ppid: 0 }]);
   const query = vi.fn().mockResolvedValueOnce(snapshot([root, old])).mockResolvedValueOnce(snapshot([root, current])).mockResolvedValueOnce(final).mockResolvedValue(snapshot([old]));
   const batch = tables.batchProcessTableReads(query);

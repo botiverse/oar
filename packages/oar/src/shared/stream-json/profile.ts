@@ -1,8 +1,9 @@
 import type { UserQuestionAnswer } from "../../contracts/user-questions.js";
 import type { SessionKernel } from "../session-kernel.js";
 import type { CompactionOperation } from "../manual-compaction.js";
-import type { RuntimeEventBody, TurnOutcome, SessionCapabilities, Session, FrameBody, RequestRecord, ResponseBody } from "../../contracts/session.js";
+import type { RuntimeEventBody, TurnOutcome, SessionCapabilities, Session, FrameBody, RequestRecord, ResponseBody, SessionConfiguration } from "../../contracts/session.js";
 import type { LoadedImage } from "../input-images.js";
+import type { LineProcess } from "../executable/index.js";
 import type { JsonRecord } from "../json.js";
 import type { StreamJsonProjectionState } from "./state.js";
 import type { StreamJsonApprovalFactory } from "./approvals.js";
@@ -10,6 +11,33 @@ import type { StreamJsonApprovalFactory } from "./approvals.js";
 export interface StreamJsonUpdate<S> {
   readonly state: S;
   readonly events: readonly RuntimeEventBody[];
+}
+
+export interface StreamJsonConfigureContext<S extends StreamJsonProjectionState> {
+  readonly configuration: SessionConfiguration;
+  readonly kernel: SessionKernel;
+  readonly child: LineProcess;
+  readonly current: () => S;
+  readonly report: (body: FrameBody) => void;
+}
+
+/** Runtime-owned native control bound to the shared driver's kernel, child and reservations. */
+export interface StreamJsonNativeControlContext {
+  readonly kernel: SessionKernel;
+  readonly child: LineProcess;
+  /** True while opening readbacks or a `Session.configure` reserve the child. */
+  readonly busy: () => boolean;
+}
+
+export interface StreamJsonNativeControl {
+  /** Consume and record a matching native reply before it enters the projection. */
+  consume(message: JsonRecord): boolean;
+  /** True while a native call reserves or waits on the child. */
+  busy(): boolean;
+  /** Answer pending native requests after the driver records the process exit. */
+  exited(): void;
+  /** Answer pending native requests while the driver disposes the session. */
+  disposing(): void;
 }
 
 /** Runtime meanings, never selected by a runtime name inside the shared fold. */
@@ -31,6 +59,8 @@ export interface StreamJsonProjectionProfile<S extends StreamJsonProjectionState
   /** CLI-generated errors have native records but no model content. */
   readonly isAssistantError?: (message: JsonRecord) => boolean;
   readonly assistant: (state: S, message: JsonRecord, agentPath: readonly string[]) => S;
+  /** Optional hook run before child `assistant` or `user` frame events are assembled, to prepend dialect task links. */
+  readonly beforeChildFrame?: (state: S, message: JsonRecord, agentPath: readonly string[]) => StreamJsonUpdate<S>;
   /** A `user` frame (tool results, replayed prompts), after the shared fold read it; absent leaves the state as is. */
   readonly user?: (state: S, message: JsonRecord, root: boolean) => S;
   readonly result: (state: S, message: JsonRecord, agentPath: readonly string[]) => {
@@ -75,4 +105,12 @@ export interface StreamJsonSessionProfile<S extends StreamJsonProjectionState> {
   readonly createApprovals?: StreamJsonApprovalFactory;
   /** A native reply to a runtime control_request, already in the runtime's own wire shape; null leaves the request unanswered. */
   readonly appRequestResponse?: (type: string, requestId: string, request: JsonRecord) => JsonRecord | null;
+  /** Runtime-specific between-turn model / effort controls, confirmed by the runtime's own read-back. */
+  readonly configure?: (context: StreamJsonConfigureContext<S>) => Promise<ResponseBody>;
+  /** Validate a configure request before the shared busy gate. */
+  readonly validateConfigure?: (configuration: SessionConfiguration) => ResponseBody | null;
+  /** Busy refusal prose for the optional configure control. */
+  readonly configureBusyReason?: string;
+  /** Runtime-specific native control sharing the driver's kernel, child and lifecycle. */
+  readonly nativeControl?: (context: StreamJsonNativeControlContext) => StreamJsonNativeControl;
 }

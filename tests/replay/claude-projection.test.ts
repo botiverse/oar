@@ -68,7 +68,7 @@ function describeCommand(command: ProjectionCommand): string {
           case "input_handled": case "input_dropped":
           case "session_linked": case "user_message":
           case "model":
-          case "effort":
+          case "tools": case "effort":
           case "tool_call_progress":
           case "tool_call_input": case "tool_call_input_delta":
           case "compaction_started":
@@ -246,7 +246,7 @@ test("claude compact_boundary is the runtime's after-the-fact compaction report"
   const { commands } = foldClaudeStdout(claudePrompted(initialClaudeProjection), {
     type: "system",
     subtype: "compact_boundary",
-    compact_metadata: { trigger: "manual", pre_tokens: 120_000 },
+    compact_metadata: { trigger: "manual" },
     session_id: "s",
     uuid: "u",
   });

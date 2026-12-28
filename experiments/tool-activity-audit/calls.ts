@@ -1,9 +1,14 @@
 import path from "node:path";
+import { antigravityEchoFixtureForVersion } from "../../sea-trial/vendor/support/antigravity-echo.js";
 
 export interface Call { readonly name: string; readonly arguments: string; readonly id?: string }
 const tool = (name: string, input: unknown): Call => ({ name, arguments: JSON.stringify(input) });
 
-export function callFor(runtime: string, stage: string, cwd: string): Call | undefined {
+export interface CallContext { readonly cwd: string; readonly version?: string }
+
+export function callFor(runtime: string, stage: string, context: string | CallContext): Call | undefined {
+  const cwd = typeof context === "string" ? context : context.cwd;
+  const version = typeof context === "string" ? undefined : context.version;
   const file = path.join(cwd, "audit.txt");
   const command = String.raw`printf 'AUDIT_COMMAND\n'`;
   const edit = { old_string: "BEFORE", new_string: "AFTER" };
@@ -13,7 +18,10 @@ export function callFor(runtime: string, stage: string, cwd: string): Call | und
     switch (runtime) {
       case "grok": return tool("use_tool", { tool_name: "audit__echo", tool_input: { text: mcpText } });
       case "opencode": return tool("execute", { code: `return await tools.audit.echo({text:${JSON.stringify(mcpText)}});` });
-      case "antigravity": return tool("mcp_audit_echo", { text: mcpText, toolSummary: "Audit echo" });
+      case "antigravity": {
+        const entry = antigravityEchoFixtureForVersion(version).call("audit", mcpText);
+        return tool(entry.name, entry.arguments);
+      }
       case "qwen": return tool("tool_call", { name: "mcp__audit__echo", arguments: { text: mcpText } });
       default: return tool("mcp__audit__echo", { text: mcpText });
     }

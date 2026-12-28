@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/promise-function-async -- Deadline callbacks deliberately return the SDK's native promises. */
 import { AcpError } from "./errors.js";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
-import { asRecord, asRecordList, type JsonRecord } from "../json.js";
+import { asRecord, type JsonRecord } from "../json.js";
 import { acpReportedEffort, acpThoughtLevelOption } from "./model.js";
 import { openDeadline, type OpenSteps } from "./open-steps.js";
 import type { AcpProcess } from "./process.js";
@@ -41,14 +41,14 @@ async function setConfigOption(
 }
 
 /**
- * The options that report the setting: the answer, unless it still shows
- * another value for `configId` and a notification confirmed the requested one.
- * Dim (0.1.0-alpha.29) answers an effort change made right after a model
- * switch with the previous level and pushes the applied one after it.
+ * The options that report the setting: prefer the confirming
+ * `config_option_update` when confirmation is enabled, since the earlier RPC
+ * answer may still carry the previous model's effort menu or omit it
+ * (Dim 0.1.0-alpha.29 also answers an effort change after a model switch with
+ * the previous level before pushing the applied one).
  */
-function reportedOptions({ response, confirmed }: ConfigOptionResult, configId: string, value: string): JsonRecord | undefined {
-  const answered = asRecordList(response?.configOptions).find(option => option.id === configId);
-  return confirmed === undefined || answered?.currentValue === value ? response : confirmed;
+function reportedOptions({ response, confirmed }: ConfigOptionResult): JsonRecord | undefined {
+  return confirmed ?? response;
 }
 
 /** An RPC error's message plus its `data` (grok puts the reason there: "unknown reasoning_effort value"). */
@@ -99,7 +99,7 @@ export async function applyAcpEffort(
     if (error instanceof AcpError) { throw error; }
     throw new Error(`${method} ${configId}=${effort} was refused: ${rpcErrorText(error)}`, { cause: error });
   }
-  const response = reportedOptions(result, configId, effort) ?? {};
+  const response = reportedOptions(result) ?? {};
   const applied = acpReportedEffort(response);
   if (applied !== effort) {
     throw new Error(`${method} left ${configId} at ${applied ?? "an unreported value"} although effort ${effort} was requested`);
@@ -125,7 +125,7 @@ export async function applyAcpModel(
   },
 ): Promise<JsonRecord | undefined> {
   if (context.viaConfigOption) {
-    return reportedOptions(await setConfigOption(process, sessionId, "model", model, context), "model", model);
+    return reportedOptions(await setConfigOption(process, sessionId, "model", model, context));
   }
   const method = "session/set_model";
   const response = asRecord(await openDeadline(

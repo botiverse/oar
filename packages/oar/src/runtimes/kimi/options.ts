@@ -18,13 +18,13 @@ export const kimiRefusedSessionOptions: RefusedSessionOptions = {
   name: "kimi exposes no verified session name setting",
   serviceTier: "kimi exposes no verified per-session service-tier setting and readback",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   disallowedTools: "kimi ACP exposes no session tool denylist; its agent-profile disallowedTools cannot be overlaid through the ACP launch or session options",
   systemPrompt: "kimi acp has no per-session system prompt input; its launcher does not forward --agent-file or --agent",
   nativeMemoryDefault: "Kimi exposes no verified below-user default layer for background auto-memory",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-  approvals: "This adapter has no verified non-bypass approval path for host control",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
 };
 

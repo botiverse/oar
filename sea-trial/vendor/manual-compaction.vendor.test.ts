@@ -82,6 +82,9 @@ describe.skipIf(!enabled)("native manual compaction control", () => {
       expect(outcome, JSON.stringify(session.records().slice(before))).toMatchObject({ kind: "completed", request: { body: { kind: "compact" } }, response: { body: { kind: "accepted" } } });
       assert.ok(outcome.kind === "completed");
       expect(outcome.frame.body.events).toContainEqual(expect.objectContaining({ kind: "compaction_ended", outcome: "completed" }));
+      // Codex gives no size. Claude and Pi say how large the whole context was.
+      const ended = outcome.frame.body.events.find((event) => event.kind === "compaction_ended");
+      if (backend === "codex-aimock") { expect(ended).not.toHaveProperty("tokensBefore"); } else { expect(ended?.tokensBefore).toBeGreaterThan(0); }
       expect(session.records()).toContain(outcome.frame);
       expect(session.records().slice(before).some((record) => record.kind === "request" && record.body.kind === "prompt")).toBe(false);
       expect(session.status().value.kind).toBe("idle");

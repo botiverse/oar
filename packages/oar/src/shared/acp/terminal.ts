@@ -140,8 +140,13 @@ export function createAcpTerminalHost(
   options: AcpTerminalHostOptions = {},
 ): OwnedAcpTerminalHost {
   const terminals = new Map<string, TerminalState>();
+  let disposed = false;
+  const isDisposed = (): boolean => disposed;
 
   const create = async (params: CreateTerminalRequest): Promise<CreateTerminalResponse> => {
+    if (isDisposed()) {
+      invalid("ACP terminal host is disposed");
+    }
     if (params.command.length === 0) {
       invalid("ACP terminal request requires command");
     }
@@ -217,6 +222,11 @@ export function createAcpTerminalHost(
         error instanceof Error ? error.message : "Failed to create ACP terminal",
       );
     }
+    if (isDisposed()) {
+      terminals.delete(terminalId);
+      await stopTerminal(state);
+      invalid("ACP terminal host is disposed");
+    }
     return { terminalId };
   };
 
@@ -269,6 +279,7 @@ export function createAcpTerminalHost(
       return { signalled: running.length };
     },
     async dispose() {
+      disposed = true;
       const active = [...terminals.values()];
       terminals.clear();
       await Promise.all(active.map(async (state) => {

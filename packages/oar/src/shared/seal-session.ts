@@ -1,18 +1,22 @@
 import type { SessionPlacement } from "../contracts/placement.js";
-import type { SessionConfiguration } from "../contracts/configure.js";
+import { approvalControl } from "./approval-answer.js";
+import { userQuestionControl } from "./user-questions.js";
 import type {
   ControlOutcome,
   ControlResult,
+  EventObserver,
   InputOptions,
   PromptOptions,
   AdapterSession,
   Session,
+  SessionConfiguration,
   SteerOrQueueResult,
+  Unsubscribe,
 } from "../contracts/session.js";
 import { observeWithPrefix } from "../observe/cursor.js";
 import { createStatusFold } from "../observe/status-fold.js";
 import { createTextCoalescer, eventsReader } from "../observe/events.js";
-import { contextUsageOf, effortOf, modelOf, serviceTierOf, usageOf } from "../observe/usage.js";
+import { contextUsageOf, effortOf, modelOf, serviceTierOf, toolsOf, usageOf } from "../observe/usage.js";
 import { deliverInto } from "./deliver.js";
 import { projectionsForRecords } from "./session-projections.js";
 
@@ -83,8 +87,10 @@ export function sealSession(adapterSession: AdapterSession): Session {
   const stopTask = adapterStopTask === undefined ? undefined
     : async (taskId: string): Promise<ControlOutcome> => controlOutcomeOf(await adapterStopTask(taskId));
   const adapterConfigure = adapterSession.configure?.bind(adapterSession);
+  // Keep validation, native writes, read-back and the recorded request on
+  // the same selection even if the caller immediately reuses its object.
   const configure = adapterConfigure === undefined ? undefined
-    : async (configuration: SessionConfiguration): Promise<ControlOutcome> => controlOutcomeOf(await adapterConfigure(configuration));
+    : async (configuration: SessionConfiguration): Promise<ControlOutcome> => controlOutcomeOf(await adapterConfigure({ ...configuration }));
   const abort = async (): Promise<ControlOutcome> => controlOutcomeOf(await adapterSession.abort());
   const steerOrQueue = async (input: string, options?: InputOptions): Promise<SteerOrQueueResult> => {
     const identified = identify(options);
@@ -116,15 +122,26 @@ export function sealSession(adapterSession: AdapterSession): Session {
     ...(withdraw === undefined ? {} : { withdraw }),
     ...(stopTask === undefined ? {} : { stopTask }),
     ...(configure === undefined ? {} : { configure }),
+    ...approvalControl(adapterSession),
+    ...userQuestionControl(adapterSession),
     abort,
     events: (observer, options = {}) => {
+      const subscribe = (emit: EventObserver): Unsubscribe => {
+        const { cursor } = options;
+        // Custom logs need their own prefix fold. Keep the original comparison
+        // semantics for non-index cursors instead of seeking into a buffer.
+        if (kernelProjections === undefined || (cursor !== undefined && !Number.isSafeInteger(cursor.afterSeq))) {
+          return observeWithPrefix(adapterSession, cursor, afterSeq => eventsReader(emit, afterSeq));
+        }
+        return adapterSession.rawEvents(record => {
+          for (const event of kernelProjections.events(record)) { emit(event); }
+        }, cursor);
+      };
       const coalesce = options.coalesceText ?? false;
-      if (coalesce === false) {
-        return observeWithPrefix(adapterSession, options.cursor, afterSeq => eventsReader(observer, afterSeq));
-      }
+      if (coalesce === false) { return subscribe(observer); }
       const coalescer = createTextCoalescer(observer, coalesce === true ? {} : { maxHoldMs: coalesce.maxHoldMs });
       try {
-        const unsubscribe = observeWithPrefix(adapterSession, options.cursor, afterSeq => eventsReader(coalescer.observe, afterSeq));
+        const unsubscribe = subscribe(coalescer.observe);
         return () => {
           coalescer.cancel();
           unsubscribe();
@@ -137,6 +154,7 @@ export function sealSession(adapterSession: AdapterSession): Session {
     model: () => kernelProjections === undefined ? modelOf(adapterSession.records(), adapterSession.id) : kernelProjections.model(),
     effort: () => kernelProjections === undefined ? effortOf(adapterSession.records(), adapterSession.id) : kernelProjections.effort(),
     serviceTier: () => kernelProjections === undefined ? serviceTierOf(adapterSession.records(), adapterSession.id) : kernelProjections.serviceTier(),
+    tools: () => kernelProjections === undefined ? toolsOf(adapterSession.records(), adapterSession.id) : kernelProjections.tools(),
     usage: () => kernelProjections === undefined ? usageOf(adapterSession.records(), adapterSession.id, adapterSession.graph()) : kernelProjections.usage(adapterSession.graph()),
     contextUsage: () => kernelProjections === undefined ? contextUsageOf(adapterSession.records(), adapterSession.id) : kernelProjections.contextUsage(),
     // Called on every delivery decision and turn end: folding from seq 0 each

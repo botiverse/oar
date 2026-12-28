@@ -34,7 +34,13 @@ export function acpReportedModel(frame: JsonRecord | null): string | null {
   }
   // oxlint-disable-next-line eslint/no-underscore-dangle -- `_meta` is the ACP extension envelope.
   const metaModel = asRecord(frame._meta)?.model;
-  return typeof metaModel === "string" ? metaModel : null;
+  if (typeof metaModel === "string") {
+    return metaModel;
+  }
+  // xai-grok-shell 1.0.116 wraps the applied model in a Rust-style
+  // `{ Ok: "..." }` envelope, while older builds used a bare string.
+  const wrappedModel = asRecord(metaModel)?.Ok;
+  return typeof wrappedModel === "string" ? wrappedModel : null;
 }
 
 /**

@@ -34,7 +34,7 @@ a fresh-process resume without MCP configuration still advertises the
 initial stdio and HTTP tool declarations
 ([session MCP servers](#session-mcp-servers)). That case passes on 2.4.1.
 See the [results and limits](../../experiments/runtime-version-checks/2026-11-13.md#kimi-262).
-CI now pins `kimi-aimock` and `kimi-login` to 2.6.3, while the separate
+CI now pins `kimi-aimock` and `kimi-login` to 2.11.0, while the separate
 `kimi-skills` control stays on 2.6.2
 ([accepted versions](../../.github/runtime-versions.json)). The
 [upstream #5036](https://github.com/MoonshotAI/kimi-code/issues/5036)
@@ -143,6 +143,7 @@ from `initialize`. Before open, `kimiRuntime.sessionCapabilities(installation)`
 version:
 
 - **`>= 2.7.2-botiverse.1` (fork KAP builds):** declares
+  `refusedSessionOptions: { resumeCwdPageTimeoutMs }`,
   `taskEventTypes: ["agent", "shell"]`,
   `subagentResults: { foreground: "parent_tool_result", background: "child_text" }`,
   `steer: true`, `images: true`, `stopTask: true`,
@@ -153,13 +154,16 @@ version:
   `appendSystemPrompt` refusal). `SessionOptions.additionalDirectories` is
   supported on create and refused on resume.
 - **`>= 2.7.3` (official upstream candidates):** declares only
-  `{ subagentResults: { foreground: "parent_tool_result" }, contextUsage: { tokens: true, contextWindow: true }, mcpTransports: ["stdio", "http"] }`,
+  `{ refusedSessionOptions: { resumeCwdPageTimeoutMs }, subagentResults: { foreground: "parent_tool_result" }, contextUsage: { tokens: true, contextWindow: true }, mcpTransports: ["stdio", "http"] }`,
   leaving KAP-only capabilities (`steer`, `stopTask`, `taskEventTypes`,
   `manualCompaction`, `compactionEvents`, and `appendSystemPrompt` refusal)
   unknown until open-time `/api/v1/meta` negotiation succeeds or falls back to
   ACP.
 - **Non-KAP builds (`<= 2.7.2-botiverse.0`):**
   declares `taskEventTypes: []`, `steer: false`, `stopTask: false`,
+  `contextUsage: { tokens: true, contextWindow: true }`,
+  `subagentResults: { foreground: "parent_tool_result" }` (`>= 2.6.3`),
+  `mcpTransports: ["stdio", "http"]` (`>= 2.1.1`),
   `manualCompaction: { kind: "unsupported" }`, and refuses
   `appendSystemPrompt`. (Unpatched `>= 2.7.3` binaries that fall back to ACP at
   open keep the unknown pre-open declaration above and expose ACP session
@@ -202,7 +206,7 @@ version:
    unresolved (an active root turn is required for `steer()`).
 4. **Unexpected WS closure and shutdown:** When the event WebSocket drops
    unexpectedly, controls (`prompt`, `steer`, `queue`, `abort`, `stopTask`,
-   `compact`) immediately reject with `runtime_exited`, held input is dropped,
+   `compact`, `configure`, `answerApproval`) immediately reject with `runtime_exited`, held input is dropped,
    and OAR terminates the owned subprocess to settle the kernel cleanly. Normal
    disposal closes the WebSocket before `POST /api/v1/shutdown` and preserves
    persisted workspaces and sessions.
@@ -230,7 +234,7 @@ Below is the **ACP fallback** mapping (`kimi acp`):
 | Native agent and turn | Only ACP's `main` agent reaches this transport; every `session/update` is one frame with `native` verbatim. No `spanId` (ACP updates carry no turn id). |
 | Prompt, steer, queue, and cancel | `prompt()` is a `toRuntime` request whose `session/prompt` answer carries `turn_ended`. The session has no `steer` (no ACP method); `queue()` is a host-memory FIFO; `abort()` is `session/cancel` with a kill fallback. |
 | Typed events, history, and child graph | Events for message/thought/tool/usage/model updates; unknown kinds recorded with no events. No child session arrives on this transport, so the graph holds the root only. |
-| Client execution and interaction duties | Every reverse request (`session/request_permission`, `terminal/*`) is a `toApp` request record (verbatim, under the runtime's JSON-RPC id) and OAR's fixed-policy answer the `answered` response; `events()` reads the pair as `app_request` (method as `type`) and `app_answered`. |
+| Client execution and interaction duties | Every reverse request (`session/request_permission`, `terminal/*`) is a `toApp` request record (verbatim, under the runtime's JSON-RPC id). Omitted approvals retain yolo's automatic policy. `approvals: "host"` holds permission requests for `Session.answerApproval`, while `approvals: "decline"` selects Kimi's one-shot reject option. `events()` reads the request and answer records as `app_request` and `app_answered`. |
 
 See the [Kimi profile](../../packages/oar/src/runtimes/kimi/session.ts),
 [ACP opening path](../../packages/oar/src/shared/acp/profile.ts),
@@ -443,8 +447,8 @@ separates loss before OAR receives a response (native) from OAR's reading
 (the event). Opening with an unknown model makes `session/set_model` answer a
 JSON-RPC error `-32603 "Internal error"` with `data.details` `Model "<id>" is
 not configured in config.toml.`; session construction rejects with the SDK's
-`RequestError` (message `Internal error`, the details on its `data`) and no
-OAR session or log exists (`bad-model`).
+`RequestError` (the details as its message, the native error as its `cause`)
+and no OAR session or log exists (`bad-model`).
 
 **Unreachable runtime:** `dispose()` mid-turn runs the cancel path, then
 `session/close` (advertised; answered `{}`), then the kill; the dispose
@@ -604,7 +608,8 @@ The level persists with the session: a resume answers the level last set
 **Live configuration (mapped).** On the ACP fallback, `Session.configure`
 is present whenever the opening response reports the `model` selector
 (`configOptions` id `model`), including sessions opened on a model with no
-`thinking` option. A model change uses `session/set_model`, and an effort
+`thinking` option; on KAP (`>= 2.7.2-botiverse.1` or `>= 2.7.3`) it is always
+present. On ACP, a model change uses `session/set_model`, and an effort
 change checks the active (or newly switched) model's `thinking` selector
 (`category: "thought_level"`) before sending
 `session/set_config_option {configId: "thinking"}`. OAR waits for the
@@ -613,11 +618,18 @@ control, records each native answer, rolls back the model (and prior effort
 when supported) if a combined `{ model, effort }` call fails on effort, and
 refuses `configure` while a turn or held input is pending (`effort: null` is
 refused `unsupported`; adapter-held `queue` inputs submitted during
-`configure` drain once it settles). KAP uses a separate native transport and
-does not expose `Session.configure` in this release
-([contract](../spec/configure.md#kimi-acp-mapping),
+`configure` drain once it settles). KAP sends `POST /sessions/{id}/profile`
+with `agent_config.model` and/or `agent_config.thinking` and validates the HTTP
+`data.agent` readback, while only the real WebSocket
+`agent` frame enters the record stream. OAR waits for a matching WebSocket
+frame after a change, including when the response omits it. A mismatched
+readback rejects the control. `effort: null` remains unsupported on both transports
+([ACP contract](../spec/configure.md#kimi-acp-mapping),
+[KAP contract](../spec/configure.md#kimi-kap-mapping),
 [unit](../../tests/acp/acp-kimi-configure.test.ts),
-[vendor](../../sea-trial/vendor/kimi-configure.vendor.test.ts)).
+[vendor](../../sea-trial/vendor/kimi-configure.vendor.test.ts),
+[KAP unit](../../tests/kimi/kimi-kap-controls.test.ts),
+[KAP wire evidence](../../experiments/kimi-kap-wire/wire-samples.jsonl)).
 
 On **ACP fallback** builds (`<= 2.7.2-botiverse.0` or missing KAP
 capabilities), `session()` refuses `systemPrompt` and `appendSystemPrompt`
@@ -685,7 +697,16 @@ pre-declares `manualCompaction` as `{ kind: "supported", activeTurn: "reject" }`
 in `sessionCapabilities(installation)` while `>= 2.7.3` omits it until
 `/api/v1/meta` confirms KAP; in both cases `session.compact()` is backed by
 `POST /sessions/{id}:compact` and settled by WebSocket `compaction_started` /
-`compaction_ended` events (`trigger: "manual"`).
+`compaction_ended` events (`trigger: "manual"`). Kimi sends the compaction item
+only at the end. The start is the `agent` frame with `compacting: true`, so
+`compaction_started` has no `compactionId`; `compacting_started_at` tells a new
+compaction from the same state sent again. The compaction item's
+`tokens_before` and `tokens_after` become `tokensBefore` and `tokensAfter`; Kimi
+writes `0` for a size it did not keep, and OAR leaves that one out. A failed compaction ends with a
+`compaction` item whose `error.message` becomes the `reason`, then a
+`compaction.cancelled` notice, which adds nothing. A cancelled one has no item:
+the notice alone ends it as `aborted` (measured on 2.11.1). `abort()` during
+`compact()` sends the same `POST /sessions/{id}:cancel` as for a turn.
 
 ### Tools, permissions, and extensions
 
@@ -698,15 +719,31 @@ default), disables client filesystem methods, and passes the session's own
 MCP servers ([below](#session-mcp-servers)). Vendor-configured tools can
 still run; OAR has no generic client-tool callback.
 
-OAR uses yolo when available and answers `session/request_permission` with
-`allow_always`, then `allow_once`, otherwise `cancelled`. With yolo selected
-no `request_permission` arrives; the only reverse requests are `terminal/*`,
-and while a command runs kimi polls `terminal/output` every ~250 ms, each poll
-a `toApp` request/answer pair, terminal output included
-(`busy-and-late-control`, `kimi-wire-tap.ts`). No caller decision channel
-exists, so approval and question semantics cannot be represented as
-application interactions; the stream shows what was asked and what OAR
-answered.
+OAR keeps the historical yolo mode when `approvals` is omitted. For explicit
+approval policies, ACP selects Kimi's `default` mode and KAP sends
+`permission_mode: "manual"` at session creation. KAP reads the initial
+`agent.permission_mode` snapshot back and refuses the session unless it is
+`manual`, so a user or project `default_permission_mode` cannot silently
+disable host approvals. `approvals: "host"` keeps a KAP
+`interaction/approval` pending until `Session.answerApproval` maps
+`allow_once`, `reject`, `cancel`, or one exact native option ID to KAP's
+`approved`, `rejected`, or `cancelled` decision at
+`POST /sessions/{id}/interactions/{interaction_id}` with
+`{ kind: "approval", decision }`. KAP does not expose a persistent grant
+through this adapter. `approvals: "decline"` sends `rejected` immediately.
+KAP records `interaction/question` before dismissing it automatically.
+`appRequestText` and `userQuestionOf` read the nested question list,
+including the native question IDs, labels and selection rules. Kimi still
+refuses `userQuestions: "host"`. A pending interaction with a blank ID or an
+unknown kind stays a native frame. OAR sends no POST and leaves the ID
+available for a later recognized interaction.
+
+See the [captured protocol](../../experiments/kimi-kap-wire/README.md),
+[KAP session tests](../../tests/kimi/kimi-kap-session.test.ts) and
+[ACP approval vendor tests](../../sea-trial/vendor/kimi-approvals.vendor.test.ts).
+Kimi's built-in read-only and in-worktree policies, plus explicit user or
+project `[[permission.rules]]`, are evaluated before this fallback approval
+prompt.
 
 ### Session MCP servers
 
@@ -783,7 +820,7 @@ the model toward removed tools while hiding newly supplied tools
 ([November 17 evidence and source](../../experiments/kimi-mcp-resume/2026-11-17.md)).
 Tracked in [upstream #5036](https://github.com/MoonshotAI/kimi-code/issues/5036)
 and [OAR #899](https://github.com/botiverse/oar/issues/899), which remains open.
-CI tests 2.6.3 for both scripted-provider behavior and login. Its MCP controls
+CI tests 2.11.0 for both scripted-provider behavior and login. Its MCP controls
 assert the observed version boundary: from 2.5.0 removed names stay advertised
 and fail when called; same-name replacements execute against their new
 configuration. Restore aligned declaration assertions after a fixed native
@@ -894,8 +931,10 @@ matching native Kimi's normal "No usage data available." display in
 This means no quota configuration was exposed, not zero usage or a particular
 account plan. A missing or non-object `quota` value rejects as malformed;
 other `usages` values with no usable rows also reject.
-The direct reader preserves its existing `usage`/`limits` format. It skips
-unusable legacy rows and keeps usable quota windows; malformed present data
+The direct reader projects the same `usages` rows from the service's own field
+names (`limit_5h`, `limit_7d`, `limit_month_total`, `limit_month_code`), and
+falls back to the older `usage`/`limits` format when none is usable. It skips
+unusable rows and keeps usable quota windows; malformed present data
 rejects only when no usable window remains. An absent quota or empty `limits`
 without other quota data returns `unsupported/quota_unavailable`. The
 [native empty-response observation](../../experiments/kimi-empty-quota/README.md)
@@ -909,8 +948,22 @@ refresh token returns `unavailable/access_token_expired` without HTTP; that
 result does not assert that the refresh token is valid or ask the user to
 sign in. An expired token with no refresh token requires reauthentication.
 A fresh or unknown-expiry token uses the existing direct `/usages` and `/me`
-path, without a refresh. A malformed HTTP header is rejected without quoting
+path, without a refresh. From 2.10.0 `kimi provider list` itself renews a due
+login before OAR reads the file, also without the lock, so an expired login is
+then readable on Windows too. A malformed HTTP header is rejected without quoting
 it. Unknown expiry is not evidence of expiry.
+
+Without the lock, two Kimi processes that start while a login is due send the
+same refresh token. The login host refuses the second; Kimi (2.10.2, 2.11.0)
+waits 100 ms, re-reads the file and, if the first has not saved its login by
+then, marks the login as rejected, sometimes over the saved one, which signs the
+user out. Kimi also saves with a single rename, which Windows refuses while
+another process has the login file open; the old login is retired by then. So
+while a login is due and Kimi takes no lock, OAR's account usage, authentication,
+model and skill queries in one host process let one of them start Kimi first,
+and do not open the login file until that process has exited. Then, or after the
+kill grace period, the others start together. Sessions, other hosts and the
+user's own `kimi` are not covered.
 
 An absent credential is `reauth_required/credentials_missing`. A native
 persisted revocation marker, or a usage endpoint's explicit 401/403, is
@@ -946,6 +999,22 @@ creation in [upstream #5035](https://github.com/MoonshotAI/kimi-code/issues/5035
 and passes the same before/after controls, restrict or remove this gate.
 [Reproduction, warm controls and timing](../../experiments/kimi-web-startup/README.md).
 
+From 2.10.0 every `kimi web` and `kimi acp` process also refreshes a login due
+for renewal (under five minutes, or under half of its lifetime, left) as soon
+as it starts, to ask `/client_configs` for a system prompt addition. No setting
+turns this off. 2.6.3, 2.7.3 and 2.9.1 sent no request in the same skills,
+sign-in status and model queries. `kimi acp` waits at most about two seconds
+for that refresh on EOF or SIGTERM: in 2.10.2 controls a refresh answered after
+three seconds left the retired refresh token on disk, and the next usage read
+returned `reauth_required/credentials_rejected`. OAR therefore stops an ACP
+query's process only once no fresh `<home>/oauth/*.lock` remains, and gives a
+due login one second to take that lock. The wait is bounded by the kill grace
+period (ten seconds, `OAR_KILL_GRACE_MS`), and a caller's own deadline still
+answers on time. A build that does not refresh at startup pays that second only
+while a stored login is due. Not covered: a refresh slower than the grace
+period, a host that exits during the wait, and one with no lock to see (Windows,
+`KIMI_DISABLE_OAUTH_LOCK=1`) beyond that second and Kimi's own two.
+
 Both read-only Web entrypoints set
 `KIMI_CODE_MODEL_CATALOG_REFRESH_ON_START=0` and
 `KIMI_CODE_MODEL_CATALOG_REFRESH_INTERVAL_MS=0` in the child environment,
@@ -978,13 +1047,13 @@ cannot abort its own cleanup request. Usage rejects and skills return their
 timeout result at the original deadline; owned shutdown continues in the
 background. Startup failures before readiness retain bounded process cleanup.
 
-The native shutdown request and exit have a separate two-second grace period.
-The initial 2.6.3 cancellation control saved a 600 ms delayed synthetic refresh
-and exited in 693 to 709 ms; two seconds gives that measured path headroom.
-A failed request or grace expiry invokes the existing process-tree cleanup
-and its escalation bounds. This is not a remote-service latency guarantee:
-when a synthetic refresh reply took four seconds, the two-second grace expired
-and the replacement was still lost. A native crash, early exit or failed
+The native shutdown request and exit have a separate grace period, the ordinary
+kill grace (ten seconds, `OAR_KILL_GRACE_MS`). Kimi finishes a refresh in flight
+and then exits by itself: after 1.4, 2.9 and 5.9 seconds on 2.10.2 for replies
+delayed by 1.5, 3 and 6 seconds. An earlier two-second grace lost the
+replacement when a synthetic reply took four. A failed request or grace expiry
+invokes the existing process-tree cleanup and its escalation bounds. This is
+not a remote-service latency guarantee. A native crash, early exit or failed
 shutdown can also interrupt persistence within the grace period. No result
 asserts credential safety from a timer or an exit code alone.
 [Cancellation, deadlines and retained states](../../experiments/kimi-readonly-refresh/README.md#native-shutdown-and-deadlines).
@@ -1061,7 +1130,7 @@ its exit is checked from the surviving test process because native Kimi can
 exit before its own browser callback runs
 ([controlled evidence](../../experiments/kimi-login-exit/README.md)). Run locally with
 `OAR_TEST=kimi-login pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts`
-and an installed Kimi 2.3.3 or later (CI pins 2.6.3; `OAR_KIMI_LOGIN_COMMAND`
+and an installed Kimi 2.3.3 or later (CI pins 2.11.0; `OAR_KIMI_LOGIN_COMMAND`
 selects its executable).
 
 [env] Real account validation on 2026-10-29 used Kimi 2.3.3 on xxwork
@@ -1108,7 +1177,7 @@ held before the turn end).
 completion, the Agent report) and the dispose-after-death answer.
 [Login tests](../../tests/login/kimi-login.test.ts) check ACP login
 (`methodId: "login"`), and [app-request tests](../../tests/app-requests.test.ts)
-classify the recorded 0.38.0 prompt requests. CI pins Kimi 2.6.3 using a local
+classify the recorded 0.38.0 prompt requests. CI pins Kimi 2.11.0 using a local
 scripted provider: [ci.yml](../../.github/workflows/ci.yml) runs `kimi-aimock`
 on Linux, and daily [platform-matrix.yml](../../.github/workflows/platform-matrix.yml)
 runs it on macOS. Windows runs the same
@@ -1118,8 +1187,8 @@ startup or MCP timeouts remain intermittent and unexplained. The shared
 suite reports capability skips separately.
 [CI scope and evidence](../../experiments/acp-ci-2026-10-29.md).
 
-Open gaps: questions and approvals (no `request_permission` arrives under
-yolo), post-turn compaction, whether every kimi tool opens with its name as
+Open gaps: questions (no `request_permission` arrives under yolo), post-turn
+compaction, whether every kimi tool opens with its name as
 `title`, abort effects on background children, concurrent same-ID
 controllers and in-flight work across OAR subprocesses, and any child usage
 (the transport carries none). [Session MCP servers](#session-mcp-servers)

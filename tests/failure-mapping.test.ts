@@ -195,6 +195,16 @@ test("ACP open: a refused login is auth; a refused model is model_unavailable on
   expect(acpOpenFailure(internal, "model")).toBe(internal);
 });
 
+const thrown = (message: string, data: unknown): unknown => acpFailureOutcome(new RequestError(-32_603, message, data));
+
+test("ACP reason: an unmapped agent error says data.details in place of a bare Internal error", () => {
+  expect(thrown("Internal error", { details: "storage write failed" })).toEqual({ kind: "failed", reason: "storage write failed", failure: "unknown" });
+  expect(thrown("Internal error", { details: "401 Unauthorized" })).toMatchObject({ reason: "401 Unauthorized", failure: "auth" });
+  expect(thrown("Internal error", { details: " " })).toMatchObject({ reason: "Internal error" });
+  expect(thrown("Internal error", { details: 3 })).toMatchObject({ reason: "Internal error" });
+  expect(thrown("Prompt refused", { details: "trace" })).toMatchObject({ reason: "Prompt refused" });
+});
+
 test("cursor open: a refused key is auth, rejected, with its status", () => {
   const refused = Object.assign(new Error("Invalid User API Key"), { name: "AuthenticationError", status: 401, code: "error" });
   expect(cursorOpenFailure(refused)).toMatchObject({ name: "RuntimeFailureError", failure: "auth", credential: "rejected", status: 401, reason: "Invalid User API Key" });

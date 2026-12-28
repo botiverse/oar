@@ -1,9 +1,11 @@
 import type { FrameBody, ResponseBody } from "../../contracts/session.js";
+import { compactionSize } from "../compaction-size.js";
 import { asRecord, type JsonRecord } from "../json.js";
 import { streamJsonDuplicateInput, streamJsonInitialized, streamJsonInputLifecycle } from "./input-lifecycle.js";
 import { streamJsonContent, streamJsonToolResults, contentBlocks } from "./content.js";
 import type { StreamJsonProjectionState } from "./state.js";
 import type { StreamJsonProjectionProfile, StreamJsonUpdate } from "./profile.js";
+import { reportedToolNames } from "../tool-names.js";
 
 export type ProjectionCommand =
   | { readonly kind: "frame"; readonly body: FrameBody; readonly agentPath: readonly string[] }
@@ -95,16 +97,19 @@ export function foldStreamJsonStdout<S extends StreamJsonProjectionState>(
     case "assistant":
     case "stream_event": {
       if (message.type === "assistant" && profile.isAssistantError?.(message) === true) {
-        return event({ events: [] }, profile.assistant(state, message, agentPath));
+        const before = profile.beforeChildFrame?.(state, message, agentPath) ?? { state, events: [] };
+        return event({ events: before.events }, profile.assistant(before.state, message, agentPath));
       }
       const content = streamJsonContent(state.partials, message, agentPath, profile.assistantAfterMessageStop, profile.partialMessageIds, profile.assistantFollowsBlockStop);
       const next = rememberToolUses({ ...state, partials: content.partials }, message, agentPath);
       if (message.type !== "assistant") { return event({ events: content.events }, next); }
+      const before = profile.beforeChildFrame?.(next, message, agentPath) ?? { state: next, events: [] };
       const selection = profile.childAssistantModel === true && agentPath.length > 0
-        ? childModel(next, agentPath, asRecord(message.message)?.model) : { state: next, events: [] };
-      return event({ events: [...selection.events, ...content.events] }, profile.assistant(selection.state, message, agentPath));
+        ? childModel(before.state, agentPath, asRecord(message.message)?.model) : { state: before.state, events: [] };
+      return event({ events: [...before.events, ...selection.events, ...content.events] }, profile.assistant(selection.state, message, agentPath));
     }
     case "user": {
+      const before = profile.beforeChildFrame?.(state, message, agentPath) ?? { state, events: [] };
       const views = [...streamJsonToolResults(message)];
       const body = asRecord(message.message);
       if (message.isReplay === true && typeof message.uuid === "string" && Array.isArray(body?.content)) {
@@ -112,8 +117,8 @@ export function foldStreamJsonStdout<S extends StreamJsonProjectionState>(
         views.push({ kind: "user_message", input, inputId: message.uuid, nativeMessageId: message.uuid, evidence: "acknowledged" });
       }
       const duplicate = message.isReplay === true && typeof message.uuid === "string"
-        ? streamJsonDuplicateInput(state, message.uuid, agentPath.length === 0, profile.duplicateReason) : { state, events: [] };
-      return event({ events: [...views, ...duplicate.events] }, profile.user?.(duplicate.state, message, agentPath.length === 0) ?? duplicate.state);
+        ? streamJsonDuplicateInput(before.state, message.uuid, agentPath.length === 0, profile.duplicateReason) : { state: before.state, events: [] };
+      return event({ events: [...before.events, ...views, ...duplicate.events] }, profile.user?.(duplicate.state, message, agentPath.length === 0) ?? duplicate.state);
     }
     case "result": {
       const result = profile.result(state, message, agentPath);
@@ -127,15 +132,18 @@ export function foldStreamJsonStdout<S extends StreamJsonProjectionState>(
     case "system": {
       if (message.subtype === "compact_boundary") {
         // This boundary reports completion, not the start of compaction.
-        const trigger = asRecord(message.compact_metadata)?.trigger;
-        return event({ events: [{ kind: "compaction_ended", outcome: "completed", ...(typeof trigger === "string" ? { trigger } : {}) }] }, profile.compacted(withCompactingAgent(state, agentPath, false), agentPath.length === 0));
+        // `post_tokens` counts the kept messages only, without system prompt and tools.
+        const metadata = asRecord(message.compact_metadata);
+        const trigger = metadata?.trigger;
+        return event({ events: [{ kind: "compaction_ended", outcome: "completed", ...(typeof trigger === "string" ? { trigger } : {}), ...compactionSize(metadata?.pre_tokens) }] }, profile.compacted(withCompactingAgent(state, agentPath, false), agentPath.length === 0));
       }
       if (message.subtype === "init") {
         const initialized = streamJsonInitialized(state, agentPath.length === 0, profile.commandLifecycle !== false);
         const selection = profile.childAssistantModel === true && agentPath.length > 0
           ? childModel(initialized.state, agentPath, message.model)
           : { state: initialized.state, events: typeof message.model === "string" ? [{ kind: "model" as const, model: message.model }] : [] };
-        return event({ events: [...initialized.events, ...selection.events, ...profile.init(message)] }, selection.state);
+        const tools = reportedToolNames(message.tools);
+        return event({ events: [...initialized.events, ...selection.events, ...(tools === null ? [] : [{ kind: "tools" as const, tools }]), ...profile.init(message)] }, selection.state);
       }
       const next = profile.system(state, message, agentPath);
       if (profile.compactingStatus === true && message.subtype === "status") {

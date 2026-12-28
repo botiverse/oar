@@ -17,6 +17,7 @@ export const bubRefusedSessionOptions: RefusedSessionOptions = {
   outputSchema: "Bub's ACP server exposes no final-output schema channel",
   serviceTier: "Bub's ACP server publishes no service-tier config option",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   userConfiguration: "Bub reads BUB_HOME's config and the workspace .env; OAR has not verified excluding user configuration from them",
   nativeMemoryDefault: "Bub exposes no verified below-user default layer for background memory",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",

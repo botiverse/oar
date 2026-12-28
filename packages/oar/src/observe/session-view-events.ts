@@ -6,6 +6,7 @@ import {
   laneFor,
   markRequestAnswered,
   markRequestCancelled,
+  messagesForWrite,
   noticePart,
   removeEmptyTurn,
   sameLane,
@@ -17,13 +18,18 @@ import {
 import { elidedMark, ended, endRootTools, startToolPart, toolPreview, updateToolInput, updateToolPart } from "./session-view-tools.js";
 import type { PendingRequest, ViewPart } from "./session-view.js";
 
+function upsertPendingRequest(draft: Draft, entry: PendingRequest): void {
+  const index = draft.pendingRequests.findIndex(request => request.requestId === entry.requestId);
+  if (index === -1) { draft.pendingRequests.push(entry); }
+  else { draft.pendingRequests[index] = entry; }
+}
+
 /**
  * The event-level fold of the session view: one `Event` (or one record's
  * record-level facts in `recordFacts`) applied to the draft. Part kinds and
  * their meaning live in `session-view.ts`; grouping rules in the doc header
  * there (docs/design/chat-ui.md).
  */
-
 export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy?: string): void {
   // Lineage is folded before root attribution. Native echoes are ConversationInput observations.
   if (event.kind === "session_linked" || event.kind === "user_message" || event.kind === "input_dropped" || event.kind === "input_queued" || event.kind === "input_handled") {
@@ -125,6 +131,7 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
         outcome: event.outcome,
         ...(event.trigger === undefined ? {} : { trigger: event.trigger }),
         ...(event.reason === undefined ? {} : { reason: event.reason }),
+        ...(event.tokensBefore === undefined ? {} : { tokensBefore: event.tokensBefore }), ...(event.tokensAfter === undefined ? {} : { tokensAfter: event.tokensAfter }),
       });
       return;
     case "retry":
@@ -137,15 +144,13 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
       });
       return;
     case "app_request": {
-      if (!draft.pendingRequests.some((request) => request.requestId === event.requestId)) {
-        draft.pendingRequests.push({
-          requestId: event.requestId,
-          type: event.type,
-          sessionId: event.sessionId,
-          agentPath: event.agentPath,
-          seq: event.seq,
-        });
-      }
+      upsertPendingRequest(draft, {
+        requestId: event.requestId,
+        type: event.type,
+        sessionId: event.sessionId,
+        agentPath: event.agentPath,
+        seq: event.seq,
+      });
       laneFor(draft, event, streamId)?.parts.push({
         kind: "app_request",
         requestId: event.requestId,
@@ -170,7 +175,7 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
           reason: event.reason,
         });
       } else {
-        draft.messages.push({
+        messagesForWrite(draft).push({
           kind: "notice",
           id: `nt:${streamId}:${event.sessionId}:${event.seq}`,
           notice: { cause: "control_rejected", action: event.action, reason: event.reason },
@@ -183,7 +188,7 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
       }
       draft.pendingRequests.splice(0);
       sealTurn(draft);
-      draft.messages.push({ kind: "notice", id: `nt:${streamId}:${event.sessionId}:${event.seq}`,
+      messagesForWrite(draft).push({ kind: "notice", id: `nt:${streamId}:${event.sessionId}:${event.seq}`,
         notice: { cause: "released", reason: event.reason } });
       return;
     case "exited":
@@ -196,7 +201,7 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
       // Whoever asked is gone with the process: nobody is waited on any more.
       draft.pendingRequests.splice(0);
       draft.exited = { code: event.code };
-      draft.messages.push({
+      messagesForWrite(draft).push({
         kind: "notice",
         id: `nt:${streamId}:${event.sessionId}:${event.seq}`,
         notice: { cause: "exited", code: event.code },
@@ -204,7 +209,8 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
       sealTurn(draft);
       return;
     case "usage":
-      draft.usageBySession.set(event.sessionId, foldSessionTokens(draft.usageBySession.get(event.sessionId), event.agentPath, event.usage));
+      draft.updatedUsage ??= new Map(draft.previous.usageBySession);
+      draft.updatedUsage.set(event.sessionId, foldSessionTokens(draft.updatedUsage.get(event.sessionId), event.agentPath, event.usage));
       if (event.sessionId === scope && event.usage.context !== undefined && event.agentPath.length === 0) {
         draft.context = event.usage.context;
       }
@@ -222,10 +228,10 @@ export function foldEvent(draft: Draft, event: Event, streamId: string, openedBy
         draft.effort = event.effort;
       }
       break;
-    case "mcp_server_startup":
-    case "goal_changed":
-      // Goal snapshots are state observations, not transcript content.
+    case "tools":
+      if (event.sessionId === scope && event.agentPath.length === 0) { draft.tools = [...event.tools]; }
       break;
+    case "mcp_server_startup": case "goal_changed": break; // Not transcript content.
     case "task_started":
     case "task_updated":
     case "task_ended":
@@ -267,8 +273,7 @@ function appendMessageText(draft: Draft, event: Extract<Event, { kind: "text_del
   return false;
 }
 
-// ─── Record-level facts the flat event reading does not carry ─────────────
-
+/** Record-level facts the flat event reading does not carry. */
 export function recordFacts(draft: Draft, record: RawEvent, streamId: string): void {
   if (record.kind === "request" && record.direction === "toApp") {
     const entry: PendingRequest = {
@@ -279,12 +284,7 @@ export function recordFacts(draft: Draft, record: RawEvent, streamId: string): v
       seq: record.seq,
       body: record.body.kind === "native" ? record.body.native : record.body,
     };
-    const existing = draft.pendingRequests.findIndex((request) => request.requestId === record.id);
-    if (existing === -1) {
-      draft.pendingRequests.push(entry);
-    } else {
-      draft.pendingRequests[existing] = entry;
-    }
+    upsertPendingRequest(draft, entry);
     // The part was pushed from the flat event, which has no body.
     updateRequestPart(draft, record.id, (part) => ({ ...part, body: entry.body }));
     return;

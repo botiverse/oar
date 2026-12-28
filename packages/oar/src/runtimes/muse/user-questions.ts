@@ -1,4 +1,5 @@
 import type { UserQuestionAnswer, UserQuestionPrompt } from "../../contracts/user-questions.js";
+import { automaticAppReply } from "../../shared/automatic-app-reply.js";
 import type { JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import { userQuestionOf } from "../../shared/user-question-prompt.js";
@@ -30,7 +31,7 @@ function buildMuseAnswers(prompt: UserQuestionPrompt, answer: Extract<UserQuesti
 }
 
 export interface MuseUserInputHandler {
-  onRequested(params: JsonRecord, nativeType?: "userInput/request" | "userInput/requested"): void;
+  onRequested(params: JsonRecord, nativeType?: "userInput/request" | "userInput/requested", onPublished?: () => void): void;
   onSettled(params: JsonRecord): boolean;
 }
 
@@ -44,37 +45,45 @@ export function createMuseUserInputHandler(
   const pending = new Map<string, string>();
   const seen = new Set<string>();
   return {
-    onRequested(params, nativeType = "userInput/requested") {
+    onRequested(params, nativeType, onPublished) {
+      const type = nativeType ?? "userInput/requested";
       const userInputId = typeof params.userInputId === "string" ? params.userInputId : undefined;
-      if (userInputId === undefined || seen.has(userInputId)) { return; }
+      if (userInputId === undefined || seen.has(userInputId)) {
+        if (kernel.unreachable() === null) { onPublished?.(); }
+        return;
+      }
       seen.add(userInputId);
-      const request = kernel.request("toApp", { kind: "native", type: nativeType, native: params });
-      if (questions === undefined) {
-        fireMspRequest(client, "userInput/cancel", { commandId: uuidv7(), sessionId, userInputId });
-        kernel.respond(request.id, { kind: "answered", native: { cancelled: true } });
-        return;
-      }
-      const prompt = parseMuseUserQuestionPrompt(params);
-      if (prompt === null) {
-        fireMspRequest(client, "userInput/cancel", { commandId: uuidv7(), sessionId, userInputId });
-        kernel.respond(request.id, { kind: "answered", native: { cancelled: true } });
-        return;
-      }
-      pending.set(userInputId, request.id);
-      questions.hold(request.id, prompt, (answer) => {
-        if (answer.kind === "declined") {
-          const payload = { commandId: uuidv7(), sessionId, userInputId };
+      const prompt = questions === undefined ? null : parseMuseUserQuestionPrompt(params);
+      const requestId = globalThis.crypto.randomUUID();
+      if (questions !== undefined && prompt !== null) {
+        // Hold before publishing so synchronous observers can answer immediately
+        // and cannot alter the parsed prompt before it is registered.
+        pending.set(userInputId, requestId);
+        questions.hold(requestId, prompt, (answer) => {
+          if (answer.kind === "declined") {
+            const payload = { commandId: uuidv7(), sessionId, userInputId };
+            return {
+              send: (): void => { fireMspRequest(client, "userInput/cancel", payload); },
+              recorded: { cancelled: true },
+            };
+          }
+          const answers = buildMuseAnswers(prompt, answer);
+          const payload = { commandId: uuidv7(), sessionId, userInputId, answers };
           return {
-            send: (): void => { fireMspRequest(client, "userInput/cancel", payload); },
-            recorded: { cancelled: true },
+            send: (): void => { fireMspRequest(client, "userInput/answer", payload); },
+            recorded: { answers },
           };
-        }
-        const answers = buildMuseAnswers(prompt, answer);
-        const payload = { commandId: uuidv7(), sessionId, userInputId, answers };
-        return {
-          send: (): void => { fireMspRequest(client, "userInput/answer", payload); },
-          recorded: { answers },
-        };
+        });
+        kernel.request("toApp", { kind: "native", type, native: structuredClone(params) }, { id: requestId });
+        if (kernel.unreachable() === null) { onPublished?.(); }
+        return;
+      }
+      kernel.request("toApp", { kind: "native", type, native: params }, { id: requestId });
+      if (kernel.unreachable() !== null) { return; }
+      onPublished?.();
+      automaticAppReply(kernel, requestId, () => {
+        fireMspRequest(client, "userInput/cancel", { commandId: uuidv7(), sessionId, userInputId });
+        return { cancelled: true };
       });
     },
     onSettled(params) {

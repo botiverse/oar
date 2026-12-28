@@ -113,6 +113,7 @@ export const piRefusedSessionOptions: RefusedSessionOptions = {
   launchArgs: "pi runs in this process through its SDK; there is no runtime command line to add arguments to",
   serviceTier: "pi exposes no verified per-session service-tier setting and readback",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   nativeMemoryDefault: "Pi has no built-in background auto-memory feature or below-user default layer",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",

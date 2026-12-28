@@ -13,7 +13,7 @@ import { expectAvailable, runTurn, withProcessEnv } from "./support/asserts.js";
 const codexInstallation = codexRuntime.installation;
 const codexSession = codexRuntime.session;
 
-function openNative(records: readonly RawEvent[], method: "thread/start" | "thread/resume"): Record<string, unknown> | null {
+function openNative(records: readonly RawEvent[], method: "thread/start" | "thread/resume" | "thread/fork"): Record<string, unknown> | null {
   for (const record of records) {
     if (record.kind === "frame" && record.body.type === method) {
       return asRecord(record.body.native);
@@ -29,7 +29,47 @@ async function prependTopLevelConfig(codexHome: string, lines: readonly string[]
   await writeFile(configPath, `${lines.join("\n")}\n${existing}`);
 }
 
-describe.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex SessionOptions.nativePermissions inherit", () => {
+describe.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex native permissions", () => {
+  test.each(["read-only", "workspace-write"] as const)("%s is confirmed on start, resume and fork", async (mode) => {
+    const installation = await codexInstallation();
+    expectAvailable(installation, "codex");
+    const cwd = await mkdtemp(path.join(tmpdir(), "oar-codex-sandbox-"));
+    const provider = await startCodexAimock((mock) => {
+      mock.onMessage(/[\s\S]*/u, { content: "ok" });
+    });
+    try {
+      if (provider.env?.CODEX_HOME === undefined) { throw new Error("startCodexAimock returned no CODEX_HOME"); }
+      const options = {
+        cwd,
+        env: { ...provider.env, OAR_CODEX_SANDBOX: mode },
+        launchArgs: ["-c", "sandbox_workspace_write.network_access=true"],
+      };
+      const workspace = process.platform === "win32" ? { type: "readOnly" } : { type: "workspaceWrite", networkAccess: true };
+      const expected = { approvalPolicy: "never", sandbox: mode === "read-only" ? { type: "readOnly", networkAccess: false } : workspace };
+      const started = await codexSession(installation, options);
+      const resume = started.id;
+      try {
+        expect(openNative(started.records(), "thread/start")).toMatchObject(expected);
+        // A completed turn persists the rollout for both subsequent opens.
+        const turn = await runTurn(started, "hello");
+        expect(turn.kind).toBe("completed");
+      } finally {
+        await started.dispose();
+      }
+      for (const method of ["thread/resume", "thread/fork"] as const) {
+        const session = await codexSession(installation, { ...options, resume, ...(method === "thread/fork" ? { fork: {} } : {}) });
+        try {
+          expect(openNative(session.records(), method)).toMatchObject(expected);
+        } finally {
+          await session.dispose();
+        }
+      }
+    } finally {
+      await provider.stop();
+      await removeFixtureDirectory(cwd, "codex-sandbox");
+    }
+  }, 120_000);
+
   test("start and resume inherit sandbox_mode, approval_policy, and approvals_reviewer from CODEX_HOME/config.toml over OAR_CODEX_SANDBOX", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "oar-codex-native-perms-"));
     const env = await startCodexAimock((mock) => {

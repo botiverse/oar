@@ -1,3 +1,4 @@
+import { automaticAppReply } from "../../shared/automatic-app-reply.js";
 import { userQuestionOf } from "../../shared/user-question-prompt.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { JsonRecord } from "../../shared/json.js";
@@ -27,7 +28,9 @@ const nativeRefusals = new Map<string, JsonRecord>([
 /** The reply to a request codex sent: its native refusal, or `method not found` for anything that is not a decision. */
 export function codexRequestReply(method: string): { readonly result: JsonRecord } | { readonly error: { readonly code: number; readonly message: string } } {
   const result = nativeRefusals.get(method);
-  return result === undefined ? { error: { code: -32_601, message: `${declined}: ${method}` } } : { result };
+  // The recorded response is visible to observers. Never expose a shared
+  // refusal template (including its empty permissions object) across sessions.
+  return result === undefined ? { error: { code: -32_601, message: `${declined}: ${method}` } } : { result: structuredClone(result) };
 }
 
 const stringField = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
@@ -35,36 +38,49 @@ const stringField = (value: unknown): string | undefined => (typeof value === "s
 /** Record a request codex sent, verbatim, then answer it and record the answer; a question or approval the host answers stays open instead. */
 export function codexServerRequests(kernel: SessionKernel, client: AppServerClient, questions?: UserQuestions, secrets?: CodexSecretQuestions, approvals?: CodexApprovals) {
   return (id: string, method: string, params: JsonRecord): void => {
+    // The app server shares one ID space across all reverse requests. Retire
+    // either old owner before observers can answer the replacement.
+    questions?.withdraw(id);
+    approvals?.withdraw(id);
     if (approvals !== undefined && CODEX_APPROVAL_METHODS.has(method)) {
       const threadId = stringField(params.threadId);
       const turnId = stringField(params.turnId);
-      kernel.request("toApp", { kind: "native", type: method, native: params }, {
-        id,
-        ...(threadId !== undefined && threadId !== kernel.sessionId ? { sessionId: threadId } : {}),
-        ...(turnId === undefined ? {} : { spanId: turnId }),
-      });
+      // A synchronous request observer can submit an answer immediately.
       approvals.hold(id, params, (decision): NativeApprovalReply | null => {
         const result = codexApprovalResult(method, params, decision);
         if (result === null) { return null; }
         const reply = { result };
         return { send: () => { client.respond(id, reply); }, recorded: reply };
       });
+      // The decision closure reads the original menu and nested permission
+      // profile. A host may retain the published request for the whole turn.
+      kernel.request("toApp", { kind: "native", type: method, native: structuredClone(params) }, {
+        id,
+        ...(threadId !== undefined && threadId !== kernel.sessionId ? { sessionId: threadId } : {}),
+        ...(turnId === undefined ? {} : { spanId: turnId }),
+      });
       return;
     }
-    kernel.request("toApp", { kind: "native", type: method, native: params }, { id });
     const prompt = questions === undefined || method !== CODEX_QUESTION_METHOD ? null : userQuestionOf(method, params);
     if (questions !== undefined && prompt !== null) {
+      const itemId = params.itemId;
+      // Hold before publishing so synchronous observers can answer immediately
+      // and cannot alter the parsed prompt or secret item identity.
       questions.hold(id, prompt, (answer): NativeReply => ({
         send: () => {
-          secrets?.recordAnswer(params.itemId, prompt, answer);
+          secrets?.recordAnswer(itemId, prompt, answer);
           client.respond(id, codexQuestionReply(prompt, answer));
         },
         recorded: codexQuestionReply(prompt, answer, true),
       }));
+      kernel.request("toApp", { kind: "native", type: method, native: structuredClone(params) }, { id });
       return;
     }
-    const reply = codexRequestReply(method);
-    client.respond(id, reply);
-    kernel.respond(id, { kind: "answered", native: reply });
+    kernel.request("toApp", { kind: "native", type: method, native: params }, { id });
+    automaticAppReply(kernel, id, () => {
+      const reply = codexRequestReply(method);
+      client.respond(id, reply);
+      return reply;
+    });
   };
 }

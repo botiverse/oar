@@ -1,4 +1,4 @@
-/* oxlint-disable max-statements -- Each test keeps the configure RPC, its push and the records together. */
+/* oxlint-disable max-lines, max-statements -- Each test keeps the configure RPC, its push and the records together. */
 import { expect, test, vi } from "vitest";
 import type { AvailableInstallation } from "../../packages/oar/src/contracts/installation.js";
 import type { SessionOptions } from "../../packages/oar/src/contracts/session-options.js";
@@ -293,4 +293,18 @@ test("configure accepts a settings push that arrives before its reply", async ()
   expect(opened.session.model().value).toBe("gpt-5.6");
   expect(opened.session.effort().value).toBe("high");
   await opened.session.dispose();
+});
+
+test("dispose firing on thread/settings/updated settles codex configure unreachable instead of accepted", async () => {
+  const opened = await open();
+  const disposals: Promise<void>[] = [];
+  opened.session.rawEvents((record) => {
+    if (record.kind === "frame" && record.body.type === "thread/settings/updated" && disposals.length === 0) {
+      disposals.push(opened.session.dispose());
+    }
+  });
+  const settled = await opened.session.configure?.({ model: "gpt-5.6", effort: "high" });
+  await Promise.all(disposals);
+  expect(settled?.kind).toBe("rejected");
+  expect(["disposed", "runtime_exited"]).toContain(settled?.kind === "rejected" ? settled.code : undefined);
 });

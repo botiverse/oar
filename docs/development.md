@@ -94,7 +94,12 @@ change gets riskier, and finish with the commit gate.
 `OAR_COMMUNITY_TESTS=1` or `pnpm run check`), run by `pnpm test`
 (vitest). Seconds, no vendor binaries. The inner loop for shared mechanisms:
 folds, resolvers, process plumbing. Use virtual time via `vi.useFakeTimers`
-(mock `Date` too when clocks matter).
+(mock `Date` too when clocks matter). When `OAR_TEST` is unset, Vitest setup
+([`tests/fixtures/own-environment.ts`](../tests/fixtures/own-environment.ts))
+clears ambient agent environment variables and points `PI_CODING_AGENT_DIR` at
+an empty temporary directory so unit runs match CI without reading the
+developer's own homes or credentials; `OAR_TEST` runs keep the runtime
+environment untouched.
 
 On Windows, Vitest global setup first runs one real CIM process-table query
 (60-second limit), recording total and query duration in the job log and
@@ -236,8 +241,11 @@ This changes neither the assertion nor the deadline or retry policy.
 [Capture validation and replay](../experiments/antigravity-mcp-evidence/README.md).
 
 The Antigravity skill query also writes `antigravity-skills/query-attempt.json`
-on failure before deleting its fixture. It retains bounded native output,
-truncation flags, the fixture file list and model-request count. Kimi's
+and bounded sanitized native or crash logs under
+`antigravity-skills/query-attempt-logs/` before deleting its fixture. It
+retains bounded native output, truncation flags, the fixture file list,
+model-request count, bounded sanitized copies of the synthetic skill files with
+their byte counts and SHA-256 digests, and the native-log manifest. Kimi's
 concurrent expired-token usage cases write both readers' outcomes and
 allowlisted failure labels, fixture HTTP statuses, native local Web statuses,
 process count and credential-state booleans. The observations retain no
@@ -385,8 +393,8 @@ newer push or dispatch on the same ref cancels any in-progress or queued
   runtimes probe without throwing (`pi` and `pi-rpc` report
   `dependency_missing`), the tested exported entries (root, `browser`,
   `capabilities`, `forms`, `observe`, `kernel`, `brands`, `suggested-versions`,
-  `mcp`, `testing`, `agents`, `agents/report`, `runtimes/pi`, and
-  `runtimes/codex`) type-check, and adding the Pi Durable
+  `mcp`, `testing`, `agents`, `agents/report`, `runtimes/pi`, `runtimes/codex`,
+  `runtimes/claude`, and `runtimes/opencode`) type-check, and adding the Pi Durable
   peers lets `pi-durable` open without
   `@earendil-works/pi-coding-agent`; next a default host (`npm install`, with Pi
   `optionalDependencies`) verifies `pi` and `pi-rpc` probe `available`,

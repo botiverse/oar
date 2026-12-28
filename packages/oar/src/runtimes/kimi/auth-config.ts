@@ -7,6 +7,7 @@ import { runExecutable } from "../../shared/executable/index.js";
 import { assertRan } from "../../shared/executable/diagnostics.js";
 import { remainingMs } from "../../shared/deadline.js";
 import { asRecord, parseJson } from "../../shared/json.js";
+import { kimiRefreshTurn } from "./refresh-settle.js";
 
 const MANAGED_PROVIDER = "managed:kimi-code";
 const DEFAULT_BASE_URL = "https://api.kimi.com/coding/v1";
@@ -71,8 +72,9 @@ export async function resolveKimiAuth(
   // shape without importing private packages or teaching OAR a TOML dialect.
   const timeoutMs = remainingMs(deadline, KIMI_USAGE);
   const result = await withQueryDeadline(KIMI_USAGE, timeoutMs, async (signal) => {
-    const execution = await runExecutable(command, ["provider", "list", "--json"], { env, timeoutMs, signal });
-    return execution;
+    const release = await kimiRefreshTurn(env, process.cwd(), signal);
+    try { return await runExecutable(command, ["provider", "list", "--json"], { env, timeoutMs, signal }); }
+    finally { release(); }
   });
   assertRan(result, `Failed to run ${command} provider list --json`);
   if (!result.ok) {

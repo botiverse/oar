@@ -1,4 +1,4 @@
-system init                  │ event → model, service_tier
+system init                  │ event → model, tools, service_tier
 system status                │ event
 user text                    │ event → user_message
 stream_event                 │ event
@@ -49,7 +49,7 @@ system task_progress         │ event
 system task_updated          │ event → task_updated
 system task_notification     │ event → task_ended
 system background_tasks_changed │ event
-system init                  │ event → turn_active, model, service_tier
+system init                  │ event → turn_active, model, tools, service_tier
 system status                │ event
 stream_event                 │ event
 stream_event                 │ event

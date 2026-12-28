@@ -30,13 +30,13 @@ test.each([false, true])("prepared cleanup follows a tool after its intermediate
     const read = vi.spyOn(tables, "observeProcessTableAsync");
     if (unreadable) { read.mockResolvedValue({ ok: false, source: "windows", reason: "timeout", elapsedMs: 5000, timeoutMs: 5000 }); }
     await Promise.all([child.prepareShutdown(), child.prepareShutdown()]);
-    expect(read).toHaveBeenCalledTimes(unreadable && process.platform !== "win32" ? 2 : 1);
+    expect(read).toHaveBeenCalledTimes(1);
     child.write("orphan\n"); await orphaned.promise;
     expect(await gone(owned.middle)).toBe(true); expect(await gone(owned.tool, 50)).toBe(false);
     child.kill(); await child.exited;
     expect(exits).toHaveLength(1);
     const evidence = child.diagnostics().cleanup;
-    expectCleanupEvidence(evidence, exits[0]?.reason, { injectedTimeouts: unreadable ? [0, 1] : [] });
+    expectCleanupEvidence(evidence, exits[0]?.reason, { injectedTimeouts: unreadable ? [0] : [] });
     const capture = evidence.observations.findLast(entry => entry.phase === "before_eof");
     expect(capture).toBeDefined();
     if (unreadable) { expect(capture?.ok).toBe(false); }

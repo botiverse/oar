@@ -57,8 +57,8 @@ export function describe(record: RawEvent): string {
             return `turn_ended:${view.outcome.kind}`;
           case "tool_call_started":
             return `tool_call_started:${view.tool}`;
-          case "model":
-            return `model:${view.model}`;
+          case "model": case "tools":
+            return view.kind === "model" ? `model:${view.model}` : `tools:${view.tools.join(",")}`;
           case "effort":
             return `effort:${String(view.effort)}`;
           case "reasoning":

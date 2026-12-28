@@ -22,6 +22,7 @@ const native = (channel: string, fields: JsonRecord, sessionId = "root"): JsonRe
 const durable = (type: string, data: JsonRecord, options: { readonly sessionId?: string; readonly cause?: string } = {}): JsonRecord => native("session/event", { event: { type, seq: 1, time: 2, data }, ...(options.cause === undefined ? {} : { cause: options.cause }) }, options.sessionId ?? "root");
 const message = (id: string): JsonRecord => ({ id, role: "user", content: [{ type: "text", text: id }], source: { kind: "user" } });
 const eventsOf = (lines: readonly JsonRecord[]): readonly RuntimeEventBody[] => replay(lines, "root").frames.flatMap((frame) => frame.body.events);
+const nativeTools = (...names: string[]) => names.map((name) => ({ name, description: "probe" }));
 
 const captures = [["0.2.1-rc.5", rc], ["0.2.2-alpha.2", alpha]] as const;
 
@@ -329,6 +330,28 @@ test("model and effort are read from the native request header, never from what 
   ])).toEqual([{ kind: "effort", effort: null }]);
   expect(dshOpenedFrame({ sessionId: "s" }).events).toEqual([]);
   expect(dshOpenedFrame({ model: { provider: "p", model: "m", reasoningEffort: "low" } }).events).toEqual([{ kind: "model", model: "p/m" }, { kind: "effort", effort: "low" }]);
+});
+
+// oxlint-disable-next-line max-statements -- One header sequence covers first report, repeats, malformed lists and changes.
+test("effective tools come from the native request header only when a well-formed list changes", () => {
+  const header = (list: unknown) => durable("request/header", { header: { config: { provider: "p", model: "m" }, tools: list } });
+  const both = nativeTools("bash", "read");
+  const first = header(both);
+  const repeated = header(both);
+  const malformed = header([{ name: "bash" }, { name: "" }]);
+  const readOnly = header(nativeTools("read"));
+  const empty = header([]);
+  const writeOnly = header(nativeTools("write"));
+  expect(eventsOf([first, repeated, malformed, readOnly, empty, writeOnly])).toEqual([
+    { kind: "model", model: "p/m" },
+    { kind: "tools", tools: ["bash", "read"] },
+    { kind: "tools", tools: ["read"] },
+    { kind: "tools", tools: [] },
+    { kind: "tools", tools: ["write"] },
+  ]);
+  const child = durable("request/header", { header: { tools: nativeTools("child_echo") } }, { sessionId: "child" });
+  const childEvents = eventsOf([child]);
+  expect(childEvents).toEqual([{ kind: "tools", tools: ["child_echo"] }]);
 });
 
 test("a self-referencing DSH catalog keeps the native frame without a child link", () => {

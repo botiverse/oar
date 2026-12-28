@@ -51,16 +51,17 @@ its runtime. OAR itself requires Node 24 or newer.
 | Models | `initialize`, then `get_available_models`, without a prompt. Native ids, labels and explicit reasoning menus are projected. Native's missing-auth-type startup result maps to `unauthenticated`. Environment-only model configuration can produce an empty catalog; OAR does not invent an entry. |
 | Instructions / directories | `--system-prompt`, `--append-system-prompt`, `--include-directories`. Additional directories are resolved against the session cwd. |
 | Tool denial | Native `--exclude-tools`; matching and aliases are Qwen's. |
+| Effective tools | Native `system/init.tools` through the shared stream-json init fold; a well-formed list of non-empty names becomes a `tools` event and `Session.tools()` folds the latest root report (`null` before any report, `[]` when none are offered; child reports do not change the root). |
 | MCP | Per-session `initialize.mcpServers`: stdio command/args/env or streamable HTTP `httpUrl`/headers. Pass again on resume. Credentials do not enter the Qwen command line or OAR records. |
 | Tool-call ids | Native ids as Qwen records them, which can differ from the provider's raw ids; see [Tool-call ids](#tool-call-ids). |
-| Permissions | With approvals omitted, OAR uses native `--approval-mode yolo` and preserves its automatic allow behavior. `approvals: "host"` or `"decline"` uses Qwen's verified `--approval-mode default`; host mode holds `can_use_tool` for `Session.answerApproval`, while decline mode sends a native deny. These policies require Qwen 0.26.0 or later. |
+| Permissions | With approvals omitted, OAR uses native `--approval-mode yolo` and preserves its automatic allow behavior. `approvals: "host"` or `"decline"` uses Qwen's verified `--approval-mode default`. Host mode holds tool permissions for `Session.answerApproval`, while decline mode sends a native deny. Both policies deny unhandled `AskUserQuestion` callbacks immediately. These policies require Qwen 0.26.0 or later. |
 | Images | Rejected before input submission; `images: false`. |
 | Structured output | Refused with `UnsupportedOptionError`: native 0.26.0 explicitly disallows `--json-schema` with stream-json input. No adapter emulation. |
 | Install | Official standalone installer on macOS/Linux, checksum verification by the vendor script, with `--method standalone --no-modify-path`. No npm fallback or shell-profile change. Windows returns unsupported with the official PowerShell instructions. |
 | Login / provider setup | No runtime `login` member or browser flow; native `qwen auth` was removed. `createQwenProviderAuth` drives native ACP provider list/connect. Environment configuration also remains available. |
 | Authentication status | Local user/system credential presence only. Configured or indeterminate sources return `unknown`; none in scope returns `logged_out` with setup guidance and a workspace caveat. No credential validation, native process, network request or write. |
 | Native memory | `SessionOptions.nativeMemoryDefault: "off"` on `0.26.0+` lowers Qwen's system-defaults layer via a private `QWEN_CODE_SYSTEM_DEFAULTS_PATH` temp copy; user, workspace and system settings still override it. `Session.capabilities.nativeMemory` reads back the effective state ([details](#native-memory-default)). |
-| Other surfaces | `fork`, `serviceTier`, `name`, `goals` and `endTurnProcessesOnAbort` are refused; `launchArgs` cannot override the protocol, session-identity, approval-mode, model, system-prompt, output-schema or `--` flags OAR owns (including `--flag=value`, attached short flags and camelCase aliases; see [options.ts](../../packages/oar/src/runtimes/qwen/options.ts)). No account quota, command/MCP/tool inventory, updater, live configure or context breakdown mapping. Skill discovery uses the independent native query described below. |
+| Other surfaces | `fork`, `serviceTier`, `name`, `goals`, `endTurnProcessesOnAbort`, and the remaining options in `Runtime.refusedSessionOptions` are refused; `launchArgs` cannot override the protocol, session-identity, approval-mode (or `--allowed-tools` when `approvals` is set), model, system-prompt, output-schema or `--` flags OAR owns (including `--flag=value`, attached short flags and camelCase aliases; see [options.ts](../../packages/oar/src/runtimes/qwen/options.ts)). No account quota, command/MCP/tool inventory, updater, live configure or context breakdown mapping. Skill discovery uses the independent native query described below. |
 
 On resume, pass `systemPrompt` and `appendSystemPrompt` again to retain or
 replace them (`resumedSessionOptions`: provided `immediate`, omitted `default`).
@@ -270,6 +271,8 @@ In the Linux loopback [comparison](../../experiments/runtime-version-checks/2026
 0.30.1 made zero HTTP requests during setup, model listing and session open.
 With the same custom OpenAI-compatible provider, 0.30.2 and 0.30.3 sent
 `GET /v1/models` and `GET /props`, both with an `Authorization` header.
+0.31.0 still does; its source limits the reads to a provider on a private
+host, where it looks for the model's context window.
 The endpoint returned 401 to every GET. Both initial configuration and
 reconnection still succeeded, so neither result establishes key validity.
 The probes also ran during `listProviders()`, `listModels()` and session open.
@@ -483,6 +486,9 @@ whole-query deadline (default 30 seconds, covering launch, `initialize`, and
 `get_available_models`, with each control request capped by the same bound).
 When the deadline expires, OAR aborts the query, kills the owned process tree,
 and closes stdin in cleanup; it never retries.
+A session open gives `initialize` the same 30 seconds;
+`SessionOptions.openReadbackTimeoutMs` replaces that limit
+([opening readback budget](../spec/runtime-matrix.md#opening-readback-budget)).
 
 When no authentication type is selected, native Qwen emits a structured
 zero-turn error result before answering `initialize`, then exits. Model listing

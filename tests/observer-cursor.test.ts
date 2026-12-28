@@ -5,16 +5,32 @@ import { observeConversation } from "../packages/oar/src/observe/conversation.js
 import { initialSessionView, observeSessionView, reduceSessionView, reduceSessionViewEvent, viewOf } from "../packages/oar/src/observe/session-view.js";
 import { graphOf } from "../packages/oar/src/observe/graph.js";
 
-function fixture() {
-  const kernel = createSessionKernel("root");
+function fixture(retainedRecords?: number, copyLog = false) {
+  const kernel = createSessionKernel("root", undefined, undefined, retainedRecords);
   const session = sealSession({ id: "root", capabilities: { queue: { durable: false }, attribution: "none", images: false },
     prompt: async (input) => kernel.control({ kind: "prompt", input }, () => ({ kind: "accepted" })),
     queue: async (input) => kernel.control({ kind: "queue", input }, () => ({ kind: "accepted", queued: "adapter" })),
     abort: async () => kernel.control({ kind: "abort" }, () => ({ kind: "accepted" })),
-    rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor), records: () => kernel.records(), graph: () => kernel.graph(), dispose: async () => {},
+    rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor), records: () => copyLog ? [...kernel.records()] : kernel.records(), graph: () => kernel.graph(), dispose: async () => {},
   });
   return { kernel, session };
 }
+
+test.each([0.5, 1.25, Number.NaN, Infinity, -Infinity])("bounded raw replay matches append-only seeking at %s and then follows live records", afterSeq => {
+  function replay(retainedRecords?: number): number[] {
+    const { kernel, session } = fixture(retainedRecords);
+    const tick = (): void => { kernel.frame({ type: "tick", native: {}, events: [] }); };
+    tick();
+    tick();
+    tick();
+    const seen: number[] = [];
+    const stop = session.rawEvents(record => { seen.push(record.seq); }, { sessionId: session.id, afterSeq });
+    tick();
+    stop();
+    return seen;
+  }
+  expect(replay(3)).toEqual(replay());
+});
 
 test.each(["replay", "live", "omitted"] as const)("events keeps pre-cursor controls for %s responses", (mode) => {
   const { session, rejected, withdrawn, respond } = controls();
@@ -25,16 +41,79 @@ test.each(["replay", "live", "omitted"] as const)("events keeps pre-cursor contr
   expect(events).toMatchObject([{ kind: "control_rejected", action: "abort", requestId: rejected.id }, { kind: "input_withdrawn", inputId: "held", requestId: withdrawn.id }]);
 });
 
-function controls() {
-  const { kernel, session } = fixture();
+function controls(retainedRecords?: number) {
+  const { kernel, session } = fixture(retainedRecords);
   const rejected = kernel.request("toRuntime", { kind: "abort" });
   const withdrawn = kernel.request("toRuntime", { kind: "withdraw", inputId: "held" });
   const respond = () => {
     kernel.respond(rejected.id, { kind: "rejected", code: "no_active_turn", reason: "idle" });
     kernel.respond(withdrawn.id, { kind: "accepted" });
   };
-  return { session, rejected, withdrawn, respond };
+  return { kernel, session, rejected, withdrawn, respond };
 }
+
+function evictedControls(limit: number) {
+  const setup = controls(limit);
+  setup.kernel.frame({ type: "tick", native: {}, events: [] });
+  const last = setup.kernel.frame({ type: "tick", native: {}, events: [] });
+  return { ...setup, cursor: { sessionId: setup.session.id, afterSeq: last.seq } };
+}
+
+test.each([false, true])("events attributes live and replayed responses after request eviction (coalesceText=%s)", coalesceText => {
+  const { session, rejected, withdrawn, respond, cursor } = evictedControls(2);
+  const live: Event[] = [];
+  const replay: Event[] = [];
+  const stop = session.events(event => { live.push(event); }, { coalesceText });
+  respond();
+  stop();
+  expect(session.records().map(record => record.kind)).toEqual(["response", "response"]);
+  session.events(event => { replay.push(event); }, { cursor, coalesceText })();
+  expect(live).toMatchObject([
+    { kind: "control_rejected", action: "abort", requestId: rejected.id },
+    { kind: "input_withdrawn", inputId: "held", requestId: withdrawn.id },
+  ]);
+  expect(replay).toEqual(live);
+});
+
+test("events skips an evicted response and still identifies the retained withdrawal", () => {
+  const { session, withdrawn, respond, cursor } = evictedControls(1);
+  respond();
+  const replay: Event[] = [];
+  session.events(event => { replay.push(event); }, { cursor })();
+  expect(replay).toMatchObject([{ kind: "input_withdrawn", inputId: "held", requestId: withdrawn.id }]);
+});
+
+test("events subscribes at the cursor without reading the consumed prefix", () => {
+  const { kernel, session } = fixture();
+  const prefix = kernel.frame({ type: "old", native: {}, events: [] });
+  kernel.frame({ type: "new", native: {}, events: [{ kind: "text_delta", text: "new" }] });
+  const replay = vi.spyOn(kernel, "rawEvents");
+  const events: Event[] = [];
+  const cursor = { sessionId: session.id, afterSeq: prefix.seq };
+  session.events(event => { events.push(event); }, { cursor })();
+  expect(replay.mock.calls[0]?.[1]).toEqual(cursor);
+  expect(events).toMatchObject([{ kind: "text_delta", text: "new" }]);
+});
+
+test("events still folds pre-cursor controls for adapter logs without kernel projections", () => {
+  const { kernel, session } = fixture(undefined, true);
+  const request = kernel.request("toRuntime", { kind: "withdraw", inputId: "held" });
+  kernel.respond(request.id, { kind: "accepted" });
+  const events: Event[] = [];
+  session.events(event => { events.push(event); }, { cursor: { sessionId: session.id, afterSeq: request.seq } })();
+  expect(events).toMatchObject([{ kind: "input_withdrawn", inputId: "held", requestId: request.id }]);
+});
+
+test("events keeps responses distinct when a later request reuses an id", () => {
+  const { kernel, session } = fixture();
+  const request = kernel.request("toRuntime", { kind: "withdraw", inputId: "held" });
+  kernel.respond(request.id, { kind: "accepted" });
+  kernel.request("toRuntime", { kind: "abort" }, { id: request.id });
+  kernel.respond(request.id, { kind: "rejected", code: "no_active_turn", reason: "idle" });
+  const events: Event[] = [];
+  session.events(event => { events.push(event); }, { cursor: { sessionId: session.id, afterSeq: request.seq } })();
+  expect(events).toMatchObject([{ kind: "input_withdrawn", inputId: "held" }, { kind: "control_rejected", action: "abort" }]);
+});
 
 test.each([observeConversation, observeSessionView])("state observers deliver the current state once, then each new record", (observe) => {
   const { kernel, session } = fixture();
@@ -58,6 +137,22 @@ test.each([observeConversation, observeSessionView])("state observers respect ex
     expect(replay).toEqual(expected);
   }
   expect(() => observe(session, () => {}, { sessionId: "other", afterSeq: -1 })).toThrow(/cursor/u);
+});
+
+test.each([observeConversation, observeSessionView])("a throwing first listener cannot make later records rewrite its snapshot", observe => {
+  const { kernel, session } = fixture();
+  const request = kernel.request("toRuntime", { kind: "prompt", input: "start" });
+  kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: "first" }] });
+  const seen: unknown[] = [];
+  const stop = observe(session, state => {
+    seen.push(state);
+    if (seen.length === 1) { throw new Error("observer failure"); }
+  }, { sessionId: session.id, afterSeq: request.seq });
+  const saved = structuredClone(seen[0]);
+  kernel.respond(request.id, { kind: "accepted" });
+  kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: " more" }] });
+  stop();
+  expect(seen).toStrictEqual([saved, expect.any(Object), expect.any(Object)]);
 });
 
 test.each([observeConversation, observeSessionView])("empty state subscriptions wait for the first record", observe => {

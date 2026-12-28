@@ -77,7 +77,8 @@ export function recordRetention(limit: number): (log: RawEvent[], appended: numb
 
 export interface RetainedLog {
   append(record: RawEvent): void;
-  retain(): void;
+  retain(onEvict: (record: RawEvent) => void): void;
+  minRetainedSeq(): number | null;
   records(): readonly RawEvent[];
   replayAfter(afterSeq: number, receive: (record: RawEvent) => void): void;
 }
@@ -114,10 +115,14 @@ export function createRetainedLog(
     return {
       append(record) { log.push(record); },
       retain() { retainBytes?.(log, log.length); },
+      minRetainedSeq: () => null,
       records: () => log,
       replayAfter(afterSeq, receive) {
-        for (const record of log) {
-          if (record.seq > afterSeq) { receive(record); }
+        // Without record eviction, seq is the array index even after byte
+        // elision. A replay callback can append more records synchronously.
+        for (let index = Math.max(0, Math.floor(afterSeq) + 1); index < log.length; index += 1) {
+          const record = log[index];
+          if (record !== undefined) { receive(record); }
         }
       },
     };
@@ -162,7 +167,7 @@ export function createRetainedLog(
         held += size;
       }
     },
-    retain() {
+    retain(onEvict) {
       const windowStartIndex = Math.max(head, tail - retainedRecords);
       const windowStartSeq = head < tail ? (buf[windowStartIndex]?.seq ?? Infinity) : Infinity;
       const pinPrefix = pinnedTerminal !== undefined && pinnedTerminal.seq < windowStartSeq;
@@ -172,6 +177,7 @@ export function createRetainedLog(
         buf[head] = undefined;
         head += 1;
         cachedView = null;
+        if (evicted !== undefined) { onEvict(evicted); }
         if (evicted?.kind === "frame" && sizes.has(evicted.seq)) {
           held -= sizes.get(evicted.seq) ?? 0;
           sizes.delete(evicted.seq);
@@ -201,6 +207,11 @@ export function createRetainedLog(
         }
       }
     },
+    minRetainedSeq() {
+      if (head >= tail) { return 0; }
+      const windowStartIndex = Math.max(head, tail - retainedRecords);
+      return buf[windowStartIndex]?.seq ?? buf[head]?.seq ?? 0;
+    },
     records() {
       if (cachedView === null) {
         const tailSlice = buf.slice(head, tail).filter((item): item is RawEvent => item !== undefined);
@@ -210,6 +221,10 @@ export function createRetainedLog(
       return cachedView;
     },
     replayAfter(afterSeq, receive) {
+      // Match the append-only log's first integer seq strictly above the
+      // cursor. NaN has no successor and cannot advance a replay loop.
+      const start = Math.floor(afterSeq) + 1;
+      if (Number.isNaN(start)) { return; }
       let deliveredPinnedSeq = -1;
       const maybeDeliverPinned = (beforeSeq: number): boolean => {
         if (pinnedOutsideTail !== undefined
@@ -229,7 +244,7 @@ export function createRetainedLog(
         const lastSeq = buf[tail - 1]?.seq;
         return firstSeq === undefined || lastSeq === undefined ? null : { firstSeq, lastSeq };
       };
-      for (let nextSeq = afterSeq + 1; ; ) {
+      for (let nextSeq = start; ; ) {
         const bounds = tailBounds();
         if (bounds === null) {
           maybeDeliverPinned(Infinity);

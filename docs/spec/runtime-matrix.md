@@ -26,7 +26,7 @@ calls, resume semantics, and what each adapter still does not carry.
 | bottega | `none` | bottega has no sub-agents; `agentPath` is always root ([mapping](../runtimes/bottega.md)) |
 | cursor (`@cursor/sdk`) | `attributed` | a child's updates arrive inside the parent's `task` call as `tool-call-delta {callId, taskUpdate}` and carry `agentPath = [...parentPath, taskCallId]` ([env] SDK 1.0.35) |
 | grok (ACP) | `nested` | `session/update` for other session ids are child-session records; vendor lifecycle notifications add edges when they name a parent ([sym], unverified live; see [open evidence](#boundaries-and-open-evidence-points)) |
-| antigravity (ACP) | `opaque` | legacy `start_subagent` output stays on root ([env] agy_acp_server 1.2.1); native CLI child attribution is unverified. On CLI 1.5.9, a background command completed after `end_turn` without forwarding its completion or later model reply during a 12-second observation ([known gaps](../runtimes/antigravity.md#known-gaps-in-cli-159), upstream [#1461](https://github.com/google-antigravity/antigravity-cli/issues/1461)) |
+| antigravity (ACP) | `opaque` | legacy `start_subagent` output stays on root ([env] agy_acp_server 1.2.1); native CLI child attribution is unverified. From CLI 1.5.15 ([env] 1.5.15; non-daemon and `IsDaemon: true` commands re-verified on 1.6.2), non-daemon background commands and `invoke_subagent` wake-ups keep `session/prompt` open until completion (child spend excluded from root receipt; `IsDaemon: true` still returns `end_turn` early and delivers later output as idle activity, [mapping](../runtimes/antigravity.md#background-commands-and-subagents-in-cli-1515), [#1698](https://github.com/google-antigravity/antigravity-cli/issues/1698); pre-1.5.15 gap in [1.5.9 notes](../runtimes/antigravity.md#known-gaps-in-cli-159), closed [#1461](https://github.com/google-antigravity/antigravity-cli/issues/1461)) |
 | codebuddy (ACP) | `opaque` | standard updates and known vendor notifications are retained; no verified child mapping is inferred ([mapping](../runtimes/codebuddy.md)) |
 | devin (ACP) | `opaque` | standard ACP updates are retained; no verified child identity mapping is inferred ([mapping](../runtimes/devin.md)) |
 | kimi (KAP, `>= 2.7.2-botiverse.1` / `>= 2.7.3`) | `attributed` | subscribes dynamically to child agents on WebSocket and resolves `agent_id` to `agentPath` via `item.agent_refs` or `task.child_agent_id` + `parent_tool_call_id` ([mapping](../runtimes/kimi.md)) |
@@ -166,6 +166,27 @@ deadlines. A new session uses no pages. Check installed refusals first,
 including on Kimi installations that probe KAP. A timeout never authorizes
 resuming without a confirmed directory.
 
+## Opening readback budget
+
+`SessionOptions.openReadbackTimeoutMs` budgets each native readback an adapter
+waits for while a session opens. Raise it when the machine is busy enough that
+the runtime answers late. Claude, Qwen and Qoder, whose readbacks are
+stream-json control requests, take it:
+
+| Runtime | Readbacks | Omitted |
+| --- | --- | --- |
+| Claude | `initialize`, `get_settings`, `get_status`, `get_usage` | 30 s each |
+| Qwen | `initialize` | 30 s |
+| Qoder | `initialize`; on its daemon transport also `daemon.initialize` and `daemon.open_session` | 60 s each |
+| Qoder | `get_models`, `get_settings` | 30 s each |
+
+The value replaces each of these limits, so one below 60 s also shortens
+Qoder's handshake. A Claude resume meets a late answer first, because it always runs three
+readbacks. Claude's SessionStart hook pause and the readbacks of a later
+`Session.configure` keep their own limits. A timeout still rejects the open and
+stops the process, except that a late Claude `get_usage` only leaves the
+resumed token baseline unknown. Every other adapter refuses the option.
+
 ## Output token limit
 
 `SessionOptions.maxTokens` sets a positive safe integer maximum output token cap
@@ -210,18 +231,39 @@ decision)` chooses a current native option. `allow_once` and `reject` require
 one nonblank, unambiguous one-time allow or reject option. `cancel` uses the
 runtime's one-time cancellation outcome when it has one, such as ACP's
 `cancelled` outcome or Muse's `abort` choice. `option` accepts only one exact
-option ID from that request. Unsupported or ambiguous choices do not send a
-native response. Runtime withdrawal, turn closure, exit and disposal make
+option ID from that request. OAR captures the decision and pending request
+at call time. The caller can reuse the decision object immediately. An answer
+cannot grant a future request, even if the runtime reuses a withdrawn ID.
+Malformed decisions and unsupported or ambiguous choices return `unsupported`
+without sending a native response or consuming the pending request.
+Runtime withdrawal, turn closure, exit and disposal make
 later answers report `already_resolved`, `runtime_exited` or `disposed`.
+
+The adapter selects from the options the runtime offered and uses the
+original tool arguments and permission scope. For example, Claude receives
+the original `updatedInput` on a one-time grant, even if a credential is
+redacted in the host's view. To change a command, reject it and request a
+new proposal. Editing the preview cannot change the command being approved.
+
+Treat `rawEvents`, `records()` and the inputs returned by `approvalOf` as
+read-only. Observers can share a record, so copy data before formatting it
+in place. The isolation applies to the native decision, including a reply
+the ACP SDK has yet to serialize. It does not give every observer a separate
+copy of the history.
 
 | Runtime | `approvals` |
 |---|---|
 | CodeBuddy (2.191.3 evidence) | `"host"` passes `--permission-mode default` and holds ACP `session/request_permission` (`allow_once` executes the tool and completes the turn; `reject` prevents execution and CodeBuddy ends `session/prompt` with `stopReason: "cancelled"`, yielding `aborted`). `"decline"` passes `--permission-mode dontAsk`, feeding a tool denial back to the model so the turn completes without executing the tool (and selects a unique `reject_once` option or `cancelled` if any permission request still reaches OAR). Both explicit `--permission-mode` flags take precedence over `permissionMode: bypassPermissions` in user or project `settings.json`. |
 | Muse Code (1.5.1 evidence) | `"host"` opens MSP with `approvalMode: "promptUnmatched"` and `permissionProfile: ":ask-me"`, then holds `approval/request` until `Session.answerApproval` sends the selected `approval/decide` choice. `allow_once` selects a unique one-time `approved` choice, `reject` selects a unique one-time `denied` choice or falls back to one-time `abort`, `cancel` selects one-time `abort`, and `option` requires an exact current choice ID. `"decline"` uses `approvalMode: "denyUnmatched"` and the same human profile. Native `approval/resolved` is recorded with cancellation when it settles an unanswered request, while turn closure, exit and disposal use a fallback withdrawal frame. |
-| Codex (0.177.4 evidence; verified on 0.179.0) | Both explicit values open `approvalPolicy: "on-request"` with `approvalsReviewer: "user"` and sandbox `workspace-write` (or `read-only` when `OAR_CODEX_SANDBOX=read-only`; other values cannot widen it) on start, resume and fork, taking precedence over `nativePermissions: "inherit"`; the open reply is read back for the policy, reviewer and sandbox. `"host"` holds `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` and `item/permissions/requestApproval` for `Session.answerApproval`: command/file `allow_once`→`accept` (when offered), `reject`→`decline`, `cancel`→`cancel` (when offered), `option`→one exact offered string decision; permissions `allow_once` grants the requested profile with `scope: "turn"`, `reject`/`cancel` answer an empty profile, and `option` is unsupported. `approvalOf` keeps Codex's native decision strings as `optionId` and `kind` without synthesized labels. Turn closure withdraws that turn's pending approvals on the `turn/completed` frame, and child-thread requests/responses carry the child `sessionId` and turn `spanId`. `"decline"` answers each request with the native refusal at once and exposes no `answerApproval`; omitted keeps `approvalPolicy: "never"` and full access. ([details](../runtimes/codex.md#approvals), [vendor](../../sea-trial/vendor/codex-approvals.vendor.test.ts), [unit](../../tests/codex/codex-approvals.test.ts)) |
-| Grok (1.0.112 evidence) | Both explicit values replace `--always-approve` and `_meta.yoloMode: true` with a top-level `--permission-mode` (`default` for `"host"`, `dontAsk` for `"decline"`) on `grok agent --no-leader stdio`; `launchArgs` may not include `--always-approve` or `--yolo`. `"host"` holds `session/request_permission` for `Session.answerApproval` (`allow_once`→`allow-once`, `reject`→`reject-once` which aborts the turn, `cancel`→ACP `cancelled`, `option`→one exact option ID); `"decline"` answers a unique `reject-once` (or `cancelled`) at once and exposes no `answerApproval`. Grok emits requests only for what its permission rules ask about, not every command. Omitted keeps `--always-approve` and the yolo session meta. ([details](../runtimes/grok.md#tools-mcp-and-permissions), [vendor](../../sea-trial/vendor/grok-approvals.vendor.test.ts), [unit](../../tests/grok/grok-approvals.test.ts)) |
+| Codex (0.177.4 evidence; verified on 0.179.0) | Both explicit values open `approvalPolicy: "on-request"` with `approvalsReviewer: "user"` and sandbox `workspace-write` (or `read-only` when `OAR_CODEX_SANDBOX=read-only`; other values cannot widen it) on start, resume and fork, taking precedence over `nativePermissions: "inherit"`; the open reply is read back for the policy, reviewer and sandbox (`read-only` requires `readOnly` with `networkAccess: false`). `"host"` holds `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` and `item/permissions/requestApproval` for `Session.answerApproval`: command/file `allow_once`→`accept` (when offered), `reject`→`decline`, `cancel`→`cancel` (when offered), `option`→one exact offered string decision; permissions `allow_once` grants the requested profile with `scope: "turn"`, `reject`/`cancel` answer an empty profile, and `option` is unsupported. `approvalOf` keeps Codex's native decision strings as `optionId` and `kind` without synthesized labels. Turn closure withdraws that turn's pending approvals on the `turn/completed` frame, and child-thread requests/responses carry the child `sessionId` and turn `spanId`. `"decline"` answers each request with the native refusal at once and exposes no `answerApproval`; omitted keeps `approvalPolicy: "never"` and full access by default (verifying `readOnly` with `networkAccess: false` or `workspaceWrite`/`readOnly` on open when `OAR_CODEX_SANDBOX` selects `read-only` or `workspace-write` without `nativePermissions: "inherit"` or sandbox `launchArgs`). ([details](../runtimes/codex.md#approvals), [vendor](../../sea-trial/vendor/codex-approvals.vendor.test.ts), [unit](../../tests/codex/codex-approvals.test.ts)) |
+| Grok (1.0.112 evidence) | Both explicit values replace `--always-approve` and `_meta.yoloMode: true` with a top-level `--permission-mode` (`default` for `"host"`, `dontAsk` for `"decline"`) on `grok agent --no-leader stdio`; `launchArgs` may not include `--always-approve`, `--yolo` or `--permission-mode`. `"host"` holds `session/request_permission` for `Session.answerApproval` (`allow_once`→`allow-once`, `reject`→`reject-once` which aborts the turn, `cancel`→ACP `cancelled`, `option`→one exact option ID); `"decline"` answers a unique `reject-once` (or `cancelled`) at once and exposes no `answerApproval`. Grok emits requests only for what its permission rules ask about, not every command. Omitted keeps `--always-approve` and the yolo session meta. ([details](../runtimes/grok.md#tools-mcp-and-permissions), [vendor](../../sea-trial/vendor/grok-approvals.vendor.test.ts), [unit](../../tests/grok/grok-approvals.test.ts)) |
 | Qwen Code (`>= 0.26.0` evidence on 0.26.5) | Both explicit values use native `--approval-mode default`, which is the only verified Qwen mode that emits `can_use_tool`. `"host"` holds the request for `Session.answerApproval` (`allow_once` or option `allow` sends `{ behavior: "allow", updatedInput }`, `reject` or option `deny` sends `{ behavior: "deny", message }`; `cancel` and unknown options are unsupported). `"decline"` sends a native deny immediately and exposes no `answerApproval`. Omitted keeps `--approval-mode yolo` and the existing automatic allow response. Qwen has no verified persistent approval choice. ([details](../runtimes/qwen.md), [vendor](../../sea-trial/vendor/qwen-approvals.vendor.test.ts), [unit](../../tests/qwen/approvals.test.ts)) |
+| Kimi Code (`>= 2.7.2-botiverse.1` KAP and ACP fallback) | Both explicit values use Kimi's approval-gated mode. KAP sends `agent_config.permission_mode: "manual"` and requires initial `agent.permission_mode: "manual"` readback. KAP `"host"` holds `interaction/approval` until `Session.answerApproval` sends `{ kind: "approval", decision: "approved" | "rejected" | "cancelled" }` to `POST /sessions/{id}/interactions/{interaction_id}`. `"decline"` sends `rejected` immediately and exposes no `answerApproval`. KAP has no persistent grant choice in this adapter. ACP fallback uses `session/set_mode { modeId: "default" }` and the shared ACP permission lifecycle. Omitted preserves Kimi's yolo mode and automatic approval. ([details](../runtimes/kimi.md#tools-permissions-and-extensions), [vendor](../../sea-trial/vendor/kimi-approvals.vendor.test.ts), [unit](../../tests/kimi/kimi-kap-session.test.ts)) |
  | Claude Code (`>= 2.1.274` evidence on 2.1.346) | `"host"` passes `--permission-mode default` and `--permission-prompt-tool stdio`, then holds `can_use_tool` until `Session.answerApproval`. `allow_once` sends Claude's one-time `{ behavior: "allow", updatedInput }`; `reject` sends `{ behavior: "deny", message }`; `option` accepts the native behavior IDs `allow` or `deny`. Claude has no separate cancellation wire outcome, so `cancel` is rejected as unsupported. Standalone `"decline"` passes `--permission-mode dontAsk` and exposes no answer control. Combined with `userQuestions: "host"`, `"decline"` uses `--permission-mode default` so `AskUserQuestion` still reaches `Session.answerQuestion`, while other `can_use_tool` requests are declined. Native cancellation and turn closure withdraw pending requests. |
+| Qoder (`1.1.78` worker and `1.1.81` daemon native evidence) | Both explicit values replace OAR's `--permission-mode bypass_permissions` with `default` while keeping `--permission-prompt-tool stdio`. `"host"` holds `can_use_tool` for `Session.answerApproval` (`allow_once` or option `allow` sends `{ behavior: "allow", updatedInput }`, `reject` or option `deny` sends `{ behavior: "deny", message }`, `cancel` and unknown options are unsupported); `"decline"` answers every request with a native deny at once and exposes no `answerApproval`. `approvalOf("can_use_tool", native)` keeps the tool name, call id and input with the native behavior options `allow` and `deny`. `launchArgs` cannot override the permission mode or prompt target, and explicit `approvals` also rejects permission-bypassing flags (`--allowed-tools`, `--approval-mode`, `--auto-approve`, `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--yolo`, `-y`). Omitted keeps `bypass_permissions` and the automatic allow response. ([details](../runtimes/qoder.md#approvals), [vendor](../../sea-trial/vendor/qoder-approvals.vendor.test.ts), [unit](../../tests/qoder/approvals.test.ts)) |
+| Factory Droid (`>= 1.12.1`) | Both modes require `autonomyMode: "normal"` and `autonomyLevel: "off"` on open and resume. `"host"` holds `droid.request_permission` for the entire group of tool uses. `allow_once` selects `proceed_once`, `reject` and `cancel` select `cancel`, and `option` selects an exact, unique native value. Only an explicit native selection can grant standing permission. `"decline"` cancels or answers a protocol error if cancellation is unavailable or ambiguous. [Factory approvals](../runtimes/factory.md#host-approvals) and [vendor tests](../../sea-trial/vendor/factory-approvals.vendor.test.ts). |
+| Community oi (`>= 0.1.22`) | Both modes omit `--yolo` and confirm process-local `ask` on open and resume, preserving `read-only`. `"host"` holds ACP permission requests. `"decline"` rejects once or cancels. Existing native rules can allow or deny a tool before it requests permission. [oi approvals](../runtimes/oi.md#host-approvals) and [vendor tests](../../sea-trial/vendor/oi-approvals.vendor.test.ts). |
+| Community Mistral Vibe (`>= 3.2.9`) | Both modes disable automatic approval and the global tool bypass in the child environment. On open and load, OAR checks that `auto-approve` is unavailable and confirms `ask` after model and effort changes. `"host"` holds ACP requests. `"decline"` rejects once or cancels. Native tool rules can apply before a callback. [Vibe approvals](../runtimes/vibe.md#host-approvals) and [vendor tests](../../sea-trial/vendor/vibe-approvals.vendor.test.ts). |
 | All other runtimes, and older or unreported versions | Refused at open (`refusedSessionOptions.approvals`) until a non-bypass request path and its lifecycle are verified in a vendor regression. |
 
 ## User questions
@@ -276,13 +318,40 @@ before that `prompt` decides, so adapter-held sessions refuse the `prompt` as
 | opencode v2 (ACP) | yes where `initialize` advertises `_meta.steering.supported` (2.2.7 and later): `_session/steering`, `injected` is accepted into the running turn, `promptRequired` is `no_active_turn` ([mapping](../runtimes/opencode.md#v2-session-behavior); verified natively on 2.3.0, including that abort keeps an accepted steer and slash commands steer as text). Otherwise absent: concurrent native prompts are refused; `steerOrQueue` and `deliver` use the host queue | yes | no |
 
 `configure` is present only where a runtime exposes a verified between-turn
-setter: Codex `>= 0.133.0`, and Kimi's ACP fallback when the opening response
-reports the `model` `configOptions` selector (`effort` checks the active or
-switched model's `thinking` selector)
-([mapping](../runtimes/codex.md#live-configuration),
+setter: Claude stream-json `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi's ACP
+fallback when the opening response reports the `model` `configOptions` selector
+(`effort` checks the active or switched model's `thinking` selector on Kimi ACP),
+Grok ACP when its opening response reports an effective model, Antigravity ACP
+when its opening response reports a `model` selector and native model read-back, and Pi SDK/RPC
+([Claude mapping](../runtimes/claude.md#models-instructions-and-context),
+[Codex mapping](../runtimes/codex.md#live-configuration),
 [Kimi mapping](../runtimes/kimi.md#models-instructions-and-context),
-[contract](configure.md)). It is absent on older or unreported Codex versions,
-on Kimi ACP sessions without a `model` selector, and on Kimi KAP in this release.
+[Grok mapping](../runtimes/grok.md#models-and-instructions),
+[Antigravity mapping](../runtimes/antigravity.md#between-turn-live-configuration),
+[Pi mapping](../runtimes/pi.md#models-instructions-and-context),
+[contract](configure.md)). It is absent on older or unreported Claude or Codex versions,
+on Kimi ACP sessions without a `model` selector, on Grok sessions without an
+effective model, and on Antigravity sessions missing either opening requirement.
+[Cursor](../runtimes/cursor.md#models-instructions-and-context) omits the member
+because its SDK can only confirm a new selection after sending input.
+
+### `Session.configure` summary
+
+The optional member is the capability gate. Every accepted change is confirmed
+by the runtime's own read-back before OAR answers the request, and an adapter
+holds or refuses queued input so an earlier input cannot be retroactively
+changed by a later setting.
+
+| runtime | availability | native setter and confirmation | `effort: null` |
+|---|---|---|---|
+| Claude stream-json | Claude Code `>= 2.1.284` | `set_model` / `apply_flag_settings`, confirmed by redacted `get_settings.applied` | `unsupported` |
+| Codex app-server | Codex `>= 0.133.0` | `thread/settings/update`, confirmed by `thread/settings/updated` | `unsupported` |
+| Kimi KAP | KAP `>= 2.7.2-botiverse.1` or `>= 2.7.3` | `POST /sessions/{id}/profile`, confirmed by `agent` WebSocket read-back | `unsupported` |
+| Kimi ACP fallback | opening response has the `model` selector | `session/set_model` / `session/set_config_option`, confirmed by response or `config_option_update` | `unsupported` |
+| Grok ACP | opening response reports an effective model | `session/set_model` / `session/set_config_option`, confirmed by response or `config_option_update` | `unsupported` |
+| Antigravity ACP | opening response has the `model` selector and native model read-back | `session/set_config_option` for `model` / `thought_level`, confirmed by response and `config_option_update` | `unsupported` |
+| Pi SDK/RPC | supported SDK and RPC transports | `setModel` / `setThinkingLevel` or `set_model` / `set_thinking_level`, confirmed by native state | explicit `off` |
+| Cursor and all other runtimes | no verified idle session-level setter | member absent, so hosts use open-time options and resume at a turn boundary | unavailable |
 
 For ACP runtimes with `steer` (Grok, Devin, Antigravity, OpenCode v1 and v2), OAR
 rechecks the original active turn after startup waits and at SDK dispatch.
@@ -322,7 +391,7 @@ and the opened session stays authoritative.
 
 Every runtime built with `defineRuntime` has the member; one that declares
 neither field answers with its static declarations only. Community runtimes
-declare their own (morph: `taskEventTypes: []`, `steer: true`, `images: false`; cybion: `taskEventTypes: []`, `steer: true`, `images: true`; dim: `taskEventTypes: []`, `steer: false`, `stopTask: false`; fx: `taskEventTypes: []`, `steer: true`, `stopTask: false`; oi: `taskEventTypes: []`, `steer: false`, `stopTask: false`; omp: `taskEventTypes: []`, `steer: true`, `stopTask: false`, `images: true`, `mcpTransports: []`).
+declare their own (morph: `taskEventTypes: []`, `steer: true`, `images: false`; cybion: `taskEventTypes: []`, `steer: true`, `images: true`; dim: `taskEventTypes: []`, `steer: false`, `stopTask: false`; bub: `taskEventTypes: []`, `steer: false`, `stopTask: false`; minimax-code: `taskEventTypes: []`, `steer: false`, `stopTask: false`; fx: `taskEventTypes: []`, `steer: true`, `stopTask: false`; vibe: `taskEventTypes: []`, `steer: false`, `stopTask: false`, `contextUsage: { tokens: true, contextWindow: true }`, `mcpTransports: ["stdio", "http"]`, plus `refusedSessionOptions.approvals` below `3.2.9`; oi: `taskEventTypes: []`, `steer: false`, `stopTask: false`, plus `refusedSessionOptions.approvals` below `0.1.22`; omp: `taskEventTypes: []`, `steer: true`, `stopTask: false`, `images: true`, `mcpTransports: []`).
 
 The same answer carries what depends on the installed version. Its
 `refusedSessionOptions` is this installation's complete set: the static
@@ -561,6 +630,27 @@ where the member is absent. Cursor SDK 1.4.1 supplies current model-input
 count through `model-call-completed`, with no window or percentage; cache
 parts are already included. Completed compaction makes that count unknown
 until a later call ([source and limits](../runtimes/cursor.md#observation-children-and-history)).
+
+## Effective tools
+
+`Session.tools()` folds the latest root-agent list of tool names the runtime
+itself reports offering the model, never the requested `disallowedTools` or
+other options. Null means the runtime has not reported a list (unknown, never
+an empty tool set); `[]` means it reported none. Only the root session's root
+agent (`agentPath: []`) is folded; child agents' and derived child sessions'
+reports do not change the root list.
+
+| Runtime | Native source | Notes |
+|---|---|---|
+| claude | `system/init.tools` | Built-in and `mcp__<server>__<tool>` names; shared stream-json init fold rejects non-string or empty names ([details](../runtimes/claude.md#tools-permissions-and-extensions)). |
+| qwen | `system/init.tools` | Same shared stream-json init fold as Claude. |
+| qoder | `system/init.tools` | Same shared stream-json init fold as Claude; Qoder's recordings report its built-in tools. |
+| dsh | `request/header.header.tools[].name` | Emitted as a `tools` event when a well-formed list differs from the previous header's ([details](../runtimes/dsh.md#session-name-and-tool-denial)). |
+| pi (SDK) | `AgentSession.getActiveToolNames()` | Reported at open on `pi/session_opened` (even when no model is open) and on `pi/tools` after `agent_start`, `tool_execution_end`, `compaction_end`, `agent_settled`, a natively handled `prompt` or `steer`, or `configure` when an extension changes the active set ([details](../runtimes/pi.md#tools-permissions-extensions-and-environment)). |
+| pi (RPC) | none | Pi RPC exposes no active-tool list; stays null ([details](../runtimes/pi.md#tools-permissions-extensions-and-environment)). |
+
+Other runtimes have no verified per-session effective-tool report yet, so
+their `tools()` stays null.
 
 ## Native active turns
 
@@ -1094,12 +1184,13 @@ next prompt carried. A turn in progress has no anchor yet.
 continuation turn (codex's own, with no client prompt) carry anchors, and
 a fork through either carries what the source's next prompt carried
 (0.169.1). A claude manual compaction ends a turn with no assistant
-message, so it has no anchor; after it, a fork through a turn before the
-compaction fails the open with `No message found with message.uuid of:
-<anchor>`, as an unknown anchor does, while a fork through a later turn
-carries what the source's next prompt carried (2.1.323). That error is not
-silent; a host that offers forks on old turns of a compacted claude session
-should expect it.
+message, so it has no anchor. A fork through a later turn carries what the
+source's next prompt carried (2.1.323). From 2.1.341 so does a fork through a
+turn before the compaction: the uncompacted history through that turn,
+without later turns or the summary. Earlier builds fail that open with
+`No message found with message.uuid of: <anchor>`, as an unknown anchor does.
+That error is not silent; a host that offers forks on old turns of a
+compacted claude session should expect it there.
 
 **A source open elsewhere.** Forking a source that is still open in another
 live Session works on both: the fork copies the turns the source has saved,
@@ -1164,7 +1255,7 @@ reading the message.
 
 `Runtime.refusedSessionOptions` declares, before any session opens, the
 `SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `approvals`: `"host"` or `"decline"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer; `resumeCwdPageTimeoutMs`: any supplied value), each with that reason. The adapter checks the same map, so
+non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `approvals`: `"host"` or `"decline"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer; `resumeCwdPageTimeoutMs`, `openReadbackTimeoutMs`: any supplied value), each with that reason. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even
@@ -1203,10 +1294,12 @@ app-server, Grok and Devin ([ending a turn's processes](#ending-a-turns-processe
 ([output token limit](#output-token-limit)),
 `nativePermissions: "inherit"` by core runtimes other than Codex and Muse Code and by community adapters other than fx and oi
 ([native permissions](#native-permissions)),
-`approvals: "host" | "decline"` everywhere except CodeBuddy, Muse Code, Codex, Grok, Claude `>= 2.1.274` and Qwen `>= 0.26.0`
+`approvals: "host" | "decline"` everywhere except CodeBuddy, Muse Code, Codex, Grok, Kimi, Claude `>= 2.1.274`, Qwen `>= 0.26.0`, Qoder, Factory Droid `>= 1.12.1`, community oi `>= 0.1.22` and community Mistral Vibe `>= 3.2.9`
 ([host approvals](#host-approvals)),
 `resumeCwdPageTimeoutMs` by core runtimes other than Antigravity, Devin, OpenCode and non-KAP Kimi (`< 2.7.3` excluding `2.7.2-botiverse.*`, or unreported version) and by community adapters other than Bub, MiniMax Code, Mistral Vibe and oi
 ([ACP opening observations](#acp-opening-observations)),
+`openReadbackTimeoutMs` everywhere except Claude, Qwen and Qoder
+([opening readback budget](#opening-readback-budget)),
 and `userQuestions: "host"` everywhere except Claude `>= 2.1.274`, Codex `>= 0.107.0` and Muse Code
 ([user questions](#user-questions)),
 for want of a verified way to end one aborted turn's processes while the
@@ -1271,7 +1364,7 @@ call an attached server's tool, with the evidence on its runtime page
 | qwen | per-session `initialize.mcpServers` (stdio command/args/env, HTTP `httpUrl`/headers) | yes | yes | the entries again | see [qwen](../runtimes/qwen.md) |
 | qoder | `--mcp-config <path>`: a 0600 FIFO removed once Qoder has read it (on Windows, a 0600 file removed once `initialize` completes) | yes | yes | the flag again | see [qoder](../runtimes/qoder.md) |
 | dsh | bridge stdin carries in-memory native MCP plugin configurations, checked active before open | yes | yes | supply entries again; omitted entries are absent | a native namespace collision refuses open ([dsh](../runtimes/dsh.md#session-mcp-servers)) |
-| factory | `mcpServers` on `initialize_session` and `load_session` (stdio `env` as a record, http `headers` as name/value pairs); droid offers the tools as `<server>___<tool>` | yes | yes | the param again | not measured ([factory](../runtimes/factory.md#session-mcp-servers)) |
+| factory | `mcpServers` on `initialize_session` and `load_session` (stdio `env` as a record, http `headers` as name/value pairs); droid offers the tools as `<server>___<tool>` (`<server>__<tool>` from 1.32.2) | yes | yes | the param again | not measured ([factory](../runtimes/factory.md#session-mcp-servers)) |
 | pi | in process: `pi.registerMcpServer` inline extension; subprocess: one-time private local IPC delivery to `pi.registerMcpServer`; tools declared directly | yes | yes | registered again | oar's pi loads no `mcp.json`; a name another extension registered fails the open ([pi](../runtimes/pi.md#session-mcp-servers)) |
 
 Evidence: the vendor tests run the real CLI (pi: the bundled SDK) against a
@@ -1335,7 +1428,7 @@ omitted. `systemPrompt` and `appendSystemPrompt` use separate native
 override/rules fields; together they are supported on creation and resume
 ([request evidence](../runtimes/grok.md#models-and-instructions)).
 
-Kimi (ACP fallback), opencode, antigravity and devin refuse a `resume` that names another directory than
+Kimi (ACP fallback), opencode, antigravity and devin (and community Bub, MiniMax Code, Mistral Vibe and oi) refuse a `resume` that names another directory than
 the one their `session/list` says the session lives in (option `cwd`): they
 would run the session in its own directory instead, and only the runtime
 knows that directory. Kimi (KAP) calls HTTP `GET /sessions/{id}` directly and
@@ -1625,7 +1718,7 @@ existing types and causes; OAR never starts a replacement conversation.
 | omp (community) | Startup stderr containing `Session "<id>" not found`, or `--resume` prefix-matching a different session id than requested | The active omp session store; a resumed session whose saved directory differs from the requested `cwd` is refused with `ResumeCwdError` ([mapping](../runtimes/omp.md#open-resume-and-dispose)). |
 
 Hosts should persist the cwd with the session id and reuse it on resume.
-Kimi (ACP fallback), OpenCode v1/v2, Antigravity and Devin require a list entry confirming the saved
+Kimi (ACP fallback), OpenCode v1/v2, Antigravity and Devin (and community Bub, MiniMax Code, Mistral Vibe and oi) require a list entry confirming the saved
 cwd before resume/load (Kimi KAP reads `GET /sessions/{id}` directly). An unknown or different cwd gives
 `ResumeCwdError` (an `UnsupportedOptionError` on `cwd`), which does not mean
 missing even when its reason is `not_listed`. Antigravity

@@ -89,9 +89,15 @@ The two forms of attribution use different joins:
   the child session. Its model is on the child's `subagent/descriptor` and
   subsequent `request/header` frames.
 - **Same session.** Match the task's session ID and the exact path
-  `[...task.agentPath, task.toolCallId ?? task.taskId]`. The final segment
-  identifies the spawning call (or the task when the call ID is absent).
-  Comparing the prefix keeps sibling and nested calls in their own scope.
+  `task.childAgentPath` when present, falling back to
+  `[...task.agentPath, task.toolCallId ?? task.taskId]` when absent. A
+  reopened task (such as a Claude subagent resumed via `SendMessage`) keeps
+  its original child `agentPath` even when `task.toolCallId` names the later
+  wake call, so joining through `task.childAgentPath` (populated on
+  `task_started` or learned on the first attributed child frame via
+  `task_updated`) keeps the join accurate without inspecting native fields
+  such as `native.agent_id`. Comparing the prefix keeps sibling and nested
+  calls in their own scope.
 
 Keep observations keyed by session and path if a child frame arrives before
 the task is linked. Missing fields leave the selection unknown until a source

@@ -5,6 +5,7 @@ import type {
   ResponseBody,
   ResponseRecord,
 } from "../../contracts/session.js";
+import { automaticAppReply } from "../../shared/automatic-app-reply.js";
 import { carriesRefusal, emptyInputRefusal } from "../../shared/control-input.js";
 import type { LoadedImage } from "../../shared/input-images.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
@@ -105,8 +106,9 @@ export function handleMuseServerRequest(
   params: JsonRecord,
 ): void {
   if (method === "userInput/request") {
-    client.respond(id, { result: {} });
-    userInputHandler.onRequested(params, "userInput/request");
+    userInputHandler.onRequested(params, "userInput/request", () => {
+      client.respond(id, { result: {} });
+    });
     return;
   }
   const origin = asRecord(params.subagentOrigin);
@@ -116,17 +118,25 @@ export function handleMuseServerRequest(
     ? origin.childSessionId
     : undefined;
   const at = childSessionId === undefined ? undefined : { sessionId: childSessionId };
-  const request = kernel.request("toApp", { kind: "native", type: method, native: params }, at);
   if (method === "approval/request") {
+    // Register before notifying synchronous observers. Each requirement has
+    // its own OAR ID even if Muse reuses an approvalId for several stages.
+    const requestId = globalThis.crypto.randomUUID();
+    const held = approvals.hold(requestId, params);
+    kernel.request("toApp", { kind: "native", type: method, native: structuredClone(params) }, { ...at, id: requestId });
     // This receipt only acknowledges presentation. The decision is a separate command.
+    if (kernel.unreachable() !== null) { return; }
     client.respond(id, { result: {} });
-    if (!approvals.hold(request.id, params)) {
-      kernel.respond(request.id, { kind: "answered", native: approvals.answer(params) }, at);
+    if (!held) {
+      automaticAppReply(kernel, requestId, () => approvals.answer(params), at);
     }
     return;
   }
-  client.respond(id, { error: { code: -32_601, message: `OAR does not handle server request ${method}` } });
-  kernel.respond(request.id, { kind: "answered", native: { declined: true } }, at);
+  const request = kernel.request("toApp", { kind: "native", type: method, native: params }, at);
+  automaticAppReply(kernel, request.id, () => {
+    client.respond(id, { error: { code: -32_601, message: `OAR does not handle server request ${method}` } });
+    return { declined: true };
+  }, at);
 }
 
 /** Build the `withdraw` (`turn/unqueue`) RPC plan. */

@@ -12,13 +12,14 @@ import { checkMcpServerNames, givenMcpServers, mcpCredentialRedactor } from "../
 import { withSessionCredentials } from "../../shared/session-credentials.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { startDroidClient, type DroidClient, type DroidOutcome } from "./client.js";
-import { checkFactoryLaunchArgs, factoryRefusedSessionOptions } from "./options.js";
+import { checkFactoryLaunchArgs, factoryApprovalRefusal, factoryRefusedSessionOptions } from "./options.js";
 import { factoryContextReadback } from "./context-usage.js";
-import { factoryOpenRequest, openFactory, serverReply } from "./open.js";
+import { factoryOpenRequest, openFactory } from "./open.js";
+import { factoryAppRequests } from "./approvals.js";
 import { confirmSettings } from "./settings.js";
 import { factoryCompaction } from "./compaction.js";
 import { createFrameQueue, droidImages, type FactorySessionTimings, type Held } from "./session-state.js";
-import { factorySettingsEvents, foldFactoryNotification, initialFactoryProjection, type FactoryProjection } from "./projection.js";
+import { factorySettingsEvents, factoryTurnAborted, foldFactoryNotification, initialFactoryProjection, type FactoryProjection } from "./projection.js";
 
 /*
  * Factory droid over its native stream-jsonrpc (docs/runtimes/factory.md):
@@ -35,8 +36,8 @@ import { factorySettingsEvents, foldFactoryNotification, initialFactoryProjectio
 
 export const createFactorySession = (timings: FactorySessionTimings = {}): StartSession => withSessionCredentials(async (installation, options, credentials) => {
   if (installation.via !== "executable") { throw new Error("The Factory droid session adapter needs an executable installation"); }
-  refuseSessionOptions(factoryRefusedSessionOptions, options);
-  checkFactoryLaunchArgs(options.launchArgs);
+  refuseSessionOptions({ ...factoryRefusedSessionOptions, ...factoryApprovalRefusal(installation.version) }, options);
+  checkFactoryLaunchArgs(options.launchArgs, options.approvals);
   const servers = givenMcpServers(options.mcpServers);
   if (servers !== null) { checkMcpServerNames(servers); }
   const { method, params } = factoryOpenRequest(options, servers);
@@ -82,11 +83,14 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
     };
     const contextReadback = factoryContextReadback(client, recordReply, () => kernel.unreachable(), timings.contextReadTimeoutMs);
 
+    let exiting = false;
+    let exitSettled: Promise<void> = Promise.resolve();
     const released = (): void => { queueMicrotask(drainHeld); };
-    const applyNotification = (message: JsonRecord): void => {
+    const frameQueue = createFrameQueue();
+    const app = factoryAppRequests(kernel, client, options.approvals, { frameQueue, isExiting: () => exiting, waitForExit: async () => { await exitSettled; } });
+    const applyNotification = (message: JsonRecord, extra: RuntimeEventBody[]): void => {
       const notification = asRecord(asRecord(message.params)?.notification);
       const wasBusy = busy();
-      const extra: RuntimeEventBody[] = [];
       if (notification?.type === "droid_working_state_changed" && notification.newState !== "idle" && notification.newState !== "compacting_conversation" && active === null && !spontaneous && kernel.unreachable() === null) {
         spontaneous = true;
         extra.push({ kind: "turn_active" });
@@ -126,24 +130,21 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
       if (notification?.type === "settings_updated") { settingsWaiter?.(asRecord(notification.settings) ?? {}); }
       if (ended || (wasBusy && !busy())) { released(); }
     };
-    const frameQueue = createFrameQueue();
     const onNotification = (message: JsonRecord): void => {
       const notification = asRecord(asRecord(message.params)?.notification);
-      const waitContext = notification?.type === "agent_turn_completed" && notification.reason !== "cancelled" && abortingTurn === false && kernel.unreachable() === null;
-      if (frameQueue.idle && !waitContext) { applyNotification(message); return; }
+      const waitContext = notification?.type === "agent_turn_completed" && !factoryTurnAborted(notification.reason) && abortingTurn === false && kernel.unreachable() === null;
+      // Retire immediately when idle so bounded reads cannot open a stale-answer window; keep wire order when queued.
+      const immediate = frameQueue.idle ? app.onNotification(notification) : null;
+      if (immediate !== null && !waitContext) { applyNotification(message, immediate); return; }
       void frameQueue.enqueue(async () => {
+        const withdrawn = immediate ?? app.onNotification(notification);
         try { if (waitContext && kernel.unreachable() === null) { await contextReadback.readBounded(); } }
-        finally { applyNotification(message); }
+        finally { applyNotification(message, withdrawn); }
       });
     };
     const onServerRequest = (message: JsonRecord): void => {
-      const id = typeof message.id === "string" ? message.id : String(message.id);
-      const requestMethod = typeof message.method === "string" ? message.method : "request";
-      const requestParams = asRecord(message.params) ?? {};
-      kernel.request("toApp", { kind: "native", type: requestMethod, native: message }, { id });
-      const reply = serverReply(requestMethod, requestParams);
-      client.respond(message.id, reply);
-      kernel.respond(id, { kind: "answered", native: reply });
+      if (frameQueue.idle) { app.receive(message, active?.inputId ?? spontaneousTurn); return; }
+      void frameQueue.enqueue(() => { app.receive(message, active?.inputId ?? spontaneousTurn); });
     };
     const capabilities = { queue: { durable: false }, attribution: "opaque", images: true } as const;
     const compaction = manualCompaction(kernel, {
@@ -206,23 +207,23 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
     };
 
     client.handle({ onNotification, onServerRequest, onUnmatched: (native) => { kernel.frame({ type: asRecord(native) === null ? "stdout" : "response", native, events: [] }); } });
-    let exitSettled: Promise<void> = Promise.resolve();
     const finishExit = (code: number | null, reason?: string): void => {
-      disarm(); held.splice(0); kernel.processExited(code, reason); active = null; spontaneous = false; held.splice(0);
+      disarm(); app.withdraw(); held.splice(0); kernel.processExited(code, reason); active = null; spontaneous = false; held.splice(0);
     };
     client.onExit((code, reason) => {
-      contextReadback.end();
+      exiting = true; app.withdraw(); contextReadback.end();
       if (frameQueue.idle) { finishExit(code, reason); return; }
       exitSettled = (async (): Promise<void> => { try { await frameQueue.drain(); } finally { finishExit(code, reason); } })();
     });
 
-    await confirmSettings(client, options, settings, recordReply("droid.update_session_settings"), (waiter) => { settingsWaiter = waiter; });
+    await confirmSettings(client, options, opened, recordReply("droid.update_session_settings"), (waiter) => { settingsWaiter = waiter; });
     contextReadback.readBackground();
 
     const session: Session = credentials.seal({
       id: kernel.sessionId,
       capabilities,
       compact: compaction.compact,
+      ...(options.approvals === "host" ? { answerApproval: app.answer } : {}),
       prompt: async (input, inputOptions?: InputOptions): Promise<ControlResult> => {
         const inputId = inputOptions?.inputId ?? randomUUID();
         const result = await kernel.control({ kind: "prompt", input, ...inputOptions, inputId }, async (request) => {
@@ -262,7 +263,7 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
           contextReadback.end();
           const refused = abortFallback.arm();
           try {
-            await client.request("droid.interrupt_session", {}, recordReply("droid.interrupt_session", () => [], request.id));
+            await client.request("droid.interrupt_session", {}, recordReply("droid.interrupt_session", () => app.withdraw(), request.id));
             return { kind: "accepted" };
           } catch (error) {
             refused();
@@ -278,6 +279,7 @@ export const createFactorySession = (timings: FactorySessionTimings = {}): Start
       resources: client.resources,
       dispose: async () => {
         await kernel.dispose(async () => {
+          app.withdraw();
           contextReadback.end();
           held.splice(0);
           // Closing stdin ends droid's session (it saves and exits); the process owner escalates if it does not.

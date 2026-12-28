@@ -208,6 +208,32 @@ describe.skipIf(!isPiBackend)("pi effort on the wire", () => {
     }
   }, 120_000);
 
+  test("Pi keeps the live selection on the wire after a refused combined change", async () => {
+    const env = await startPiAimock(undefined, { captureRaw: true, reasoningModel: true });
+    try {
+      const session = await runtimeUnderTest(runtime, env.env).startSession({ model: "aimock/aimock-thinking", effort: "low" });
+      try {
+        const plain = "aimock/aimock-model";
+        expect(await session.configure?.({ effort: "high" })).toMatchObject({ kind: "accepted" });
+        expect(await session.configure?.({ model: plain, effort: "high" })).toMatchObject({ kind: "rejected", code: "runtime_refused" });
+        expect(session.model().value).toBe("aimock/aimock-thinking");
+        expect(session.effort().value).toBe("high");
+        await runTurn(session, "after refusal");
+        expect(env.raw.at(-1)?.body).toMatchObject({ model: "aimock-thinking", thinking: { type: "enabled", budget_tokens: 15_360 } });
+
+        expect(await session.configure?.({ model: plain })).toMatchObject({ kind: "accepted" });
+        expect(session.effort().value).toBe("off");
+        await runTurn(session, "after switch");
+        expect(env.raw.at(-1)?.body).toMatchObject({ model: "aimock-model" });
+        expect(env.raw.at(-1)?.body).not.toHaveProperty("thinking");
+      } finally {
+        await session.dispose();
+      }
+    } finally {
+      await env.stop();
+    }
+  }, 120_000);
+
   test("a model without thinking refuses an effort instead of clamping it to off", async () => {
     const env = await startPiAimock(undefined, { captureRaw: true, reasoningModel: true });
     try {

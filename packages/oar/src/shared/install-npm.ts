@@ -128,8 +128,8 @@ export function npmGlobalBin(prefix: string, platform: NodeJS.Platform = process
 function buildManagedNpmStep(spec: ManagedNpmExecutionSpec, reason?: string): InstallStep {
   const command = ["npm", "install", "-g", "--prefix", spec.packagesPrefix, ...(spec.ignoreScripts ? ["--ignore-scripts"] : []), spec.packageName];
   const step: InstallStep = { stage: "npm-package", label: `Install ${spec.packageName} via npm`, ...(reason === undefined ? {} : { reason }), command, display: command.join(" ") };
-  return registerInstallStepRunner(step, async (rem, tot, env, prog) => {
-    const result = await executeManagedNpmStep(spec, rem, tot, env, prog);
+  return registerInstallStepRunner(step, async (rem, tot, env, prog, signal) => {
+    const result = await executeManagedNpmStep(spec, rem, tot, env, prog, signal);
     return result;
   });
 }
@@ -197,11 +197,11 @@ function planManagedNpmInstall(
       command: ["oar-node-toolchain", distBaseUrl, toolchainsDir],
       display: `Download and verify Node.js 24 LTS (${distBaseUrl}) into ${toolchainsDir}`,
     },
-    async (rem, tot, env, prog) => {
+    async (rem, tot, env, prog, signal) => {
       const result = await runNodeToolchainStep({
         platform: host.platform, arch: host.arch, toolchainsDir, distBaseUrl, extractor,
         nodeLines: nodePolicy.lines, requiredNode: nodePolicy.required,
-      }, rem, tot, env, prog);
+      }, rem, tot, env, prog, signal);
       return result;
     },
   );
@@ -283,8 +283,8 @@ export function npmInstallPlan(method: NpmInstallMethod, host: InstallHost = def
 
     const systemStep: InstallStep = registerInstallStepRunner(
       { command: vendorCommand, display: vendorCommand.join(" ") },
-      async (rem, tot, env, prog) => {
-        const result = await executeSystemNpmStep(vendorArgs, rem, tot, env, prog);
+      async (rem, tot, env, prog, signal) => {
+        const result = await executeSystemNpmStep(vendorArgs, rem, tot, env, prog, signal);
         return result;
       },
     );

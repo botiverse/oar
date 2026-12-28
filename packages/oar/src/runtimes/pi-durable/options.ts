@@ -28,6 +28,7 @@ export const piDurableRefusedSessionOptions: RefusedSessionOptions = {
   launchArgs: "pi-durable has no child process to configure",
   serviceTier: "pi-durable exposes no per-conversation service tier",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   mcpServers: "pi-durable has no verified per-conversation MCP attachment channel",
   disallowedTools: "pi-durable tool filtering has not been verified through this adapter",
   nativeMemoryDefault: "pi-durable has no built-in background auto-memory feature or below-user default layer",

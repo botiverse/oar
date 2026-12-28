@@ -16,6 +16,7 @@ export const fxRefusedSessionOptions: RefusedSessionOptions = {
   outputSchema: "fx has no final-output schema channel over ACP",
   serviceTier: "fx's fast and ultrafast config options are provider tiers this adapter has not mapped or verified",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   userConfiguration: "fx reads ~/.fx (or FX_HOME) settings and the project's instructions and .mcp.json; OAR has not verified excluding user configuration from them",
   nativeMemoryDefault: "fx exposes no verified below-user default layer for background memory",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",

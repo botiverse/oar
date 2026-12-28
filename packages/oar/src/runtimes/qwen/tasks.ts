@@ -9,6 +9,7 @@ export function qwenTaskViews(message: JsonRecord): TaskEventBody[] {
   if (message.subtype === "task_started") {
     return [{ kind: "task_started", taskId, taskType: typeof data.subagent_type === "string" ? "agent" : "other",
       ...(typeof data.subagent_type === "string" ? { nativeType: data.subagent_type } : {}),
+      ...(typeof data.subagent_type === "string" && data.subagent_type !== "" ? { subagentType: data.subagent_type } : {}),
       ...(typeof data.tool_use_id === "string" ? { toolCallId: data.tool_use_id } : {}),
       ...(typeof data.description === "string" ? { description: data.description } : {}),
     }];

@@ -16,6 +16,10 @@ let resumes = 0;
 const send = (value) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...value })}\n`);
 const result = (id, value) => send({ id, result: value });
 const update = (sessionId, text) => send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+const settings = (model, effort) => ({ configOptions: [
+  { id: 'model', category: 'model', currentValue: model },
+  { id: 'reasoning_effort', category: 'thought_level', currentValue: effort, options: [{ value: 'low' }, { value: 'high' }] },
+] });
 const host = (method, params) => new Promise((resolve, reject) => {
   const id = `host-${++nextRequest}`;
   requests.set(id, { resolve, reject }); send({ id, method, params });
@@ -47,9 +51,16 @@ async function handle(message) {
     send({ method: 'fixture/usage', params: { sessionId, key: 'before-open' } });
     let delay = nextSession === 1 ? 30 : 0;
     if (params.cwd.endsWith("slow-new")) { delay = 500; }
-    const answer = () => { result(id, { sessionId, instanceId, ...processIdentity, initialized, cwd: params.cwd, servers: params.mcpServers.map(s => s.name) }); send({ method: 'fixture/usage', params: { sessionId, key: 'after-open' } }); };
+    const initial = process.env.FIXTURE_CONFIGURE === '1' ? settings('m1', 'low') : {};
+    const answer = () => { result(id, { sessionId, instanceId, ...processIdentity, ...initial, initialized, cwd: params.cwd, servers: params.mcpServers.map(s => s.name) }); send({ method: 'fixture/usage', params: { sessionId, key: 'after-open' } }); };
     if (params.cwd.endsWith('late-new')) { lateNewReplies.set(id, answer); }
     else { setTimeout(answer, delay); }
+  } else if (method === 'session/set_model') {
+    if (params.modelId === 'no-reply') { return; }
+    sessions.get(params.sessionId).model = params.modelId;
+    result(id, settings(params.modelId, 'low'));
+  } else if (method === 'session/set_config_option') {
+    result(id, settings(sessions.get(params.sessionId).model ?? 'm1', params.value));
   } else if (method === '$/cancel_request') {
     const answer = lateNewReplies.get(params.requestId); lateNewReplies.delete(params.requestId);
     if (answer) { answer(); }

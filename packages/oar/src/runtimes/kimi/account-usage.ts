@@ -14,6 +14,7 @@ import { usedRatioFromCounts } from "../../shared/usage-ratio.js";
 import { KIMI_USAGE, resolveKimiAuth, type KimiAuthContext } from "./auth-config.js";
 import { readKimiToken } from "./oauth-token.js";
 import { fetchKimiAccountIdentity } from "./profile.js";
+import { quotaWindows } from "./quota-rows.js";
 import { kimiUsageEnvironment, kimiUsageHasNativeLock } from "./usage-environment.js";
 
 interface UsageWindowSpec {
@@ -160,7 +161,7 @@ function boosterWallet(value: unknown): BoosterWallet | null {
   };
 }
 
-/** Project the same managed quota rows that Kimi Code 0.38.0 renders in `/usage`. */
+/** Project the managed quota rows Kimi Code renders in `/usage`: `usages`, or without a usable one the `usage` and `limits` that 0.38.0 read. */
 export function projectKimiUsage(
   payload: unknown,
   email?: string,
@@ -189,9 +190,11 @@ export function projectKimiUsage(
       }
     }
   }
-  const windows = rows
+  const quota = quotaWindows(root.usages);
+  const windows = quota.length > 0 ? quota : rows
     .map((row) => projectWindow(row))
     .filter((window): window is AccountUsageWindow => window !== null);
+  const exhausted = windows.some((window) => window.usedRatio === 1);
   const extraUsage = boosterWallet(root.boosterWallet);
   if (extraUsage?.monthlyLimit !== null && extraUsage?.monthlyLimit !== undefined) {
     windows.push({
@@ -217,7 +220,7 @@ export function projectKimiUsage(
     ...(plan === undefined ? {} : { plan }),
     ...(email === undefined ? {} : { email }),
     ...(displayName === undefined ? {} : { displayName }),
-    rateLimited: rows.some((row) => projectWindow(row)?.usedRatio === 1) && !extraUsageHeadroom,
+    rateLimited: exhausted && !extraUsageHeadroom,
     windows,
   };
 }

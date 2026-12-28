@@ -180,8 +180,10 @@ test("classifyTool reads recorded Factory Droid 1.17.2 built-in tools", () => {
   assert.deepEqual(classifyTool("factory", "Bash"), { kind: "other", detail: "Bash" });
 });
 
-test("classifyTool distinguishes Factory MCP tools from malformed triple-underscore names", () => {
+test("classifyTool distinguishes Factory MCP tools from malformed underscore names", () => {
   assert.deepEqual(classifyTool("factory", "oar_live_host___host_badge", JSON.stringify({ label: "x" })), { kind: "mcp" });
+  assert.deepEqual(classifyTool("factory", "oar_live_host__host_badge", JSON.stringify({ label: "x" })), { kind: "mcp" });
+  for (const tool of ["__", "a__", "__b", "a__b\nc", "apply_patch"]) { assert.notEqual(classifyTool("factory", tool).kind, "mcp"); }
   assert.deepEqual(classifyTool("factory", "___"), { kind: "other", detail: "___" });
   assert.deepEqual(classifyTool("factory", "a___"), { kind: "other", detail: "a___" });
   assert.deepEqual(classifyTool("factory", "___b"), { kind: "other", detail: "___b" });

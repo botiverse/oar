@@ -125,7 +125,7 @@ export function projectTaskEvents(
 ): void {
   const taskId = asString(rawFrame.task_id);
   if (taskId === undefined) { return; }
-  const parentToolCallId = recordTaskAgent(state, agentPath, rawFrame, taskId, subscribeAgents);
+  const { toolCallId: parentToolCallId, childAgentPath } = recordTaskAgent(state, agentPath, rawFrame, taskId, subscribeAgents);
   const status = asString(rawFrame.status);
   const nativeType = asString(rawFrame.kind);
   const description = asString(rawFrame.description);
@@ -139,6 +139,7 @@ export function projectTaskEvents(
       ...(nativeType === undefined ? {} : { nativeType }),
       ...(description === undefined ? {} : { description }),
       ...(parentToolCallId === undefined ? {} : { toolCallId: parentToolCallId }),
+      ...(childAgentPath === undefined ? {} : { childAgentPath }),
       ...(detached === undefined ? {} : { background: detached }),
     };
     events.push(started);
@@ -147,6 +148,7 @@ export function projectTaskEvents(
       kind: "task_updated",
       taskId,
       status: "running" satisfies TaskStatus,
+      ...(childAgentPath === undefined ? {} : { childAgentPath }),
       ...(detached === undefined ? {} : { background: detached }),
       ...(description === undefined ? {} : { description }),
     };
@@ -170,13 +172,16 @@ export function projectInteractionEvent(
   rawFrame: JsonRecord,
   options: KapProjectionOptions,
   events: RuntimeEventBody[],
-): { readonly skipFrame?: true; readonly pendingInteraction?: KapPendingInteraction; readonly endedInteractionId?: string } {
+): { readonly skipFrame?: true; readonly pendingInteraction?: KapPendingInteraction; readonly endedInteractionId?: string; readonly endedInteractionOutcome?: string } {
   const interactionId = asString(rawFrame.interaction_id);
-  if (interactionId === undefined) { return {}; }
+  if (interactionId === undefined || interactionId.trim() === "") { return {}; }
   const status = asString(rawFrame.status);
-  const kind: "approval" | "question" = asString(rawFrame.kind) === "question" ? "question" : "approval";
-  const toolCallId = asString(rawFrame.tool_call_id);
   if (status === "pending" && !state.seenPendingInteractions.has(interactionId)) {
+    // A new interaction kind must never inherit the automatic approval policy.
+    // Leave it as a native frame without consuming a future known request ID.
+    const kind = rawFrame.kind;
+    if (kind !== "approval" && kind !== "question") { return {}; }
+    const toolCallId = asString(rawFrame.tool_call_id);
     state.seenPendingInteractions.add(interactionId);
     return {
       skipFrame: true,
@@ -191,10 +196,14 @@ export function projectInteractionEvent(
   }
   if (status === "ended") {
     const outcome = asString(rawFrame.outcome);
-    if ((outcome === "cancelled" || outcome === "canceled") && options.pendingToAppInteractions?.has(interactionId) === true) {
+    if (
+      (outcome === "cancelled" || outcome === "canceled") &&
+      options.pendingToAppInteractions?.has(interactionId) === true &&
+      options.isHostCancellingInteraction?.(interactionId) !== true
+    ) {
       events.push({ kind: "app_request_cancelled", requestId: interactionId });
     }
-    return { endedInteractionId: interactionId };
+    return { endedInteractionId: interactionId, ...(outcome === undefined ? {} : { endedInteractionOutcome: outcome }) };
   }
   return {};
 }

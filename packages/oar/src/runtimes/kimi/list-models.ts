@@ -1,5 +1,5 @@
 /* oxlint-disable import/max-dependencies -- Model discovery combines native controls, projections and the shared query deadline. */
-import { withQueryDeadline, type OwnQueryProcess } from "../../shared/executable/query.js";
+import { stopAfter, withQueryDeadline, type OwnQueryProcess } from "../../shared/executable/query.js";
 import { sessionEnvironment } from "../../shared/environment.js";
 /* oxlint-disable typescript/promise-function-async -- Deadline callbacks deliberately return the SDK's native promises. */
 import {
@@ -15,6 +15,7 @@ import { closeAcpSession } from "../../shared/acp/profile.js";
 import { effortLevelOf } from "../../shared/effort-levels.js";
 import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import { listingCwd } from "../../shared/listing-cwd.js";
+import { kimiRefreshSettled, startInKimiRefreshTurn } from "./refresh-settle.js";
 import { selectKimiAuthMethod } from "./session.js";
 
 function text(value: unknown): string | undefined {
@@ -74,8 +75,9 @@ export function projectKimiModels(response: unknown): ModelEntry[] | undefined {
   return entries;
 }
 
-async function readNewSession(command: string, cwd: string, timeoutMs: number, env: NodeJS.ProcessEnv, own: OwnQueryProcess): Promise<JsonRecord> {
-  const runtime = own(startAcpProcess(command, ["acp"], createClient({ name: "oar" }), { cwd, env }));
+async function readNewSession(command: string, cwd: string, timeoutMs: number, env: NodeJS.ProcessEnv, own: OwnQueryProcess, signal: AbortSignal): Promise<JsonRecord> {
+  const runtime = await startInKimiRefreshTurn(env, cwd, signal, () => startAcpProcess(command, ["acp"], createClient({ name: "oar" }), { cwd, env }));
+  own(stopAfter(runtime, async () => { await kimiRefreshSettled(env, cwd); }));
   const initialize = methods.agent.initialize;
   const initialized = await withAcpDeadline(
     runtime,
@@ -130,8 +132,8 @@ export const kimiListModels: ModelLister = async (installation, options = {}) =>
   }
   const timeoutMs = options.timeoutMs ?? 30_000;
   try {
-    return await withQueryDeadline("Kimi model listing", timeoutMs, async (_signal, own) => {
-      const response = await readNewSession(installation.command, listingCwd(options), timeoutMs, sessionEnvironment(options.env), own);
+    return await withQueryDeadline("Kimi model listing", timeoutMs, async (signal, own) => {
+      const response = await readNewSession(installation.command, listingCwd(options), timeoutMs, sessionEnvironment(options.env), own, signal);
       const models = projectKimiModels(response);
       if (models === undefined) {
         return { kind: "unsupported", reason: "this kimi build returns no model config option on session/new" };

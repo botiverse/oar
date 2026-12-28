@@ -4,6 +4,7 @@ import { promptAndWait, codexRuntime } from "../../packages/oar/src/index.js";
 
 import { startCodexAimock } from "../harness/aimock.js";
 import { expectAvailable } from "./support/asserts.js";
+import { codexGoalToolOptions } from "./support/codex-goal-tools.js";
 
 const codexInstallation = codexRuntime.installation;
 const codexSession = codexRuntime.session;
@@ -59,7 +60,7 @@ describe.skipIf(process.env.OAR_TEST !== "codex-aimock")("Codex native goal cont
       });
       mock.on({ predicate: (request) => active && !JSON.stringify(request.messages).includes("WORK_ROUND_ONE") }, { content: "WORK_ROUND_ONE" });
       mock.on({ predicate: () => !active }, { content: "SEEDED" });
-    });
+    }, await codexGoalToolOptions());
     const installation = await codexInstallation(); expectAvailable(installation, "codex");
     let session: Session | undefined = undefined;
     try {

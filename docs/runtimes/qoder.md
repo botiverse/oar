@@ -74,7 +74,10 @@ a runtime dependency on the SDK.
 The new owned process receives `daemon.initialize` with protocol version 2,
 then `daemon.open_session` with the original worker arguments and cwd. OAR
 requires `multi_session_v2` and `daemon_queries_v1`; an incompatible handshake
-refuses opening and closes the process. Session messages and permission replies
+refuses opening and closes the process. Each of these two requests and the
+session `initialize` gets 60 seconds, later opening readbacks 30;
+`SessionOptions.openReadbackTimeoutMs` replaces both limits
+([opening readback budget](../spec/runtime-matrix.md#opening-readback-budget)). Session messages and permission replies
 carry their native `session_id`. Model reads rewrite `get_models` to
 `daemon.get_models`, an account-level request without a `session_id` and with
 the same catalog payload; `listModels()` still opens a temporary daemon session
@@ -98,12 +101,38 @@ Authentication travels only in the private handshake, never argv or records.
 The native permission regression explicitly switches a replay session to the
 native default permission mode to trigger `can_use_tool`, proves the tool has
 not run before the response, and uses the production stdio response policy to
-allow it. Normal OAR sessions retain `bypass_permissions`. The synthetic login
+allow it. Normal OAR sessions retain `bypass_permissions`; explicit
+`SessionOptions.approvals` switches to `--permission-mode default` with the
+same stdio channel ([approvals](#approvals)). The synthetic login
 fixture depends on the native credential storage format; a format change must
 fail native CI explicitly rather than silently substituting a real login.
 Unknown daemon frames without a session id remain verbatim in records. A frame
 for another session stops the owned daemon with an explanatory `exited.reason`;
 its foreign content is not attributed to the current conversation.
+
+## Approvals
+
+OAR opens sessions with `--permission-mode bypass_permissions` and
+`--permission-prompt-tool stdio` by default. `SessionOptions.approvals: "host"`
+or `"decline"` switches to `--permission-mode default` and keeps the stdio
+channel. Both explicit policies deny an unhandled `AskUserQuestion` callback
+immediately. `"host"` holds tool permissions for `Session.answerApproval`:
+`allow_once` or option `allow` sends `{ behavior: "allow", updatedInput }`,
+while `reject` or option `deny` sends `{ behavior: "deny", message }`;
+`cancel` and unknown options are unsupported. `"decline"` answers every
+request that reaches OAR with a native deny at once and exposes no
+`answerApproval`. Omitted keeps `bypass_permissions` and the automatic allow
+response. Native cancellation, turn completion, exit and disposal withdraw
+pending approvals. `approvalOf("can_use_tool", native)` keeps the tool name,
+call id and input with the native behavior options `allow` and `deny`.
+`launchArgs` cannot override `--permission-mode` or `--permission-prompt-tool`,
+and explicit `approvals` also rejects permission-bypassing flags such as
+`--allowed-tools`, `--approval-mode`, `--auto-approve`,
+`--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, and
+`--yolo`/`-y`. The [native permission regression](../../sea-trial/vendor/qoder-permission.vendor.test.ts)
+and [approval regression](../../sea-trial/vendor/qoder-approvals.vendor.test.ts)
+exercise the real CLI (including the `1.1.81` daemon transport in
+`qoder-native` CI), alongside [unit coverage](../../tests/qoder/approvals.test.ts).
 
 ## Shared-process admission boundary
 
@@ -201,7 +230,8 @@ open returns.
 | Steer | A user message with native `priority: next` inserts at a tool boundary or starts after a text-only turn. The user echo preserves `inputId`; acceptance only confirms the write. Native `now` aborts the active turn and is not used for steering. [Priority evidence](../../experiments/qoder-native/README.md#input-priority-2026-10-24). |
 | MCP | Native stdio and HTTP servers through `--mcp-config <path>`: on POSIX, a 0600 FIFO in a private 0700 directory removed as soon as Qoder reads it; where FIFOs are unavailable (Windows), a 0600 file removed as soon as `initialize` finishes. Credentials never enter argv, are redacted from public records, and were verified not to persist in Qoder's home directory on Linux 1.1.78. |
 | System and tools | Native system/append prompt files, additional-directory and disallowed-tool startup flags. Native global configuration still applies. |
-| Unsupported options | `fork`, `goals: true`, `endTurnProcessesOnAbort: true`, `serviceTier`, `outputSchema`, persisted session `name` and `userConfiguration: "exclude"` ([below](#user-configuration-selection)) are explicitly refused. Image input is refused. `launchArgs` cannot override OAR-owned protocol, session, permission, model, effort, system-prompt, name, replay or `--` flags (including `--flag=value`, attached short flags and camelCase aliases; see [options.ts](../../packages/oar/src/runtimes/qoder/options.ts)). |
+| Effective tools | Native `system/init.tools` through the shared stream-json init fold; a well-formed list of non-empty names becomes a `tools` event and `Session.tools()` folds the latest root report (`null` before any report, `[]` when none are offered; child reports do not change the root). |
+| Unsupported options | `fork`, `goals: true`, `endTurnProcessesOnAbort: true`, `serviceTier`, `outputSchema`, persisted session `name`, `userConfiguration: "exclude"` ([below](#user-configuration-selection)), and the remaining options in `Runtime.refusedSessionOptions` ([options.ts](../../packages/oar/src/runtimes/qoder/options.ts)) are explicitly refused. Image input is refused. `launchArgs` cannot override OAR-owned protocol, session, permission, model, effort, system-prompt, name, replay or `--` flags (including `--flag=value`, attached short flags and camelCase aliases; see [options.ts](../../packages/oar/src/runtimes/qoder/options.ts)). |
 | Cleanup | EOF permits normal idle shutdown; active disposal and bounded shutdown use process-tree cleanup. Native exit is recorded. |
 
 System prompts use `--system-prompt-file` and `--append-system-prompt-file`.

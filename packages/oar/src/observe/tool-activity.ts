@@ -164,8 +164,9 @@ function kindOf(runtimeId: string, tool: string, inputJson?: string): ToolAction
   if (runtime === "antigravity" && /^mcp_.+_.+/u.test(tool)) {
     return "mcp";
   }
-  // Factory exposes session MCP server tools under `<server>___<tool>`.
-  if (runtime === "factory" && !tool.startsWith("___") && !tool.endsWith("___") && tool.includes("___") && !/[\r\n]/u.test(tool)) { return "mcp"; }
+  // Factory exposes session MCP server tools under `<server>___<tool>`, from droid 1.32.2 `<server>__<tool>`.
+  if (runtime === "factory" && !/[\r\n]/u.test(tool)
+    && ["___", "__"].some(join => tool.includes(join) && !tool.startsWith(join) && !tool.endsWith(join))) { return "mcp"; }
   // Qwen's deferred-tool dispatcher is not specific to MCP. Only the
   // recorded MCP target namespace proves that category.
   if (runtime === "qwen" && tool === "tool_call" && inputJson !== undefined) {

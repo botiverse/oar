@@ -118,8 +118,9 @@ set, status stays `unknown` and the key is untouched. [Installation evidence](in
 
 `env` is applied to installation selection, account helpers, model listing and
 sessions. `fork`, `goals`, `endTurnProcessesOnAbort`, additional directories,
-service tier, final-output schema, session name, appended system prompt and
-`userConfiguration: "exclude"` are refused before opening
+service tier, final-output schema, session name, appended system prompt,
+`userConfiguration: "exclude"`, and the remaining options in
+`Runtime.refusedSessionOptions` are refused before opening
 ([declarations](../../packages/oar/src/runtimes/codebuddy/options.ts)). Omission or `include` retains the native defaults.
 Transport, permission, session-identity, model, system-prompt and `--` flags
 (including `--flag=value`, attached short flags and camelCase aliases; see

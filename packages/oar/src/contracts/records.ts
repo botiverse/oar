@@ -183,13 +183,25 @@ export type RuntimeEventBody =
    * is the native operation identity. Optional `requestId` identifies an OAR
    * compact request explicitly answered by this native response (Grok RPC),
    * never one inferred from timing. `trigger` and `reason` stay native.
+   * `tokensBefore` and `tokensAfter` are the runtime's own measure or estimate
+   * of the whole context around the compaction. Each is absent where the
+   * runtime gives none or counts only the messages it kept.
    */
-  | { readonly kind: "compaction_ended"; readonly compactionId?: string; readonly outcome: "completed" | "aborted" | "failed"; readonly trigger?: string; readonly reason?: string; readonly requestId?: string }
+  | { readonly kind: "compaction_ended"; readonly compactionId?: string; readonly outcome: "completed" | "aborted" | "failed"; readonly trigger?: string; readonly reason?: string; readonly requestId?: string; readonly tokensBefore?: number; readonly tokensAfter?: number }
   /** The runtime announced another attempt. The delay, when available, is in milliseconds at observation time. */
   | { readonly kind: "retry"; readonly attempt: number; readonly maxAttempts?: number; readonly delayMs?: number; readonly reason?: string }
   | { readonly kind: "usage"; readonly usage: UsageReport }
   /** The model the runtime reports as in effect: its own report, never the request echoed. */
   | { readonly kind: "model"; readonly model: string }
+  /**
+   * The effective tool names the runtime reports for the agent that produced
+   * this frame (the envelope's `agentPath`), in its own spelling and order
+   * (claude/qwen/qoder `system/init.tools`, DSH `request/header.header.tools`,
+   * Pi SDK active tools). `Session.tools()`, `toolsOf` and `SessionView.tools`
+   * fold only the root session's root agent (`agentPath: []`); child reports do
+   * not change the root list.
+   */
+  | { readonly kind: "tools"; readonly tools: readonly string[] }
   | TaskEventBody
   /** The reasoning-effort level the runtime reports as in effect, in its own spelling (claude `get_settings` `applied.effort`, codex `reasoningEffort`, an ACP `thought_level` option's current value, pi `thinkingLevel`, cursor's reasoning parameter), or `null` when an authoritative runtime report explicitly clears or omits effort (for example an ACP `configOptions` snapshot without a `thought_level` option): its own report, never the request echoed. */
   | { readonly kind: "effort"; readonly effort: string | null }

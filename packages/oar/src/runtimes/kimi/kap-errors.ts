@@ -131,6 +131,15 @@ export function mapResumeKapError(error: unknown, resumeId: string, options: Ses
 }
 
 export function verifyAgentOptions(agentState: JsonRecord, options: SessionOptions): void {
+  if (options.approvals !== undefined) {
+    const reportedPermissionMode = typeof agentState.permission_mode === "string" ? agentState.permission_mode : undefined;
+    if (reportedPermissionMode !== "manual") {
+      throw new UnsupportedOptionError(
+        "approvals",
+        `Kimi confirmed permission mode "${reportedPermissionMode ?? "missing"}" instead of required "manual"`,
+      );
+    }
+  }
   if (options.model !== undefined) {
     const reportedModel = typeof agentState.model === "string" ? agentState.model : undefined;
     if (reportedModel !== options.model) {

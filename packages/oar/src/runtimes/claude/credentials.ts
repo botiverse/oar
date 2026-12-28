@@ -18,7 +18,7 @@ function variables(purpose: CredentialVariable["purpose"], provider: string | un
   return names.map(name => (provider === undefined ? { name, purpose, secret, field } : { name, purpose, secret, field, provider }));
 }
 
-/** Claude Code 2.1.328. Each group follows a native client or credential reader (docs/runtimes/claude.md#credentials). */
+/** Claude Code 2.1.328 (5.6 Vertex region overrides verified in 2.1.354). Each group follows a native client or credential reader (docs/runtimes/claude.md#credentials). */
 export const claudeCredentials: RuntimeCredentials = {
   scope: "single_account",
   management: "native",
@@ -60,11 +60,11 @@ export const claudeCredentials: RuntimeCredentials = {
       "GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_QUOTA_PROJECT"),
     ...variables("region", "google-vertex", "CLOUD_ML_REGION", "ANTHROPIC_GOOGLE_CLOUD_LOCATION",
       "VERTEX_REGION_CLAUDE_3_5_SONNET", "VERTEX_REGION_CLAUDE_3_7_SONNET", "VERTEX_REGION_CLAUDE_4_5_SONNET",
-      "VERTEX_REGION_CLAUDE_4_6_SONNET", "VERTEX_REGION_CLAUDE_5_5_SONNET", "VERTEX_REGION_CLAUDE_3_5_HAIKU",
+      "VERTEX_REGION_CLAUDE_4_6_SONNET", "VERTEX_REGION_CLAUDE_5_5_SONNET", "VERTEX_REGION_CLAUDE_5_6_SONNET", "VERTEX_REGION_CLAUDE_3_5_HAIKU",
       "VERTEX_REGION_CLAUDE_FABLE_5_1", "VERTEX_REGION_CLAUDE_FABLE_5_2", "VERTEX_REGION_CLAUDE_HAIKU_4_5",
       "VERTEX_REGION_CLAUDE_HAIKU_5_5", "VERTEX_REGION_CLAUDE_4_1_OPUS", "VERTEX_REGION_CLAUDE_4_5_OPUS",
       "VERTEX_REGION_CLAUDE_4_6_OPUS", "VERTEX_REGION_CLAUDE_4_7_OPUS", "VERTEX_REGION_CLAUDE_4_8_OPUS",
-      "VERTEX_REGION_CLAUDE_5_5_OPUS", "VERTEX_REGION_CLAUDE_4_0_SONNET", "VERTEX_REGION_CLAUDE_5_SONNET",
+      "VERTEX_REGION_CLAUDE_5_5_OPUS", "VERTEX_REGION_CLAUDE_5_6_OPUS", "VERTEX_REGION_CLAUDE_4_0_SONNET", "VERTEX_REGION_CLAUDE_5_SONNET",
       "VERTEX_REGION_CLAUDE_FABLE_5", "VERTEX_REGION_CLAUDE_4_0_OPUS", "VERTEX_REGION_CLAUDE_5_OPUS"),
     ...variables("credential_source", "google-vertex", "GOOGLE_APPLICATION_CREDENTIALS", "google_application_credentials", "GCE_METADATA_HOST", "GCE_METADATA_IP"),
     // Foundry's explicit credentials and Entra environment / workload identity.

@@ -128,11 +128,13 @@ describe.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex vendor error edg
       await runTurn(session, "hello there");
       // Resume behavior through native automatic compaction is covered by
       // resume-system-prompt.vendor.test.ts, without an OAR compact control.
-      expect(scrubSystem(lastAgentSystem(capture.systems))).toMatchInlineSnapshot(`
+      // codex 0.176.0 dropped this sentence of its own approval text; the rest is unchanged.
+      const system = scrubSystem(lastAgentSystem(capture.systems)).replace(" Do not provide the `sandbox_permissions` for any reason, commands will be rejected.", "");
+      expect(system).toMatchInlineSnapshot(`
         "OAR-SYSTEM-REPLACE-MARKER you are the oar probe agent
         OAR-SYSTEM-APPEND-MARKER always be brief<skills_instructions>…(version-dependent skill catalog scrubbed)…</skills_instructions><permissions instructions>
         Filesystem sandboxing defines which files can be read or written. \`sandbox_mode\` is \`danger-full-access\`: No filesystem sandboxing - all commands are permitted. Network access is enabled.
-        Approval policy is currently never. Do not provide the \`sandbox_permissions\` for any reason, commands will be rejected.
+        Approval policy is currently never.
         </permissions instructions>"
       `);
       await session.dispose();

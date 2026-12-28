@@ -154,7 +154,7 @@ describe.skipIf(!isPiBackend)("Pi native input dispositions", () => {
     } finally { await f.close(); }
   }, 20_000);
 
-  test("settlement-triggered compaction refuses held inputs with their own receipts and reaches idle", async () => {
+  test("settlement-triggered compaction holds queued inputs until compaction ends and reaches idle", async () => {
     const f = await fixture(`let count = 0;
       pi.on("session_before_compact", async () => { await delay(500); });
       pi.on("agent_settled", (_event, ctx) => { if (++count === 3) ctx.compact(); });`, /^A$/u, 30,
@@ -165,17 +165,21 @@ describe.skipIf(!isPiBackend)("Pi native input dispositions", () => {
       await f.session.prompt("A");
       expect(await until(() => f.requests.includes("A"))).toBe(true);
       const b = await f.session.queue("B", { inputId: inputId(2) });
-      await f.session.queue("C", { inputId: inputId(3) });
+      const c = await f.session.queue("C", { inputId: inputId(3) });
       const idle = awaitIdle(f.session);
-      const rejected = awaitTurnEnd(f.session, b.seq, inputId(2));
+      const bOutcome = awaitTurnEnd(f.session, b.seq, inputId(2));
+      const cOutcome = awaitTurnEnd(f.session, c.seq, inputId(3));
       f.gate("A").resolve();
-      expect(await rejected).toMatchObject({ kind: "failed" });
+      expect(await until(() => f.session.records().some(record => record.kind === "frame" && record.body.type === "compaction_start"))).toBe(true);
+      expect(await f.session.prompt("DURING")).toMatchObject({ kind: "rejected", code: "busy" });
+      expect(await bOutcome).toMatchObject({ kind: "completed" });
+      expect(await cOutcome).toMatchObject({ kind: "completed" });
       await idle;
       expect(await until(() => f.session.status().value.kind === "idle")).toBe(true);
       expect([...conversationOf(f.session.records()).inputs.values()].find(input => input.inputId === inputId(2)))
-        .toMatchObject({ state: "dropped", reason: "runtime_refused" });
-      expect(f.requests).not.toContain("B");
-      expect(await until(() => f.session.records().some(record => record.kind === "frame" && record.body.type === "compaction_end"))).toBe(true);
+        .toMatchObject({ state: "accepted" });
+      expect(f.requests).toEqual(expect.arrayContaining(["A", "B", "C"]));
+      expect(f.session.records().some(record => record.kind === "frame" && record.body.type === "compaction_end")).toBe(true);
       expect(await promptAndWait(f.session, "NEXT")).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
     } finally { await f.close(); }
   }, 20_000);

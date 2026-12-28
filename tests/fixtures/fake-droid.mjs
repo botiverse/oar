@@ -72,7 +72,10 @@ input.on("line", (line) => {
       Object.assign(settings, message.params.modelId ? { modelId: message.params.modelId } : {}, message.params.reasoningEffort ? { reasoningEffort: message.params.reasoningEffort } : {});
       if (mode === "ended-at-open") { note({ type: "agent_turn_completed", reason: "completed", turnId: "previous" }); }
       note({ type: "settings_updated", settings });
-      reply({ sessionId, session: { messages: [] }, settings, ...(message.params.cwd ? {} : { cwd: process.env.FAKE_DROID_MODE === "other-cwd" ? "/saved/elsewhere" : process.cwd() }) });
+      reply({ sessionId, session: { messages: [] }, settings,
+        // The model lists fewer levels than droid's enum takes; from 1.28.0 droid reports any of them as applied.
+        ...(mode === "narrow-efforts" ? { availableModels: [{ id: "gpt-6.1-sol", supportedReasoningEfforts: ["low", "high"] }, { id: "no-efforts", supportedReasoningEfforts: ["none"] }] } : {}),
+        ...(message.params.cwd ? {} : { cwd: process.env.FAKE_DROID_MODE === "other-cwd" ? "/saved/elsewhere" : process.cwd() }) });
       return;
     case "droid.update_session_settings":
       Object.assign(settings, message.params);

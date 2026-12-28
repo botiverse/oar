@@ -1,10 +1,12 @@
 import { acpSession, type AcpSessionProfile } from "../../shared/acp/session.js";
+import { UnsupportedOptionError } from "../../contracts/errors.js";
+import { configureVibeApprovals, vibeEnvironment } from "./approvals.js";
 import { wholePromptTokenUsage } from "../../shared/acp/token-usage.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { vibeFailureOutcome, vibeOpenFailure } from "./failure.js";
 import { vibeConfigureModel } from "./model.js";
-import { vibeRefusedSessionOptions } from "./options.js";
+import { vibeApprovalRefusal, vibeRefusedSessionOptions } from "./options.js";
 
 /** `vibe-acp` with no arguments speaks ACP over stdio; `--setup` is a sign-in wizard. */
 export const vibeAcpArgs = (): readonly string[] => [];
@@ -25,6 +27,8 @@ export function isVibeSessionNotFound(native: JsonRecord): boolean {
 
 export const vibeAcpProfile: AcpSessionProfile = {
   args: () => vibeAcpArgs(),
+  environment: vibeEnvironment,
+  configureSession: configureVibeApprovals,
   // No queue and no steer: a prompt during a running turn answers
   // -32603 "A turn is already running" (probed 3.2.1).
   // Subagent tool calls are not forwarded on this connection, so attribution
@@ -50,4 +54,13 @@ export const vibeAcpProfile: AcpSessionProfile = {
   failureOutcome: vibeFailureOutcome,
 };
 
-export const vibeSession = acpSession(vibeAcpProfile);
+const open = acpSession(vibeAcpProfile);
+
+export const vibeSession: typeof open = async (installation, options, context) => {
+  if (options.approvals !== undefined) {
+    const reason = vibeApprovalRefusal(installation).approvals;
+    if (reason !== undefined) { throw new UnsupportedOptionError("approvals", reason); }
+  }
+  const session = await open(installation, options, context);
+  return session;
+};

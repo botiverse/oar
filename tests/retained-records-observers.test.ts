@@ -199,3 +199,96 @@ test("awaitTurnEnd distinguishes post-exit cleanup after evicted abort, idle spo
   }
   expect(await awaitTurnEnd(withdrawnSubTail.session, wQueued.seq, wId)).toEqual({ kind: "aborted" });
 });
+
+async function setupEvictedQueue(inputId: string): Promise<{ readonly kernel: SessionKernel; readonly session: Session; readonly queuedSeq: number }> {
+  const { kernel, session } = buildSession(4);
+  await session.prompt("turn 1");
+  const queued = await session.queue("turn 2", { inputId });
+  for (let index = 0; index < 8; index += 1) {
+    kernel.frame({ type: "delta", native: {}, events: [{ kind: "text_delta", text: "x" }] });
+  }
+  kernel.frame({ type: "end1", native: {}, events: [{ kind: "turn_ended", outcome: { kind: "completed" } }] });
+  return { kernel, session, queuedSeq: queued.seq };
+}
+
+test("awaitTurnEnd resolves rejected carried dispatch and skips prior turn_ended after queue eviction", async () => {
+  const rejectedId = "55555555-5555-4555-8555-555555555555";
+  const rejectedRun = await setupEvictedQueue(rejectedId);
+  const rejectedDispatch = rejectedRun.kernel.request("toRuntime", { kind: "prompt", input: "turn 2", carries: [rejectedId] });
+  rejectedRun.kernel.respond(rejectedDispatch.id, { kind: "rejected", code: "runtime_refused", reason: "dispatch refused" });
+  expect(await awaitTurnEnd(rejectedRun.session, rejectedRun.queuedSeq, rejectedId)).toEqual({ kind: "failed", failure: "unknown", reason: "dispatch refused" });
+
+  const acceptedId = "66666666-6666-4666-8666-666666666666";
+  const acceptedRun = await setupEvictedQueue(acceptedId);
+  const acceptedDispatch = acceptedRun.kernel.request("toRuntime", { kind: "prompt", input: "turn 2", carries: [acceptedId] });
+  acceptedRun.kernel.respond(acceptedDispatch.id, { kind: "accepted" });
+  acceptedRun.kernel.frame({ type: "end2", native: {}, events: [{ kind: "turn_ended", outcome: { kind: "failed", failure: "unknown", reason: "turn2-failed" } }] });
+  expect(await awaitTurnEnd(acceptedRun.session, acceptedRun.queuedSeq, acceptedId)).toEqual({ kind: "failed", failure: "unknown", reason: "turn2-failed" });
+
+  const liveId = "77777777-7777-4777-8777-777777777777";
+  const liveRun = await setupEvictedQueue(liveId);
+  const liveDispatch = liveRun.kernel.request("toRuntime", { kind: "prompt", input: "turn 2", carries: [liveId] });
+  liveRun.kernel.respond(liveDispatch.id, { kind: "accepted" });
+  let liveResolved = false;
+  const liveWait = (async () => { const outcome = await awaitTurnEnd(liveRun.session, liveRun.queuedSeq, liveId); liveResolved = true; return outcome; })();
+  await Promise.resolve();
+  expect(liveResolved).toBe(false);
+  liveRun.kernel.frame({ type: "end2", native: {}, events: [{ kind: "turn_ended", outcome: { kind: "aborted" } }] });
+  expect(await liveWait).toEqual({ kind: "aborted" });
+});
+
+test("deliver(interrupt) waits for all concurrent tools after tool_call_started eviction", async () => {
+  const kernel = createSessionKernel("s-tools", undefined, undefined, 4);
+  kernel.opened({ requested: "auto", placement: "isolated" });
+  let aborted = false;
+  let held: { readonly id: string; readonly input: string }[] = [];
+  const session = sealSession({
+    id: "s-tools",
+    capabilities: { queue: { durable: false }, attribution: "attributed", images: false },
+    prompt: async (input, options) => kernel.control({ kind: "prompt", input, ...options }, () => ({ kind: "accepted" })),
+    queue: async (input, options) => kernel.control({ kind: "queue", input, ...options }, () => {
+      if (options?.inputId !== undefined) { held.push({ id: options.inputId, input }); }
+      return { kind: "accepted", queued: "adapter" };
+    }),
+    withdraw: async (id) => kernel.control({ kind: "withdraw", inputId: id }, () => { held = held.filter(item => item.id !== id); return { kind: "accepted" }; }),
+    abort: async () => kernel.control({ kind: "abort" }, () => { aborted = true; return { kind: "accepted" }; }),
+    rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),
+    records: () => kernel.records(),
+    graph: () => kernel.graph(),
+    dispose: async () => {},
+  });
+  await session.prompt("turn 1");
+  kernel.frame({ type: "tool", native: {}, events: [{ kind: "tool_call_started", callId: "tool-A", tool: "Bash" }] });
+  kernel.frame({ type: "tool", native: {}, events: [{ kind: "tool_call_started", callId: "tool-B", tool: "Read" }] });
+  for (let index = 0; index < 6; index += 1) { kernel.frame({ type: "progress", native: {}, events: [{ kind: "tool_call_progress", callId: "tool-B", outputDelta: "." }] }); }
+  const delivery = session.deliver("interrupt-me", { when: "interrupt", maxWaitMs: 5000 });
+  await expect.poll(() => held.length).toBe(1);
+  kernel.frame({ type: "tool", native: {}, events: [{ kind: "tool_call_ended", callId: "tool-B", result: "ok" }] });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(aborted).toBe(false);
+  kernel.frame({ type: "tool", native: {}, events: [{ kind: "tool_call_ended", callId: "tool-A", result: "ok" }] });
+  await expect.poll(() => aborted).toBe(true);
+  kernel.frame({ type: "end", native: {}, events: [{ kind: "turn_ended", outcome: { kind: "aborted" } }] });
+  expect(await delivery).toMatchObject({ landed: "prompted" });
+});
+
+test("retainedInputs keeps settled carried prompts bounded under long-running sessions", () => {
+  const kernel = createSessionKernel("s-bounded", undefined, undefined, 4);
+  for (let index = 0; index < 320; index += 1) {
+    const id = `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+    const qReq = kernel.request("toRuntime", { kind: "queue", input: `q-${String(index)}`, inputId: id });
+    kernel.respond(qReq.id, { kind: "accepted", queued: "adapter" });
+    const pReq = kernel.request("toRuntime", { kind: "prompt", input: `q-${String(index)}`, carries: [id] });
+    if (index % 2 === 0) {
+      kernel.respond(pReq.id, { kind: "rejected", code: "runtime_refused", reason: "busy" });
+    } else {
+      kernel.respond(pReq.id, { kind: "accepted" });
+      kernel.frame({ type: "end", native: {}, events: [{ kind: "turn_ended", outcome: { kind: "completed" } }] });
+    }
+  }
+  // At most 256 out-of-window settled entries plus entries still inside the 4-record window.
+  expect(projectionsForRecords(kernel.records(), "s-bounded")?.retainedInputs().size).toBeLessThanOrEqual(260);
+  for (let index = 0; index < 4; index += 1) { kernel.frame({ type: "idle", native: {}, events: [] }); }
+  expect(projectionsForRecords(kernel.records(), "s-bounded")?.retainedInputs().size).toBeLessThanOrEqual(256);
+});

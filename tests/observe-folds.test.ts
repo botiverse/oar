@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { AdapterSession, ControlResult, FrameBody, RuntimeEventBody, RawEvent, SessionEdge, TurnOutcome } from "../packages/oar/src/index.js";
 import { awaitTurnEnd, turnEndAfter } from "../packages/oar/src/observe/turns.js";
-import { contextUsageOf, effortOf, modelOf, serviceTierOf, usageOf } from "../packages/oar/src/observe/usage.js";
+import { contextUsageOf, effortOf, modelOf, serviceTierOf, toolsOf, usageOf } from "../packages/oar/src/observe/usage.js";
 import { sealSession } from "../packages/oar/src/shared/seal-session.js";
 import { createSessionKernel, type SessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 
@@ -249,6 +249,21 @@ test("service tier is unknown until the runtime reports it", () => {
   const kernel = createSessionKernel(ROOT);
   const session = sealSession(sessionOver(kernel));
   assert.deepEqual(session.serviceTier(), { value: null, seq: -1 });
+});
+
+// oxlint-disable-next-line eslint/max-statements -- One kernel covers root scope, child isolation, empty clearing and replay.
+test("tools fold root reports, keep unknown distinct from empty, and survive replay", () => {
+  const kernel = createSessionKernel(ROOT);
+  const session = sealSession(sessionOver(kernel));
+  assert.deepEqual(session.tools(), { value: null, seq: -1 });
+  kernel.frame({ type: "system/init", native: {}, events: [{ kind: "tools", tools: ["Bash", "Read"] }] });
+  kernel.frame({ type: "system/init", native: {}, events: [{ kind: "tools", tools: ["ChildOnly"] }] }, { agentPath: ["subagent"] });
+  kernel.frame({ type: "system/init", native: {}, events: [{ kind: "tools", tools: ["Other"] }] }, { sessionId: CHILD });
+  assert.deepEqual(session.tools(), { value: ["Bash", "Read"], seq: 1 });
+  kernel.frame({ type: "system/init", native: {}, events: [{ kind: "tools", tools: [] }] });
+  assert.deepEqual(session.tools(), { value: [], seq: 3 });
+  const records = structuredClone(session.records());
+  assert.deepEqual(toolsOf(records, ROOT), session.tools());
 });
 
 test("service tier folds root reports, including default, and survives replay", () => {

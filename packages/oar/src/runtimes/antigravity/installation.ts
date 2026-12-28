@@ -35,6 +35,7 @@ const probeAntigravityInstallation = executableInstallation(
   {
     versionTimeoutMs: 30_000,
     readVersion: readAntigravityVersion,
+    readVersionKey: "antigravity",
     identity: {
       vendor: "Antigravity CLI (agy)",
       help: /\bUsage of\b[\s\S]*(?:--conversation|--print-timeout|--remote-agent|\bantigravity-cli\b|Start the Agent Client Protocol \(ACP\) stdio server)/u,

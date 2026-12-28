@@ -1,9 +1,12 @@
+/* oxlint-disable eslint/max-lines -- KAP controls keep the native queue and control ordering in one state machine. */
 import type { AdapterSession, InputImage, InputOptions, InputOrigin, ResponseBody, SessionCapabilities } from "../../contracts/session.js";
 import type { createAbortFallback } from "../../shared/abort-fallback.js";
 import { enqueueHeld, recordHeldRefusal, withdrawControl, type HeldInput } from "../../shared/held-input.js";
 import { inputImagesRefusal, withInputImages } from "../../shared/input-images.js";
+import type { JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import { isNoActiveTurnKapError, mapAbortControlError, mapPromptControlError, mapSteerControlError, type KapEndpoint } from "./kap-errors.js";
+import { createKapConfigure, type KapAgentWaiter } from "./kap-configure.js";
 import { buildKapContent, KapApiError, kapRequest } from "./kap-protocol.js";
 import type { KapSocket } from "./kap-socket.js";
 
@@ -46,6 +49,10 @@ export interface KapRuntimeState {
   prompting: boolean;
   dispatching: boolean;
   drainScheduled: boolean;
+  configureBusy: boolean;
+  agentSnapshot: JsonRecord | null;
+  agentSnapshotEpoch: number;
+  readonly agentWaiters: Set<KapAgentWaiter>;
 }
 
 export function isKapTurnBusy(state: KapRuntimeState): boolean {
@@ -53,7 +60,7 @@ export function isKapTurnBusy(state: KapRuntimeState): boolean {
 }
 
 export function isKapSessionBusy(state: KapRuntimeState): boolean {
-  return state.compactionBusy() || isKapTurnBusy(state);
+  return state.compactionBusy() || isKapTurnBusy(state) || state.configureBusy;
 }
 
 export function scheduleDrainHeld(state: KapRuntimeState): void {
@@ -167,7 +174,7 @@ export async function drainHeldInput(state: KapRuntimeState): Promise<void> {
 
 export function createKapControls(state: KapRuntimeState): Pick<
   AdapterSession,
-  "prompt" | "steer" | "queue" | "withdraw" | "stopTask" | "abort"
+  "prompt" | "steer" | "queue" | "withdraw" | "stopTask" | "abort" | "configure"
 > {
   return {
     prompt: async (input, promptOptions) => {
@@ -252,6 +259,7 @@ export function createKapControls(state: KapRuntimeState): Pick<
       return result;
     },
     withdraw: withdrawControl(state.kernel, state.held, () => { scheduleDrainHeld(state); }),
+    configure: createKapConfigure(state, () => isKapSessionBusy(state), () => { scheduleDrainHeld(state); }),
     stopTask: async (taskId) => {
       const result = await state.kernel.control({ kind: "stop_task", taskId }, async () => {
         if (state.socket.closed()) { return WS_CLOSED_REJECTION; }
@@ -270,7 +278,9 @@ export function createKapControls(state: KapRuntimeState): Pick<
     abort: async () => {
       const result = await state.kernel.control({ kind: "abort" }, async () => {
         if (state.socket.closed()) { return WS_CLOSED_REJECTION; }
-        if (!hasActiveRootTurn(state) && state.pendingSteers.length === 0) {
+        // Kimi's session cancel stops a running compaction too. Its end comes from the compaction, not from a turn.
+        const compacting = state.compactionBusy();
+        if (!compacting && !hasActiveRootTurn(state) && state.pendingSteers.length === 0) {
           return { kind: "rejected", code: "no_active_turn", reason: "no active turn to abort" };
         }
         const turnBefore = state.activeRootTurn;
@@ -286,7 +296,10 @@ export function createKapControls(state: KapRuntimeState): Pick<
           const stillActive = turnBefore !== null
             ? state.activeRootTurn === turnBefore
             : (hasActiveRootTurn(state) || state.pendingSteers.length > 0);
-          if (stillActive) { state.abortRequested = true; } else { disarm(); }
+          if (compacting) {
+            // A turn active by now was held behind the compaction. The abort was not for it.
+            if (!state.compactionBusy()) { disarm(); }
+          } else if (stillActive) { state.abortRequested = true; } else { disarm(); }
           return { kind: "accepted", native: data };
         } catch (error) {
           disarm();

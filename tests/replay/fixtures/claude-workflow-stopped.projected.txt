@@ -1,4 +1,4 @@
-system init                  │ event → model, service_tier
+system init                  │ event → model, tools, service_tier
 system status                │ event
 user text                    │ event → user_message
 stream_event                 │ event

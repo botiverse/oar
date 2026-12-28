@@ -42,7 +42,7 @@ export function sessionOptionGiven(options: SessionOptions, key: RefusableSessio
 export function refuseSessionOptions(refused: RefusedSessionOptions, options: SessionOptions): void {
   checkRetainedBytes(options.retainedBytes);
   checkRetainedRecords(options.retainedRecords);
-  for (const key of ["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "ephemeral", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "modelRequests", "userQuestions", "approvals", "maxTokens", "resumeCwdPageTimeoutMs"] as const) {
+  for (const key of ["systemPrompt", "appendSystemPrompt", "env", "mcpServers", "mcpServerCredentials", "disallowedTools", "launchArgs", "effortFallback", "serviceTier", "serviceTierFallback", "additionalDirectories", "outputSchema", "name", "userConfiguration", "partialUserConfiguration", "ephemeral", "goals", "endTurnProcessesOnAbort", "fork", "nativeMemoryDefault", "sessionLogUpload", "nativePermissions", "modelRequests", "userQuestions", "approvals", "maxTokens", "resumeCwdPageTimeoutMs", "openReadbackTimeoutMs"] as const) {
     const reason = refused[key];
     if (reason === undefined || !sessionOptionGiven(options, key)) {
       continue;
@@ -53,10 +53,8 @@ export function refuseSessionOptions(refused: RefusedSessionOptions, options: Se
     const option = key === "partialUserConfiguration" ? "userConfiguration" : key;
     throw new UnsupportedOptionError(option, key === "disallowedTools" ? `${reason}: ${JSON.stringify(options.disallowedTools)}` : reason);
   }
-  const budget = options.resumeCwdPageTimeoutMs;
-  if (budget !== undefined && (!Number.isInteger(budget) || budget <= 0 || budget > MAX_TIMER_MS)) {
-    throw new UnsupportedOptionError("resumeCwdPageTimeoutMs", `The page timeout must be an integer from 1 to ${String(MAX_TIMER_MS)} milliseconds`);
-  }
+  checkBudget(options, "resumeCwdPageTimeoutMs", "page");
+  checkBudget(options, "openReadbackTimeoutMs", "open readback");
   checkResume(options);
   checkFork(options);
   checkEphemeral(options);
@@ -66,6 +64,14 @@ export function refuseSessionOptions(refused: RefusedSessionOptions, options: Se
   checkUserQuestions(options);
   checkApprovals(options);
   checkMaxTokens(options);
+}
+
+/** A time budget Node's timers can hold. */
+function checkBudget(options: SessionOptions, key: "resumeCwdPageTimeoutMs" | "openReadbackTimeoutMs", what: string): void {
+  const budget = options[key];
+  if (budget !== undefined && (!Number.isInteger(budget) || budget <= 0 || budget > MAX_TIMER_MS)) {
+    throw new UnsupportedOptionError(key, `The ${what} timeout must be an integer from 1 to ${String(MAX_TIMER_MS)} milliseconds`);
+  }
 }
 
 /**

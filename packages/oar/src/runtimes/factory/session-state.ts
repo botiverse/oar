@@ -27,7 +27,7 @@ export function droidImages(images: readonly LoadedImage[]): JsonRecord {
 export interface FrameQueue {
   readonly idle: boolean;
   drain(): Promise<void>;
-  enqueue(run: () => Promise<void>): Promise<void>;
+  enqueue(run: () => void | Promise<void>): Promise<void>;
 }
 
 /** Serializes async frame-recording steps so notifications and exit wait on bounded reads. */
@@ -38,7 +38,7 @@ export function createFrameQueue(): FrameQueue {
     async drain(): Promise<void> {
       for (let pending = tail; pending !== null; pending = tail) { await pending; }
     },
-    async enqueue(run: () => Promise<void>): Promise<void> {
+    async enqueue(run: () => void | Promise<void>): Promise<void> {
       const previous = tail ?? Promise.resolve();
       const { promise: done, resolve } = Promise.withResolvers<void>();
       tail = done;

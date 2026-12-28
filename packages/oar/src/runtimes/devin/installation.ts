@@ -32,6 +32,7 @@ export const devinInstallation = executableInstallation(
   {
     versionTimeoutMs: 30_000,
     readVersion: readDevinVersion,
+    readVersionKey: "devin",
     identity: { vendor: "Devin CLI", version: DEVIN_VERSION },
   },
 );

@@ -44,7 +44,7 @@ async function startEscalationAimock(directory: string): Promise<{ readonly targ
       toolCalls: [{
         name: "exec_command",
         arguments: JSON.stringify({
-          cmd: `touch ${JSON.stringify(target)}`,
+          cmd: "echo approved > approval-target",
           sandbox_permissions: "require_escalated",
           justification: "test codex host approval",
         }),
@@ -80,6 +80,13 @@ describe.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex SessionOptions.a
         expect(approvalOf("item/commandExecution/requestApproval", native)?.action.toolCallId).toBeDefined();
         expect(viewOf(session.records()).pendingRequests).toMatchObject([{ requestId: pending?.requestId, type: "item/commandExecution/requestApproval" }]);
         expect("answerApproval" in session).toBe(true);
+        // Replacing the displayed menu cannot introduce a new native decision.
+        if (typeof native !== "object" || native === null) { throw new Error("missing command approval"); }
+        Object.assign(native, { availableDecisions: ["display-only"] });
+        expect(await session.answerApproval?.(pending?.requestId ?? "", { kind: "option", optionId: "display-only" }))
+          .toMatchObject({ kind: "rejected", code: "unsupported" });
+        expect(existsSync(fixture.target)).toBe(false);
+        expect(viewOf(session.records()).pendingRequests).toMatchObject([{ requestId: pending?.requestId }]);
         expect(await session.answerApproval?.(pending?.requestId ?? "", { kind: "allow_once" })).toMatchObject({ kind: "answered" });
         expect(await awaitTurnEnd(session, prompt.request.seq)).toMatchObject({ kind: "completed" });
         expect(existsSync(fixture.target)).toBe(true);
@@ -104,7 +111,10 @@ describe.skipIf(process.env.OAR_TEST !== "codex-aimock")("codex SessionOptions.a
         const prompt = await session.prompt("write the file");
         await expect.poll(() => pendingApproval(session.records()), { timeout: 30_000 }).toBeDefined();
         const pending = pendingApproval(session.records());
-        expect(await session.answerApproval?.(pending?.requestId ?? "", { kind: "reject" })).toMatchObject({ kind: "answered" });
+        const decision: { kind: "reject" | "allow_once" } = { kind: "reject" };
+        const submitted = session.answerApproval?.(pending?.requestId ?? "", decision);
+        decision.kind = "allow_once";
+        expect(await submitted).toMatchObject({ kind: "answered" });
         expect(await awaitTurnEnd(session, prompt.request.seq)).toMatchObject({ kind: "completed" });
         expect(existsSync(fixture.target)).toBe(false);
         const answer = session.records().find((record) => record.kind === "response" && record.requestId === pending?.requestId);

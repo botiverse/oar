@@ -76,7 +76,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     }, { version, serviceTier: options.serviceTier, resumeId: options.resume, through: options.fork?.through, ephemeral: options.ephemeral });
     const threadId = asRecord(started.thread)?.id;
     if (typeof threadId !== "string") { throw new TypeError("codex thread/start, thread/resume or thread/fork returned no thread id"); }
-    const readback = codexOpenReadback(openMethod, options, started);
+    const readback = codexOpenReadback(openMethod, options, started, sandboxMode);
     if (readback.refusal !== null) { throw typeof readback.refusal === "string" ? new Error(readback.refusal) : readback.refusal; }
     const kernel = credentials.kernel(threadId);
     const state: CodexSessionState = {
@@ -251,14 +251,14 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
         clearTimeout(timer);
         if (settingsWaiter === receive) { settingsWaiter = null; }
         configuring = false;
-        const response = kernel.respond(issued.id, decided);
+        const response = kernel.respond(issued.id, kernel.unreachable() ?? decided);
         ephemeralQueue?.drain();
         return { request: issued, response };
       } catch (error) {
         clearTimeout(timer);
         if (settingsWaiter === receive) { settingsWaiter = null; }
         configuring = false;
-        const response = kernel.respond(issued.id, { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) });
+        const response = kernel.respond(issued.id, kernel.unreachable() ?? { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) });
         ephemeralQueue?.drain();
         return { request: issued, response };
       }

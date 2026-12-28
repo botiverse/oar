@@ -2,6 +2,7 @@ import type { RuntimeEventBody } from "../../contracts/session.js";
 import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import type { RecordAt } from "../../shared/session-kernel.js";
 import { projectContextUsage, projectRetryUpdate, projectStepUsage } from "./kap-failures.js";
+import { projectCompactingState, projectCompactionCancelled, trackFailedCompaction } from "./kap-compaction-events.js";
 import { projectItemEvents, recordTaskAgent, registerChildAgentsFromRefs } from "./kap-items.js";
 import {
   asString,
@@ -172,6 +173,7 @@ export function projectKapFrame(
 
   if (type === "agent") {
     projectAgentMetaFrame(state, agentId, rawFrame, events);
+    projectCompactingState(state, agentPath, rawFrame, options, events);
     return { at, body: { type, native: rawFrame, events } };
   }
   if (type === "context") {
@@ -228,6 +230,7 @@ export function projectKapFrame(
     let rootUserPromptIds: readonly string[] | null = null;
     if (item !== null) {
       projectItemEvents(state, type, agentPath, frameTurnId, item, options, events, subscribeAgents);
+      trackFailedCompaction(state, type, agentPath, item);
       if (
         agentId === "main" &&
         asString(item.type) === "user_message" &&
@@ -258,6 +261,9 @@ export function projectKapFrame(
       if (output !== undefined) { events.push({ kind: "tool_call_progress", callId: itemId, output }); }
     }
     return { at, body: { type, native: rawFrame, events }, ...(subscribeAgents.length > 0 ? { subscribeAgents } : {}) };
+  }
+  if (type === "notice" && rawFrame.code === "compaction.cancelled") {
+    projectCompactionCancelled(state, agentPath, options, events);
   }
   if (type === "item.delta") {
     projectItemDelta(state, frameTurnId, rawFrame, events);

@@ -25,7 +25,7 @@ export const codebuddyAcpProfile: AcpSessionProfile = {
   redactExtensionNotification: redactCodebuddyNotification,
   validateOptions: (options) => {
     refuseSessionOptions(codebuddyRefusedSessionOptions, options);
-    checkCodebuddyLaunchArgs(options.launchArgs);
+    checkCodebuddyLaunchArgs(options.launchArgs, options.approvals);
     if (options.systemPrompt !== undefined && options.systemPrompt.trim() === "") {
       throw new UnsupportedOptionError("systemPrompt", "CodeBuddy treats an empty replacement as omitted");
     }

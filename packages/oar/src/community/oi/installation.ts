@@ -42,6 +42,7 @@ export const oiInstallation = executableInstallation(
   ["rpc", "--help"],
   {
     readVersion: readOiVersion,
+    readVersionKey: "oi",
     identity: { vendor: "oi", help: /oi rpc\s+JSON-RPC 2\.0 \(ACP\) agent over stdio[\s\S]*--no-save/u, version: OI_VERSION_TEXT },
   },
 );

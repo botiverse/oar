@@ -1,92 +1,20 @@
 /* oxlint-disable import/max-dependencies -- Cross-runtime regression exercises all approval and user-question adapters in one suite. */
 import { expect, test, vi } from "vitest";
 import { viewOf } from "../packages/oar/src/observe/session-view.js";
-import type { AppServerClient } from "../packages/oar/src/runtimes/codex/app-server-client.js";
 import { createCodexApprovals } from "../packages/oar/src/runtimes/codex/approvals.js";
 import { codexServerRequests } from "../packages/oar/src/runtimes/codex/runtime-requests.js";
 import { createMuseApprovals } from "../packages/oar/src/runtimes/muse/approvals.js";
-import type { MspClient } from "../packages/oar/src/runtimes/muse/msp-client.js";
 import { handleMuseServerRequest } from "../packages/oar/src/runtimes/muse/rpc-control.js";
 import { createMuseUserInputHandler } from "../packages/oar/src/runtimes/muse/user-questions.js";
 import { createAcpApprovals } from "../packages/oar/src/shared/acp/approvals.js";
-import type { JsonRecord } from "../packages/oar/src/shared/json.js";
-import { createSessionKernel, type SessionKernel } from "../packages/oar/src/shared/session-kernel.js";
+import { factoryAppRequests } from "../packages/oar/src/runtimes/factory/approvals.js";
+import { createKapApprovalHandler } from "../packages/oar/src/runtimes/kimi/kap-approvals.js";
+import type { KapPendingInteraction } from "../packages/oar/src/runtimes/kimi/kap-projection-state.js";
+import { attachSyncAnswer, stubCodexClient, stubMuseClient } from "./fixtures/app-request-observer.js";
+import { createSessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 import { streamJsonAppRequest } from "../packages/oar/src/shared/stream-json/permission.js";
 import { createStreamJsonApprovals } from "../packages/oar/src/shared/stream-json/approvals.js";
 import { createUserQuestions } from "../packages/oar/src/shared/user-questions.js";
-
-interface SyncObserverProbe<T> {
-  readonly seen: string[];
-  readonly requestId: () => string;
-  readonly outcome: () => Promise<T>;
-}
-
-function attachSyncAnswer<T>(kernel: SessionKernel, answer: (requestId: string) => Promise<T>): SyncObserverProbe<T> {
-  const outcomes: Promise<T>[] = [];
-  let capturedId = "";
-  kernel.rawEvents((record) => {
-    if (record.kind === "request" && record.direction === "toApp") {
-      capturedId = record.id;
-      outcomes.push(answer(record.id));
-    }
-  });
-  const seen: string[] = [];
-  kernel.rawEvents((record) => {
-    if (record.kind === "request" && record.direction === "toApp") { seen.push(`request:${record.id}`); }
-    if (record.kind === "response") { seen.push(`response:${record.requestId}`); }
-  });
-  return {
-    seen,
-    requestId: () => capturedId,
-    outcome: async () => {
-      const [pending] = outcomes;
-      if (pending === undefined) { throw new Error("expected observer to capture a toApp request"); }
-      return pending;
-    },
-  };
-}
-
-function stubCodexClient(): { readonly client: AppServerClient; readonly replies: { readonly id: string; readonly reply: unknown }[] } {
-  const replies: { readonly id: string; readonly reply: unknown }[] = [];
-  const client: AppServerClient = {
-    spawned: Promise.resolve(),
-    exited: Promise.resolve(0),
-    rootPid: () => undefined,
-    observeCancellation: async () => { throw new Error("unused"); },
-    request: async () => { throw new Error("unused"); },
-    notify: () => {},
-    respond: (id, reply) => { replies.push({ id, reply }); },
-    handle: () => {},
-    mark: () => {},
-    onExit: () => {},
-    kill: () => {},
-    resources: async () => null,
-  };
-  return { client, replies };
-}
-
-function stubMuseClient(): { readonly client: MspClient; readonly sent: { readonly method: string; readonly params: JsonRecord | undefined }[] } {
-  const sent: { readonly method: string; readonly params: JsonRecord | undefined }[] = [];
-  const client: MspClient = {
-    spawned: Promise.resolve(),
-    exited: Promise.resolve(0),
-    rootPid: () => undefined,
-    observeCancellation: async () => { throw new Error("unused"); },
-    request: vi.fn(async (method: string, params?: JsonRecord) => {
-      sent.push({ method, params });
-      return { status: "accepted", terminal: true };
-    }),
-    notify: () => {},
-    respond: () => {},
-    handle: () => {},
-    mark: () => {},
-    onExit: () => {},
-    close: async () => {},
-    kill: () => {},
-    resources: async () => null,
-  };
-  return { client, sent };
-}
 
 const sampleQuestions = [{ id: "k1", header: "Pick", question: "Continue?", options: [{ label: "Yes", description: "Proceed" }] }];
 
@@ -139,14 +67,52 @@ test("ACP answerApproval succeeds when called synchronously from a rawEvents obs
   const kernel = createSessionKernel("acp-1");
   const approvals = createAcpApprovals(kernel);
   const probe = attachSyncAnswer(kernel, async (id) => approvals.answer(id, { kind: "allow_once" }));
-  kernel.request("toApp", { kind: "native", type: "session/request_permission", native: acpRequest }, { id: "acp-req-1" });
   const wirePromise = approvals.request("acp-req-1", acpRequest);
+  kernel.request("toApp", { kind: "native", type: "session/request_permission", native: acpRequest }, { id: "acp-req-1" });
 
   expect(await probe.outcome()).toMatchObject({ kind: "answered", requestId: "acp-req-1" });
   expect(await wirePromise).toEqual({ outcome: { outcome: "selected", optionId: "allow-once" } });
   expect(probe.seen).toEqual(["request:acp-req-1", "response:acp-req-1"]);
   expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
   expect(await approvals.answer("acp-req-1", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+});
+
+/* oxlint-disable-next-line max-statements -- Observe one request, replace it before dispatch, then answer the replacement. */
+test("Codex never sends an observer's approval to a replacement with the same ID", async () => {
+  const kernel = createSessionKernel("thread-1");
+  const approvals = createCodexApprovals(kernel);
+  const { client, replies } = stubCodexClient();
+  const receive = codexServerRequests(kernel, client, undefined, undefined, approvals);
+  const submitted: ReturnType<typeof approvals.answer>[] = [];
+  const stop = kernel.rawEvents(record => {
+    if (record.kind === "request" && record.direction === "toApp") { submitted.push(approvals.answer(record.id, { kind: "allow_once" })); }
+  });
+  receive("0", "item/commandExecution/requestApproval", { command: "echo first" });
+  stop();
+  expect(approvals.withdraw("0")).toBe(true);
+  receive("0", "item/commandExecution/requestApproval", { command: "echo replacement" });
+  expect(await submitted[0]).toMatchObject({ kind: "rejected", code: "already_resolved" });
+  expect(replies).toEqual([]);
+  expect(await approvals.answer("0", { kind: "reject" })).toMatchObject({ kind: "answered" });
+  expect(replies).toEqual([{ id: "0", reply: { result: { decision: "decline" } } }]);
+});
+
+/* oxlint-disable-next-line max-statements -- The synchronous observer regression keeps the full request/response assertions together. */
+test("Kimi KAP answerApproval succeeds when called synchronously from a rawEvents observer", async () => {
+  const kernel = createSessionKernel("kimi-kap-1");
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ code: 0, msg: "ok", data: { resolved: true } }));
+  try {
+    const approvals = createKapApprovalHandler(kernel, { origin: "http://127.0.0.1:1", token: "token" }, "kimi-kap-1", "host", new Set<string>());
+    const probe = attachSyncAnswer(kernel, async (id) => approvals.answer(id, { kind: "option", optionId: "approved" }));
+    const interaction: KapPendingInteraction = { interactionId: "interaction-1", kind: "approval", agentId: "main", native: { interaction_id: "interaction-1", kind: "approval" } };
+    approvals.receive(interaction, { agentPath: [] });
+    expect(await probe.outcome()).toMatchObject({ kind: "answered", requestId: "interaction-1" });
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:1/api/v1/sessions/kimi-kap-1/interactions/interaction-1", expect.objectContaining({ body: JSON.stringify({ kind: "approval", decision: "approved" }) }));
+    expect(probe.seen).toEqual(["request:interaction-1", "response:interaction-1"]);
+    expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
+  } finally {
+    fetchMock.mockRestore();
+  }
 });
 
 test("Claude stream-json answerApproval succeeds when called synchronously from a rawEvents observer", async () => {
@@ -188,6 +154,27 @@ test("Claude stream-json answerApproval succeeds when called synchronously from 
   expect(probe.seen).toEqual(["request:req-a", "response:req-a"]);
   expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
   expect(await approvals.answer("req-a", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+});
+
+test("Factory Droid answerApproval succeeds when called synchronously from a rawEvents observer", async () => {
+  const kernel = createSessionKernel("factory-a");
+  const replies: { readonly id: unknown; readonly reply: unknown }[] = [];
+  const approvals = factoryAppRequests(kernel, { respond: (id, reply) => { replies.push({ id, reply }); } }, "host");
+  const probe = attachSyncAnswer(kernel, async (id) => approvals.answer(id, { kind: "allow_once" }));
+
+  approvals.receive({
+    jsonrpc: "2.0",
+    type: "request",
+    id: "perm-1",
+    method: "droid.request_permission",
+    params: { options: [{ value: "proceed_once" }, { value: "cancel" }] },
+  }, "turn-1");
+
+  expect(await probe.outcome()).toMatchObject({ kind: "answered", requestId: "perm-1" });
+  expect(replies).toEqual([{ id: "perm-1", reply: { result: { selectedOption: "proceed_once" } } }]);
+  expect(probe.seen).toEqual(["request:perm-1", "response:perm-1"]);
+  expect(viewOf(kernel.records()).pendingRequests).toEqual([]);
+  expect(await approvals.answer("perm-1", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
 });
 
 test("Codex answerQuestion succeeds when called synchronously from a rawEvents observer", async () => {

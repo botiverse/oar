@@ -92,6 +92,54 @@ test("query, incremental view and flat events count nested descendants once, eve
   expect(live.sessionGraph).toEqual(graphOf(kernel.records()));
 });
 
+test("text reuses session usage until a new report or lineage changes the totals", () => {
+  const kernel = createSessionKernel("root");
+  report(kernel, "root", { tokens: { input: 10, output: 1 } });
+  report(kernel, "child", { tokens: { input: 20, output: 2 } });
+  const before = viewOf(kernel.records());
+  const text = kernel.frame({ type: "text", native: {}, events: [{ kind: "text_delta", text: "a" }] });
+  const after = reduceSessionView(before, text);
+  expect(after.usageBySession).toBe(before.usageBySession);
+  expect(after.usage).toBe(before.usage);
+  const edge = kernel.frame({ type: "link", native: {}, events: [kernel.link({ parent: "root", child: "child", via: "tool_call" })] });
+  const linked = reduceSessionView(after, edge);
+  expect(linked.usageBySession).toBe(before.usageBySession);
+  expect(linked.usage.withChildren).toEqual({ input: 30, output: 3 });
+  const update = kernel.frame({ type: "usage", native: {}, events: [
+    { kind: "usage", usage: { tokens: { input: 25, output: 3 } } },
+    { kind: "usage", usage: { total: { input: 30, output: 4 } } },
+  ] }, { sessionId: "child" });
+  const latest = reduceSessionView(linked, update);
+  expect(latest.usage.withChildren).toEqual({ input: 40, output: 5 });
+  expect(latest.usageBySession.get("child")?.agents.get("[]")?.tokens).toEqual({ input: 25, output: 3 });
+  expect(linked.usageBySession.get("child")?.agents.get("[]")?.tokens).toEqual({ input: 20, output: 2 });
+  const persisted = replay(kernel.records());
+  expect(latest).toEqual(viewOf(persisted));
+});
+
+test("an unlinked node preserves unknown usage and the empty root ledger", () => {
+  const kernel = createSessionKernel("root");
+  const before = initialSessionView("root");
+  const frame = kernel.frame({ type: "tick", native: {}, events: [] }, { sessionId: "foreign" });
+  const after = reduceSessionView(before, frame);
+  expect(after.sessionGraph.nodes).toContainEqual({ id: "foreign" });
+  expect(after.usage).toBe(before.usage);
+  expect(after.usageByAgent).toBe(before.usageByAgent);
+});
+
+test("a flat prompt correcting the provisional root selects its own usage without a new report", () => {
+  const kernel = createSessionKernel("root");
+  report(kernel, "child", { tokens: { input: 20, output: 2 } });
+  report(kernel, "root", { tokens: { input: 10, output: 1 } });
+  const before = kernel.records().flatMap(record => eventsOf(record)).reduce((state, event) => reduceSessionViewEvent(state, event), initialSessionView());
+  const prompt = kernel.request("toRuntime", { kind: "prompt", input: "hello" });
+  const after = reduceSessionViewEvent(before, { ...prompt, kind: "turn_started", requestId: prompt.id, input: "hello" });
+  expect(before.usage.total).toEqual({ input: 20, output: 2 });
+  expect(after.usage.total).toEqual({ input: 10, output: 1 });
+  expect(after.usageByAgent.get("[]")?.tokens).toEqual({ input: 10, output: 1 });
+  expect(after.usageBySession).toBe(before.usageBySession);
+});
+
 test("a view checkpoint retains totals received before lineage without mutating the earlier view", () => {
   const kernel = createSessionKernel("root");
   report(kernel, "root", { tokens: { input: 10, output: 1 } });

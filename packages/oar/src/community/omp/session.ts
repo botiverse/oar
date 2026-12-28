@@ -2,6 +2,7 @@
 /* oxlint-disable eslint/require-await -- Session controls return kernel promises directly; native delivery callbacks may decide synchronously. */
 import type { RequestBody, RequestRecord, ResponseBody, RuntimeEventBody, StartSession } from "../../contracts/session.js";
 import { createAbortFallback } from "../../shared/abort-fallback.js";
+import { automaticAppReply } from "../../shared/automatic-app-reply.js";
 import { sessionExitReason } from "../../shared/executable/reported-stderr.js";
 import { enqueueHeld, recordHeldRefusal, withdrawControl } from "../../shared/held-input.js";
 import { withInputImages, type LoadedImage } from "../../shared/input-images.js";
@@ -180,12 +181,10 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
       return;
     }
     if (type === "extension_ui_request" && DIALOG_METHODS.has(String(frame.method)) && typeof frame.id === "string") {
-      // A dialog (an approval forced by the user's own omp policy, a question):
-      // OAR has no host to answer it here, so it is cancelled, and both are recorded.
+      // No host answers omp's dialogs here, so cancel and record both unless disposed synchronously.
       const request = kernel.request("toApp", { kind: "native", type, native: frame }, { id: frame.id });
       const answer = { type: "extension_ui_response", id: frame.id, cancelled: true };
-      control.write(answer);
-      kernel.respond(request.id, { kind: "answered", native: answer });
+      automaticAppReply(kernel, request.id, () => { control.write(answer); return answer; });
       return;
     }
     const events: RuntimeEventBody[] = [];

@@ -251,7 +251,8 @@ there is no verified per-conversation OAR channel for these options. `goals`
 is refused because this interface exposes no structured native goal controls,
 and `endTurnProcessesOnAbort` because the Harness runs in the host process,
 with no OAR-owned process tree. `name` is refused because Pi Durable exposes
-no session name. Local-file image
+no session name, along with the remaining options declared in
+`Runtime.refusedSessionOptions`. Local-file image
 input is refused whole (`capabilities.images: false`).
 
 ## Records, snapshots and limits

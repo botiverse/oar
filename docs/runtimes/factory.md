@@ -96,15 +96,22 @@ Unmatched JSON responses use `response` and non-JSON stdout lines use `stdout`.
 
 - **Open.** `initialize_session` with the session's `cwd`, `modelId`,
   `reasoningEffort`, system prompt and MCP servers, and
-  `skipPermissionsUnsafe: true` (OAR's YOLO default, contracts/session.ts).
+  `skipPermissionsUnsafe: true` by default. [Explicit approvals](#host-approvals)
+  disable this flag and require confirmation that automatic execution is off.
   `Session.id` is droid's `sessionId`.
 - **Model and effort.** droid's reported `settings` decide. droid runs its
-  default model in place of an unknown one and clamps an effort the model does
-  not list, without an error, so OAR compares the reported `modelId` and
+  default model in place of an unknown one and, before 1.28.0, clamps an effort
+  the model does not list, without an error, so OAR compares the reported `modelId` and
   `reasoningEffort` with the request and refuses the open on a difference: a
   model is `ModelConfirmationError` (`requested`, `reported`; no catalog is
   read for this check), an effort `UnsupportedOptionError` on `effort`, and so
-  is droid's own -32602 refusal of an effort outside its enum.
+  is droid's own -32602 refusal of an effort outside its enum. From 1.28.0
+  droid no longer clamps: it reports an unlisted effort as applied, while its
+  provider request carries another level or none (1.40.0: `xhigh` on a custom
+  model listing up to `high` sent `reasoning_effort: "high"`). So OAR also
+  refuses an effort missing from the model's `supportedReasoningEfforts` in the
+  open answer's `availableModels`, on a resume before it changes the saved
+  settings.
   `model` and `effort` events come from the open answer and every
   `settings_updated`.
 - **Resume.** `load_session` in a new process. An unknown id is
@@ -180,13 +187,13 @@ built-in tools inside an outer `Script` call: `Script` arrives through
 `tool_result`. Projecting unseen assistant `tool_use` blocks restores
 `tool_call_started` before `tool_result` for those nested calls, and
 `classifyTool` maps those recorded built-in names (`Script` remains `other`)
-plus `<server>___<tool>` as `mcp` and extracts `Execute` `command` and `summary`.
+plus `<server>___<tool>` (and `<server>__<tool>` from droid 1.32.2) as `mcp` and extracts `Execute` `command` and `summary`.
 
 `assistant_message_retracted` stays a native frame: OAR has no event that
 takes streamed text back. droid's `tool_result` carries no exit code field, so
 none is reported.
 
-Permission: new sessions open with `skipPermissionsUnsafe`, so droid asks
+With `approvals` omitted, new sessions open with `skipPermissionsUnsafe`, so droid asks
 nothing. A resumed session does not carry that open-time flag (`load_session`
 has no such parameter), though `droid 1.17.2` was observed reporting
 `autonomyMode: "auto-medium"` / `autonomyLevel: "medium"` on both open and
@@ -198,6 +205,51 @@ does send `droid.request_permission`, OAR answers each request with
 not offer. OAR records the request and its answer. `droid.ask_user` and
 `droid.pick_options` are answered as cancelled: nobody sits at a prompt in
 embedded use.
+
+### Host approvals
+
+Set `SessionOptions.approvals` to `"host"` or `"decline"` for droid 1.12.1
+or later. Supply it again when resuming. Both modes apply to permission
+requests droid issues. Droid still decides which operations require a prompt.
+
+On a fresh session OAR sends `skipPermissionsUnsafe: false` and
+`autonomyMode: "normal"`. The open reply must confirm both
+`autonomyMode: "normal"` and `autonomyLevel: "off"`. A resumed session may
+have saved an automatic mode. OAR reads `load_session.settings`, sends
+`droid.update_session_settings` if needed, and requires a `settings_updated`
+notification confirming the policy before returning the session. A model
+or effort change on resume shares that update. The native update can change
+the session's saved settings. An absent or conflicting readback refuses
+the open. With explicit approvals OAR reserves `--auto`,
+`--skip-permissions-unsafe`, `--settings`, `--use-spec` and `--mission`.
+
+In host mode, inspect `approvalOf(type, native)` for a
+`droid.request_permission` request. Droid can group multiple calls under
+one decision. A single call projects its tool name, ID and input. For a
+group, the title lists the actions and `action.input` contains all native
+`toolUses` entries. An answer covers **the whole group**.
+
+| Host decision | Native `selectedOption` |
+|---|---|
+| `allow_once` | `proceed_once` |
+| `reject` or `cancel` | `cancel`. Droid reports `cancelled` on 1.12.1 and `permission_rejected` on 1.41.0. Both project as `aborted`. |
+| `option` | One exact offered value. Choosing `proceed_always` can grant permission for later commands. |
+
+Missing or ambiguous choices leave the request pending. A
+`permission_resolved` notification for an unanswered request, a successful
+interrupt or the enclosing turn's end withdraws it. An echo of a sent answer
+does not produce a second resolution. In decline mode there is no
+`answerApproval` control. OAR selects a unique `cancel` or sends a JSON-RPC
+invalid-params error when the menu cannot express an unambiguous refusal.
+Neither mode holds `droid.ask_user` or `droid.pick_options`.
+If another reverse RPC reuses a permission's ID, it supersedes that
+permission. Any queued host or automatic decision for the old call is
+discarded before OAR replies to the new request.
+
+The [vendor regression](../../sea-trial/vendor/factory-approvals.vendor.test.ts)
+uses a local custom model and a low-impact `Execute` call that writes a
+marker. It checks the pending request, native response and file on disk,
+including a session resumed after an unattended turn.
 
 ### Children
 
@@ -233,7 +285,7 @@ raw frame without overwriting a later readback's value.
 `auth`, `model_request_rejected` and `prompt_rejected` `invalid_request`,
 `model_provider_unreachable` and `model_provider_unavailable` `provider`,
 `structured_output_*` `output_schema`, `process_exit` `runtime_exited`;
-`cancelled` is an aborted turn and `completed` or `spec_handoff` a completed
+`cancelled` and `permission_rejected` indicate an aborted turn. `completed` or `spec_handoff` denotes a completed
 one. Any other failing reason is classified from droid's last `error`
 notification of the turn, which is also the reason text. No reset time is
 reported.
@@ -244,11 +296,12 @@ reported.
 |---|---|
 | `model`, `effort` | `modelId`, `reasoningEffort`, read back (above) |
 | `systemPrompt` | `systemPrompt` (a string replaces droid's prompt); refused on resume |
-| `appendSystemPrompt` | `systemPrompt: { type: "preset", preset: "droid", append }`; with `systemPrompt`, appended to it; refused on resume |
+| `appendSystemPrompt` | `systemPrompt: { type: "preset", preset: "droid", append }`; with `systemPrompt`, appended to it; refused on resume. From 1.26.0 droid puts the global `~/.factory/AGENTS.md` in the system prompt after the append; before, in the first user message, where a project `AGENTS.md` still is |
 | `mcpServers` | `mcpServers` on open and resume (below) |
 | `env` | the process environment |
+| `approvals` | [Host control or automatic cancellation](#host-approvals) on 1.12.1 and later |
 | `launchArgs` | after OAR's own arguments; OAR reserves the protocol, session, fork, cwd, file (`-f`/`--file`) and `--` flags (including `--flag=value` and attached short flags; see [options.ts](../../packages/oar/src/runtimes/factory/options.ts)) |
-| refused | `fork`, `serviceTier` (none), `outputSchema` (droid's `structuredOutputFormat` not yet verified across turns), `name` (title persistence not verified), `additionalDirectories` (none), `disallowedTools` (`disabledToolIds` not yet verified against these names), `userConfiguration: "exclude"` (no verified separation), `goals`, `endTurnProcessesOnAbort` |
+| refused | `fork`, `serviceTier` (none), `outputSchema` (droid's `structuredOutputFormat` not yet verified across turns), `name` (title persistence not verified), `additionalDirectories` (none), `disallowedTools` (`disabledToolIds` not yet verified against these names), `userConfiguration: "exclude"` (no verified separation), `goals`, `endTurnProcessesOnAbort`, and the remaining options in `Runtime.refusedSessionOptions` (see [options.ts](../../packages/oar/src/runtimes/factory/options.ts)) |
 
 #### Session MCP servers
 
@@ -258,8 +311,10 @@ the tool. The delay was added by the control.
 
 droid takes stdio servers (`env` as a record) and streamable HTTP servers
 (`headers` as name/value pairs) on `initialize_session` and `load_session`.
-The model reaches a server's tools as `<server>___<tool>`; droid offers them
-through its `ToolSearch` tool and they are callable directly. droid's open
+The model reaches a server's tools as `<server>___<tool>`, from 1.32.2 as
+`<server>__<tool>` (the old name then answers `Not found`); droid offers them
+through its `ToolSearch` tool. They were callable directly too; from 1.32.2 a
+model must load one with `ToolSearch` first. droid's open
 answer echoes the servers, `env` included: the record keeps them only through
 OAR's credential redaction. How a running session takes a server's tool-list
 change is not measured, and what happens to a same-named server from the

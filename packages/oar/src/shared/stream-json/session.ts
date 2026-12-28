@@ -7,7 +7,7 @@ import { writeHeldInput, type HeldStreamJsonInput } from "./held-input.js";
 import { streamJsonTaskControl } from "./task-control.js";
 import { streamJsonCompaction } from "./compaction.js";
 /* oxlint-disable import/max-dependencies -- The driver composes protocol, input and process-lifetime mechanisms. */
-import type { ControlResult, InputOptions, RequestRecord, Session } from "../../contracts/session.js";
+import type { ControlResult, InputOptions, RequestRecord, ResponseBody, Session, SessionConfiguration } from "../../contracts/session.js";
 import { createAbortFallback } from "../abort-fallback.js";
 import { withInputImages } from "../input-images.js";
 import { enqueueHeld, withdrawControl } from "../held-input.js";
@@ -44,19 +44,22 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
   const questions = profile.questionReply === undefined ? undefined : createUserQuestions(kernel);
   const userMessage = profile.userMessage ?? streamJsonUserMessage;
   const state: StreamJsonSessionState<S> = { child, active: null, projection: profile.initial };
+  let configuring = false;
+  let opening = true;
+  const nativeControl = profile.nativeControl?.({ kernel, child, busy: () => opening || configuring });
   // Hold queues until turn end; active-turn writes may steer or become an irreversible native queue.
   const commandLifecycle = profile.projection.commandLifecycle !== false;
   const writtenQueues = new Map<string, RequestRecord>();
   const heldQueue: HeldStreamJsonInput[] = [];
   let dispatching = false;
   const nativeBusy = (): boolean => !messages.settling() && (state.active !== null || state.projection.nativeTurnActive);
-  const compaction = streamJsonCompaction(kernel, profile, state, drainHeld, () => dispatching || heldQueue.length > 0);
-  const busy = (): boolean => dispatching || messages.settling() || nativeBusy() || compaction?.busy() === true;
+  const compaction = streamJsonCompaction(kernel, profile, state, drainHeld, () => dispatching || heldQueue.length > 0 || configuring);
   let canCancelQueued = false;
   const abortFallback = createAbortFallback(() => { child.kill(); });
   const pendingInterrupts = new Map<string, () => void>();
   let turnRevision = 0;
   let observingCancellation: { readonly revision: number; readonly result: Promise<CancellationObservation> } | null = null;
+  const busy = (): boolean => dispatching || messages.settling() || nativeBusy() || compaction?.busy() === true || configuring;
   let cancellation: CancellationObservation | null = null;
   const waitForCancellation = async (): Promise<void> => {
     try { await observingCancellation?.result; } catch { /* The abort reports observation failure; later input still proceeds. */ }
@@ -104,7 +107,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
           const nativeResponse = profile.compaction?.responseTo?.(message);
           const correlated = command.agentPath.length === 0 && nativeResponse !== undefined && nativeResponse === compaction?.requestId();
           const closes = command.agentPath.length === 0 && (correlated || command.body.events.some((event) => event.kind === "turn_ended"));
-          const withdrawnOnClose = closes ? approvals?.clear() ?? [] : [];
+          const withdrawnOnClose = closes ? [...(approvals?.clear() ?? []), ...(questions?.clear() ?? [])] : [];
           const bodyEvents = [...command.body.events, ...withdrawnOnClose.map(requestId => ({ kind: "app_request_cancelled" as const, requestId }))]
             .filter((event) => event.kind !== "app_request_cancelled" || !answeredAppRequestIds.has(event.requestId));
           const body = bodyEvents.length === command.body.events.length && withdrawnOnClose.length === 0
@@ -148,6 +151,9 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
         }
         case "toApp":
           appRequestIds.add(command.id);
+          // A late cancellation is suppressed only for the answered occurrence.
+          // Publishing this request can synchronously mark the new one answered.
+          answeredAppRequestIds.delete(command.id);
           streamJsonAppRequest(kernel, child, command.id, command.type, message, profile, questions, approvals, { agentPath: command.agentPath });
           break;
         default:
@@ -169,6 +175,9 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     },
     process: processMessage,
     consume: (message) => {
+      if (nativeControl?.consume(message) === true) {
+        return true;
+      }
       if (message.type === "system" && message.subtype === "init" && typeof message.parent_tool_use_id !== "string" && Array.isArray(message.capabilities)) {
         canCancelQueued = profile.cancelQueuedCapability !== undefined && message.capabilities.includes(profile.cancelQueuedCapability);
       }
@@ -193,6 +202,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
       kernel.respond(requestId, { kind: "rejected", code: "runtime_exited", reason: "runtime exited" });
     }
     tasks?.end();
+    nativeControl?.exited();
   };
   messages.listen();
   try {
@@ -202,8 +212,39 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     const failure = messages.hasExited() ? appendStartupStderr(error, diagnostics, credentials.redact, messages.nonJsonStdout()) : error;
     throw appendCleanupFailure(failure, cleanupFailureReason(diagnostics.cleanup));
   }
+  opening = false;
   let interruptCounter = 0;
   const capabilities = profile.capabilities;
+  const configureProfile = profile.configure;
+  const configure = configureProfile === undefined
+    ? {}
+    : {
+      configure: async (configuration: SessionConfiguration): Promise<ControlResult> => {
+        const validation = profile.validateConfigure?.(configuration) ?? null;
+        const preBlocked = kernel.unreachable() ?? validation ?? (busy() || state.projection.unstartedInputs.size > 0 || observingCancellation !== null || heldQueue.length > 0 || nativeControl?.busy() === true
+          ? { kind: "rejected" as const, code: "busy" as const, reason: profile.configureBusyReason ?? "stream-json configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }
+          : null);
+        if (preBlocked === null) { configuring = true; }
+        const request = kernel.request("toRuntime", { kind: "configure", configuration });
+        const refused = preBlocked ?? kernel.unreachable();
+        if (refused !== null) {
+          if (preBlocked === null) { configuring = false; }
+          return { request, response: kernel.respond(request.id, refused) };
+        }
+        let decided: ResponseBody = { kind: "rejected", code: "error", reason: "configure did not settle" };
+        try {
+          const configured = await configureProfile({ configuration, kernel, child, current: () => state.projection, report: body => { kernel.frame(body); } });
+          decided = kernel.unreachable() ?? configured;
+        } catch (error) {
+          decided = kernel.unreachable() ?? { kind: "rejected" as const, code: "error" as const, reason: error instanceof Error ? error.message : String(error) };
+        } finally {
+          configuring = false;
+        }
+        const response = kernel.respond(request.id, decided);
+        drainHeld();
+        return { request, response };
+      },
+    };
   return credentials.seal({
     id: kernel.sessionId,
     capabilities,
@@ -311,15 +352,17 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     resources: child.resources,
     ...(profile.lastModelRequest === undefined ? {} : { lastModelRequest: profile.lastModelRequest }),
     ...(profile.contextBreakdown === undefined ? {} : { contextBreakdown: profile.contextBreakdown }),
+    ...configure,
     dispose: async () => {
       await kernel.dispose(async () => {
         approvals?.clear();
+        nativeControl?.disposing();
         profile.disposing();
         tasks?.end();
         if (profile.close === undefined) { child.kill(); }
         else { await profile.close(busy()); }
         await child.exited; // release point for anything the process held; the exit response is recorded by onExit
-      }, () => { profile.disposing(); });
+      }, () => { nativeControl?.disposing(); profile.disposing(); });
     },
   });
 }

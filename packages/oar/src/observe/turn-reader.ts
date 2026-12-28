@@ -2,7 +2,7 @@ import type { RawEvent, Session, TurnOutcome } from "../contracts/session.js";
 import { projectionsForRecords } from "../shared/session-projections.js";
 import { initialStatus, reduceStatus, type StatusState } from "./agent-status.js";
 import { findCarriedInput } from "./input-carries.js";
-import { inputRequestAt, inputWait, type SeededInputWait } from "./input-wait.js";
+import { inputRequestAt, inputWait, seededDispatchFloor, type SeededInputWait } from "./input-wait.js";
 import { exitTurnOutcome, releaseTurnOutcome } from "./turn-stop.js";
 import type { InputHandled, TurnTextPart } from "./turns.js";
 
@@ -13,6 +13,7 @@ export interface TurnReaderSeed {
     readonly terminalOutcomes: ReadonlyMap<number, TurnOutcome | null>;
   } | undefined;
   readonly seededInput?: SeededInputWait | undefined;
+  readonly queuedAtHead?: boolean;
 }
 
 export function handledInRecords(records: readonly RawEvent[], sessionId: string, requestId: string): InputHandled | undefined {
@@ -56,14 +57,18 @@ export function resolveWatchTurnBinding(
   const checkpoint = projections?.statusCheckpoint();
   const hasEvictedRecords = checkpoint !== undefined && checkpoint.seq + 1 > retained.length;
   const retainedInputs = hasEvictedRecords ? projections?.retainedInputs() : undefined;
-  const boundRequest = requestId ?? inputRequestAt(retained, afterSeq, session.id, inputId, retainedInputs);
+  // promptAndWait already buffered the entire attempt, including the evicted prefix.
+  const head = hasEvictedRecords && requestId === undefined && inputId !== undefined ? projections?.inputAtHead(inputId) : undefined;
+  const boundRequest = requestId ?? inputRequestAt(retained, afterSeq, session.id, inputId, retainedInputs) ?? head?.requestId;
   const seedCandidate = hasEvictedRecords && inputId !== undefined && retainedInputs !== undefined
-    && !retained.some(record => record.kind === "request" && record.direction === "toRuntime" && "input" in record.body && record.body.inputId === inputId)
+    && !retained.some(record => record.sessionId === session.id && record.agentPath.length === 0
+      && record.kind === "request" && record.direction === "toRuntime" && "input" in record.body && record.body.inputId === inputId)
     ? findCarriedInput(retainedInputs, { sessionId: session.id, agentPath: [] }, inputId)
     : undefined;
   const seed: TurnReaderSeed | undefined = hasEvictedRecords
     ? {
         checkpoint,
+        queuedAtHead: head?.queued === true && seedCandidate === undefined,
         ...(seedCandidate === undefined ? {} : { seededInput: { input: seedCandidate, throughSeq: checkpoint.seq, neverSentDropSeq: checkpoint.neverSentDropSeq } }),
       }
     : undefined;
@@ -84,7 +89,8 @@ export function createTurnEndReader(
   let liveCheckpoint = seed?.checkpoint?.state;
   const checkpointSeq = seed?.checkpoint?.seq ?? -1;
   let maxSeenSeq = -1;
-  const input = inputWait(afterSeq, inputId, boundRequest, seed?.seededInput);
+  const turnAfterSeq = seededDispatchFloor(seed?.seededInput, afterSeq);
+  const input = inputWait(afterSeq, inputId, boundRequest, seed?.seededInput, seed?.queuedAtHead);
   return (record) => {
     if (record.seq <= maxSeenSeq) { return null; }
     maxSeenSeq = record.seq;
@@ -98,19 +104,19 @@ export function createTurnEndReader(
     if (useLiveCheckpoint) { liveCheckpoint = nextStatus; }
     else { status = nextStatus; }
     if (previous.kind === "idle" && previous.released === true) {
-      return record.seq > afterSeq && record.kind === "response" && record.body.kind === "exited"
+      return record.seq > turnAfterSeq && record.kind === "response" && record.body.kind === "exited"
         ? exitTurnOutcome(undefined, record.body.reason) : null;
     }
     if (disposition !== null) { return disposition; }
     if (record.kind === "frame") {
       for (const event of record.body.events) {
-        if (record.seq > afterSeq && !input.waiting() && event.kind === "text_delta") {
+        if (record.seq > turnAfterSeq && !input.waiting() && event.kind === "text_delta") {
           onText?.({ text: event.text, ...(event.messageId === undefined ? {} : { messageId: event.messageId }), ...(event.phase === undefined ? {} : { phase: event.phase }) });
         }
-        if (record.seq > afterSeq && !input.waiting() && event.kind === "turn_ended") { return event.outcome; }
+        if (record.seq > turnAfterSeq && !input.waiting() && event.kind === "turn_ended") { return event.outcome; }
       }
     }
-    if (record.seq <= afterSeq || record.kind !== "response") { return null; }
+    if (record.seq <= turnAfterSeq || record.kind !== "response") { return null; }
     if (record.seq <= checkpointSeq && (record.body.kind === "exited" || record.body.kind === "released")) {
       const recordedOutcome = seed?.checkpoint?.terminalOutcomes.get(record.seq);
       if (recordedOutcome !== undefined) {

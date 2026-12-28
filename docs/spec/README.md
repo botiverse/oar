@@ -93,7 +93,7 @@ runtime page states which live checks are verified:
   `turn_active`, `input_queued`, `input_handled`, `input_dropped`,
   `session_linked`, `mcp_server_startup`, `goal_changed`, text, reasoning,
   tool call start / input / progress / end, turn end, usage, model, effort,
-  `service_tier`, compaction start / end, retry, tasks and
+  `service_tier`, `tools`, compaction start / end, retry, tasks and
   `app_request_cancelled` as the runtime says them,
   plus `turn_started`, `input_withdrawn`, `control_rejected`, `app_request`,
   `app_answered`, `released` and `exited` read off request/response records; a
@@ -106,7 +106,7 @@ runtime page states which live checks are verified:
   (oar's automatic reply, including `"decline"` / `nativePermissions: "inherit"`
   denials, or the host's `Session.answerApproval` / `Session.answerQuestion`
   reply) recorded as `answered`; the process exit as `exited`;
-- queries as folds: `model()`, `effort()`, `serviceTier()`, `usage()`,
+- queries as folds: `model()`, `effort()`, `serviceTier()`, `tools()`, `usage()`,
   `contextUsage()`, `status()`, `graph()` and `placement` fold incrementally
   over every emitted record in the stream (preserving folded state when
   `SessionOptions.retainedRecords` evicts older records from `records()`), and

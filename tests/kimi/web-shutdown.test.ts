@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { fakeLineProcess } from "../fixtures/fake-line-process.js";
-import { stopKimiWeb, KIMI_WEB_SHUTDOWN_GRACE_MS } from "../../packages/oar/src/runtimes/kimi/web-shutdown.js";
+import { stopKimiWeb } from "../../packages/oar/src/runtimes/kimi/web-shutdown.js";
+import { KILL_GRACE_MS } from "../../packages/oar/src/shared/executable/process-signals.js";
 
 const web = { origin: "http://127.0.0.1:45678", token: "synthetic-private" };
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -29,7 +30,7 @@ test.each(["request hangs", "exit hangs"])("bounded cleanup falls back when %s",
     init?.signal?.addEventListener("abort", () => { reject(new Error("private failure")); }, { once: true }); return promise;
   }));
   const pending = stopKimiWeb(child, web);
-  await vi.advanceTimersByTimeAsync(KIMI_WEB_SHUTDOWN_GRACE_MS - 1); expect(child.killed()).toBe(false);
+  await vi.advanceTimersByTimeAsync(KILL_GRACE_MS - 1); expect(child.killed()).toBe(false);
   await vi.advanceTimersByTimeAsync(1); await pending;
   expect(child.killed()).toBe(true); expect(vi.getTimerCount()).toBe(0);
 });

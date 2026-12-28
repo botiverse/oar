@@ -259,7 +259,7 @@ function reduceEvent(previous: StatusState, record: RawEvent, event: RuntimeEven
     case "input_handled":
     case "mcp_server_startup": case "goal_changed":
     case "usage":
-    case "model":
+    case "model": case "tools":
     case "effort":
     case "service_tier":
       return previous;

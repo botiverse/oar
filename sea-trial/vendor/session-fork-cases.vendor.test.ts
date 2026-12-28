@@ -8,7 +8,7 @@ import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { stopFixtureWithDirectory } from "../harness/fixture-directory-cleanup.js";
 import type { AimockEnv } from "../harness/aimock.js";
 import { expectAvailable, runTurn } from "./support/asserts.js";
-import { codexTurnIds, endedTurns, forkOutputSchema, forkSubjects, historyOf, requestWith, setForkGoalActive, titles, tokenReports } from "./support/session-fork.js";
+import { claudeForksBeforeCompaction, codexTurnIds, endedTurns, forkOutputSchema, forkSubjects, historyOf, requestWith, setForkGoalActive, titles, tokenReports } from "./support/session-fork.js";
 
 const backend = process.env.OAR_TEST;
 const subject = backend === undefined ? undefined : forkSubjects[backend];
@@ -112,7 +112,7 @@ describe.skipIf(subject === undefined)("session fork cases", () => {
     expect(titles(again.records())).toEqual(["FORK-NAME-SOURCE"]);
   }, 120_000);
 
-  test.skipIf(backend !== "claude-aimock")("claude: in a compacted source, an anchor before the compaction fails the open; one after it forks", async () => {
+  test.skipIf(backend !== "claude-aimock")("claude: in a compacted source, an anchor before the compaction forks the uncompacted history; one after it forks the compacted one", async () => {
     if (env === null || reopen === null) { return; }
     const source = await reopen({});
     await expect(runTurn(source, "remember FORK-C-APPLE")).resolves.toMatchObject({ kind: "completed" });
@@ -124,7 +124,15 @@ describe.skipIf(subject === undefined)("session fork cases", () => {
     const anchored = endedTurns(source.records()).flatMap((turn) => turn.forkAnchor === undefined ? [] : [turn.forkAnchor]);
     expect(anchored).toHaveLength(4);
     const [before = "", , after = ""] = anchored;
-    await expect(reopen({ resume: source.id, fork: { through: before } })).rejects.toThrow(`No message found with message.uuid of: ${before}`);
+    if (await claudeForksBeforeCompaction()) {
+      const early = await reopen({ resume: source.id, fork: { through: before } });
+      await expect(runTurn(early, "which words? FORK-C-Q-EARLY")).resolves.toMatchObject({ kind: "completed" });
+      await early.dispose();
+      // What the source's second prompt carried: turn 1 alone, neither turn 2 nor the summary.
+      expect(historyOf(requestWith(env, "FORK-C-Q-EARLY"))).toEqual(historyOf(requestWith(env, "FORK-C-BANANA", "first")));
+    } else {
+      await expect(reopen({ resume: source.id, fork: { through: before } })).rejects.toThrow(`No message found with message.uuid of: ${before}`);
+    }
     const fork = await reopen({ resume: source.id, fork: { through: after } });
     await expect(runTurn(fork, "which words? FORK-C-Q-FORK")).resolves.toMatchObject({ kind: "completed" });
     await fork.dispose();

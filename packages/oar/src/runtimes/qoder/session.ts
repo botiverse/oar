@@ -1,18 +1,19 @@
 import { appendCleanupFailure, cleanupFailureReason } from "../../shared/executable/process-cleanup.js";
 /* oxlint-disable import/max-dependencies -- Native transport, controls, projection and credential boundary. */
 import { randomUUID } from "node:crypto";
-import type { StartSession } from "../../contracts/session.js";
+import type { SessionOptions, StartSession } from "../../contracts/session.js";
 import { ModelConfirmationError } from "../../contracts/model-confirmation-error.js";
 import { closeLineProcess } from "../../shared/executable/close.js";
 import { withSessionCredentials } from "../../shared/session-credentials.js";
 import { streamJsonSession } from "../../shared/stream-json/session.js";
+import { createStreamJsonApprovals } from "../../shared/stream-json/approvals.js";
 import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import { qoderCompaction } from "./compaction.js";
 import { qoderControl, qoderInitializeTimeoutMs, rememberQoderSecrets } from "./control.js";
 import { launchQoder } from "./launch.js";
 import { initialQoderProjection, qoderProjectionProfile } from "./projection.js";
 import { qoderStartupError, qoderTerminationReason, qoderVersionInfo } from "./protocol.js";
-import { qoderPermissionResponse } from "./permission.js";
+import { qoderPermissionDenial, qoderPermissionResponse } from "./permission.js";
 import { qoderNativeModelName } from "./list-models.js";
 
 interface ConfirmationCatalog { readonly models: JsonRecord[]; readonly catalogSelectorIds?: readonly string[]; }
@@ -49,11 +50,19 @@ async function confirmModel(control: ReturnType<typeof qoderControl>, requested:
   }
 }
 
+function qoderAppRequestResponse(approvals: SessionOptions["approvals"]): (type: string, requestId: string, request: JsonRecord) => JsonRecord | null {
+  // Held approvals never reach this fallback. Deny unhandled questions under either explicit policy.
+  return (type, requestId, request) => {
+    if (type !== "can_use_tool") { return null; }
+    return approvals === undefined ? qoderPermissionResponse(requestId, request) : qoderPermissionDenial(requestId);
+  };
+}
+
 export const qoderSession: StartSession = withSessionCredentials(async (installation, options, credentials) => {
   if (installation.via !== "executable") { throw new Error("Qoder requires its executable installation"); }
   const sessionId = options.resume ?? randomUUID();
   const child = await launchQoder(installation.command, sessionId, options, installation.version, undefined, credentials);
-  const control = qoderControl(child, (value) => { rememberQoderSecrets(value, credentials.add); });
+  const control = qoderControl(child, (value) => { rememberQoderSecrets(value, credentials.add); }, options.openReadbackTimeoutMs);
   let model: string | null = null;
   try {
     return await streamJsonSession(child, sessionId, credentials, {
@@ -70,7 +79,7 @@ export const qoderSession: StartSession = withSessionCredentials(async (installa
         return control.consume(message);
       },
       open: async (projection) => {
-        await control.request({ subtype: "initialize" }, qoderInitializeTimeoutMs).catch((error: unknown) => { throw qoderStartupError(error, options.effort); });
+        await control.request({ subtype: "initialize" }, options.openReadbackTimeoutMs ?? qoderInitializeTimeoutMs).catch((error: unknown) => { throw qoderStartupError(error, options.effort); });
         // Qoder reads --mcp-config during startup before initialize settles;
         // release any non-FIFO fallback file before the first turn runs.
         child.releaseMcpConfig?.();
@@ -92,7 +101,8 @@ export const qoderSession: StartSession = withSessionCredentials(async (installa
           events: effort === null ? [] : [{ kind: "effort", effort }] });
       },
       exited: control.end, disposing: control.end, exitReason: () => qoderTerminationReason(child),
-      appRequestResponse: (type, id, request) => type === "can_use_tool" ? qoderPermissionResponse(id, request) : null,
+      ...(options.approvals === "host" ? { createApprovals: createStreamJsonApprovals("Qoder") } : {}),
+      appRequestResponse: qoderAppRequestResponse(options.approvals),
       close: async (active) => { if (active) { child.kill(); await child.exited; } else { await closeLineProcess(child); } },
     });
   } catch (error) {

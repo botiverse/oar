@@ -56,8 +56,8 @@ OAR speaks MSP directly with zero added runtime dependencies:
   `:ask-me` permission profile and exposes `Session.answerApproval` for pending
   `approval/request` messages. `"decline"` uses `approvalMode: "denyUnmatched"`
   with the same human reviewer profile and selects only one-time denial choices.
-- `manualCompaction`: `session.compact()` wires MSP `session/compact` and observes `item/completed` (`kind: "compaction"`), but `manualCompaction` stays undeclared on `museRuntime` until measured on a live Meta model (`--provider echo` rejects with `compaction_unavailable`).
-- Refused session options: `systemPrompt` (use `appendSystemPrompt` mapped to `config.developerPrompt`), `modelRequests`, `effortFallback`, `serviceTier`, `outputSchema`, `disallowedTools`, `userConfiguration`, `goals`, `endTurnProcessesOnAbort`, `nativeMemoryDefault`, `sessionLogUpload`, and `maxTokens`.
+- `manualCompaction`: `session.compact()` wires MSP `session/compact` and observes `item/completed` (`kind: "compaction"`, projecting `compaction_ended` with `outcome` and any reported `trigger`, `reason`, `tokensBefore`, and `tokensAfter`), but `manualCompaction` stays undeclared on `museRuntime` until measured on a live Meta model (`--provider echo` rejects with `compaction_unavailable`).
+- Refused session options: `systemPrompt` (use `appendSystemPrompt` mapped to `config.developerPrompt`), `resumeCwdPageTimeoutMs`, `modelRequests`, `effortFallback`, `openReadbackTimeoutMs`, `serviceTier`, `outputSchema`, `disallowedTools`, `userConfiguration`, `goals`, `endTurnProcessesOnAbort`, `nativeMemoryDefault`, `sessionLogUpload`, `ephemeral`, and `maxTokens`.
 - Forking caveats: `session/fork` supports whole-session forks and `fork.through` (`cutPoint: { lastTurnId }`). OAR can set the model, effort, approval mode and name on the copy. OAR refuses nonblank `appendSystemPrompt`, nonempty `mcpServers` and extra `additionalDirectories` on a fork. It sends neither a configuration override nor workspace roots in `session/fork`.
 
 ## Native permissions

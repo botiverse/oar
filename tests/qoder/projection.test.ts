@@ -7,11 +7,22 @@ import { foldStreamJsonStdout } from "../../packages/oar/src/shared/stream-json/
 import { streamJsonPrompted } from "../../packages/oar/src/shared/stream-json/input-lifecycle.js";
 import { initialQoderProjection, qoderProjectionProfile } from "../../packages/oar/src/runtimes/qoder/projection.js";
 
+function initEvents(frame: Record<string, unknown>) {
+  return foldStreamJsonStdout(qoderProjectionProfile, initialQoderProjection(), frame)
+    .commands.flatMap((command) => command.kind === "frame" ? command.body.events : []);
+}
+
 test("Qoder's startup init does not invent an active turn", () => {
   const [init] = turns; assert.ok(init);
   const next = foldStreamJsonStdout(qoderProjectionProfile, initialQoderProjection(), init);
   expect(next.state.turnActive).toBe(false);
   expect(next.commands.flatMap((command) => command.kind === "frame" ? command.body.events : []).some((event) => event.kind === "turn_active")).toBe(false);
+});
+
+test("Qoder's init reports its effective tools through the shared stream-json fold", () => {
+  const [init] = turns; assert.ok(init);
+  expect(initEvents(init).find((event) => event.kind === "tools")).toEqual({ kind: "tools", tools: init.tools });
+  expect(initEvents({ type: "system", subtype: "init", tools: [""] })).toEqual([]);
 });
 
 test("only an unowned root init after startup adopts a Qoder turn", () => {

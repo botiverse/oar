@@ -115,14 +115,33 @@ function namespacedCall(value: unknown): unknown {
  * `{ namespace: "mcp__<server>", name: "<tool>" }`.
  */
 export function namespaceMcpToolCalls(body: string): string {
+  return rewriteFunctionCalls(body, namespacedCall);
+}
+
+const CODEX_GOAL_TOOLS: ReadonlySet<unknown> = new Set(["create_goal", "get_goal", "update_goal"]);
+
+/**
+ * codex 0.176.0 moved its goal tools from top-level functions into a `goals`
+ * namespace and answers a flat `update_goal` call "unsupported call", so an
+ * active goal never completes. Through 0.175.0 the flat name is the right one.
+ */
+export function namespaceCodexGoalCalls(body: string): string {
+  return rewriteFunctionCalls(body, (item) => {
+    const call = asRecord(item);
+    return call?.type === "function_call" && CODEX_GOAL_TOOLS.has(call.name) ? { ...call, namespace: "goals" } : item;
+  });
+}
+
+/** Maps each streamed event's items (`item`, and `response.output`) through `rewrite`. */
+function rewriteFunctionCalls(body: string, rewrite: (item: unknown) => unknown): string {
   return body.split("\n").map((line) => {
     const event = line.startsWith("data: ") ? asRecord(parseJson(line.slice("data: ".length))) : null;
     if (event === null) {
       return line;
     }
     const response = asRecord(event.response);
-    const output = Array.isArray(response?.output) ? { response: { ...response, output: response.output.map(namespacedCall) } } : {};
-    return `data: ${JSON.stringify({ ...event, ...("item" in event ? { item: namespacedCall(event.item) } : {}), ...output })}`;
+    const output = Array.isArray(response?.output) ? { response: { ...response, output: response.output.map((item) => rewrite(item)) } } : {};
+    return `data: ${JSON.stringify({ ...event, ...("item" in event ? { item: rewrite(event.item) } : {}), ...output })}`;
   }).join("\n");
 }
 

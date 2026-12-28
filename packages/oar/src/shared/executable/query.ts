@@ -8,6 +8,29 @@ interface QueryProcess {
 
 export type OwnQueryProcess = <P extends QueryProcess>(process: P) => P;
 
+/**
+ * `child` for `own()`, with a stop that first waits for `settle`: for a runtime
+ * that must finish a write of its own before it may be stopped. `settle` bounds
+ * itself. The caller's deadline still answers on time; the wait then continues
+ * behind it. A host that exits meanwhile ends the child at once, as ever.
+ */
+export function stopAfter(child: QueryProcess, settle: () => Promise<void>): QueryProcess {
+  let requested = false;
+  const stop = async (): Promise<void> => {
+    try { await Promise.race([settle(), child.exited]); }
+    finally { child.kill(); }
+  };
+  return {
+    exited: child.exited,
+    kill() {
+      if (requested) { return; }
+      requested = true;
+      // oxlint-disable-next-line promise/prefer-await-to-then -- kill() is synchronous; a failed wait still stops the child.
+      void stop().catch(() => {});
+    },
+  };
+}
+
 export function assertQueryTimeout(timeoutMs: number): void {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS) {
     throw new RangeError("timeoutMs must be positive and fit a timer");

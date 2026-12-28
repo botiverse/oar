@@ -247,6 +247,8 @@ export interface Session extends AdapterSession {
   effort(): QueryResult<string | null>;
   /** Latest native service tier for the root agent; null until reported, `default` when explicitly off. A fold, never an echo of the open option. */
   serviceTier(): QueryResult<string | null>;
+  /** Latest runtime-reported effective tool names for this session's root agent (`agentPath: []`) only, in its own spelling and order (claude/qwen/qoder `system/init.tools`, DSH `request/header.header.tools`, Pi SDK active tools). A fold, never derived from requested options. Null before any report or where the runtime reports none; `[]` means the runtime reported no tools, so null is unknown, not an empty tool set. */
+  tools(): QueryResult<readonly string[] | null>;
   /**
    * THIS session's token total, counted from when it opened: everything the
    * runtime reports it spent, subagents and compaction included where the

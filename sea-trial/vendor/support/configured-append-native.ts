@@ -5,7 +5,7 @@ import { onTestFinished } from "vitest";
 import { createRegistry, defineExtension } from "@earendil-works/pi-durable";
 import { dshRuntime, factoryRuntime, type SessionOptions } from "../../../packages/oar/src/index.js";
 import { startDshAimock } from "../../harness/dsh-aimock.js";
-import { FACTORY_AIMOCK_MODEL, startFactoryAimock } from "../../harness/factory-aimock.js";
+import { droidAtLeast, FACTORY_AIMOCK_MODEL, startFactoryAimock } from "../../harness/factory-aimock.js";
 import { startDurableFixture } from "../../harness/pi-durable.js";
 import type { ConfiguredAppendFixture } from "./configured-append.js";
 
@@ -42,7 +42,7 @@ export async function factoryConfiguredFixture(): Promise<ConfiguredAppendFixtur
   assert.ok(install.kind === "available");
   return {
     raw: provider.raw,
-    placement: "user_context",
+    placement: await droidAtLeast("1.26.0") ? "system_after_append" : "user_context",
     configure: async (value: string) => { await writeFile(path.join(home, ".factory", "AGENTS.md"), value); },
     open: async (options: Partial<SessionOptions>) => {
       const session = await factoryRuntime.session(install, { cwd: provider.cwd, env: { ...provider.env }, model: FACTORY_AIMOCK_MODEL, ...options });

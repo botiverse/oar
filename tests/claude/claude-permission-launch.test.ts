@@ -43,3 +43,22 @@ test.each([
   await expect(launchClaude("claude", "session", { cwd: process.cwd(), launchArgs })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "launchArgs" });
   expect(spawn).not.toHaveBeenCalled();
 });
+
+test.each(["host", "decline"] as const)("approvals: %s refuses permission-bypassing launchArgs before spawning", async (approvals) => {
+  await Promise.all([
+    ["--allowedTools", "Bash"],
+    ["--allowedTools=Bash"],
+    ["--allowed-tools", "Bash"],
+    ["--allowed-tools=Bash"],
+    ["--allow-dangerously-skip-permissions"],
+    ["--dangerously-skip-permissions"],
+    ["--settings", '{"permissions":{"allow":["Bash"]}}'],
+    ['--settings={"permissions":{"allow":["Bash"]}}'],
+    ["--permission-mode", "default"],
+    ["--permission-prompts", "none"],
+  ].map(async (launchArgs) => {
+    await expect(launchClaude("claude", "session", { cwd: process.cwd(), approvals, launchArgs }))
+      .rejects.toMatchObject({ name: "UnsupportedOptionError", option: "approvals" });
+  }));
+  expect(spawn).not.toHaveBeenCalled();
+});

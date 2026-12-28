@@ -15,11 +15,12 @@ export type TaskEventBody =
    * The runtime started a task: work it tracks beside the turn that started
    * it (claude `system/task_started`: a background or foreground command or
    * subagent, workflow run or an MCP call moved to the background; codex `subAgentActivity`
-   * started: a subagent thread). `toolCallId` is the call that started it.
-   * A codex subagent is its own session (`childSessionId`); a claude
-   * subagent's frames attribute through `agentPath` (the call's id). `ambient`
-   * marks work the runtime does for its own operation, which activity views
-   * should leave out.
+   * started: a subagent thread). `toolCallId` is the call that triggered this
+   * task run. A codex or grok subagent is its own session (`childSessionId`);
+   * a same-session subagent (such as claude or kimi KAP) attributes its child
+   * frames through `childAgentPath` (which stays stable across Claude
+   * `SendMessage` wakes even when `toolCallId` changes). `ambient` marks work
+   * the runtime does for its own operation, which activity views should leave out.
    */
   | {
       readonly kind: "task_started";
@@ -27,16 +28,20 @@ export type TaskEventBody =
       readonly taskType: TaskType;
       /** The runtime's own word for the task type. */
       readonly nativeType?: string;
+      /** The subagent kind reported natively (for example "Explore", "Plan", or "general-purpose"). */
+      readonly subagentType?: string;
       readonly description?: string;
       readonly toolCallId?: string;
       readonly childSessionId?: string;
+      /** Same-session `agentPath` carrying this task's child frames, when known. */
+      readonly childAgentPath?: readonly string[];
       /** Resolved child model reported by the native task start. Later child model events supersede it. */
       readonly model?: string;
       /** True when the task runs without holding the call that started it. */
       readonly background?: boolean;
       readonly ambient?: boolean;
     }
-  /** A change the runtime reported for a task (claude `task_updated` or changed `task_progress.description`, a codex child thread starting a new turn after its task ended). A patch: absent fields are unchanged. */
+  /** A change the runtime reported for a task (claude `task_updated` or changed `task_progress.description`, a learned `childAgentPath` after resume, or a codex child thread starting a new turn after its task ended). A patch: absent fields are unchanged. */
   | {
       readonly kind: "task_updated";
       readonly taskId: string;
@@ -44,6 +49,8 @@ export type TaskEventBody =
       readonly background?: boolean;
       readonly description?: string;
       readonly error?: string;
+      /** Learned same-session `agentPath` for a task whose start omitted `childAgentPath`. */
+      readonly childAgentPath?: readonly string[];
     }
   /**
    * The runtime's report that a task settled (claude `task_notification`,

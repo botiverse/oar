@@ -1,6 +1,7 @@
 import type { ReasoningContent, RuntimeEventBody } from "../../contracts/session.js";
 import { asNumber, asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import { toolContent } from "../../shared/tool-output.js";
+import { projectCompactionItem } from "./kap-compaction-events.js";
 import { asString, asStringArray, stringifyToolInput, type KapProjectionOptions, type KapProjectionState } from "./kap-projection-state.js";
 
 export function recordChildAgent(
@@ -21,7 +22,13 @@ export function recordChildAgent(
 }
 
 /** Task snapshots and live notices describe the same child as the spawning tool item's agent_refs. */
-export function recordTaskAgent(state: KapProjectionState, parentPath: readonly string[], task: JsonRecord, taskId: string, subscribeAgents: string[]): string | undefined {
+export function recordTaskAgent(
+  state: KapProjectionState,
+  parentPath: readonly string[],
+  task: JsonRecord,
+  taskId: string,
+  subscribeAgents: string[],
+): { readonly toolCallId?: string; readonly childAgentPath?: readonly string[] } {
   const childId = asString(task.child_agent_id);
   const reported = asString(task.parent_tool_call_id);
   const previous = childId === undefined ? undefined : state.agentPaths.get(childId)?.at(-1);
@@ -33,7 +40,11 @@ export function recordTaskAgent(state: KapProjectionState, parentPath: readonly 
     state.lastEffortByAgent.delete(childId);
   }
   recordChildAgent(state, parentPath, toolCallId ?? taskId, childId, subscribeAgents);
-  return toolCallId;
+  const childAgentPath = childId === undefined || childId === "main" ? undefined : state.agentPaths.get(childId);
+  return {
+    ...(toolCallId === undefined ? {} : { toolCallId }),
+    ...(childAgentPath === undefined ? {} : { childAgentPath: [...childAgentPath] }),
+  };
 }
 
 export function registerChildAgentsFromRefs(
@@ -72,12 +83,6 @@ function mapToolExitCode(fields: JsonRecord | null): number | null | undefined {
   if (fields.exit_code === null) { return null; }
   const rawExitCode = asNumber(fields.exit_code);
   return rawExitCode ?? undefined;
-}
-
-function mapCompactionOutcome(outcome: string | undefined): "completed" | "aborted" | "failed" {
-  if (outcome === "interrupted") { return "aborted"; }
-  if (outcome === "failed") { return "failed"; }
-  return "completed";
 }
 
 function projectUserMessageItem(
@@ -154,35 +159,6 @@ function projectToolCallItem(
   });
 }
 
-function projectCompactionItem(
-  state: KapProjectionState,
-  eventType: "item.started" | "item.ended",
-  itemId: string,
-  item: JsonRecord,
-  options: KapProjectionOptions,
-  events: RuntimeEventBody[],
-): void {
-  const trigger = asString(item.trigger) ?? (options.manualCompactionActive ? "manual" : "auto");
-  const emitStart = (): void => {
-    if (state.startedCompactions.has(itemId)) { return; }
-    state.startedCompactions.add(itemId);
-    events.push({ kind: "compaction_started", compactionId: itemId, trigger });
-  };
-  if (eventType === "item.started") {
-    emitStart();
-    return;
-  }
-  if (state.endedCompactions.has(itemId)) { return; }
-  state.endedCompactions.add(itemId);
-  emitStart();
-  events.push({
-    kind: "compaction_ended",
-    compactionId: itemId,
-    outcome: mapCompactionOutcome(asString(item.outcome)),
-    trigger,
-  });
-}
-
 export function projectItemEvents(
   state: KapProjectionState,
   eventType: "item.started" | "item.ended",
@@ -231,6 +207,6 @@ export function projectItemEvents(
     return;
   }
   if (itemType === "system" && asString(item.kind) === "compaction") {
-    projectCompactionItem(state, eventType, itemId, item, options, events);
+    projectCompactionItem(state, eventType, parentPath, itemId, item, options, events);
   }
 }

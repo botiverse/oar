@@ -16,7 +16,7 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("Claude host approvals
     const provider = await startClaudeAimock((mock) => {
       mock.onMessage(/APPROVE_CLAUDE/u, (request) => {
         const toolResult = request.messages.findLast((message) => message.role === "tool");
-        if (toolResult === undefined) { return { toolCalls: [{ id: "approval-call", name: "Bash", arguments: JSON.stringify({ command: `node -e 'require("node:fs").writeFileSync(${JSON.stringify(marker)}, "approved")'` }) }] }; }
+        if (toolResult === undefined) { return { toolCalls: [{ id: "approval-call", name: "Bash", arguments: JSON.stringify({ command: 'node -e \'require("node:fs").writeFileSync("approved.txt", "approved")\'' }) }] }; }
         return { content: "approved" };
       });
     });
@@ -31,12 +31,29 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("Claude host approvals
       const prompt = await promptTurn(session, "APPROVE_CLAUDE");
       await expect.poll(() => session?.records().some(record => record.kind === "request" && record.direction === "toApp"), { timeout: 30_000 }).toBe(true);
       const request = session.records().find((record): record is Extract<RawEvent, { kind: "request" }> => record.kind === "request" && record.direction === "toApp");
-      expect(request?.kind === "request" && request.body.kind === "native" ? approvalOf(request.body.type, request.body.native) : null).toMatchObject({
+      const approval = request?.body.kind === "native" ? approvalOf(request.body.type, request.body.native) : null;
+      expect(approval).toMatchObject({
         action: { toolName: "Bash" }, options: [{ optionId: "allow", kind: "allow" }, { optionId: "deny", kind: "deny" }],
       });
-      expect(await session.answerApproval?.(request?.id ?? "", { kind: "allow_once" })).toMatchObject({ kind: "answered" });
+      // Simulate a UI replacing an observed command for display. Only the
+      // command Claude originally submitted may reach its permission reply.
+      const input = approval?.action.input;
+      if (typeof input !== "object" || input === null || !("command" in input)) { throw new Error("missing Bash command"); }
+      const original = input.command;
+      expect(original).toContain("approved.txt");
+      input.command = "echo edited";
+      const decision: { kind: "reject" | "allow_once" } = { kind: "allow_once" };
+      const submitted = session.answerApproval?.(request?.id ?? "", decision);
+      decision.kind = "reject";
+      expect(await submitted).toMatchObject({
+        kind: "answered",
+        response: { body: { native: { response: { response: { behavior: "allow", updatedInput: { command: original } } } } } },
+      });
       expect(await awaitTurnEnd(session, prompt.request.seq)).toMatchObject({ kind: "completed" });
-      expect(await access(marker).then(() => true, () => false), JSON.stringify(session.records().slice(-8))).toBe(true);
+      const records = session.records();
+      const toolResults = records.filter(record => record.kind === "frame"
+        && (record.body.events.some(event => event.kind === "tool_call_ended") || JSON.stringify(record.body.native).includes("tool_result")));
+      expect(await access(marker).then(() => true, () => false), JSON.stringify({ toolResults, tail: records.slice(-8) })).toBe(true);
     } finally {
       await session?.dispose();
       await provider.stop();

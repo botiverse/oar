@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -22,13 +22,27 @@ export interface KapTestFixture {
   cleanup(): void;
 }
 
+/* oxlint-disable-next-line eslint/max-statements -- Fixture setup must create the process shim and all temporary assets together. */
 export function createKapTestFixture(): KapTestFixture {
   const dir = mkdtempSync(join(tmpdir(), "oar-kimi-kap-test-"));
   const extraDir = tmpdir();
-  const bin = join(dir, "kimi");
+  const bin = join(dir, process.platform === "win32" ? "kimi.cmd" : "kimi");
+  const localFake = join(dir, "fake-kimi-kap.mjs");
+  const localWs = join(dir, "fake-kimi-kap-ws.mjs");
   const logFile = join(dir, "fake.log");
   const imagePath = join(dir, "pixel.png");
-  writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_KIMI_PATH}" "$@"\n`, { mode: 0o755 });
+  // Windows cmd.exe can reinterpret non-ASCII absolute paths under a legacy
+  // code page. Keep the copied fixture and its relative import in the ASCII
+  // temp directory so the executable shim exercises the same transport.
+  copyFileSync(FAKE_KIMI_PATH, localFake);
+  copyFileSync(resolve(import.meta.dirname, "fake-kimi-kap-ws.mjs"), localWs);
+  writeFileSync(
+    bin,
+    process.platform === "win32"
+      ? `@echo off\r\n"${process.execPath}" "%~dp0fake-kimi-kap.mjs" %*\r\n`
+      : `#!/bin/sh\nexec "${process.execPath}" "${localFake}" "$@"\n`,
+    { mode: 0o755 },
+  );
   writeFileSync(imagePath, Buffer.from(ONE_PIXEL_PNG_BASE64, "base64"));
 
   return {

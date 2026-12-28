@@ -12,6 +12,291 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## No start-only task projections without native settlement (2026-12-26)
+
+**Considered:** emitting `task_started` (`taskType: "agent"`, `background: true`)
+and advertising `SessionCapabilityDeclaration.taskEventTypes: ["agent"]` on
+Antigravity (`>= 1.6.2`, from successful `invoke_subagent` tool completions) and
+Vibe (`>= 3.2.9`, from successful tool completions carrying
+`_meta.tool_name === "agents.spawn"`, `_meta.effect_kind === "subagent"`, and a
+nonempty `_meta.child_session_id`, invoked through `run_typescript`) even though
+neither ACP stream emits a child completion or cancellation event
+([#1800](https://github.com/botiverse/oar/pull/1800)).
+
+**Refused:** OAR's task projection (`contracts/tasks.ts`, `observe/tasks.ts`)
+models observed task lifecycles rather than one-sided launch announcements:
+
+- **Start-only rows block idle-session disposal under the `tasksOf` contract.**
+  [Tasks at runtime exit](../spec/record-stream.md#tasks-at-runtime-exit)
+  specifies that a host recycling idle isolated sessions while letting
+  background work finish must not dispose a session whose `tasksOf(records)`
+  still reports running tasks. Emitting `task_started` without a native
+  `task_ended` leaves `status: "running"` permanently after the subagent
+  finishes, preventing compliant hosts from ever disposing an idle Antigravity
+  or Vibe session once it launches a single subagent.
+- **Process-exit inference misattributes already-completed subagents.**
+  `reduceTaskState` keeps an unsettled row `running` across every subsequent
+  turn and stamps it `stopped` (after `dispose` or an exit-aborted turn) or
+  `failed` (`error: "runtime exited"`) when the root runtime exits, falsifying
+  the outcome of a subagent that succeeded earlier.
+- **`taskEventTypes` declares lifecycle coverage without runtime-named exceptions.**
+  `SessionCapabilityDeclaration.taskEventTypes` (`contracts/runtime.ts`)
+  declares observed native task classes with lifecycle events, and every
+  runtime advertising a task class (`claude`, `codex`, `dsh`, `grok`, `kimi`,
+  `muse`, `opencode`, `qoder`, `qwen`) pairs `task_started` with a native
+  terminal `task_ended`. Advertising `taskEventTypes: ["agent"]` for start-only
+  launches would force hosts to branch on `runtime.id` to ignore stuck
+  `running` rows, breaking [capability honesty](capabilities.md). Meanwhile,
+  `tool_call_started` and `tool_call_ended` preserve the parent tool lifecycle
+  and inputs (`Role` and `TypeName`), and `Frame.body.native` preserves the
+  full ACP update (including `_meta.child_session_id`) without loss.
+
+**What would reopen it:** upstream Antigravity CLI (`agy acp`) or `vibe-acp`
+emits a verified native child settlement event over ACP (`completed`, `failed`,
+or `stopped` / `cancelled`) correlated with the launched task so OAR can project
+both `task_started` and `task_ended` without guessing settlement from parent
+tool closure or turn boundaries.
+
+## Claude driver-native session store and native control (2026-12-26)
+
+**Considered:** completing #631's driver-native boundary for Claude Code:
+listing stored sessions and reading a stored conversation, plus reaching
+live stream-json control methods OAR does not wrap. Codex and OpenCode
+already expose native readers from their runtime entries
+([#1633](https://github.com/botiverse/oar/pull/1633),
+[#1645](https://github.com/botiverse/oar/pull/1645)); Claude has no persisted
+session list or read subcommand in `claude --help`, and
+`claude agents --json` only reports active/background processes. The
+maintained implementation found for this is the Agent SDK's local reader
+(`listSessions`, `getSessionInfo`, `getSessionMessages`), which reads
+`projects/<project>/<sessionId>.jsonl` under the Claude config home rather
+than asking the CLI. [Evidence](../../experiments/claude-session-store-2026-12-26.md).
+
+**Decided:** the common `Session` contract and live record stream do not
+change. Add experimental, read-only Claude entry points on
+`@botiverse/oar/runtimes/claude`, returning Claude's own data shapes:
+
+- `experimentalClaudeListSessions(installation, options?)` reads one page of
+  Claude session metadata: `sessionId`, `summary`, `lastModified`,
+  `fileSize?`, `customTitle?`, `firstPrompt?`, `gitBranch?`, `cwd?`, `tag?`,
+  `createdAt?`, `archived?`. Options are `cwd?` (the SDK's `dir` project
+  filter; omitted scans all projects), `limit?`, `offset?`,
+  `includeWorktrees?` (default true), `includeProgrammatic?` (default true),
+  `timeoutMs?` (default 15 seconds), and `env?`. Results mirror the SDK:
+  deduplicate by native id, sort by `lastModified` descending then
+  `sessionId`, then apply `offset`/`limit`; no cursor is invented. A returned
+  `sessionId` is directly usable as `SessionOptions.resume`. OAR's own
+  print-mode sessions carry `entrypoint: "sdk-cli"` and are therefore
+  excluded when `includeProgrammatic` is false. Unknown transcript record
+  types are ignored; known metadata keeps Claude's field names.
+- `experimentalClaudeReadSession(installation, options)` reads a session's
+  stored messages with `sessionId`, `cwd?`, `limit?`, `offset?`,
+  `includeSystemMessages?` (default false), `timeoutMs?`, and `env?`. It
+  follows Claude's `parentUuid` chain and returns the SDK-shaped message
+  fields (`type`, `uuid`, `session_id`, `message`, `parent_tool_use_id`,
+  `parent_agent_id`, and observed `timestamp`) in chronological order.
+  Missing or malformed transcripts yield an empty list, as the SDK does;
+  the reader invents no `SessionNotFound` result for a local file read.
+  Returned data remains outside `Session.events()` and never becomes live
+  `Event`s.
+- Reader outcomes distinguish a missing or malformed store from an
+  operational failure. A missing `<config>/projects` directory (`ENOENT` on a
+  fresh config home) or a requested `sessionId` with no transcript returns
+  `{ kind: "ok", sessions: [] }` / `{ kind: "ok", messages: [] }`; malformed
+  individual `.jsonl` files are skipped during listing. An unreadable config
+  root (`EACCES` / `EPERM`), invalid `limit` / `offset`, blank `sessionId`, or
+  expired `timeoutMs` rejects with a redacted `Error`, matching the Codex and
+  OpenCode readers, so a resume picker never mistakes a failed scan for an
+  empty store. Listing and reading open only regular `.jsonl` files
+  non-blockingly (`O_NONBLOCK` with `isFile()`, never a FIFO or special file)
+  and scan JSONL lines incrementally under the deadline instead of buffering
+  whole transcripts or the store in memory.
+- Both readers resolve the store from the effective `claudeEnv(env)` overlay
+  used by a session (`null` removes an inherited variable). A non-empty
+  `CLAUDE_CONFIG_DIR` wins; when it is unset or empty, `.claude` is under
+  `HOME` (POSIX) or `USERPROFILE` (Windows) from that overlay, falling back
+  to `os.homedir()` only when the home variable is absent. They never mutate
+  `process.env`, launch Claude, send a model request, write an index, or
+  mutate the native store. `timeoutMs` bounds the filesystem scan/read, and
+  results and errors pass through the same explicit-env credential redaction
+  as other OAR queries. A non-executable installation returns the usual
+  `unsupported` / `unsupported_installation` outcome.
+- `experimentalClaudeNative(session)` follows the Codex native escape hatch
+  rather than adding a common `Session.native` member: it returns a
+  `ClaudeNativeSession` for an open Claude session, or `null` for another
+  runtime. `request(subtype, request?, options?)` sends one stream-json
+  `control_request` over the session's existing child and returns the
+  `ControlResult`. The request and native response (accepted or rejected,
+  including the native error) enter `Session.records()` in wire order, with
+  credential redaction and disposed/exited refusal; pending native requests
+  are answered when the session exits or is disposed. A native mutation is
+  host-owned: OAR does not interpret, roll back, or claim a turn outcome for
+  it, and a later OAR fold changes only from frames the runtime actually
+  emits.
+  - It validates a non-empty `subtype` and a JSON-serializable plain request
+    object before recording, snapshotting separate copies for the retained
+    request record and the wire frame so post-call mutation or synchronous
+    observers cannot alter either copy. It assigns each call a unique
+    `request_id` that is not one of the adapter's private `oar-*` readback
+    ids, and correlates only a `control_response` for that id. A native
+    `control_response` with `subtype: "error"` (for example
+    `error_code: "unsupported_request"`) becomes a rejected `runtime_refused`
+    response carrying the native reply. `options.timeoutMs` (default 30 seconds,
+    matching stream-json task control) ends the wait as a rejected `error`
+    without killing the child; any late `control_response` remains a raw
+    frame. Opening private readbacks and `Session.configure` reserve the
+    child: native calls are rejected `busy` while one is in flight, so a
+    native request cannot race the configure rollback snapshot.
+  - `Session.records()` and `rawEvents` never retain user `settings.json`
+    credential or header secrets through this channel. The helper refuses the
+    private opening readback subtypes OAR already owns (`initialize`,
+    `get_status`, `get_usage`) without sending them; `get_settings` is allowed
+    only through a Claude native-control scrubber that replaces sensitive
+    settings keys (`env`, `envHelper`, `headers`, `httpHeaders`,
+    `headersHelper`, `customHeadersHelper`, `otelHeadersHelper`,
+    `apiKeyHelper`, `awsAuthRefresh`, `awsCredentialExport`, `gcpAuthRefresh`,
+    `proxyAuthHelper`, `proxyAuthHelperConfig`, `clientSecret`, and
+    `clientSecretHelper`) across `effective`, every `sources[].settings`, and
+    nested maps with `"[redacted]"` before the response is recorded. Standard
+    explicit-env credential redaction applies as well, and the returned
+    `ControlResult` carries the same scrubbed payload so record and return
+    cannot disagree. Any other private-readback subtype OAR adds later follows
+    the same rule or stays internal.
+
+The local transcript reader is an explicitly private-store adapter, not a
+new OAR storage format or index. Its first slices cover only the verified
+surface: project mapping (including worktrees where observed), programmatic
+filtering, metadata extraction, duplication/sorting/pagination, and
+parent-chain message reads. Subagent readers (`listSubagents`,
+`getSubagentMessages`) and mutations (`renameSession`, `tagSession`,
+`archiveSession`, `deleteSession`, `forkSession`) stay deferred until a host
+asks and native behavior is verified. Each implementation slice gets real
+Claude CLI regressions against an isolated config home and local scripted
+provider, plus unit tests for malformed stores, env resolution/redaction,
+pagination, and deadlines.
+
+**Refused:** adding `@anthropic-ai/claude-agent-sdk` as an OAR runtime
+dependency or setting `process.env.CLAUDE_CONFIG_DIR` per call to reuse its
+reader (OAR drives `claude -p` directly, the SDK reader uses the process
+environment rather than a per-call `env`, and the package brings platform
+binaries and a second lifecycle); starting or resuming Claude to list or
+read a session; adding history readback or a native member to the common
+`Session` contract; and projecting stored transcripts into live `Event`s,
+since the stored and live shapes are not isomorphic. High-level mutation
+APIs are not added.
+
+**What would reopen it:** Claude exposes a supported session list/read query
+on its CLI or stream-json control channel, or a host needs subagent readers
+or native mutation wrappers after a verified Claude implementation exists.
+A change to the local store that real-CLI regression tests cannot keep
+compatible reopens the reader design, not the common `Session` contract.
+
+## MiniMax Code host approvals remain refused while ACP replies persist rules (2026-12-25)
+
+**Considered:** supporting `SessionOptions.approvals: "host" | "decline"` on
+MiniMax Code (`>= 0.8.8`) by selecting ACP `permissionMode: "default"`
+(`_meta["minimax-code/scope"] === "process"`) while rejecting `allow_once` and
+native `allow-once` in `Session.answerApproval` because `allow-once` grants
+subsequent writes under the same directory
+([#1776](https://github.com/botiverse/oar/pull/1776)).
+
+**Refused:** in `@minimax-ai/code` 0.9.2 packaged source (`run-acp-command`,
+`ApprovalService.settleReply`, and `PermissionRuleStore`), every
+`session/request_permission` reply writes a durable wildcard rule to disk,
+leaving no non-persisting allow, reject, or cancellation outcome:
+
+- **Rejections and cancellations persist session-scoped `deny` rules that survive `dispose()` and override `bypassPermissions` on resume.**
+  `mcode acp` maps `optionId === "allow-always"` to `"allowAlways"`,
+  `optionId === "allow-once"` to `"allowOnce"` (labeled `"1 Allow for this
+  conversation"` in MiniMax's TUI), and every other outcome (`optionId ===
+  "deny"`, ACP `cancelled` from `{ kind: "cancel" }`, `"decline"`, and
+  turn-abort cancellation) to `"deny"`. `ApprovalService.settleReply`
+  unconditionally writes wildcard rules (such as `<cwd>/.git/**`) to
+  `<MINIMAX_DATA_DIR>/sessions/<sessionId>/permission.json` for `"allowOnce"`
+  and `"deny"` and to `<MINIMAX_DATA_DIR>/permission.json` for `"allowAlways"`,
+  and `PermissionRuleStore.check` enforces `ruleBehavior !== "allow"` rules
+  even under `mode === "bypassPermissions"`. On a live `mcode` 0.9.2 session
+  opened under the `#1776` candidate on an isolated `bypassPermissions` profile
+  with `{ approvals: "host" }`, answering `{ kind: "cancel" }` to
+  `.git/FIRST.txt` wrote that `deny` rule to `sessions/<id>/permission.json`;
+  resuming with `{ resume: id, approvals: "host" }` blocked `.git/SECOND.txt`
+  without emitting `session/request_permission`, and resuming with `approvals`
+  omitted (`{ resume: id }`) still blocked `.git/THIRD.txt`, violating
+  [host approvals](../spec/runtime-matrix.md#host-approvals) (omission
+  preserves the adapter's existing unattended policy, and `reject` and `cancel`
+  are one-time outcomes).
+- **Refusing `allow_once` and `allow-once` leaves profile-wide `allow-always` as the only affirmative choice.**
+  On a live `mcode` 0.9.2 run under the `#1776` candidate, approving
+  `.git/FIRST.txt` with `allow-always` wrote `<MINIMAX_DATA_DIR>/permission.json`
+  across the profile, allowing a brand-new subsequent session opened with
+  `{ approvals: "decline" }` on the same profile to write `.git/SECOND.txt`
+  with neither a permission request nor a denial.
+- **Advertised options cannot require runtime-named host filtering.**
+  Keeping `allow-once` (`kind: "allow_once"`) in
+  `approvalOf("session/request_permission", native).options` while rejecting it
+  in `answerApproval` and asking hosts to hide that option for MiniMax Code
+  breaks [capability honesty](capabilities.md) (hosts never branch on
+  `runtime.id` to filter advertised options).
+
+**What would reopen it:** upstream `@minimax-ai/code` exposes a non-persisting
+per-invocation allow outcome and a non-persisting one-time reject and ACP
+`cancelled` outcome over `mcode acp` (leaving
+`<MINIMAX_DATA_DIR>/sessions/<sessionId>/permission.json` and
+`<MINIMAX_DATA_DIR>/permission.json` untouched unless a standing rule option is
+explicitly selected), verified across multiple turns and post-`resume` opens
+both with `approvals: "host"` and with `approvals` omitted.
+
+## No speculative continuation handoff envelope or offline validator (2026-12-22)
+
+**Considered:** adding a JSON-serializable `ContinuationHandoff` envelope
+(`runtimeId`, `cwd`, `sessionId`, `streamId`, `cursor`, `model`, `effort`,
+`graph`, `capabilities`, `lastObserved`, and `next: { kind: "resume" | "reject" }`)
+together with a pure `validateContinuationHandoff(artifact, context)` helper to
+`@botiverse/oar` ([#1698](https://github.com/botiverse/oar/issues/1698),
+[#1700](https://github.com/botiverse/oar/pull/1700)) so a worker can validate a
+handoff before calling `runtime.session(installation, { resume })`.
+
+**Refused:** a public continuation schema sits on OAR's foundation boundary
+([foundations](foundations.md#replay-boundary)): once published, consumers bake
+it into durable data models, while a pure offline validator cannot decide live
+resume validity and mixes runtime facts with host recovery policy:
+
+- **Cross-directory resume is runtime-specific and live.** Rejecting
+  `handoff.cwd !== context.cwd` in a runtime-independent validator falsely
+  rejects valid cross-directory resumes on runtimes that support moving a
+  conversation (Claude Code `>= 2.1.223` and Codex), while also rejecting
+  symlinked spellings of the same directory on Pi (`realpath`) and missing
+  symlinks and Windows 8.3 aliases on runtimes that enforce saved-directory
+  checks at open and throw `ResumeCwdError`
+  ([resume in another directory](../runtimes/resume-cwd.md)). Workspace tree
+  identity and restoration remain host-owned
+  ([host-managed workspaces](#host-managed-workspaces-2026-12-13)).
+- **OAR `seq` cursors are per-`Session`-instance, not cross-process cursors.**
+  OAR exposes no `streamId`: `Session.id` is the native session identity, and
+  reopening with `SessionOptions.resume` always starts a fresh 0-based OAR
+  stream. Checking `cursor.afterSeq` against `retainedFromSeq` and `lastSeq`
+  validates indices in a host's own persisted database table rather than an OAR
+  stream invariant.
+- **Native availability and recovery actions belong to open-time checks and host policy.**
+  Whether a native session still exists (`SessionNotFoundError`), is locked or
+  archived (`SessionUnavailableError`), or satisfies capabilities on the target
+  worker's live `AvailableInstallation` can only be established at open on the
+  target machine. OAR already exposes the underlying facts measured in
+  [crash and resume](../runtimes/crash-resume.md) (`session.id`,
+  `session.model()`, `session.effort()`, `session.graph()`,
+  `session.capabilities.queue.durable`, `user_message` echo events,
+  `runtime.resumedSessionOptions`, and `session.nativeSessionFile()`). Choosing
+  whether to resume in place, fork, roll over to a fresh session, or re-deliver
+  un-echoed inputs is host policy
+  ([bounded orientation without readiness policy](#bounded-orientation-without-readiness-policy-2026-11-16)).
+
+**What would reopen it:** at least one production host demonstrates concrete
+cross-worker handoff logic that duplicates nontrivial, runtime-independent
+derivation over OAR facts (beyond storing `(runtimeId, sessionId, cwd, model,
+effort)` alongside its own delivery log and handling typed `session({ resume })`
+errors), and two or more hosts share the same interpretation without embedding
+host policy verdicts (`resume` versus `reject`).
+
 ## Bounded record count and incremental projections (2026-12-21)
 
 **Reopened:** [bounded retention by eliding content](#bounded-retention-by-eliding-content-2026-11-05)
@@ -36,7 +321,7 @@ front, the latest root `exited` or `released` response is kept at the head of
 `records()` if post-terminal records would otherwise push it out, and byte
 accounting for `retainedBytes` releases evicted frames so remaining frames stay
 un-elided when within budget. `SessionKernel` folds `placement`, `status()`,
-`model()`, `effort()`, `serviceTier()`, `usage()` (including child session
+`model()`, `effort()`, `serviceTier()`, `tools()`, `usage()` (including child session
 totals reported before `session_linked`), `contextUsage()`, `graph()`, and
 unsettled or withdrawn `carries` ownership incrementally as each record enters
 the stream, in O(1) query time and bounded memory, and `createStatusFold`
@@ -860,7 +1145,9 @@ connection and records the native request and response. Native mutations are
 the host's responsibility because OAR's projection may not know their effects.
 `experimentalOpencodeListSessions` provides the same native discovery boundary
 for OpenCode through ACP `session/list`, retaining ACP session metadata and
-pagination rather than defining a cross-runtime listing schema.
+pagination rather than defining a cross-runtime listing schema. Claude's
+local-store readers and live control escape hatch are recorded under
+[Claude driver-native session store and native control](#claude-driver-native-session-store-and-native-control-2026-12-26).
 
 **What would reopen it:** a host whose sessions are created outside it (by
 the vendor CLI directly) and that must render them, or a runtime landscape
@@ -1014,14 +1301,21 @@ the reason in the earlier entry
 OAR therefore records what ACP says, keeps the warning text in the record,
 and states the gap on the [Antigravity page](../runtimes/antigravity.md),
 with the 2026-11-15 Antigravity experiment as evidence. The fix belongs in the
-runtime's own interface, and both gaps are reported upstream:
+runtime's own interface, and both gaps were reported upstream:
 [antigravity-cli#1570](https://github.com/google-antigravity/antigravity-cli/issues/1570)
-(failures over ACP) and
+(failures over ACP, consolidated as a duplicate into still-open
+[antigravity-cli#1485](https://github.com/google-antigravity/antigravity-cli/issues/1485))
+and
 [antigravity-cli#1461](https://github.com/google-antigravity/antigravity-cli/issues/1461)
-(updates after `end_turn`). The 1.5.9 changelog promises more specific
+(updates after `end_turn`, closed upstream citing 1.5.10 immediate background
+delivery, 1.5.15 keeping `session/prompt` open across non-daemon background
+work, and 1.5.28 step-keyed chunk `messageId`; verified on 1.5.15, with
+non-daemon and `IsDaemon: true` commands re-verified on 1.6.2, while
+`IsDaemon: true` completions remain tracked in
+[antigravity-cli#1698](https://github.com/google-antigravity/antigravity-cli/issues/1698)). The 1.5.9 changelog promises more specific
 failed-turn reporting; the measured ACP answer did not change.
 
-**What would reopen it:** Antigravity closing either issue without an ACP
+**What would reopen it:** Antigravity closing `#1485` or `#1698` without an ACP
 fix, a host reporting real harm from a failed turn shown as completed or a
 session shown idle while work continues, or a signed-in provider path that
 behaves differently. A reader would then be version-gated to the schema it
@@ -1322,3 +1616,40 @@ The CLI reports an existing login even for rejected stored credentials.
 Confirm that response with native status. An explicit logout remains the
 person's decision. Never clear a credential as part of retrying login.
 Revisit Windows when a verified terminal and browser controls are available.
+
+## Keep OpenCode and Devin host approvals refused until a native non-bypass gate is verified
+
+**Rejected (2026-12-22).** Do not remove `approvals` from
+`opencodeRefusedSessionOptions` (#1708) or `devinRefusedSessionOptions` (#1709)
+without a verified native non-bypass permission gate and captured permission
+lifecycle.
+
+**Why:** `SessionOptions.approvals` (`"host" | "decline"`) requires switching a
+session out of unattended auto-execution into a native approval-gated mode where
+permission-gated actions do not execute silently (`"decline"` explicitly starts
+a non-bypass mode that denies permission-gated actions without saving a grant).
+In OpenCode (`anomalyco/opencode` `v1.18.35`,
+`packages/opencode/src/agent/agent.ts`), the default `build` agent merges
+`defaults` (`"*": "allow"`, asking by default only for `doom_loop`,
+`external_directory`, and reading `*.env` / `*.env.*`), and `opencode acp`
+exposes no CLI `--permission-mode` or ACP `session/set_mode` approval gate; a
+synthetic global `OPENCODE_CONFIG_CONTENT` permission ruleset cannot substitute
+because OpenCode appends per-agent rules after global rules
+(`packages/opencode/src/permission/index.ts`), letting a user agent's `"allow"`
+override global `"ask"`. In Devin (`devin 3000.12.57`), `session/new`
+advertises five modes (`accept-edits`, `smart`, `ask`, `plan`, and `bypass`),
+and no real Devin permission prompt has been captured: selecting `accept-edits`
+without native verification risks auto-approving file edits when `ask` is a
+separate advertised mode, and synthesizing unverified
+`session/request_permission` option IDs or turn-end refusal outcomes violates
+the vendor-regression bar in [host approvals](../spec/runtime-matrix.md#host-approvals).
+
+**What would reopen it:** For OpenCode, an upstream session-level non-bypass
+approval mode over ACP (or an authoritative per-session permission gate that
+wins over agent-level `"allow"` rules on both OpenCode v1 and v2 without
+mutating persisted user configuration), verified in vendor regressions on both
+lines without pre-seeding `opencode.json`. For Devin, an authenticated Devin CLI
+probe capturing which advertised mode (`ask` vs `accept-edits`) gates both file
+edits and shell commands across new and resumed sessions, the verbatim
+`session/request_permission` option list, and the native turn-end outcome after
+allow and reject, replayed in `tests/fixtures/fake-acp-devin.mjs`.

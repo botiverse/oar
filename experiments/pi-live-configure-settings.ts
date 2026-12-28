@@ -22,6 +22,7 @@ import {
   createAgentSessionFromServices,
   createAgentSessionServices,
 } from "@earendil-works/pi-coding-agent";
+import { configurePiSdk } from "../packages/oar/src/runtimes/pi/live-configure.js";
 
 async function probeRpcSetters(cwd: string, agentDir: string): Promise<{
   readonly model: string;
@@ -127,6 +128,27 @@ try {
     };
     assert.deepStrictEqual(sessionOnly, defaultOmitted);
 
+    // Inject one failure at Pi's transcript boundary. The real SDK has
+    // already changed its in-memory model when it attempts this write.
+    const manager = session.sessionManager;
+    const append = manager.appendModelChange.bind(manager);
+    const modelsAtWrite: string[] = [];
+    manager.appendModelChange = (provider, id): string => {
+      modelsAtWrite.push(`${session.model?.provider}/${session.model?.id}`);
+      if (modelsAtWrite.length === 1) { throw new Error("probe transcript failure"); }
+      return append(provider, id);
+    };
+    try {
+      await assert.rejects(configurePiSdk(session, { model: "openai/o3" }), /probe transcript failure/u);
+    } finally {
+      manager.appendModelChange = append;
+    }
+    assert.deepStrictEqual(modelsAtWrite, ["openai/o3", "openai/gpt-5.5"]);
+    assert.equal(session.model?.id, target.id);
+    assert.equal(session.thinkingLevel, "high");
+    await settings.flush();
+    assert.equal(await readFile(settingsPath, "utf8"), before);
+
     const rpcState = await probeRpcSetters(cwd, agentDir);
     const afterRpc = await readFile(settingsPath, "utf8");
     const rpcSubprocess = {
@@ -161,6 +183,7 @@ try {
       defaultOmitted,
       modelSwitchThinkingReset,
       sessionOnly,
+      modelsAtWrite,
       rpcSubprocess,
       explicitPersistence,
     }, null, 2));

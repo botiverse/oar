@@ -50,6 +50,7 @@ export const morphRefusedSessionOptions: RefusedSessionOptions = {
   launchArgs: "morph sessions run in its Console process, which a session neither starts nor owns",
   name: "OAR knows no morph session name setting",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",

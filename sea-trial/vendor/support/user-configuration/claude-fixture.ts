@@ -37,13 +37,13 @@ async function checkedRun(command: string, args: readonly string[], cwd: string,
   return result.stdout;
 }
 
-async function refreshServer(home: string, env: NodeJS.ProcessEnv): Promise<Awaited<ReturnType<typeof mockRefresh>>> {
+async function refreshServer(home: string, env: NodeJS.ProcessEnv, refreshDelayMs: number): Promise<Awaited<ReturnType<typeof mockRefresh>>> {
   const cert = path.join(home, "cert.pem");
   const key = path.join(home, "key.pem");
   const config = path.join(home, "openssl.cnf");
   await writeFile(config, "[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=OAR local configuration probe\n[ext]\nbasicConstraints=critical,CA:TRUE\nsubjectAltName=DNS:api.anthropic.com,DNS:platform.claude.com,DNS:console.anthropic.com,DNS:claude.ai,DNS:claude.com,DNS:api.claude.com\n");
   await checkedRun("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1", "-config", config, "-keyout", key, "-out", cert], home, env);
-  return mockRefresh(await readFile(key), await readFile(cert));
+  return mockRefresh(await readFile(key), await readFile(cert), "accepted", refreshDelayMs);
 }
 
 export interface ClaudeConfigurationFixture {
@@ -65,7 +65,7 @@ export interface ClaudeConfigurationFixture {
 }
 
 /** Real local plugin installation, native OAuth rotation, and distinct user/host MCP servers. */
-export async function claudeConfigurationFixture(command: string): Promise<ClaudeConfigurationFixture> {
+export async function claudeConfigurationFixture(command: string, options: { readonly refreshDelayMs?: number } = {}): Promise<ClaudeConfigurationFixture> {
   // macOS tmpdir can spell /private/var as /var. Claude compares the native
   // cwd with HOME when classifying ancestors, so use one canonical spelling.
   const temporary = await mkdtemp(path.join(tmpdir(), "oar-claude-config-[scope]-"));
@@ -96,7 +96,7 @@ export async function claudeConfigurationFixture(command: string): Promise<Claud
     const credentialStore = store, credentials = store.path;
     await checkedRun(command, ["plugin", "marketplace", "add", path.join(home, "marketplace")], cwd, env);
     await checkedRun(command, ["plugin", "install", "user-probe@oar-local-probe", "--scope", "user"], cwd, env);
-    oauth = await refreshServer(home, env);
+    oauth = await refreshServer(home, env, options.refreshDelayMs ?? 0);
     delete env.ANTHROPIC_API_KEY;
     Object.assign(env, { HTTP_PROXY: oauth.url, HTTPS_PROXY: oauth.url, ALL_PROXY: oauth.url, NODE_EXTRA_CA_CERTS: path.join(home, "cert.pem") });
     const credential = { claudeAiOauth: { accessToken: ORIGINAL, refreshToken: REFRESH, expiresAt: Date.now() + 3_600_000, scopes: ["user:profile", "user:inference", "user:sessions:claude_code"], subscriptionType: "pro", rateLimitTier: "default_claude_pro" } };
@@ -114,7 +114,7 @@ export async function claudeConfigurationFixture(command: string): Promise<Claud
           keychainStatus: keychain?.exitCode ?? null, keychainReadable: keychain?.ok ?? null,
           nativeWarnings: debug.split("\n").filter((line) => /Failed to save OAuth|keychain.*failed|keychain.*locked|secure_storage/iu.test(line)).map((line) => line.replaceAll(ORIGINAL, "<original>").replaceAll(REFRESH, "<refresh>").replaceAll(ROTATED, "<rotated-refresh>").replaceAll(TOKEN, "<rotated-access>").replaceAll(home, "<fixture-home>")).slice(-8) };
       },
-      async expire(): Promise<void> { credential.claudeAiOauth.expiresAt = 0; await credentialStore.write(credential); },
+      async expire(expiresAt = 0): Promise<void> { credential.claudeAiOauth.expiresAt = expiresAt; await credentialStore.write(credential); },
       async readCredentials(): Promise<unknown> { const value = await credentialStore.read(); return value; },
       async status(): Promise<unknown> {
         const result = await runExecutable(command, ["auth", "status", "--json"], { cwd, env, timeoutMs: 20_000 });

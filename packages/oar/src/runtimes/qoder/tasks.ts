@@ -16,6 +16,7 @@ export function qoderTaskViews(message: JsonRecord, previousDescription: string 
   switch (message.subtype) {
     case "task_started": return [{ kind: "task_started", taskId, taskType: message.task_type === "local_agent" ? "agent" : "other",
       ...(typeof message.task_type === "string" ? { nativeType: message.task_type } : {}),
+      ...(typeof message.subagent_type === "string" && message.subagent_type !== "" ? { subagentType: message.subagent_type } : {}),
       ...(typeof message.description === "string" ? { description: message.description } : {}),
       ...(typeof message.tool_use_id === "string" ? { toolCallId: message.tool_use_id } : {}),
     }];

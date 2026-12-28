@@ -327,7 +327,7 @@ sections describe the default SDK path unless the RPC differences above apply.
 | Session file header ID | `Session.id`; resume resolves it to a file in the cwd's session directory. Pi restores model context from the file without replaying prior events. See the [record-stream spec](../spec/record-stream.md#placement-and-release). |
 | Agent run | One OAR turn: from the `prompt` request (accepted once pi emits `agent_start`) to pi's `agent_settled`, whose `turn_ended` event carries the outcome. Several native `turn_start`/`turn_end` pairs, threshold compaction and auto-retries sit inside it. |
 | History tree and replacement APIs | OAR maps resume and refuses `SessionOptions.fork` in both SDK and RPC modes. Branch navigation, import and history access remain unavailable. |
-| ModelRuntime and ResourceLoader | Native services determine models/resources; OAR exposes selected startup options and catalog results. The `pi/session_opened` frame reports the effective model and thinking level as `model` and `effort` events. Outside sessions, `createPiProviderAuth` wraps `ModelRuntime.login`/`logout`/auth status and lists SDK login choices (`loginProviders`). Google AI Ultra uses the official CLI through `createPiCliProviderAuth`, and the internal model catalog wraps `ModelRegistry`; hosts discover models through `piRuntime.listModels`. |
+| ModelRuntime and ResourceLoader | Native services determine models/resources; OAR exposes selected startup options and catalog results. The `pi/session_opened` frame reports the effective model, thinking level and SDK active tools as `model`, `effort` and `tools` events. Outside sessions, `createPiProviderAuth` wraps `ModelRuntime.login`/`logout`/auth status and lists SDK login choices (`loginProviders`). Google AI Ultra uses the official CLI through `createPiCliProviderAuth`, and the internal model catalog wraps `ModelRegistry`; hosts discover models through `piRuntime.listModels`. |
 | SDK event stream | Every `AgentSessionEvent` is exactly one Frame record, verbatim as `native`, with the events OAR reads from it ([table](#observation-history-and-children)). No `spanId` (pi has no native turn id); `agentPath` is always root; capabilities declare `attribution: "none"`. |
 | Control | `prompt`/`steer`/`queue`/`withdraw`/`abort`/`dispose` are request records answered accepted/rejected ([details](#prompt-steering-queueing-and-abort)). |
 | Provider HTTP | The adapter sets undici's global dispatcher to an `EnvHttpProxyAgent`: the proxy half of what every pi entry point installs, without pi's global fetch replacement ([details](#http-plane-and-proxies)). |
@@ -569,7 +569,10 @@ Both paths refuse dispatch while busy, because the native entry can abort an
 active run, and refuse a signal already aborted at the call. After dispatch, a
 caller timeout or signal only stops waiting: status stays compacting,
 prompt/steer/repeated compact are busy, and queue input is held until native
-settlement. RPC compact has no ordinary 30-second transport deadline.
+settlement. Native compaction started outside `compact()` while idle (such as
+an extension calling `ctx.compact()`) holds the same `prompt`/`steer`/`configure`/`compact`
+gate (`busy`), queues held inputs until `compaction_end`, and can be cancelled
+with `abort()`. RPC compact has no ordinary 30-second transport deadline.
 `abort()` uses Pi's full native cancellation path, manual compaction included,
 and preserves the native aborted/failed outcome; before native admission it
 refuses `busy` rather than claiming there is no operation. `dispose()` still
@@ -586,7 +589,7 @@ on Pi 1.5.0; 1.4.0 observations are in the
 `AgentSession.prompt(text)`. The response is `accepted` on that invocation's
 native `started` or `handled` preflight receipt, or `rejected`
 (`runtime_refused`, with pi's own message) when the promise rejects first
-(e.g. "Cannot submit a prompt while compaction is in progress"). A run with
+(e.g. missing provider auth or a branch summary in progress). A run with
 native run evidence (message, tool or turn activity, including RPC startup
 activity whose `agent_start` was missed) ends at pi's `agent_settled`, whose `turn_ended`
 event carries completed, aborted or failed. Settlement without any run
@@ -644,6 +647,10 @@ and cleans up the child, followed by the actual `exited` response. This is
 not a correlated native refusal, and the session cannot continue after exit.
 Native 1.5.2 source still has this ordering; it was inspected, not exercised
 in this probe. See the [reproduction and selected evidence](../../experiments/pi-bootstrap-admission/README.md).
+In RPC mode, `prompt` suspends its 30-second command reply deadline while
+pre-run auto-compaction (`compaction_start`..`compaction_end`) is active,
+bounded by a 600-second compaction budget; `abort()` propagates to Pi during
+that pre-run compaction window as well.
 
 Custom-message start/end frames alone are not run evidence: Pi also emits
 them for idle extension notices and when failed preparation flushes held
@@ -803,7 +810,7 @@ new pi event type a compile error.
 | `tool_execution_update` | `tool_call_progress`, `output` = the whole current partial result as JSON, replacing the earlier preview |
 | `tool_execution_end` | `tool_call_ended` (below) |
 | `compaction_start` | `compaction_started`, `trigger` = pi's reason (`manual` / `threshold` / `overflow`) |
-| `compaction_end` | `compaction_ended`: `aborted` → aborted, an `errorMessage` → failed with that reason, else completed; `willRetry` stays in `native` and the retry announces itself |
+| `compaction_end` | `compaction_ended`: `aborted` → aborted, an `errorMessage` → failed with that reason, else completed; `tokensBefore` = `result.tokensBefore`; `willRetry` stays in `native` and the retry announces itself |
 | `auto_retry_start`, `summarization_retry_scheduled` | `retry` with `attempt`, `maxAttempts`, `delayMs`, and the error message as `reason` [src 0.84.2 types] |
 | `thinking_level_changed` | `effort` |
 | `agent_settled` | context `usage` event (when available), then `turn_ended` if native run evidence was observed |
@@ -862,9 +869,9 @@ does not silently ignore a requested tier or alter a global default.
 ### Models, instructions, and context
 
 **Mapped:** initial/resume `provider/model` selection uses the
-extension-aware ModelRuntime. `Session.model()` folds the `model` event of
-the `pi/session_opened` frame, which carries `AgentSession.model` as the SDK
-reported it at open (pi exposes no later model-change event to OAR). The
+extension-aware ModelRuntime. `Session.model()` folds the opening `model` event (`pi/session_opened` in SDK,
+`get_state` in RPC) and any later `Session.configure` readback frames
+(`pi/configure/model` and `pi/configure/readback` in SDK, `get_state` in RPC). The
 SDK and RPC adapters refuse a different or missing open-time model with
 [`ModelConfirmationError`](../spec/runtime-matrix.md#model-confirmation-failures):
 `requested` is the caller's selector, `reported` is `provider/model` or
@@ -888,8 +895,8 @@ exposes only `get_available_models` and not the unfiltered catalog, so RPC
 cannot distinguish "no credentials" from "nothing exists" and keeps `ok []`. It
 builds services for `ListModelsOptions.cwd`
 as a session there would: that project's settings can save another default,
-and its extensions under `.pi/extensions` load and run. Live model setters and detailed model
-metadata are **not exposed** on the session. Hosts use `piRuntime.listModels`
+and its extensions under `.pi/extensions` load and run. Live model and effort changes use `Session.configure({ model?, effort? })` (below); detailed model
+metadata is **not exposed** on the session. Hosts use `piRuntime.listModels`
 for supported discovery; the separate detailed catalog facade is internal.
 
 **Effort (mapped):** `SessionOptions.effort` is pi's thinking level, the
@@ -921,8 +928,20 @@ Resume quirk: pi records the level in the session file only for a new
 session, or a resumed one whose file has none yet. A resume with an explicit
 level runs it but leaves the recorded level, so a later resume that asks for
 none restores the recorded one (live 2026-09-29: opened at `low`, resumed at
-`medium`, then a plain resume reported `low`). Live thinking changes are
-**not exposed** ([native surfaces](live-configure.md)).
+`medium`, then a plain resume reported `low`). Live changes are exposed
+through `Session.configure({ model?, effort? })` in both SDK and RPC modes.
+SDK uses `setModel(model, { persist: false })` and
+`setThinkingLevel(level, { persist: false })`, while RPC uses `set_model`,
+`set_thinking_level`, and `get_state` before and after writes. Pi's explicit `off` level is
+the native representation of `effort: null`. Configure is available only at
+an idle boundary. A model-only change preserves the current session effort
+when the target supports it and reports Pi's native clamp otherwise. If a
+setter fails after making a change, OAR tries to restore the model and effort
+in use immediately before the call. Check `session.model()` and `session.effort()`
+for the latest confirmed state after a refusal
+([contract](../spec/configure.md#pi-mapping),
+[SDK unit](../../tests/pi/pi-live-configure.test.ts),
+[RPC unit](../../tests/pi/pi-rpc-live-configure.test.ts)).
 [Opener](../../packages/oar/src/runtimes/pi/open.ts),
 [unit test](../../tests/pi/pi-session-effort.test.ts),
 [lister](../../packages/oar/src/runtimes/pi/list-models.ts),
@@ -951,7 +970,8 @@ runtime-native additions around the replaced text: the append seam, then the
 project context files (`<project_context>`, AGENTS.md bodies), then the skills
 catalog (`<available_skills>`: the agent dir's skills and the host's
 `~/.agents/skills` via `package-manager.js` `loadSkills`, when the read tool
-is present), then the `Current working directory:` line. The adapter leaves
+is present), then, from 1.9.1, a `<model>` section that names the session's
+model and provider, then the working directory. The adapter leaves
 those in place, like codex's skills catalog around `baseInstructions`: the
 resource-loader `noSkills` can drop every skill (project ones too),
 which is more than a prompt replacement. Excluding `instructions` uses that
@@ -1016,6 +1036,17 @@ out of live records, replay, error outcomes, JSON and diagnostic inspection;
 ordinary path text remains visible.
 
 ### Tools, permissions, extensions, and environment
+
+**Effective tool readback ([#253](https://github.com/botiverse/oar/issues/253)).**
+The Pi SDK session reports its active tools (`AgentSession.getActiveToolNames()`)
+on the `pi/session_opened` frame as a `tools` event, even when no model is open;
+extensions that change the active set with `pi.setActiveTools(...)` are
+reported on a `pi/tools` frame when the list changes at `agent_start`,
+`tool_execution_end`, `compaction_end`, `agent_settled`, an extension-handled
+prompt or steer, or `Session.configure()`. `Session.tools()`, `toolsOf` and
+`SessionView.tools` fold the latest root-session report, null before any and
+`[]` when Pi reported no tools. Pi RPC exposes no active-tool list, so its
+`Session.tools()` stays null.
 
 **Partial:** `createAgentSessionServices` loads native resources and extension
 provider registrations. OAR offers no general tool registration/allowlist or

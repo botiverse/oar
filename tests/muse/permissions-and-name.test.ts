@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, vi } from "vitest";
@@ -12,10 +12,17 @@ import { eventually, fakeAgentBinary } from "../fixtures/process-tree.js";
 const source = "019a0000-0000-7000-8000-000000000001";
 const copy = "019a0000-0000-7000-8000-0000000000f0";
 
+function fakeMuseCommand(cwd: string): string {
+  // Windows batch files can misread non-ASCII checkout paths.
+  const script = "fake-muse-serve.mjs";
+  copyFileSync(path.join(import.meta.dirname, script), path.join(cwd, script));
+  return fakeAgentBinary(cwd, [script]);
+}
+
 async function open(options: Omit<SessionOptions, "cwd">, check?: (session: Session) => Promise<void>): Promise<{ wire: (JsonRecord | null)[]; session: Session }> {
   const cwd = mkdtempSync(path.join(tmpdir(), "oar-muse-wire-"));
   try {
-    const command = fakeAgentBinary(cwd, [path.resolve(import.meta.dirname, "fake-muse-serve.mjs")]);
+    const command = fakeMuseCommand(cwd);
     const session = await museRuntime.session({ kind: "available", via: "executable", command, version: "1.4.28" }, {
       cwd, ...options, env: { FAKE_MUSE_TRACE: "1", ...options.env },
     });
@@ -158,13 +165,12 @@ test("Muse host approvals keep the native request pending until the host answers
     expect(await eventually(() => session.records().some(record => record.kind === "request" && record.direction === "toApp"), 3000)).toBe(true);
     const request = session.records().find(record => record.kind === "request" && record.direction === "toApp");
     expect(request).toMatchObject({ body: { type: "approval/request", native: { availableChoices: [deny, allow] } } });
-    const answerApproval = session.answerApproval === undefined
-      ? undefined
-      : async (requestId: string, decision: ApprovalDecision) => session.answerApproval?.(requestId, decision);
-    expect(answerApproval).toBeDefined();
-    expect(await answerApproval?.(request?.kind === "request" ? request.id : "", { kind: "allow_once" })).toMatchObject({ kind: "answered" });
+    const decision: { kind: "allow_once" | "reject" } = { kind: "allow_once" };
+    const submitted = session.answerApproval?.(request?.kind === "request" ? request.id : "", decision);
+    decision.kind = "reject";
+    expect(await submitted).toMatchObject({ kind: "answered" });
     expect(await eventually(() => session.records().some(record => record.kind === "frame" && record.body.events.some(event => event.kind === "turn_ended")), 3000)).toBe(true);
-    expect(await answerApproval?.(request?.kind === "request" ? request.id : "", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
+    expect(await session.answerApproval?.(request?.kind === "request" ? request.id : "", { kind: "reject" })).toMatchObject({ kind: "rejected", code: "already_resolved" });
   });
   expect(wire.some(message => message?.method === "session/start" && asRecord(message.params)?.approvalMode === "promptUnmatched")).toBe(true);
   expect(wire.some(message => message?.method === "session/start" && asRecord(message.params)?.permissionProfile === ":ask-me")).toBe(true);

@@ -2,6 +2,7 @@
 import { inspect } from "node:util";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SessionOptions } from "../../packages/oar/src/contracts/session.js";
+import { claudeRuntime } from "../../packages/oar/src/runtimes/claude/index.js";
 import { claudeOpenSettings } from "../../packages/oar/src/runtimes/claude/open-settings.js";
 import { asRecord, type JsonRecord } from "../../packages/oar/src/shared/json.js";
 import { fakeLineProcess } from "../fixtures/fake-line-process.js";
@@ -152,4 +153,75 @@ test("native initialization errors still win while hooks are running", async () 
   expect(await run.result).toMatchObject({ message: "native initialization failed" });
   expect(run.child.killed()).toBe(true);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("openReadbackTimeoutMs budgets every opening readback and leaves a later configure alone", async () => {
+  const child = fakeLineProcess();
+  const readback = claudeOpenSettings(child, { readbackMs: 2000, hookMs: 3000 }, 9000);
+  const options = { cwd: "/work", resume: "saved" };
+  const respond = (response: JsonRecord): void => {
+    const request = asRecord(JSON.parse(child.written.at(-1) ?? "{}"));
+    readback.consume({ type: "control_response", response: { subtype: "success", request_id: request?.request_id, response } });
+  };
+
+  const initialize = outcome(readback.confirm(options));
+  await vi.advanceTimersByTimeAsync(8999);
+  respond({});
+  await expect(initialize).resolves.toBeUndefined();
+
+  const status = outcome(readback.confirmSessionId("saved", options));
+  await vi.advanceTimersByTimeAsync(8999);
+  respond({ session_id: "saved" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(String(await status)).not.toContain("did not answer");
+
+  const usage = readback.usageBaseline();
+  await vi.advanceTimersByTimeAsync(8999);
+  expect(vi.getTimerCount()).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  await expect(usage).resolves.toEqual({ kind: "unknown" });
+
+  readback.opened();
+  const configured = readback.configure({ model: "sonnet" }, () => undefined);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(JSON.stringify(await configured)).toContain("within 2000 ms");
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each(["get_status", "get_usage"] as const)("a SessionStart hook pauses %s like the readbacks before it", async (method) => {
+  const child = fakeLineProcess();
+  const readback = claudeOpenSettings(child, { readbackMs: 2000, hookMs: 5000 });
+  // The first readback of the resume has ended before the hook starts.
+  const initialize = readback.confirm({ cwd: "/work", resume: "saved" });
+  const request = asRecord(JSON.parse(child.written.at(-1) ?? "{}"));
+  readback.consume({ type: "control_response", response: { subtype: "success", request_id: request?.request_id, response: {} } });
+  await initialize;
+  const waiting = method === "get_status" ? outcome(readback.confirmSessionId("saved", { cwd: "/work", resume: "saved" })) : readback.usageBaseline();
+  const hook = { type: "system", hook_event: "SessionStart", hook_id: "late", hook_name: "SessionStart:resume" };
+  readback.consume({ ...hook, subtype: "hook_started" });
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(vi.getTimerCount()).toBe(1);
+  readback.consume({ ...hook, subtype: "hook_response" });
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(child.killed()).toBe(false);
+  expect(vi.getTimerCount()).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(vi.getTimerCount()).toBe(0);
+  if (method === "get_status") { expect(String(await waiting)).toContain("get_status within 2000 ms"); }
+  else { await expect(waiting).resolves.toEqual({ kind: "unknown" }); }
+});
+
+test("a readback past openReadbackTimeoutMs still refuses the open and stops claude", async () => {
+  const child = fakeLineProcess();
+  const readback = claudeOpenSettings(child, { readbackMs: 2000, hookMs: 3000 }, 9000);
+  child.onExit((code) => { readback.exited(code); });
+  const result = outcome(readback.confirm({ cwd: "/work", effort: "low" }));
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(await result).toMatchObject({ message: "claude did not answer get_settings within 9000 ms, so effort low cannot be confirmed" });
+  expect(child.killed()).toBe(true);
+});
+
+test.each([0, -1, 1.5, Number.NaN, 2 ** 31])("openReadbackTimeoutMs %s is refused before launch", async (openReadbackTimeoutMs) => {
+  await expect(claudeRuntime.session({ kind: "available", via: "executable", command: "/nonexistent/claude" }, { cwd: "/tmp", openReadbackTimeoutMs }))
+    .rejects.toMatchObject({ name: "UnsupportedOptionError", option: "openReadbackTimeoutMs" });
 });

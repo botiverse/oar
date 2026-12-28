@@ -15,10 +15,11 @@ const modes = [
   { id: "ask", name: "Ask", description: "Requires approval for tool executions" },
   { id: "accept-edits", name: "Accept Edits", description: "Auto-approves file edits only" },
   { id: "auto-approve", name: "Auto Approve", description: "Auto-approves all tool executions" },
-];
+].filter(mode => mode.id !== "auto-approve" || process.env.VIBE_ENABLE_AUTO_APPROVE !== "false" ||
+  process.env.FAKE_VIBE_IGNORE_POLICY === "1");
 
 let currentModel = process.env.FAKE_VIBE_ACTIVE_MODEL ?? "model-a";
-let currentMode = "auto-approve";
+let currentMode = process.env.FAKE_VIBE_START_MODE ?? process.env.VIBE_DEFAULT_APPROVAL_POLICY ?? "auto-approve";
 /** The thinking level in effect, and the menu offered for it (an unlisted level is appended, as 3.2.1 does). */
 let currentThinking = "off";
 let offeredLevels = ["off"];
@@ -74,7 +75,8 @@ function thinkingOption() {
 
 function configOptions() {
   return [
-    { id: "mode", name: "Session Mode", category: "mode", type: "select", currentValue: currentMode, options: modes },
+    { id: "mode", name: "Session Mode", category: "mode", type: "select", currentValue: currentMode,
+      options: modes.map(({ id, name, description }) => ({ value: id, name, description })) },
     modelOption(),
     thinkingOption(),
   ];
@@ -106,6 +108,10 @@ function handleSetConfigOption(req) {
   }
   const options = configOptions();
   update("config_option_update", { configOptions: options });
+  if (configId === "mode" && process.env.FAKE_VIBE_STALE_POLICY === "1") {
+    // The notification and reply are independent wire messages.
+    options[0].currentValue = "accept-edits";
+  }
   logCall(`set:${String(configId)}=${String(value)}`);
   send({ jsonrpc: "2.0", id: req.id, result: { configOptions: options } });
 }
@@ -161,6 +167,25 @@ function handleSessionPrompt(req) {
   }
   if (text === "hold") {
     heldPrompt = req.id;
+    return;
+  }
+  if (text === "protected write") {
+    heldPrompt = req.id;
+    logCall(`write:${currentMode}:${process.env.VIBE_BYPASS_TOOL_PERMISSIONS}`);
+    const toolCallId = "effect-write";
+    update("tool_call", {
+      toolCallId, title: "Writing test.txt", kind: "edit", status: "in_progress",
+      content: [{ type: "diff", path: "test.txt", newText: "test" }],
+    });
+    // vibe-acp 3.2.9 references the update and numbers its requests from zero.
+    send({ jsonrpc: "2.0", id: 0, method: "session/request_permission", params: {
+      sessionId: activeSessionId, toolCall: { toolCallId },
+      options: [
+        { optionId: "allow_once", name: "Allow", kind: "allow_once" },
+        { optionId: "allow_always", name: "Allow for session", kind: "allow_always" },
+        { optionId: "reject_once", name: "Deny", kind: "reject_once" },
+      ],
+    } });
     return;
   }
   update("agent_message_chunk", { content: { type: "text", text: `model:${currentModel} thinking:${currentThinking}` } });
@@ -227,12 +252,21 @@ function handleLine(line) {
     }
     return;
   }
-  if (req.method === undefined) { return; }
+  if (req.method === undefined) {
+    if (req.id === 0 && heldPrompt !== null) {
+      const outcome = req.result?.outcome;
+      logCall(`decision:${outcome?.optionId ?? outcome?.outcome}`);
+      send({ jsonrpc: "2.0", id: heldPrompt, result: { stopReason: "end_turn" } });
+      heldPrompt = null;
+    }
+    return;
+  }
   logCall(String(req.method));
   dispatchRequest(String(req.method), req);
 }
 
-if (args.includes("acp") === false) {
+// Like the native vibe-acp entry point, this peer takes no arguments.
+if (args.length > 0) {
   process.exit(2);
 }
 createInterface({ input: process.stdin }).on("line", handleLine);

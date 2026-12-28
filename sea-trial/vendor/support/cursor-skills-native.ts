@@ -1,7 +1,7 @@
 /* oxlint-disable import/max-dependencies -- Native observation needs copied SDK discovery, import resolution, offline transport and fixture reports. */
 // Test-only observer. The installed SDK is never changed and no loader logic is replaced.
 import { copiedSdkImports } from "./copied-sdk-imports.js";
-import { copiedSdkBundle, cursorSkillsContextFactory } from "./copied-sdk-bundle.js";
+import { copiedSdkBundle, CURSOR_SKILLS_ANCHOR, cursorSkillsContextFactory } from "./copied-sdk-bundle.js";
 import { asRecord, parseJson } from "../../../packages/oar/src/shared/json.js";
 import type { createAgentPlatform } from "@cursor/sdk";
 import assert from "node:assert/strict";
@@ -26,10 +26,12 @@ await mkdir(copy, { recursive: true });
 await cp(sdkRoot, copy, { recursive: true, filter: path => !path.endsWith("node_modules") });
 const imports = copiedSdkImports(sdkEntry, copy);
 process.stderr.write(`${JSON.stringify({ kind: "sdk_observer_bootstrap", sdkEntry, copy })}\n`);
-const anchor = "const P={cursorRulesService:C,getAgentSkills:e=>E.getAllAgentSkills(e),subagentsService:x};return P";
-const { file: bundle, source: original } = await copiedSdkBundle(join(copy, "dist", "esm"), anchor);
+const { file: bundle, source: original, match } = await copiedSdkBundle(join(copy, "dist", "esm"), CURSOR_SKILLS_ANCHOR);
+const [anchor] = match;
+const service = match.groups?.service;
+assert.ok(service !== undefined);
 const factory = cursorSkillsContextFactory(original, anchor);
-const observation = `globalThis.oarNativeSkills=()=>E.getAllAgentSkills(${factory});`;
+const observation = `globalThis.oarNativeSkills=()=>${service}.getAllAgentSkills(${factory});`;
 await writeFile(bundle, original.replace(anchor, () => observation + anchor));
 let blockedConnections = 0;
 Socket.prototype.connect = function connect(): never { blockedConnections++; throw new Error("Offline native skill probe"); };

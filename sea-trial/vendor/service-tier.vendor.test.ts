@@ -1,3 +1,4 @@
+import { CLAUDE_FAST_MODEL } from "./support/claude-fast-model.js";
 import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -66,19 +67,19 @@ describe.skipIf(process.env.OAR_TEST !== "claude-aimock")("claude native service
     const configDir = await mkdtemp(path.join(tmpdir(), "oar-claude-tier-"));
     const subject = runtimeUnderTest(defineRuntime({ id: "claude-aimock", installation: claudeInstallation, session: claudeSession }), { ...env.env, CLAUDE_CONFIG_DIR: configDir });
     try {
-      const fresh = await subject.startSession({ model: "opus", effort: "low", serviceTier: "fast" });
+      const fresh = await subject.startSession({ model: CLAUDE_FAST_MODEL, effort: "low", serviceTier: "fast" });
       try {
         expect(fresh.serviceTier().value).toBeNull();
         await runTurn(fresh, "hello fast");
         expect(fresh.serviceTier().value).toBe("fast");
       } finally { await fresh.dispose(); }
-      const resumed = await subject.startSession({ resume: fresh.id, model: "opus", serviceTier: "default" });
+      const resumed = await subject.startSession({ resume: fresh.id, model: CLAUDE_FAST_MODEL, serviceTier: "default" });
       try {
         expect(resumed.serviceTier().value).toBeNull();
         await runTurn(resumed, "hello default");
         expect(resumed.serviceTier().value).toBe("default");
       } finally { await resumed.dispose(); }
-      const fastAgain = await subject.startSession({ resume: fresh.id, model: "opus", serviceTier: "fast" });
+      const fastAgain = await subject.startSession({ resume: fresh.id, model: CLAUDE_FAST_MODEL, serviceTier: "fast" });
       try {
         expect(fastAgain.serviceTier().value).toBeNull();
         await runTurn(fastAgain, "hello fast again");

@@ -53,7 +53,8 @@ export async function probeKimiAccountEnvironment(command: string, built = false
     }
     assert.equal(fixture.requests.filter(entry => entry.path.startsWith("/api/oauth")).length, loginRequests);
     // From 2.9.0 a login also reads the account profile: /me and its business workspaces.
-    const known = new Set(["/api/oauth/device_authorization", "/api/oauth/token", "/models", "/me", "/workspaces", "/usages"]);
+    // From 2.10.0 every kimi process asks /client_configs for a system prompt addition.
+    const known = new Set(["/client_configs", "/api/oauth/device_authorization", "/api/oauth/token", "/models", "/me", "/workspaces", "/usages"]);
     assert.deepEqual(fixture.requests.filter(entry => !known.has(entry.path)).map(entry => `${entry.method} ${entry.path}`), []);
     return { version: version.stdout.trim(), platform: process.platform, cli: built ? "built" : "source", observed, noLoginDuringReads: true, requests: fixture.requests };
   } finally { await fixture.dispose(); }

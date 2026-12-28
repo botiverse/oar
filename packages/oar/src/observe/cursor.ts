@@ -20,10 +20,17 @@ export function observeState<State>(
   initial: State,
   reduce: (state: State, record: RawEvent) => State,
   observer: (state: State) => void,
+  prefix: (state: State, record: RawEvent) => State,
 ): Unsubscribe {
   let state = initial;
+  let fold = prefix;
   return observeWithPrefix(session, cursor, afterSeq => record => {
-    state = reduce(state, record);
-    if (record.seq > afterSeq || (cursor === undefined && record.seq === afterSeq)) { observer(state); }
+    state = fold(state, record);
+    if (record.seq > afterSeq || (cursor === undefined && record.seq === afterSeq)) {
+      // The prefix can reuse private state only through the first publication.
+      // Switch before invoking a listener that might throw or issue a control.
+      fold = reduce;
+      observer(state);
+    }
   });
 }

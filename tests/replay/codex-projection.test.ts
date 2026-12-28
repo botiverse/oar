@@ -42,7 +42,7 @@ function describeCommand(command: ProjectionCommand): string {
           case "input_handled": case "input_dropped":
           case "session_linked": case "user_message":
           case "mcp_server_startup": case "goal_changed": case "usage":
-          case "model":
+          case "model": case "tools":
           case "effort":
           case "tool_call_progress":
           case "tool_call_input": case "tool_call_input_delta":

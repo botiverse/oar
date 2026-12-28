@@ -1,5 +1,6 @@
 import type { RefusedSessionOptions } from "../../contracts/runtime.js";
 import type { McpServer } from "../../contracts/session-options.js";
+import { semverAtLeast } from "../../shared/semver.js";
 import { checkManagedLaunchArgs } from "../../shared/launch-args.js";
 import { isHttpMcpServer } from "../../shared/mcp-servers.js";
 import type { JsonRecord } from "../../shared/json.js";
@@ -13,6 +14,7 @@ export const factoryRefusedSessionOptions: RefusedSessionOptions = {
   endTurnProcessesOnAbort: "OAR has not verified reading and ending one aborted droid turn's processes while its session stays usable",
   serviceTier: "droid has no service-tier option",
   effortFallback: "This adapter does not support effort fallback; an open requires the requested effort level",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
   outputSchema: "droid's structuredOutputFormat has not been verified across turns yet",
   userConfiguration: "droid has no verified way to exclude user configuration while keeping its login and history",
   name: "droid's session title persistence has not been verified",
@@ -22,14 +24,22 @@ export const factoryRefusedSessionOptions: RefusedSessionOptions = {
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-  approvals: "This adapter has no verified non-bypass approval path for host control",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
 };
 
+/** Oldest verified stream-jsonrpc normal/off readback on both initialize and load. */
+export function factoryApprovalRefusal(version?: string): RefusedSessionOptions {
+  return semverAtLeast(version, "1.12.1") ? {} : { approvals: "Factory approvals require a verified droid installation of 1.12.1 or later" };
+}
+
+const APPROVAL_FLAGS = new Set(["--auto", "--skip-permissions-unsafe", "--settings", "--use-spec", "--mission"]);
 const FACTORY_MANAGED_LAUNCH_ARGS = new Set(["--input-format", "--output-format", "-o", "--session-id", "-s", "--fork", "--cwd", "-f", "--file", "--"]);
 
 /** The protocol and session identity belong to OAR: launchArgs must not change them. */
-export function checkFactoryLaunchArgs(args: readonly string[] | undefined): void {
+export function checkFactoryLaunchArgs(args: readonly string[] | undefined, approvals?: "host" | "decline"): void {
+  if (approvals !== undefined) {
+    checkManagedLaunchArgs(args, APPROVAL_FLAGS, flag => `Factory launchArgs cannot override ${flag} with explicit approvals`, { camelCase: true });
+  }
   checkManagedLaunchArgs(args, FACTORY_MANAGED_LAUNCH_ARGS, (flag) => `Factory launchArgs cannot override ${flag}; OAR owns the protocol and session identity`);
 }
 

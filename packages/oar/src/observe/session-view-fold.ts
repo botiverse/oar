@@ -1,32 +1,21 @@
-import type {
-  ContextUsage,
-  Event,
-  SessionGraph,
-  TurnOutcome,
-} from "../contracts/session.js";
+import type { ContextUsage, Event, SessionGraph, TurnOutcome } from "../contracts/session.js";
+import type { ViewReplay, MutableSection } from "./session-view-replay.js";
 import { usageFromSessions, type SessionTokens } from "./usage-totals.js";
 import { statusValue, type StatusState } from "./agent-status.js";
 import type { ConversationInput, ConversationState } from "./conversation.js";
-import type {
-  PendingRequest,
-  SessionView,
-  ViewMessage,
-  ViewNotice,
-  ViewPart,
-  ViewSection,
-} from "./session-view.js";
+import type { PendingRequest, SessionView, ViewMessage, ViewNotice, ViewPart, ViewSection } from "./session-view.js";
+
+export { ViewReplay } from "./session-view-replay.js";
 
 /**
- * Per-record fold internals for `session-view.ts`. Every reduction works on
- * a `Draft`: the message array copied once per record, the open turn and its
- * sections cloned lazily on first write, everything else shared until
- * touched. Nothing here is exported from the package; the public folds call
- * `draftOf` → `foldEvent`/`upsertInput`/`recordFacts` → `assemble`.
+ * Per-record fold internals for `session-view.ts`. Messages, the open turn
+ * and its sections are cloned lazily on first write.
  */
-
 export interface Draft {
   readonly released: boolean;
-  messages: ViewMessage[];
+  readonly replay: ViewReplay | undefined;
+  messages: readonly ViewMessage[];
+  ownedMessages: ViewMessage[] | undefined;
   pendingInputs: ConversationInput[];
   openTurn: number;
   /** The clone of `messages[openTurn]` once written this record; null before. */
@@ -35,18 +24,37 @@ export interface Draft {
   model: string | null;
   effort: string | null;
   serviceTier: string | null;
+  tools: readonly string[] | null;
   context: ContextUsage | null;
   exited: { readonly code: number | null } | null;
-  usageBySession: Map<string, SessionTokens>;
+  readonly previous: SessionView;
+  /** Copy the prior ledger only on the first usage report in this record. */
+  updatedUsage: Map<string, SessionTokens> | null;
   sessionGraph: SessionGraph;
   rootSessionId: string | undefined;
   rootProvided: boolean;
 }
 
-export function draftOf(state: SessionView): Draft {
+export function messagesForWrite(draft: Draft): ViewMessage[] {
+  if (draft.ownedMessages === undefined) {
+    draft.ownedMessages = [...draft.messages];
+    draft.messages = draft.ownedMessages;
+    if (draft.replay !== undefined) { draft.replay.messages = draft.ownedMessages; }
+  }
+  return draft.ownedMessages;
+}
+
+export function removeMessage(draft: Draft, index: number): void {
+  const [removed] = messagesForWrite(draft).splice(index, 1);
+  draft.replay?.removed(index, removed);
+}
+
+export function draftOf(state: SessionView, replay?: ViewReplay): Draft {
   return {
     released: state.status.kind === "idle" && state.status.released === true,
-    messages: [...state.messages],
+    replay,
+    messages: replay?.messages ?? state.messages,
+    ownedMessages: replay?.messages,
     pendingInputs: [...state.pendingInputs],
     openTurn: state.openTurn,
     turn: null,
@@ -54,9 +62,11 @@ export function draftOf(state: SessionView): Draft {
     model: state.model,
     effort: state.effort,
     serviceTier: state.serviceTier,
+    tools: state.tools === null ? null : [...state.tools],
     context: state.context,
     exited: state.exited,
-    usageBySession: new Map(state.usageBySession),
+    previous: state,
+    updatedUsage: null,
     sessionGraph: state.sessionGraph,
     rootSessionId: state.rootSessionId,
     rootProvided: state.rootProvided === true,
@@ -68,8 +78,14 @@ export function assemble(
   conversation: ConversationState,
   status: StatusState,
 ): SessionView {
-  const usage = usageFromSessions(draft.usageBySession, draft.rootSessionId ?? "", draft.sessionGraph);
-  const own = draft.usageBySession.get(draft.rootSessionId ?? "");
+  const { previous, updatedUsage, rootSessionId, sessionGraph } = draft;
+  const usageBySession = updatedUsage ?? previous.usageBySession;
+  const sameRootUsage = updatedUsage === null && rootSessionId === previous.rootSessionId;
+  // Only edges affect reachability. A new, unlinked node leaves the totals alone.
+  const usage = sameRootUsage && sessionGraph.edges === previous.sessionGraph.edges
+    ? previous.usage
+    : usageFromSessions(usageBySession, rootSessionId ?? "", sessionGraph);
+  const own = sameRootUsage ? undefined : usageBySession.get(rootSessionId ?? "");
   return {
     messages: draft.messages,
     pendingInputs: draft.pendingInputs,
@@ -79,17 +95,18 @@ export function assemble(
     model: draft.model,
     effort: draft.effort,
     serviceTier: draft.serviceTier,
+    tools: draft.tools === null ? null : [...draft.tools],
     context: draft.context,
     usage,
     pendingRequests: (status.kind === "idle" && status.released === true) ? [] : draft.pendingRequests,
     exited: draft.exited,
     conversation,
-    rootSessionId: draft.rootSessionId,
+    rootSessionId,
     ...(draft.rootProvided ? { rootProvided: true as const } : {}),
-    usageBySession: draft.usageBySession,
-    sessionGraph: draft.sessionGraph,
-    usageByAgent: own?.agents ?? new Map(),
-    usageTotal: own?.total ?? null,
+    usageBySession,
+    sessionGraph,
+    usageByAgent: sameRootUsage ? previous.usageByAgent : own?.agents ?? new Map(),
+    usageTotal: sameRootUsage ? previous.usageTotal : own?.total ?? null,
   };
 }
 
@@ -111,12 +128,6 @@ interface MutableActivity {
   sections: ViewSection[];
 }
 
-interface MutableSection {
-  readonly sessionId: string;
-  readonly agentPath: readonly string[];
-  parts: ViewPart[];
-}
-
 export function sameLane(section: ViewSection, sessionId: string, agentPath: readonly string[]): boolean {
   return (
     section.sessionId === sessionId &&
@@ -135,8 +146,8 @@ export function turnForWrite(draft: Draft): MutableTurn | null {
     if (current?.kind !== "turn") {
       return null;
     }
-    const clone: MutableTurn = { ...current, sections: [...current.sections] };
-    draft.messages[draft.openTurn] = clone;
+    const clone: MutableTurn = { ...current, sections: draft.replay?.sectionsForWrite(current.sections) ?? [...current.sections] };
+    messagesForWrite(draft)[draft.openTurn] = clone;
     draft.turn = clone;
   }
   return draft.turn;
@@ -147,8 +158,8 @@ export function contentForWrite(draft: Draft): MutableTurn | MutableActivity | n
   if (draft.openTurn !== -1) { return turnForWrite(draft); }
   const last = draft.messages.at(-1);
   if (last?.kind !== "activity") { return null; }
-  const clone: MutableActivity = { ...last, sections: [...last.sections] };
-  draft.messages[draft.messages.length - 1] = clone;
+  const clone: MutableActivity = { ...last, sections: draft.replay?.sectionsForWrite(last.sections) ?? [...last.sections] };
+  messagesForWrite(draft)[draft.messages.length - 1] = clone;
   return clone;
 }
 
@@ -169,7 +180,7 @@ export function beginTurn(draft: Draft, id: string, openedBy?: string): void {
     ...(openedBy === undefined ? {} : { openedBy }),
     sections: [],
   };
-  draft.messages.push(turn);
+  messagesForWrite(draft).push(turn);
   draft.openTurn = draft.messages.length - 1;
   draft.turn = turn;
 }
@@ -198,12 +209,15 @@ function sectionFor(draft: Draft, sessionId: string, agentPath: readonly string[
   }
   const last = turn.sections.at(-1);
   if (last !== undefined && sameLane(last, sessionId, agentPath)) {
+    if (draft.replay !== undefined && draft.replay.owns(last)) { return last; }
     const cloned: MutableSection = { ...last, parts: [...last.parts] };
     turn.sections[turn.sections.length - 1] = cloned;
+    draft.replay?.own(cloned);
     return cloned;
   }
   const created: MutableSection = { sessionId, agentPath, parts: [] };
   turn.sections.push(created);
+  draft.replay?.own(created);
   return created;
 }
 
@@ -212,7 +226,7 @@ export function laneFor(draft: Draft, event: Event, streamId: string): MutableSe
   if (draft.openTurn === -1) {
     if (continuesTurn(draft)) { beginTurn(draft, `turn:${streamId}:${event.sessionId}:${event.seq}`); }
     else if (draft.messages.at(-1)?.kind !== "activity") {
-      draft.messages.push({ kind: "activity", id: `activity:${streamId}:${event.sessionId}:${event.seq}`, sections: [] });
+      messagesForWrite(draft).push({ kind: "activity", id: `activity:${streamId}:${event.sessionId}:${event.seq}`, sections: [] });
     }
   }
   return sectionFor(draft, event.sessionId, event.agentPath);
@@ -224,17 +238,17 @@ export function noticePart(draft: Draft, event: Event, streamId: string, notice:
 
 type AppRequestPart = Extract<ViewPart, { kind: "app_request" }>;
 
-/** Rewrite the part that shows `requestId`, latest turn first; nothing when no part shows it. */
+/** IDs can be reused within a turn, even within a section. Update only the newest occurrence. */
 export function updateRequestPart(draft: Draft, requestId: string, change: (part: AppRequestPart) => AppRequestPart): void {
   for (let m = draft.messages.length - 1; m >= 0; m -= 1) {
     const message = draft.messages[m];
     if (message?.kind !== "turn" && message?.kind !== "activity") {
       continue;
     }
-    for (let s = 0; s < message.sections.length; s += 1) {
+    for (let s = message.sections.length - 1; s >= 0; s -= 1) {
       const section = message.sections[s];
       const partIndex =
-        section?.parts.findIndex(
+        section?.parts.findLastIndex(
           (part) => part.kind === "app_request" && part.requestId === requestId,
         ) ?? -1;
       const part = partIndex === -1 ? undefined : section?.parts[partIndex];
@@ -245,7 +259,7 @@ export function updateRequestPart(draft: Draft, requestId: string, change: (part
       parts[partIndex] = change(part);
       const sections = [...message.sections];
       sections[s] = { ...section, parts };
-      draft.messages[m] = { ...message, sections };
+      messagesForWrite(draft)[m] = { ...message, sections };
       if (m === draft.openTurn) {
         draft.turn = null;
       }
@@ -279,7 +293,7 @@ export function removeEmptyTurn(draft: Draft, requestId: string): void {
   }
   const message = draft.messages[draft.openTurn];
   if (message?.kind === "turn" && message.openedBy === requestId && message.sections.length === 0) {
-    draft.messages.splice(draft.openTurn, 1);
+    removeMessage(draft, draft.openTurn);
     draft.openTurn = -1;
   }
 }

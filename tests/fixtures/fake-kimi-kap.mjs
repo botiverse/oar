@@ -1,4 +1,4 @@
-/* oxlint-disable eslint/max-statements, eslint/max-lines-per-function, eslint/complexity, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-return, typescript/no-unsafe-argument, typescript/strict-boolean-expressions -- Standalone untyped fixture executable. */
+/* oxlint-disable eslint/max-statements, eslint/max-lines, eslint/max-lines-per-function, eslint/complexity, typescript/no-unsafe-assignment, typescript/no-unsafe-member-access, typescript/no-unsafe-call, typescript/no-unsafe-return, typescript/no-unsafe-argument, typescript/strict-boolean-expressions -- Standalone untyped fixture executable. */
 import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
@@ -21,7 +21,11 @@ function runAcpStub() {
     if (req.method === "initialize") {
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: {} } })}\n`);
     } else if (req.method === "session/new") {
-      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { sessionId: "acp-fallback-session-1" } })}\n`);
+      const availableModes = scenario === "acp_missing_default" ? [{ id: "yolo" }] : [{ id: "default" }, { id: "yolo" }];
+      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { sessionId: "acp-fallback-session-1", modes: { availableModes } } })}\n`);
+    } else if (req.method === "session/set_mode") {
+      recordLog({ mode: "acp", method: req.method, params: req.params });
+      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: {} })}\n`);
     } else if (req.method === "session/prompt") {
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: req.id, result: { stopReason: "end_turn" } })}\n`);
     }
@@ -55,8 +59,36 @@ function emitPromptTurn(ctx, promptId, texts) {
 }
 
 function emitTurnCompletion({ wsHub, turnId, promptId, texts }) {
+  if (texts.includes("INTERACT_QUESTION")) {
+    const pending = { type: "interaction", session_id: "kap-sess-1", agent_id: "main", status: "pending" };
+    // This extension is deliberately not an approval. A client must not POST to it.
+    wsHub.broadcast({ ...pending, interaction_id: "int-extension", kind: "custom", request: { action: "future action" } });
+    wsHub.broadcast({
+      ...pending, interaction_id: "int-question", kind: "question", tool_call_id: "call-ask",
+      request: { questions: [{
+        id: "q_0", header: "Color", question: "Select a test color", multi_select: false, allow_other: true,
+        options: [{ id: "opt_0_0", label: "Red", description: "red" }, { id: "opt_0_1", label: "Blue", description: "blue" }],
+      }] },
+    });
+    return;
+  }
   if (texts.includes("INTERACT")) {
-    wsHub.broadcast({ type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "pending", tool_call_id: "call-1" });
+    wsHub.broadcast({
+      type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "pending", tool_call_id: "call-1",
+      request: { tool_name: "Bash", action: "Running: echo ok", tool_input_display: { kind: "command", command: "echo ok", cwd: process.cwd(), description: "Create marker" } },
+    });
+    if (texts.includes("INTERACT_EXTERNAL_CANCEL")) {
+      setTimeout(() => {
+        wsHub.broadcast({ type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "ended", outcome: "cancelled" });
+      }, 15);
+      return;
+    }
+    if (texts.includes("INTERACT_TURN_END")) {
+      const now = new Date().toISOString();
+      setTimeout(() => {
+        wsHub.broadcast({ type: "turn.ended", session_id: "kap-sess-1", agent_id: "main", event_created_at: now, turn: { turn_id: turnId, ordinal: 0, kind: "agent", status: "ended", outcome: "completed", steps: [] } });
+      }, 15);
+    }
     return;
   }
   const now = new Date().toISOString();
@@ -76,26 +108,104 @@ function handleResumeSession(ctx, res) {
   const sid = decodeURIComponent(ctx.url.slice("/api/v1/sessions/".length, -":resume".length));
   if (scenario === "resume_in_use") { sendErr(res, 40_931, "Session is in use"); return; }
   if (scenario === "effort_rejected") { sendErr(res, 40_001, "Unsupported thinking level"); return; }
-  ctx.sessions.set(sid, { id: sid, cwd: process.cwd(), model: ctx.body.agent_config?.model ?? "default-model", thinking: ctx.body.agent_config?.thinking ?? "off" });
+  ctx.sessions.set(sid, { id: sid, cwd: process.cwd(), model: ctx.body.agent_config?.model ?? "default-model", thinking: ctx.body.agent_config?.thinking ?? "off", permission_mode: ctx.body.agent_config?.permission_mode ?? "yolo" });
   sendOk(res, { id: sid, cwd: process.cwd() });
 }
 
 function handlePostSession(ctx, res) {
   const id = "kap-sess-1";
-  ctx.sessions.set(id, { id, cwd: process.cwd(), model: ctx.body.agent_config?.model ?? "default-model", thinking: ctx.body.agent_config?.thinking ?? "off" });
+  ctx.sessions.set(id, { id, cwd: process.cwd(), model: ctx.body.agent_config?.model ?? "default-model", thinking: ctx.body.agent_config?.thinking ?? "off", permission_mode: ctx.body.agent_config?.permission_mode ?? "yolo" });
   sendOk(res, { id, cwd: process.cwd() });
 }
 
+function handleProfile(ctx, res) {
+  const sid = decodeURIComponent(ctx.url.slice("/api/v1/sessions/".length, -"/profile".length));
+  const current = ctx.sessions.get(sid) ?? { id: sid, cwd: process.cwd(), model: "default-model", thinking: "off", permission_mode: "yolo" };
+  const requested = ctx.body.agent_config ?? {};
+  if (scenario === "profile_rejected") {
+    sendErr(res, 40_001, "Unsupported KAP profile");
+    return;
+  }
+  const next = {
+    ...current,
+    ...(typeof requested.model === "string" ? { model: requested.model } : {}),
+    ...(typeof requested.thinking === "string" ? { thinking: requested.thinking } : {}),
+  };
+  ctx.sessions.set(sid, next);
+  const agent = scenario === "profile_mismatch"
+    ? { status: "idle", model: "wrong-model", thinking: "wrong-effort", permission_mode: next.permission_mode }
+    : { status: "idle", model: next.model, thinking: next.thinking, permission_mode: next.permission_mode };
+  const send = () => {
+    sendOk(res, scenario === "profile_no_agent" ? { session: { id: sid, cwd: current.cwd } } : { session: { id: sid, cwd: current.cwd }, agent });
+    if (scenario === "profile_no_push") { return; }
+    if (scenario === "profile_intermediate") {
+      setTimeout(() => {
+        ctx.wsHub.broadcast({ type: "agent", session_id: sid, agent_id: "main", event_created_at: new Date().toISOString(), ...agent, thinking: "on" });
+      }, 5);
+      setTimeout(() => {
+        ctx.wsHub.broadcast({ type: "agent", session_id: sid, agent_id: "main", event_created_at: new Date().toISOString(), ...agent });
+      }, 15);
+      return;
+    }
+    setTimeout(() => {
+      ctx.wsHub.broadcast({ type: "agent", session_id: sid, agent_id: "main", event_created_at: new Date().toISOString(), ...agent });
+    }, 5);
+  };
+  if (scenario === "profile_delay") { setTimeout(send, 80); }
+  else { send(); }
+}
+
+// Kimi 2.11.1 announces a compaction in the agent's state, often before the HTTP reply. The state is sent again once it ended.
+function broadcastCompacting(wsHub, compacting) {
+  const now = new Date().toISOString();
+  wsHub.broadcast({ type: "agent", session_id: "kap-sess-1", agent_id: "main", event_created_at: now, status: "idle", compacting, ...(compacting ? { compacting_started_at: now } : {}) });
+}
+
+// What Kimi 2.11.1 sends for a compaction that did not finish: a failed one has an item, then the notice; a cancelled one only the notice.
+function emitUnfinishedCompaction(wsHub, error) {
+  const base = { session_id: "kap-sess-1", agent_id: "main", event_created_at: new Date().toISOString() };
+  if (error !== undefined) {
+    wsHub.broadcast({ ...base, type: "turn.started", turn: { turn_id: "sys-compact-1", ordinal: 1, kind: "system", status: "ended", outcome: "completed", steps: [] } });
+    wsHub.broadcast({ ...base, type: "item.ended", turn_id: "sys-compact-1", item: { type: "system", kind: "compaction", item_id: "cmp-1", status: "ended", outcome: "failed", trigger: "manual", error } });
+  }
+  wsHub.broadcast({ ...base, type: "notice", level: "warning", title: "Context compaction did not finish", code: "compaction.cancelled" });
+  broadcastCompacting(wsHub, false);
+}
+
 function handleCompact(wsHub, res) {
+  broadcastCompacting(wsHub, true);
   sendOk(res, { compacting: true });
+  if (scenario === "held_compact" || scenario === "held_compact_late_reply") { return; }
+  if (scenario === "failed_compact") {
+    setTimeout(() => { emitUnfinishedCompaction(wsHub, { code: "compaction.failed", message: "APIStatusError: Controlled summary failure", name: "Error2", status_code: 400, retryable: false }); }, 20);
+    return;
+  }
   setTimeout(() => {
     const now = new Date().toISOString();
     wsHub.broadcast({ type: "turn.started", session_id: "kap-sess-1", agent_id: "main", event_created_at: now, turn: { turn_id: "sys-compact-1", ordinal: 1, kind: "system", status: "ended", outcome: "completed", steps: [] } });
     wsHub.broadcast({ type: "item.ended", session_id: "kap-sess-1", agent_id: "main", turn_id: "sys-compact-1", event_created_at: now, item: { type: "system", kind: "compaction", item_id: "cmp-1", status: "ended", outcome: "completed", trigger: "manual", created_at: now } });
+    broadcastCompacting(wsHub, false);
   }, scenario === "slow_compact" ? 100 : 20);
 }
 
 function handleInteraction(ctx, res) {
+  if ((ctx.body.kind === "approval" && !["approved", "rejected", "cancelled"].includes(ctx.body.decision)) || (ctx.body.kind !== "approval" && ctx.body.kind !== "question")) {
+    sendErr(res, 40_001, "Unsupported KAP approval decision");
+    return;
+  }
+  if (scenario === "interaction_external_cancel_inflight" && ctx.body.kind === "approval") {
+    ctx.wsHub.broadcast({ type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "ended", outcome: "cancelled" });
+    setTimeout(() => { sendErr(res, 40_902, "Interaction already resolved"); }, 20);
+    return;
+  }
+  if (scenario === "interaction_drop_ws_inflight" && ctx.body.kind === "approval") {
+    ctx.wsHub.closeAll();
+    setTimeout(() => { res.destroy(); }, 20);
+    return;
+  }
+  if (ctx.body.kind === "approval") {
+    ctx.wsHub.broadcast({ type: "interaction", session_id: "kap-sess-1", agent_id: "main", interaction_id: "int-approval-1", kind: "approval", status: "ended", outcome: ctx.body.decision });
+  }
   sendOk(res, { resolved: true });
   setTimeout(() => {
     const now = new Date().toISOString();
@@ -152,6 +262,7 @@ function dispatchRoute(ctx, res) {
     return;
   }
   if (ctx.method === "POST" && ctx.url === "/api/v1/sessions") { handlePostSession(ctx, res); return; }
+  if (ctx.method === "POST" && ctx.url.endsWith("/profile")) { handleProfile(ctx, res); return; }
   if (ctx.method === "GET" && ctx.url.startsWith("/api/v1/sessions/")) { handleGetSession(ctx.url, res); return; }
   if (ctx.method === "POST" && ctx.url.endsWith(":resume")) { handleResumeSession(ctx, res); return; }
   if (ctx.method === "POST" && ctx.url.endsWith("/prompts")) { handlePrompt(ctx, res); return; }
@@ -216,6 +327,11 @@ function dispatchSecondaryRoute(ctx, res) {
   if (ctx.method === "POST" && ctx.url.endsWith(":compact")) { handleCompact(ctx.wsHub, res); return; }
   if (ctx.method === "POST" && ctx.url.endsWith(":cancel")) {
     if (scenario === "cancel_false") { sendOk(res, { cancelled: false }); return; }
+    if (scenario === "held_compact_late_reply") {
+      emitUnfinishedCompaction(ctx.wsHub);
+      setTimeout(() => { sendOk(res, { cancelled: true }); }, 60);
+      return;
+    }
     if (scenario === "late_cancel_reply") {
       ctx.state.heldPromptRelease = null;
       const turnId = ctx.state.activeTurnId ?? `turn-${ctx.state.latestPromptId}`;
@@ -224,6 +340,10 @@ function dispatchSecondaryRoute(ctx, res) {
       return;
     }
     sendOk(res, { cancelled: true });
+    if (scenario === "held_compact") {
+      setTimeout(() => { emitUnfinishedCompaction(ctx.wsHub); }, 15);
+      return;
+    }
     if (scenario !== "abort_hang") {
       setTimeout(() => {
         ctx.state.heldPromptRelease = null;

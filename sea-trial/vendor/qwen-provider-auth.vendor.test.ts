@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { createQwenProviderAuth, qwenRuntime } from "../../packages/oar/src/index.js";
 import { asRecord, type JsonRecord } from "../../packages/oar/src/shared/json.js";
+import { isQwenMetadataRequest } from "../harness/qwen-aimock.js";
 
 const key = "oar-synthetic-native-provider-key";
 async function fixture() {
@@ -53,9 +54,9 @@ describe.skipIf(process.env.OAR_TEST !== "qwen-aimock")("Qwen native provider se
 
   test.each(["user", "workspace"] as const)("connect persists in native %s scope and reuses a key across reader processes", async (scope) => {
     const local = await fixture();
-    let requests = 0;
-    const server = createServer((_request, response) => {
-      requests += 1;
+    const requests: string[] = [];
+    const server = createServer((request, response) => {
+      if (!isQwenMetadataRequest(request.method, request.url)) { requests.push(`${String(request.method)} ${String(request.url)}`); }
       response.writeHead(401, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: "synthetic unauthorized" } }));
     });
@@ -75,7 +76,7 @@ describe.skipIf(process.env.OAR_TEST !== "qwen-aimock")("Qwen native provider se
       const workspace = await settings(path.join(local.cwd, ".qwen/settings.json"));
       expect(Object.values(asRecord(user.env) ?? {}).includes(key)).toBe(scope === "user");
       expect(Object.values(asRecord(workspace.env) ?? {}).includes(key)).toBe(scope === "workspace");
-      expect(requests).toBe(0);
+      expect(requests).toEqual([]);
       await expect(auth.connect({ ...params, providerId: `unknown-${key}`, apiKey: key })).rejects.toMatchObject({ kind: "native", code: -32_602 });
     } finally { server.closeAllConnections(); server.close(); await local.stop(); }
   }, 120_000);

@@ -249,7 +249,7 @@ Preserve the native boundary:
    independently, or synthesize tool schemas to fill missing native fields.
 
 The 2026-09-16 implementation added three independent queries (skills, MCP servers, tools) on this
-basis, with no Session query API; see the [mapping and validation](../spec/inventory.md).
+basis, with no live-session RPC inventory query on `Session` (separately, `Session.tools()` folds effective root tool names reported on the session stream); see the [mapping and validation](../spec/inventory.md).
 Remaining native evidence gaps: Kimi nonempty MCP responses, Pi
 extension-provided MCP provenance, built-in tool catalogs on Codex/Grok, and a
 fresh Claude 2.1.273 post-prompt init snapshot. No model prompt was sent to
@@ -259,8 +259,9 @@ close them.
 
 The independent inventory contract also exposes `commands()`. Pi SDK
 1.1.0 supplies extension invocation names and prompt templates from the
-loaded SDK session; Claude 2.1.296 supplies `initialize.commands`. Neither
-reader prompts a model. The other runtime interfaces return
+loaded SDK session, Pi RPC supplies `get_commands`, and Claude 2.1.296
+supplies `initialize.commands`. None of these
+readers prompts a model. The other runtime interfaces return
 unsupported for this independent query; their interactive or session-bound
 commands are not guessed from files or terminal help.
 [Current mapping](../spec/inventory.md#commands),

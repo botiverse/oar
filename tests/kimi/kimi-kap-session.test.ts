@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies, eslint/max-lines -- End-to-end KAP coverage intentionally opens the public runtime surface. */
 import { afterEach, expect, test } from "vitest";
 import { UnsupportedOptionError } from "../../packages/oar/src/contracts/errors.js";
 import { ModelConfirmationError } from "../../packages/oar/src/contracts/model-confirmation-error.js";
@@ -7,6 +8,9 @@ import { SessionNotFoundError } from "../../packages/oar/src/contracts/session-n
 import { SessionUnavailableError } from "../../packages/oar/src/contracts/session-unavailable-error.js";
 import type { Event, RawEvent, Session, SessionOptions } from "../../packages/oar/src/contracts/session.js";
 import { kimiSession } from "../../packages/oar/src/runtimes/kimi/session.js";
+import { approvalOf } from "../../packages/oar/src/observe/approvals.js";
+import { appRequestKind, appRequestText } from "../../packages/oar/src/observe/app-requests.js";
+import { userQuestionOf } from "../../packages/oar/src/shared/user-question-prompt.js";
 import { createKapTestFixture, finishAndDispose, randomUUID, sleepMs, waitTurnStarted, waitUntil, type KapTestFixture } from "../fixtures/kimi-kap-support.js";
 
 const cleanups: (() => void)[] = [];
@@ -171,6 +175,42 @@ test("redacts bearer token from raw events and closes WS before shutdown without
   expect(log.some((e) => e.method === "DELETE" && typeof e.url === "string" && e.url.startsWith("/api/v1/workspaces/"))).toBe(false);
 });
 
+function checkInteractionRecords(records: readonly RawEvent[]): void {
+  expect(records.filter(r => r.kind === "frame" && r.body.type === "interaction")).toMatchObject([
+    { body: { native: { interaction_id: "int-extension", kind: "custom" }, events: [] } },
+  ]);
+  const requests = records.filter(r => r.kind === "request" && r.direction === "toApp");
+  expect(requests).toMatchObject([{ id: "int-question", body: { type: "interaction/question" } }]);
+  const [ask] = requests;
+  if (ask?.kind !== "request" || ask.body.kind !== "native") { throw new Error("Missing KAP request"); }
+  const { type, native } = ask.body;
+  expect([appRequestKind(type, native), appRequestText(type, native)]).toEqual(["question", "Select a test color"]);
+  expect(userQuestionOf(type, native)?.questions[0]).toMatchObject({ id: "q_0", allowOther: true, multiSelect: false });
+  expect(approvalOf(type, native)).toBeNull();
+}
+
+async function checkNoHostAnswer(session: Session): Promise<void> {
+  expect("answerQuestion" in session).toBe(false);
+  if (session.answerApproval !== undefined) {
+    await expect(session.answerApproval("int-extension", { kind: "allow_once" })).resolves.toMatchObject({ code: "unknown_request" });
+    await expect(session.answerApproval("int-question", { kind: "allow_once" })).resolves.toMatchObject({ code: "unknown_request" });
+  }
+}
+
+test.each([undefined, "host", "decline"] as const)("KAP keeps unknown interactions raw and dismisses only the question (%s)", async approvals => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { ...(approvals === undefined ? {} : { approvals }), env: { FAKE_KIMI_LOG: fx.logFile } });
+  try {
+    await session.prompt("INTERACT_QUESTION");
+    await waitUntil(() => session.records().some(r => r.kind === "response" && r.requestId === "int-question"), "Missing question dismissal");
+    checkInteractionRecords(session.records());
+    await checkNoHostAnswer(session);
+    expect(fx.readLog().filter(entry => typeof entry.url === "string" && entry.url.includes("/interactions/"))).toMatchObject([
+      { method: "POST", url: "/api/v1/sessions/kap-sess-1/interactions/int-question", body: { kind: "question", dismissed: true } },
+    ]);
+  } finally { await session.dispose(); }
+});
+
 test("records and auto-answers interactions", async () => {
   const fx = useFixture();
   const session = await fx.open("2.7.2-botiverse.1", { env: { FAKE_KIMI_LOG: fx.logFile } });
@@ -179,6 +219,175 @@ test("records and auto-answers interactions", async () => {
   await waitUntil(() => session.records().some((r) => r.kind === "response" && r.body.kind === "answered"), "Timed out waiting for interaction");
   await finishAndDispose(session, "interaction turn");
   expect(session.records().find((r) => r.kind === "request" && r.direction === "toApp")?.body).toMatchObject({ kind: "native", type: "interaction/approval" });
+  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/interactions/"))?.body).toMatchObject({ kind: "approval", decision: "approved" });
+});
+
+/* oxlint-disable-next-line eslint/max-statements -- This test verifies the complete host approval record and native reply contract. */
+test("host approvals hold KAP interactions until the host answers", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  expect(fx.readLog().find((entry) => entry.method === "POST" && entry.url === "/api/v1/sessions")?.body).toMatchObject({ agent_config: { permission_mode: "manual" } });
+  await session.prompt("INTERACT");
+  await waitUntil(() => session.records().some((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval"), "Timed out waiting for held approval");
+  const request = session.records().find((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval");
+  const requestId = request?.kind === "request" ? request.id : "";
+  expect(typeof session.answerApproval).toBe("function");
+  const nativeRequest = request?.kind === "request" && request.body.kind === "native" ? request.body : null;
+  expect(nativeRequest && appRequestKind(nativeRequest.type, nativeRequest.native)).toBe("approval");
+  expect(nativeRequest && appRequestText(nativeRequest.type, nativeRequest.native)).toBe("Running: echo ok");
+  expect(nativeRequest === null ? null : approvalOf(nativeRequest.type, nativeRequest.native)).toMatchObject({
+    action: { kind: "tool", toolCallId: "call-1" },
+    options: [
+    { optionId: "approved", kind: "approved" },
+    { optionId: "rejected", kind: "rejected" },
+    { optionId: "cancelled", kind: "cancelled" },
+    ],
+  });
+  const answered = await session.answerApproval?.(requestId, { kind: "allow_once" });
+  expect(answered).toMatchObject({ kind: "answered", requestId });
+  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/interactions/"))?.body).toMatchObject({ kind: "approval", decision: "approved" });
+  await finishAndDispose(session, "host approval turn");
+});
+
+/* oxlint-disable-next-line eslint/max-statements -- Check both the recorded outcome and the native POST for a single interaction. */
+test("KAP posts the original host decision when the caller reuses an option before HTTP dispatch", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  try {
+    await session.prompt("INTERACT");
+    const approval = () => session.records().find(r => r.kind === "request" && r.direction === "toApp");
+    await waitUntil(() => approval() !== undefined, "waiting for host approval");
+    const held = approval();
+    if (held?.kind !== "request") { throw new Error("missing KAP request"); }
+    const decision = { kind: "option" as const, optionId: "rejected" };
+    const pending = session.answerApproval?.(held.id, decision);
+    decision.optionId = "approved";
+    expect(await pending).toMatchObject({ kind: "answered", response: { body: { native: { decision: "rejected" } } } });
+    expect(fx.readLog().filter(entry => typeof entry.url === "string" && entry.url.includes("/interactions/")).map(entry => entry.body))
+      .toEqual([{ kind: "approval", decision: "rejected" }]);
+  } finally { await session.dispose(); }
+});
+
+test("decline approvals use KAP's rejected decision and expose no host control", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "decline", env: { FAKE_KIMI_LOG: fx.logFile } });
+  await session.prompt("INTERACT");
+  await waitUntil(() => session.records().some((r) => r.kind === "response" && r.body.kind === "answered"), "Timed out waiting for declined approval");
+  expect("answerApproval" in session).toBe(false);
+  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/interactions/"))?.body).toMatchObject({ kind: "approval", decision: "rejected" });
+  await finishAndDispose(session, "declined approval turn");
+});
+
+test("KAP option decisions accept one exact native option ID", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  await session.prompt("INTERACT");
+  await waitUntil(() => session.records().some((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval"), "Timed out waiting for held approval");
+  const request = session.records().find((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval");
+  const requestId = request?.kind === "request" ? request.id : "";
+  await expect(session.answerApproval?.(requestId, { kind: "option", optionId: "approved" })).resolves.toMatchObject({ kind: "answered" });
+  expect(fx.readLog().find((entry) => typeof entry.url === "string" && entry.url.includes("/interactions/"))?.body).toEqual({ kind: "approval", decision: "approved" });
+  await finishAndDispose(session, "option approval turn");
+});
+
+test("disposing a host approval withdraws the pending request", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  await session.prompt("INTERACT");
+  await waitUntil(() => session.records().some((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval"), "Timed out waiting for held approval");
+  const request = session.records().find((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval");
+  const requestId = request?.kind === "request" ? request.id : "";
+  await session.dispose();
+  const afterDispose = await session.answerApproval?.(requestId, { kind: "allow_once" });
+  expect(afterDispose?.kind).toBe("rejected");
+  expect(["disposed", "runtime_exited"]).toContain(afterDispose?.kind === "rejected" ? afterDispose.code : undefined);
+});
+
+test("turn closure withdraws a pending KAP approval", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  await session.prompt("INTERACT_TURN_END");
+  await waitUntil(() => session.records().some((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval"), "Timed out waiting for held approval");
+  const request = session.records().find((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval");
+  const requestId = request?.kind === "request" ? request.id : "";
+  await waitUntil(() => session.records().some((r) => r.kind === "frame" && r.body.events.some((event) => event.kind === "app_request_cancelled" && event.requestId === requestId)), "Timed out waiting for approval withdrawal");
+  await expect(session.answerApproval?.(requestId, { kind: "allow_once" })).resolves.toMatchObject({ kind: "rejected", code: "already_resolved" });
+  await finishAndDispose(session, "turn-closed approval");
+});
+
+async function assertHostCancelSucceeds(
+  fx: ReturnType<typeof useFixture>,
+  decision: { readonly kind: "cancel" } | { readonly kind: "option"; readonly optionId: "cancelled" },
+): Promise<void> {
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  await session.prompt("INTERACT");
+  await waitUntil(() => session.records().some((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval"), "Timed out waiting for held approval");
+  const request = session.records().find((r) => r.kind === "request" && r.direction === "toApp" && r.body.kind === "native" && r.body.type === "interaction/approval");
+  const requestId = request?.kind === "request" ? request.id : "";
+  await expect(session.answerApproval?.(requestId, decision)).resolves.toMatchObject({ kind: "answered", requestId });
+  expect(session.records().some((r) => r.kind === "frame" && r.body.events.some((event) => event.kind === "app_request_cancelled" && event.requestId === requestId))).toBe(false);
+  await finishAndDispose(session, "host cancel approval turn");
+}
+
+test("KAP host cancel and option cancelled answers succeed despite early WS cancelled echo", async () => {
+  const fx = useFixture();
+  await assertHostCancelSucceeds(fx, { kind: "cancel" });
+  await assertHostCancelSucceeds(fx, { kind: "option", optionId: "cancelled" });
+});
+
+test("KAP preserves external cancellation while idle", async () => {
+  const fx = useFixture();
+  const idleSession = await fx.open("2.7.2-botiverse.1", { approvals: "host" });
+  await idleSession.prompt("INTERACT_EXTERNAL_CANCEL");
+  await waitUntil(() => idleSession.records().some((r) => r.kind === "frame" && r.body.events.some((event) => event.kind === "app_request_cancelled")), "Timed out waiting for external cancel");
+  const idleReq = idleSession.records().find((r) => r.kind === "request" && r.direction === "toApp");
+  await expect(idleSession.answerApproval?.(idleReq?.kind === "request" ? idleReq.id : "", { kind: "allow_once" })).resolves.toMatchObject({ kind: "rejected", code: "already_resolved" });
+  await idleSession.dispose();
+});
+
+test("KAP preserves external cancellation while allow_once is in flight", async () => {
+  const fx = useFixture();
+  const inflightSession = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_SCENARIO: "interaction_external_cancel_inflight" } });
+  await inflightSession.prompt("INTERACT");
+  await waitUntil(() => inflightSession.records().some((r) => r.kind === "request" && r.direction === "toApp"), "Timed out waiting for inflight approval");
+  const inflightReq = inflightSession.records().find((r) => r.kind === "request" && r.direction === "toApp");
+  const inflightId = inflightReq?.kind === "request" ? inflightReq.id : "";
+  await expect(inflightSession.answerApproval?.(inflightId, { kind: "allow_once" })).resolves.toMatchObject({ kind: "rejected", code: "already_resolved" });
+  expect(inflightSession.records().some((r) => r.kind === "frame" && r.body.events.some((event) => event.kind === "app_request_cancelled" && event.requestId === inflightId))).toBe(true);
+  await inflightSession.dispose();
+});
+
+test("KAP attributes answerApproval racing with unexpected WS close to runtime_exited", async () => {
+  const fx = useFixture();
+  const session = await fx.open("2.7.2-botiverse.1", { approvals: "host", env: { FAKE_KIMI_SCENARIO: "interaction_drop_ws_inflight" } });
+  await session.prompt("INTERACT");
+  await waitUntil(() => session.records().some((r) => r.kind === "request" && r.direction === "toApp"), "Timed out waiting for WS-drop approval");
+  const request = session.records().find((r) => r.kind === "request" && r.direction === "toApp");
+  const requestId = request?.kind === "request" ? request.id : "";
+  await expect(session.answerApproval?.(requestId, { kind: "allow_once" })).resolves.toMatchObject({ kind: "rejected", code: "runtime_exited" });
+  await session.dispose();
+});
+
+test("ACP fallback selects default for explicit approvals and keeps yolo when omitted", async () => {
+  const fx = useFixture();
+  const host = await fx.open("2.7.2", { approvals: "host", env: { FAKE_KIMI_LOG: fx.logFile } });
+  expect("answerApproval" in host).toBe(true);
+  await host.dispose();
+  const omitted = await fx.open("2.7.2", { env: { FAKE_KIMI_LOG: fx.logFile } });
+  await omitted.dispose();
+  const setModes = fx.readLog().filter((entry) => entry.mode === "acp" && entry.method === "session/set_mode");
+  const modeIds = setModes.map((entry) => {
+    const { params } = entry;
+    if (params === null || typeof params !== "object" || Array.isArray(params)) { return undefined; }
+    const modeId = "modeId" in params ? params.modeId : undefined;
+    return typeof modeId === "string" ? modeId : undefined;
+  });
+  expect(modeIds).toEqual(["default", "yolo"]);
+});
+
+test("ACP fallback refuses explicit approvals when default mode is not advertised", async () => {
+  const fx = useFixture();
+  await expect(fx.open("2.7.2", { approvals: "host", env: { FAKE_KIMI_SCENARIO: "acp_missing_default" } })).rejects.toThrow(UnsupportedOptionError);
 });
 
 test("rejects idle abort and cancels active turn on abort", async () => {

@@ -4,7 +4,7 @@ import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { oiInstall, oiInstallPlan } from "./install.js";
 import { oiInstallation } from "./installation.js";
-import { oiRefusedSessionOptions } from "./options.js";
+import { oiApprovalRefusal, oiRefusedSessionOptions } from "./options.js";
 
 /**
  * oi's icon, `assets/brands/oi.svg` (see `assets/brands/NOTICE.md`), inline so
@@ -27,7 +27,10 @@ export type OiRuntime = Runtime & Required<Pick<Runtime, "installation" | "insta
 export function createOiRuntime(): OiRuntime {
   return defineRedactedRuntime({
     id: "oi",
-    sessionCapabilities: () => ({ taskEventTypes: [], steer: false, stopTask: false }),
+    sessionCapabilities: installation => ({
+      taskEventTypes: [], steer: false, stopTask: false,
+      refusedSessionOptions: oiApprovalRefusal(installation),
+    }),
     manualCompaction: { kind: "unsupported", reason: "oi compacts on a /compact prompt, but answers it like any prompt and sends no compaction marker OAR could settle on; not wired yet." },
     brand: oiBrand,
     installation: oiInstallation,

@@ -1,6 +1,7 @@
 /* oxlint-disable eslint/max-lines -- Approval policy selection and wire settlement intentionally share one state machine. */
 import type { AnswerApprovalRejectionCode, ApprovalDecision } from "../../contracts/approvals.js";
 import type { ResponseRecord } from "../../contracts/session.js";
+import { captureApproval } from "../../shared/approval-answer.js";
 import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import type { MspClient, MspRpcOutcome } from "./msp-client.js";
 import { fireMspRequest } from "./rpc-control.js";
@@ -207,13 +208,11 @@ export function createMuseApprovals(
       return true;
     },
     answerHost: async (requestId, decision) => {
+      const current = captureApproval(requestId, pending, resolved);
       await Promise.resolve();
-      const held = pending.get(requestId);
-      if (held === undefined) {
-        return resolved.has(requestId)
-          ? { kind: "rejected", code: "already_resolved", reason: "the approval was already answered or withdrawn" }
-          : { kind: "rejected", code: "unknown_request", reason: "no approval with this request id waits for an answer" };
-      }
+      const target = current();
+      if (target.kind === "rejected") { return { kind: "rejected", code: target.code, reason: target.reason }; }
+      const { held } = target;
       if (held.busy) {
         return { kind: "rejected", code: "error", reason: "an approval answer is already in flight" };
       }

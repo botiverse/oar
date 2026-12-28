@@ -63,6 +63,21 @@ test("CodeBuddy maps omitted, host, and decline approvals to distinct permission
   expect(argsOf({ cwd: "/w" })).toEqual(["--acp", "--permission-mode", "bypassPermissions"]);
   expect(argsOf({ cwd: "/w", approvals: "host" })).toEqual(["--acp", "--permission-mode", "default"]);
   expect(argsOf({ cwd: "/w", approvals: "decline" })).toEqual(["--acp", "--permission-mode", "dontAsk"]);
+  for (const approvals of ["host", "decline"] as const) {
+    for (const launchArgs of [
+      ["--allowedTools", "Bash"],
+      ["--allowedTools=Bash"],
+      ["--allowed-tools", "Bash"],
+      ["--allowed-tools=Bash"],
+      ["--dangerously-skip-permissions"],
+      ["--allow-dangerously-skip-permissions"],
+      ["--settings", '{"permissions":{"allow":["Bash"]}}'],
+      ['--settings={"permissions":{"allow":["Bash"]}}'],
+    ]) {
+      expect(() => { codebuddyAcpProfile.validateOptions?.({ cwd: "/w", approvals, launchArgs }); }).toThrow(/launchArgs/u);
+    }
+  }
+  expect(() => { codebuddyAcpProfile.validateOptions?.({ cwd: "/w", launchArgs: ["--allowedTools", "Bash"] }); }).not.toThrow();
 });
 
 test("host approvals support allow_once, reject, cancel, and exact option decisions and reject duplicates", async () => {
@@ -108,6 +123,22 @@ test("ACP host mode keeps the reverse request pending until Session.answerApprov
     const answer = await session.answerApproval?.(request?.kind === "request" ? request.id : "", { kind: "allow_once" });
     expect(answer?.kind).toBe("answered");
     await expect(prompt).resolves.toMatchObject({ response: { body: { kind: "accepted" } } });
+  } finally { await session.dispose(); }
+});
+
+test("ACP keeps the host's one-time selection when the caller reuses the option object", async () => {
+  const open = acpSession({ args: [agent, "session"], capabilities: { queue: { durable: false }, attribution: "nested" } });
+  const session = await open({ kind: "available", via: "executable", command: process.execPath }, { cwd: process.cwd(), approvals: "host" });
+  try {
+    const selection = { kind: "option" as const, optionId: "once" };
+    session.rawEvents(record => {
+      if (record.kind !== "request" || record.direction !== "toApp") { return; }
+      void session.answerApproval?.(record.id, selection);
+      selection.optionId = "always";
+    });
+    expect(await promptAndWait(session, "permission")).toMatchObject({ kind: "ended", text: "permission:once" });
+    expect(session.records().find(record => record.kind === "response" && record.body.kind === "answered"))
+      .toMatchObject({ body: { native: { outcome: { outcome: "selected", optionId: "once" } } } });
   } finally { await session.dispose(); }
 });
 

@@ -1,4 +1,4 @@
-/* oxlint-disable no-await-in-loop -- Isolate each native lifecycle timeline from other probe processes. */
+/* oxlint-disable import/max-dependencies, no-await-in-loop -- Isolate each native lifecycle timeline from other probe processes, through the actual helpers. */
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -6,7 +6,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { sessionEnvironment } from "../../packages/oar/src/shared/environment.js";
 import { withQueryDeadline } from "../../packages/oar/src/shared/executable/query.js";
 import { startKimiWeb } from "../../packages/oar/src/runtimes/kimi/web-startup.js";
-import { stopKimiWeb, KIMI_WEB_SHUTDOWN_GRACE_MS } from "../../packages/oar/src/runtimes/kimi/web-shutdown.js";
+import { killGraceMs } from "../../packages/oar/src/shared/executable/process-signals.js";
+import { stopKimiWeb } from "../../packages/oar/src/runtimes/kimi/web-shutdown.js";
 import { kimiWebRequest } from "../../packages/oar/src/runtimes/kimi/web-query.js";
 import { kimiExpiredUsageFixture } from "../../sea-trial/vendor/support/kimi-expired-usage.js";
 
@@ -20,7 +21,7 @@ assert.ok(command !== undefined && command !== "" && output !== undefined && out
 const rows: unknown[] = [];
 for (const mode of ["cancel-kill", "cancel-shutdown", "deadline-shutdown", "deadline-exceeds-grace"]) {
   for (let round = 0; round < 3; round++) {
-    const delayMs = mode === "deadline-exceeds-grace" ? 4000 : 600;
+    const delayMs = mode === "deadline-exceeds-grace" ? killGraceMs() + 2000 : 600;
     const fixture = await kimiExpiredUsageFixture("success", delayMs);
     const controller = new AbortController(); const startupTimer = setTimeout(() => { controller.abort(); }, 30_000);
     const owner: { started?: Awaited<ReturnType<typeof startKimiWeb>> } = {};
@@ -50,7 +51,7 @@ for (const mode of ["cancel-kill", "cancel-shutdown", "deadline-shutdown", "dead
       const exitCode = await child.exited;
       rows.push({ mode, round, refreshReplyDelayMs: delayMs, answer, answerMs: answerAt - start, killedAtAnswer,
         cleanupAfterAnswerMs: performance.now() - answerAt, killed: child.stopping(), exitCode, observation: await fixture.observe() });
-      await writeFile(output, JSON.stringify({ graceMs: KIMI_WEB_SHUTDOWN_GRACE_MS, queryDeadlineMs: 50, rows }, null, 2));
+      await writeFile(output, JSON.stringify({ graceMs: killGraceMs(), queryDeadlineMs: 50, rows }, null, 2));
     } finally {
       clearTimeout(startupTimer);
       if (owner.started !== undefined) { owner.started.child.kill(); await owner.started.child.exited; }

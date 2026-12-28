@@ -128,6 +128,39 @@ test.each(["1.1.78", "1.1.79", "1.1.80"])("legacy %s keeps the worker and stdio 
   resumed.end(0);
 });
 
+test.each([
+  [undefined, "bypass_permissions"],
+  ["host", "default"],
+  ["decline", "default"],
+] as const)("approvals %s selects --permission-mode %s", async (approvals, mode) => {
+  const child = fakeLineProcess(); spawned.spawnLineProcess.mockReturnValue(child);
+  await launchQoder("qoder", "session", { cwd: tmpdir(), ...(approvals === undefined ? {} : { approvals }) }, "1.1.80");
+  const args: unknown = spawned.spawnLineProcess.mock.calls[0]?.[1];
+  expect(args).toEqual(expect.arrayContaining(["--permission-mode", mode, "--permission-prompt-tool", "stdio"]));
+  child.end(0);
+});
+
+test.each(["host", "decline"] as const)("approvals %s refuses permission-bypassing launchArgs before spawning", async (approvals) => {
+  for (const launchArgs of [
+    ["--allowed-tools", "Bash"],
+    ["--allowed-tools=Bash"],
+    ["--allowedTools", "Bash"],
+    ["--allowedTools=Bash"],
+    ["--approval-mode", "yolo"],
+    ["--approval-mode=yolo"],
+    ["--auto-approve"],
+    ["--dangerously-skip-permissions"],
+    ["--allow-dangerously-skip-permissions"],
+    ["--yolo"],
+    ["-y"],
+  ]) {
+    // oxlint-disable-next-line no-await-in-loop -- each rejected launch verifies zero spawns independently.
+    await expect(launchQoder("qoder", "session", { cwd: tmpdir(), approvals, launchArgs }, "1.1.81"))
+      .rejects.toMatchObject({ name: "UnsupportedOptionError", option: "launchArgs" });
+  }
+  expect(spawned.spawnLineProcess).not.toHaveBeenCalled();
+});
+
 test("1.1.81 sends private launch files inside open_session, not daemon argv, and removes them on failure", async () => {
   let file = "";
   let mcpFile = "";

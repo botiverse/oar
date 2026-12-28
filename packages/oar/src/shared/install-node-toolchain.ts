@@ -59,6 +59,7 @@ export async function runNodeToolchainStep(
   totalTimeoutMs: number,
   baseEnv: NodeJS.ProcessEnv,
   reportProgress?: StageProgressReporter,
+  signal?: AbortSignal,
 ): Promise<NodeToolchainRunOutcome> {
   const existing = findManagedNodeToolchain(spec.nodeLines, baseEnv, spec.platform);
   if (existing !== null) {
@@ -91,10 +92,12 @@ export async function runNodeToolchainStep(
       nodeLines: spec.nodeLines,
       requiredNode: spec.requiredNode,
       destinationDir: temp.path,
+      signal,
       deadline,
       totalTimeoutMs,
       ...(reportProgress === undefined ? {} : { reportProgress }),
     });
+    signal?.throwIfAborted();
     if (!fetched.ok || fetched.archivePath === undefined) {
       return {
         outcome: fetched.ok ? "download_failed" : fetched.outcome,
@@ -120,13 +123,14 @@ export async function runNodeToolchainStep(
       ? await runIsolated(
           spec.extractor.command,
           [target.extension === "tar.gz" ? "-xzf" : "-xf", fetched.archivePath, "-C", stagingDir],
-          { env: baseEnv, timeoutMs: extractBudget },
+          { env: baseEnv, signal, timeoutMs: extractBudget },
         )
       : await runIsolated(
           spec.extractor.command,
           ["-NoProfile", "-NonInteractive", "-Command", POWERSHELL_EXPAND_COMMAND],
           {
             env: sessionEnvironment({ OAR_ZIP_SRC: fetched.archivePath, OAR_ZIP_DST: stagingDir }, baseEnv, spec.platform),
+            signal,
             timeoutMs: extractBudget,
           },
         );
@@ -159,7 +163,7 @@ export async function runNodeToolchainStep(
         ranInstaller: true,
       };
     }
-    const smoke = await runIsolated(stagedToolchain.nodeCommand, ["--version"], { env: baseEnv, timeoutMs: smokeBudget });
+    const smoke = await runIsolated(stagedToolchain.nodeCommand, ["--version"], { env: baseEnv, signal, timeoutMs: smokeBudget });
     if (smoke.timedOut) {
       return { outcome: "timed_out", exitCode: null, output: isolatedOutput(smoke, totalTimeoutMs, "installer"), ranInstaller: true };
     }

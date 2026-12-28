@@ -4,13 +4,17 @@ import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { factoryInstallation } from "./installation.js";
 import { factoryInstall, factoryInstallPlan } from "./install.js";
-import { factoryRefusedSessionOptions } from "./options.js";
+import { factoryApprovalRefusal, factoryRefusedSessionOptions } from "./options.js";
 
 /** Factory's droid CLI over its native stream-jsonrpc; sign-in through droid's own ACP entry (docs/runtimes/factory.md). */
 export const factoryRuntime = defineRedactedRuntime({
   id: "factory",
   // mcpTransports is omitted until HTTP MCP tool invocation is verified (factory.vendor.test.ts covers stdio only).
-  sessionCapabilities: () => ({ taskEventTypes: [], steer: true, images: true, contextUsage: { tokens: true, contextWindow: true }, stopTask: false }), brand: runtimeBrands.factory, verifiedPlatforms: verifiedPlatforms.factory,
+  sessionCapabilities: installation => ({
+    taskEventTypes: [], steer: true, images: true, contextUsage: { tokens: true, contextWindow: true }, stopTask: false,
+    refusedSessionOptions: factoryApprovalRefusal(installation.via === "executable" ? installation.version : undefined),
+  }),
+  brand: runtimeBrands.factory, verifiedPlatforms: verifiedPlatforms.factory,
   // droid 1.12.1: FACTORY_API_KEY first, then OS keyring (auth.v2.keyring / auth.v2.loginkeychain) or keyfile (auth.v2.file + auth.v2.key) under $FACTORY_HOME_OVERRIDE/.factory.
   credentials: {
     scope: "single_account",

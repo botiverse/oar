@@ -61,7 +61,7 @@ whole Runtime API without the user configuring `server.auth_token`.
 | Topic | `Session.id`. A new session creates an empty topic (`POST /topics`); `resume` checks it (`GET /topics/{id}`). Both attach the session's `cwd` as the topic workspace (`PUT /workspace`). |
 | Task | One turn. Its `/stream/ws` snapshots are frames (`stream/<status>`), its `GET /tasks/{id}` answers are frames when they report a new status (`task/<status>`), and the terminal one ends the turn. |
 | LLM profile | `SessionOptions.model` (checked against `GET /llm/profiles` at open, sent as `llm_profile` with every task); `listModels` lists the profiles, `resolvedId` the model each names. |
-| Approval | Answered `approve` automatically (sessions run YOLO), recorded as a `toApp` request (`type: "approval"`, the `ApprovalInfo` verbatim) and its `answered` response. |
+| Approval | While the session is live, OAR records the `toApp` request (`type: "approval"`, the `ApprovalInfo` verbatim), sends `approve` automatically and records its `answered` response. Disposal stops new grants while polling continues for the task's terminal status. A `task/canceled` frame withdraws any unanswered approval. |
 | `spawn` subtasks | `capabilities.attribution: "opaque"`: they run inside the parent task, and its trace only marks their start and end. |
 
 `capabilities` are `{ queue: { durable: false }, attribution: "opaque",

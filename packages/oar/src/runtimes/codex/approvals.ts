@@ -2,6 +2,7 @@ import type { AnswerApprovalOutcome, AnswerApprovalRejectionCode, ApprovalDecisi
 import type { RuntimeEventBody } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
+import { captureApproval } from "../../shared/approval-answer.js";
 
 /** Server requests codex can ask a host to decide. The legacy v1 approval methods stay declined (OAR uses app-server v2). */
 export const CODEX_APPROVAL_METHODS = new Set([
@@ -85,18 +86,17 @@ function refused(requestId: string, code: AnswerApprovalRejectionCode, reason: s
 export function createCodexApprovals(kernel: SessionKernel): CodexApprovals {
   const pending = new Map<string, Pending>();
   const resolved = new Set<string>();
-  const decide = (requestId: string, decision: ApprovalDecision): AnswerApprovalOutcome => {
+  const decide = async (requestId: string, decision: ApprovalDecision): Promise<AnswerApprovalOutcome> => {
+    const current = captureApproval(requestId, pending, resolved);
+    await Promise.resolve();
     const unreachable = kernel.unreachable();
     if (unreachable !== null) {
       pending.clear();
       return refused(requestId, unreachable.code === "runtime_exited" ? "runtime_exited" : "disposed", unreachable.reason);
     }
-    const held = pending.get(requestId);
-    if (held === undefined) {
-      return resolved.has(requestId)
-        ? refused(requestId, "already_resolved", "the approval was already answered or withdrawn")
-        : refused(requestId, "unknown_request", "no approval with this request id waits for an answer");
-    }
+    const target = current();
+    if (target.kind === "rejected") { return target; }
+    const { held } = target;
     const reply = held.reply(decision);
     if (reply === null) { return refused(requestId, "unsupported", "the requested approval decision is unavailable for this request"); }
     try {
@@ -121,10 +121,7 @@ export function createCodexApprovals(kernel: SessionKernel): CodexApprovals {
         sessionId: threadId !== kernel.sessionId ? threadId : undefined,
       });
     },
-    answer: async (requestId, decision) => {
-      await Promise.resolve();
-      return decide(requestId, decision);
-    },
+    answer: decide,
     withdraw: (requestId) => {
       const open = pending.delete(requestId);
       if (open) { resolved.add(requestId); }

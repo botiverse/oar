@@ -2,6 +2,7 @@ import type { SessionPlacement } from "../contracts/placement.js";
 import type {
   AgentStatus,
   ContextUsage,
+  Event,
   QueryResult,
   RawEvent,
   RequestBody,
@@ -13,14 +14,17 @@ import type {
 import { initialStatus, reduceStatus, statusValue, type StatusState } from "../observe/agent-status.js";
 import { initialConversation, type ConversationInput, type ConversationState } from "../observe/conversation.js";
 import { derivedFrom } from "../observe/graph.js";
+import { createEventProjection } from "../observe/events.js";
 import { findCarriedInput, invalidCarriedInput } from "../observe/input-carries.js";
 import { exitTurnOutcome, releaseTurnOutcome } from "../observe/turn-stop.js";
 import { foldSessionTokens, usageFromSessions, type SessionTokens } from "../observe/usage-totals.js";
-import { foldRetainedConversation } from "./retained-inputs.js";
+import { createInputHead, foldRetainedConversation, pruneRetainedConversationWindow, type RetainedInputHead } from "./retained-inputs.js";
 
-export interface SessionProjections {
+export interface SessionProjections extends RetainedInputHead {
   readonly sessionId: string;
-  onRecord(record: RawEvent): void;
+  onRecord(record: RawEvent, minRetainedSeq?: number): void;
+  onRetain(minRetainedSeq: number): void;
+  events(record: RawEvent): readonly Event[];
   placement(): SessionPlacement | null;
   status(): QueryResult<AgentStatus>;
   statusCheckpoint(): {
@@ -33,10 +37,13 @@ export interface SessionProjections {
   model(): QueryResult<string | null>;
   effort(): QueryResult<string | null>;
   serviceTier(): QueryResult<string | null>;
+  tools(): QueryResult<readonly string[] | null>;
   contextUsage(): QueryResult<ContextUsage | null>;
   usage(graph: SessionGraph): QueryResult<SessionUsage>;
   carriesRefusal(body: RequestBody, targetSessionId: string, agentPath: readonly string[]): ResponseBody | null;
   retainedInputs(): ReadonlyMap<string, ConversationInput>;
+  openToolCallIds(): readonly string[];
+  lifecycle(): { readonly disposed: boolean; readonly exited: boolean; readonly released: boolean };
 }
 
 const projectionsByRecords = new WeakMap<readonly RawEvent[], SessionProjections>();
@@ -78,6 +85,10 @@ export function createSessionProjections(sessionId: string): SessionProjections 
   const terminalOutcomes = new Map<number, TurnOutcome | null>();
   let neverSentDropSeq = -1;
   const disposeRequestIds = new Set<string>();
+  const openTools = new Set<string>();
+  let hasDisposed = false;
+  let hasExited = false;
+  let hasReleased = false;
   let cachedStatus: QueryResult<AgentStatus> = { value: statusValue(initialStatus), seq: -1 };
   let cachedStatusAt = -1;
 
@@ -85,6 +96,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
   let modelValue: string | null = null;
   let effortValue: string | null = null;
   let serviceTierValue: string | null = null;
+  let toolsValue: readonly string[] | null = null;
   let contextUsageValue: ContextUsage | null = null;
 
   const usageBySession = new Map<string, SessionTokens>();
@@ -96,10 +108,14 @@ export function createSessionProjections(sessionId: string): SessionProjections 
   let cachedUsage: QueryResult<SessionUsage> = { value: { total: null }, seq: -1 };
 
   let conversation: ConversationState = initialConversation();
+  const flat = createEventProjection();
 
   return {
+    ...createInputHead(sessionId, flat.events),
     sessionId,
-    onRecord(record) {
+    events: flat.events,
+    onRecord(record, minRetainedSeq) {
+      flat.onRecord(record);
       const inOwnSession = record.sessionId === sessionId;
       const root = inOwnSession && record.agentPath.length === 0;
       if (root && openedPlacement === null && record.kind === "response" && record.body.kind === "opened") {
@@ -108,9 +124,12 @@ export function createSessionProjections(sessionId: string): SessionProjections 
 
       if (root && record.kind === "request" && record.direction === "toRuntime" && record.body.kind === "dispose") {
         disposeRequestIds.add(record.id);
+        hasDisposed = true;
       }
       if (root && record.kind === "response") {
         if (record.body.kind === "exited" || record.body.kind === "released") {
+          if (record.body.kind === "exited") { hasExited = true; }
+          else { hasReleased = true; }
           let outcome: TurnOutcome | null = null;
           if (statusState.kind === "idle" && statusState.released === true) {
             outcome = record.body.kind === "exited" ? exitTurnOutcome(undefined, record.body.reason) : null;
@@ -130,7 +149,11 @@ export function createSessionProjections(sessionId: string): SessionProjections 
         disposeRequestIds.delete(record.requestId);
       }
 
+      const prevSince = statusState.kind === "running" ? statusState.sinceSeq : -1;
       statusState = reduceStatus(statusState, record, sessionId);
+      if (statusState.kind !== "running" || statusState.sinceSeq !== prevSince) {
+        openTools.clear();
+      }
       statusSeq = record.seq;
       const lastEvent = record.kind === "frame" ? record.body.events.at(-1) : undefined;
       lastRecordKind = lastEvent === undefined ? record.kind : `frame:${lastEvent.kind}`;
@@ -142,7 +165,10 @@ export function createSessionProjections(sessionId: string): SessionProjections 
             if (event.kind === "model") { modelValue = event.model; }
             else if (event.kind === "effort") { effortValue = event.effort; }
             else if (event.kind === "service_tier") { serviceTierValue = event.serviceTier; }
+            else if (event.kind === "tools") { toolsValue = [...event.tools]; }
             else if (event.kind === "usage" && event.usage.context !== undefined) { contextUsageValue = event.usage.context; }
+            else if (statusState.kind === "running" && event.kind === "tool_call_started") { openTools.add(event.callId); }
+            else if (statusState.kind === "running" && event.kind === "tool_call_ended") { openTools.delete(event.callId); }
           }
         }
       }
@@ -159,7 +185,10 @@ export function createSessionProjections(sessionId: string): SessionProjections 
         }
       }
 
-      conversation = foldRetainedConversation(conversation, record, root);
+      conversation = foldRetainedConversation(conversation, record, root, statusState.kind === "running" ? statusState.requestId : undefined, minRetainedSeq);
+    },
+    onRetain(minRetainedSeq) {
+      conversation = pruneRetainedConversationWindow(conversation, statusState.kind === "running" ? statusState.requestId : undefined, minRetainedSeq);
     },
     placement: () => openedPlacement,
     status() {
@@ -173,6 +202,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
     model: () => ({ value: modelValue, seq: inSessionSeq }),
     effort: () => ({ value: effortValue, seq: inSessionSeq }),
     serviceTier: () => ({ value: serviceTierValue, seq: inSessionSeq }),
+    tools: () => ({ value: toolsValue === null ? null : [...toolsValue], seq: inSessionSeq }),
     contextUsage: () => ({ value: contextUsageValue, seq: inSessionSeq }),
     usage(graph) {
       if (cachedUsageVersion === usageVersion && cachedUsageGraph === graph) {
@@ -202,5 +232,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
         : { kind: "rejected", code: "unsupported", reason: `carries input ${invalid} is not a withdrawn or adapter-held input owned by this session and agent` };
     },
     retainedInputs: () => conversation.inputs,
+    openToolCallIds: () => [...openTools],
+    lifecycle: () => ({ disposed: hasDisposed, exited: hasExited, released: hasReleased }),
   };
 }

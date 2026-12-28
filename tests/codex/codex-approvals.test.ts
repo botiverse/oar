@@ -1,55 +1,14 @@
 /* oxlint-disable max-statements -- Each test keeps the request, the wire reply and the records together. */
-import { expect, test, vi } from "vitest";
+import { approvalParams, ask, open } from "../fixtures/codex-approvals.js";
+import { expect, test } from "vitest";
 import { eventsOf } from "../../packages/oar/src/observe/events.js";
 import { approvalOf } from "../../packages/oar/src/observe/approvals.js";
 import { viewOf } from "../../packages/oar/src/observe/session-view.js";
-import { codexSession } from "../../packages/oar/src/runtimes/codex/session.js";
 import { codexOpenReadback, codexThreadOpen } from "../../packages/oar/src/runtimes/codex/open.js";
 import { codexLaunchSandboxMode } from "../../packages/oar/src/runtimes/codex/options.js";
-import type { Session, SessionOptions } from "../../packages/oar/src/contracts/session.js";
-import { asRecord, parseJson, type JsonRecord } from "../../packages/oar/src/shared/json.js";
-import { fakeLineProcess, type FakeLineProcess } from "../fixtures/fake-line-process.js";
+import type { Session } from "../../packages/oar/src/contracts/session.js";
+import type { FakeLineProcess } from "../fixtures/fake-line-process.js";
 
-const spawnLineProcess = vi.hoisted(() => vi.fn());
-vi.mock("../../packages/oar/src/shared/executable/index.js", () => ({ spawnLineProcess }));
-const installation = { kind: "available", via: "executable", command: "codex", version: "0.177.4" } as const;
-
-interface Opened {
-  readonly session: Session;
-  readonly child: FakeLineProcess;
-  readonly replies: JsonRecord[];
-  readonly requests: JsonRecord[];
-  readonly args: readonly string[];
-}
-
-async function open(approvals?: SessionOptions["approvals"], extra: Partial<SessionOptions> = {}): Promise<Opened> {
-  const replies: JsonRecord[] = [];
-  const requests: JsonRecord[] = [];
-  let args: readonly string[] = [];
-  const child = fakeLineProcess((line, fake) => {
-    const message = asRecord(parseJson(line));
-    if (message?.id === undefined) { return; }
-    if (message.method === undefined) { replies.push(message); return; }
-    requests.push(message);
-    fake.emit(`${JSON.stringify({ id: message.id, result: message.method === "thread/start" ? { thread: { id: "thread" } } : {} })}\n`);
-  });
-  spawnLineProcess.mockImplementation((_command: string, given: readonly string[]) => { args = given; return child; });
-  const session = await codexSession(installation, { cwd: "/work", ...(approvals === undefined ? {} : { approvals }), ...extra });
-  return { session, child, replies, requests, args };
-}
-
-const approvalParams = (overrides: Record<string, unknown> = {}): JsonRecord => ({
-  threadId: "thread", turnId: "turn", itemId: "item-1", command: "rm -rf build", cwd: "/work",
-  availableDecisions: ["accept", "acceptForSession", "decline", "cancel"], ...overrides,
-});
-
-const ask = (child: FakeLineProcess, id: number, request: { readonly method?: string; readonly params?: JsonRecord } = {}): void => {
-  child.emit(`${JSON.stringify({
-    id,
-    method: request.method ?? "item/commandExecution/requestApproval",
-    params: request.params ?? approvalParams(),
-  })}\n`);
-};
 const resolved = (child: FakeLineProcess, requestId: number): void => {
   child.emit(`${JSON.stringify({ method: "serverRequest/resolved", params: { threadId: "thread", requestId } })}\n`);
 };
@@ -143,6 +102,21 @@ test.each([
   expect(await session.answerApproval?.("0", decision)).toMatchObject({ kind: "answered" });
   expect(replies).toEqual([{ id: 0, result: expected }]);
   await session.dispose();
+});
+
+test("Codex preserves the submitted choice even if the caller changes it to a session grant", async () => {
+  const { session, child, replies } = await open("host");
+  try {
+    ask(child, 0);
+    // @ts-expect-error An untyped caller must explicitly select "option" to grant a session.
+    expect(await session.answerApproval?.("0", { kind: "unknown", optionId: "acceptForSession" }))
+      .toMatchObject({ kind: "rejected", code: "unsupported" });
+    const decision = { kind: "option" as const, optionId: "decline" };
+    const pending = session.answerApproval?.("0", decision);
+    decision.optionId = "acceptForSession";
+    expect(await pending).toMatchObject({ kind: "answered", response: { body: { native: { result: { decision: "decline" } } } } });
+    expect(replies).toEqual([{ id: 0, result: { decision: "decline" } }]);
+  } finally { await session.dispose(); }
 });
 
 test("an unavailable or unoffered fine-grained option writes nothing and leaves the approval pending", async () => {

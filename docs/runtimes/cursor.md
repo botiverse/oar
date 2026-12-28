@@ -839,6 +839,15 @@ The `model` and `effort` events come from the SDK's selection at open and
 from each run's `model` in `run.wait()`; both are the selection the run was
 sent with, not an independent report.
 
+**Between turns:** OAR omits `Session.configure` for Cursor.
+In `@cursor/sdk` 1.5.3, `SDKAgent.model` is read-only and
+`agent.send(message, { model })` updates it only after a successful send.
+Staging a selection for that send would leave the host without confirmation
+before delivering the input. OAR also leaves the model argument out of
+ordinary sends so `LocalAgent.sendImpl` can fall back to the agent's existing
+selection when the model catalog is temporarily unavailable
+([SDK review](https://github.com/botiverse/oar/issues/1242#issuecomment-7829743909)).
+
 **Instructions (unsupported):** the SDK types a `systemPrompt`, but a local
 agent's run fails with `unknown option '--system-prompt'` (probed), and there
 is no append; OAR refuses `systemPrompt` and `appendSystemPrompt` at open
@@ -865,7 +874,8 @@ including a map whose only entries are `null` removals. In subprocess mode
 ([child environment](#child-environment)), and the agent's tools inherit
 it. `refusedSessionOptions` declares the in-process `env` refusal, and in
 both modes `fork`, `goals`, `endTurnProcessesOnAbort`, `outputSchema`, `name`,
-`serviceTierFallback`, `systemPrompt`, `appendSystemPrompt` and `launchArgs`
+`serviceTierFallback`, `systemPrompt`, `appendSystemPrompt`, `launchArgs`, and
+the other options in `Runtime.refusedSessionOptions`
 ([refused session options](../spec/runtime-matrix.md#refused-session-options)),
 before any session opens. The
 `@botiverse/oar/agents` crew passes its depth variable through `env`, so it

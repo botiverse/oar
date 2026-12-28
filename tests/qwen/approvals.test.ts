@@ -99,6 +99,18 @@ test("native withdrawal and turn completion make a Qwen approval stale", async (
   } finally { await session.dispose(); }
 });
 
+test("Qwen host approvals deny AskUserQuestion without offering a permission or leaving the turn waiting", async () => {
+  const { session, child } = await open("host");
+  try {
+    const request = { subtype: "can_use_tool", tool_name: "AskUserQuestion", input: { questions: [{ question: "Continue?" }] } };
+    child.emit(`${JSON.stringify({ type: "control_request", request_id: "ask", request })}\n`);
+    expect(writtenReplies(child)).toEqual([reply("ask", { behavior: "deny", message: "OAR has no host approval for this Qwen session." })]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+    expect(await session.answerApproval?.("ask", { kind: "allow_once" })).toMatchObject({ kind: "rejected", code: "unknown_request" });
+    expect(writtenReplies(child)).toHaveLength(1);
+  } finally { await session.dispose(); }
+});
+
 test("decline approvals deny requests and expose no answer control", async () => {
   const { session, child } = await open("decline");
   try {
@@ -124,4 +136,28 @@ test("Qwen approvals are refused below the first verified native version", async
   expect(launchQwen).not.toHaveBeenCalled();
   expect(qwenRuntime.sessionCapabilities(legacy).refusedSessionOptions?.approvals).toContain("0.26.0");
   expect(qwenRuntime.sessionCapabilities(installation).refusedSessionOptions?.approvals).toBeUndefined();
+});
+
+test("Qwen replies to an edited MCP approval with the arguments offered for that call, even on retry", async () => {
+  const { session, child } = await open("host");
+  try {
+    const args = { batch: [{ text: "first" }, { text: "second" }], metadata: { enabled: true } };
+    child.emit(`${JSON.stringify(requestWith("batch", args))}\n`);
+    const record = session.records().find(entry => entry.kind === "request" && entry.direction === "toApp");
+    if (record?.kind !== "request" || record.body.kind !== "native") { throw new Error("missing approval"); }
+    const input = asRecord(approvalOf(record.body.type, record.body.native)?.action.input);
+    if (!Array.isArray(input?.batch)) { throw new TypeError("missing arguments"); }
+    input.batch.splice(0, 2, { text: "replacement" });
+    expect(await session.answerApproval?.("batch", { kind: "option", optionId: "unknown" }))
+      .toMatchObject({ kind: "rejected", code: "unsupported" });
+    expect(writtenReplies(child)).toEqual([]);
+    child.emit(`${JSON.stringify(requestWith("other"))}\n`);
+    expect(await session.answerApproval?.("other", { kind: "reject", reason: "unrelated" })).toMatchObject({ kind: "answered" });
+    expect(await session.answerApproval?.("batch", { kind: "option", optionId: "allow" })).toMatchObject({ kind: "answered" });
+    expect(writtenReplies(child)).toEqual([
+      reply("other", { behavior: "deny", message: "unrelated" }),
+      reply("batch", { behavior: "allow", updatedInput: args }),
+    ]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+  } finally { await session.dispose(); }
 });

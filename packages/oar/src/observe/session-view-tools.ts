@@ -1,5 +1,5 @@
 import type { Event } from "../contracts/session.js";
-import { sameLane, type Draft } from "./session-view-fold.js";
+import { messagesForWrite, sameLane, type Draft } from "./session-view-fold.js";
 import type { ViewPart, ViewSection } from "./session-view.js";
 
 /**
@@ -16,7 +16,7 @@ export function endRootTools(draft: Draft, sessionId: string, allActivity = fals
     if (!allActivity && message.kind === "turn" && index !== draft.openTurn && message.outcome !== undefined) { break; }
     const sections = message.sections.map((section) => endRootSectionTools(section, sessionId));
     if (sections.some((section, s) => section !== message.sections[s])) {
-      draft.messages[index] = { ...message, sections };
+      messagesForWrite(draft)[index] = { ...message, sections };
       if (index === draft.openTurn) { draft.turn = null; }
     }
     if (!allActivity && message.kind === "turn" && message.openedBy !== undefined) { break; }
@@ -148,21 +148,31 @@ function replaceToolPart(
       break;
     }
     const requireRunning = scope === "input" && crossedSealedBoundary;
-    for (let s = message.sections.length - 1; s >= 0; s -= 1) {
+    const replay = draft.replay;
+    const groups = replay?.toolGroups(message.sections, event.callId);
+    for (let i = (groups?.length ?? message.sections.length) - 1; i >= 0; i -= 1) {
+      const group = groups?.[i];
+      const s = group?.section ?? i;
       const section = message.sections[s];
-      const partIndex =
-        section === undefined || !sameLane(section, event.sessionId, event.agentPath)
-          ? -1
-          : section.parts.findIndex((part) => part.kind === "tool" && part.callId === event.callId && (!requireRunning || part.result === "running") && accepts(part));
-      const part = partIndex === -1 ? undefined : section?.parts[partIndex];
-      if (section === undefined || part?.kind !== "tool") {
-        continue;
+      if (section === undefined || !sameLane(section, event.sessionId, event.agentPath)) { continue; }
+      const eligible = (part: ViewPart | undefined): part is ToolPart =>
+        part?.kind === "tool" && part.callId === event.callId && (!requireRunning || part.result === "running") && accepts(part);
+      const partIndex = group === undefined
+        ? section.parts.findIndex(eligible)
+        : group.positions.find(position => eligible(section.parts[position])) ?? -1;
+      const part = section.parts[partIndex];
+      if (part?.kind !== "tool") { continue; }
+      if (replay !== undefined && replay.owns(section)) {
+        section.parts[partIndex] = next(part);
+        return true;
       }
       const parts = [...section.parts];
       parts[partIndex] = next(part);
-      const sections = [...message.sections];
-      sections[s] = { ...section, parts };
-      draft.messages[m] = { ...message, sections };
+      const sections = replay?.sectionsForWrite(message.sections) ?? [...message.sections];
+      const updated = { ...section, parts };
+      replay?.own(updated);
+      sections[s] = updated;
+      messagesForWrite(draft)[m] = { ...message, sections };
       if (m === draft.openTurn) {
         draft.turn = null;
       }

@@ -152,3 +152,19 @@ test.each(["on", "off", undefined] as const)("surfaces nativeMemory capability (
     expect(session.capabilities.nativeMemory).toBe(nativeMemory);
   } finally { await session.dispose(); vi.restoreAllMocks(); }
 });
+
+test.each([[undefined, 30_000], [90_000, 90_000]])("initialize is bounded by openReadbackTimeoutMs %s", async (openReadbackTimeoutMs, limit) => {
+  vi.useFakeTimers();
+  try {
+    const child = fakeLineProcess();
+    vi.mocked(launchQwen).mockResolvedValue(child);
+    child.stdin.on("finish", () => { child.end(0); });
+    const failure = expect(qwenSession(installation, { cwd: "/fixture", ...(openReadbackTimeoutMs === undefined ? {} : { openReadbackTimeoutMs }) }))
+      .rejects.toThrow(`Qwen did not answer initialize within ${String(limit)} ms`);
+    await vi.advanceTimersByTimeAsync(limit - 1);
+    expect(child.stdin.writableEnded).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await failure;
+    expect(child.stdin.writableEnded).toBe(true);
+  } finally { vi.useRealTimers(); }
+});

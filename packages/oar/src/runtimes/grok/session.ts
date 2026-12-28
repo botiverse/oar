@@ -9,11 +9,13 @@ import type { ToolOutputPart } from "../../contracts/tool-output.js";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
 import { acpSession, type AcpSessionProfile } from "../../shared/acp/session.js";
 import { asNumber, asRecord, type JsonRecord } from "../../shared/json.js";
+import { normalizeLaunchFlag } from "../../shared/launch-args.js";
 import { cacheParts, reasoningPart } from "../../shared/token-totals.js";
 import { grokFailureOutcome, grokPromptOutcome } from "./failure.js";
 import { grokSpontaneousTokens } from "./spontaneous-usage.js";
 import { grokNativeTurns } from "./native-turns.js";
 import { redactGrokNotification } from "../../shared/credential-redaction.js";
+import { configureGrok, supportsGrokLiveConfigure, validateGrokLiveConfigure } from "./live-configure.js";
 
 function authMethodIds(initialized: JsonRecord): string[] {
   return (Array.isArray(initialized.authMethods) ? initialized.authMethods : [])
@@ -208,7 +210,10 @@ export const grokAcpProfile: AcpSessionProfile = {
   initializeMeta: grokInitializeMeta,
   validateOptions: (options) => {
     refuseSessionOptions(grokRefusedSessionOptions, options);
-    if (options.approvals !== undefined && (options.launchArgs ?? []).some((arg) => arg === "--always-approve" || arg === "--yolo")) {
+    if (options.approvals !== undefined && (options.launchArgs ?? []).some((arg) => {
+      const flag = normalizeLaunchFlag(arg);
+      return flag === "--always-approve" || flag === "--yolo" || flag === "--permission-mode";
+    })) {
       throw new UnsupportedOptionError("launchArgs", "Grok approvals cannot be combined with launchArgs that auto-approve tool executions");
     }
     if (options.systemPrompt !== undefined && options.systemPrompt.trim() === "") {
@@ -234,6 +239,9 @@ export const grokAcpProfile: AcpSessionProfile = {
   promptContextUsage: grokContextUsage,
   promptTokenUsage: grokPromptTokens,
   spontaneousTokenUsage: grokSpontaneousTokens,
+  liveConfigureSupported: ({ response }) => supportsGrokLiveConfigure(response),
+  validateLiveConfigure: validateGrokLiveConfigure,
+  liveConfigure: configureGrok,
 };
 
 export const grokSession = acpSession(grokAcpProfile);

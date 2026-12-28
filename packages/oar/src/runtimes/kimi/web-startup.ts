@@ -1,8 +1,6 @@
-import { canonicalHomePath } from "../../shared/native-home-initialization.js";
 import { readFileSync } from "node:fs";
-import { join, resolve as resolvePath } from "node:path";
-import { environmentHome } from "../../shared/environment-home.js";
-import { environmentValue } from "../../shared/environment.js";
+import { join } from "node:path";
+import { kimiCodeHome, kimiRefreshTurn } from "./refresh-settle.js";
 import { spawnLineProcess, type LineProcess } from "../../shared/executable/index.js";
 import { kimiWebEndpoint, type WebEndpoint } from "./web-query.js";
 
@@ -59,9 +57,7 @@ async function acquire(home: string, signal: AbortSignal): Promise<() => void> {
 /** First token creation only, within this OAR process; the caller owns the deadline. */
 export async function acquireKimiWebStartup(env: NodeJS.ProcessEnv, cwd: string, signal: AbortSignal): Promise<() => void> {
   signal.throwIfAborted();
-  const configured = environmentValue(env, "KIMI_CODE_HOME");
-  const root = configured === undefined || configured === "" ? join(environmentHome(env), ".kimi-code") : configured;
-  const home = canonicalHomePath(resolvePath(cwd, root));
+  const home = kimiCodeHome(env, cwd);
   if (tokenExists(home)) { return () => {}; }
   const release = await acquire(home, signal);
   try {
@@ -75,6 +71,7 @@ export async function acquireKimiWebStartup(env: NodeJS.ProcessEnv, cwd: string,
 /** Release at native readiness or failure, while queries continue concurrently. */
 export async function startKimiWeb(command: string, env: NodeJS.ProcessEnv, signal: AbortSignal, cwd = process.cwd()): Promise<{ child: LineProcess; web: WebEndpoint }> {
   const release = await acquireKimiWebStartup(env, cwd, signal);
+  let endTurn: (() => void) | null = null;
   let child: LineProcess | null = null;
   let stopRequested = false;
   const stop = (): void => {
@@ -83,6 +80,7 @@ export async function startKimiWeb(command: string, env: NodeJS.ProcessEnv, sign
     child.kill();
   };
   try {
+    endTurn = await kimiRefreshTurn(env, cwd, signal);
     signal.throwIfAborted();
     // These read-only processes must not rotate OAuth credentials in an unjoined
     // background catalog refresh. Explicit /oauth/usage refresh stays enabled.
@@ -92,7 +90,7 @@ export async function startKimiWeb(command: string, env: NodeJS.ProcessEnv, sign
     child = spawnLineProcess(command, ["web", "--no-open", "--host", "127.0.0.1", "--port", "0"], { cwd, env: queryEnv, killTree: true, inheritStderr: false });
     const owned = child;
     signal.addEventListener("abort", stop, { once: true });
-    owned.onExit(() => { release(); signal.removeEventListener("abort", stop); });
+    owned.onExit(() => { release(); endTurn?.(); signal.removeEventListener("abort", stop); });
     const ready = kimiWebEndpoint(owned, signal);
     // oxlint-disable-next-line promise/prefer-await-to-then -- Observe readiness rejection if spawning fails first.
     void ready.catch(() => {});
@@ -105,6 +103,7 @@ export async function startKimiWeb(command: string, env: NodeJS.ProcessEnv, sign
   } catch (error) {
     stop();
     if (child !== null) { await child.exited; }
+    endTurn?.();
     throw error;
   } finally { release(); }
 }

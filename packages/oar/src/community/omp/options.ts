@@ -32,4 +32,5 @@ export const ompRefusedSessionOptions: RefusedSessionOptions = {
   userQuestions: "This adapter has no verified way for a host to answer omp's questions",
   approvals: "This adapter has no verified non-bypass approval path for host control",
   resumeCwdPageTimeoutMs: "This adapter does not page through sessions to verify the saved directory",
+  openReadbackTimeoutMs: "This adapter has no adjustable budget for native readbacks at open",
 };

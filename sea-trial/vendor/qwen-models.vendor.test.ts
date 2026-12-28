@@ -3,7 +3,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "vitest";
 import { qwenRuntime } from "../../packages/oar/src/runtimes/qwen/index.js";
-import { startQwenAimock } from "../harness/qwen-aimock.js";
+import { qwenModelRequests, startQwenAimock } from "../harness/qwen-aimock.js";
 
 test.skipIf(process.env.OAR_TEST !== "qwen-aimock")("model listing distinguishes native authentication refusal, empty and configured catalogs", async () => {
   const installation = await qwenRuntime.installation();
@@ -21,7 +21,7 @@ test.skipIf(process.env.OAR_TEST !== "qwen-aimock")("model listing distinguishes
         ...(mode === "signed-out" ? { OPENAI_API_KEY: null, OPENAI_BASE_URL: null, OPENAI_MODEL: null } : {}),
       };
       const result = await qwenRuntime.listModels(installation, { cwd: fixture.cwd, env });
-      observations.push({ mode, result, modelRequests: fixture.raw.length });
+      observations.push({ mode, result, modelRequests: qwenModelRequests(fixture.raw).length });
       if (mode === "signed-out") { expect(result).toEqual({ kind: "unauthenticated", detail: "Configure a Qwen authentication type before listing models." }); }
       else if (mode === "empty") { expect(result).toEqual({ kind: "ok", models: [] }); }
       else {
@@ -29,7 +29,7 @@ test.skipIf(process.env.OAR_TEST !== "qwen-aimock")("model listing distinguishes
           { id: "gpt-5.1", displayName: "Local reasoning model", effortLevels: ["low", "medium", "high"], defaultEffort: "medium" },
         ] });
       }
-      expect(fixture.raw).toEqual([]);
+      expect(qwenModelRequests(fixture.raw)).toEqual([]);
     } finally { await fixture.stop(); }
   }
   const directory = path.resolve(process.env.OAR_TRIAL_RUN_DIR ?? "oar-trial-run", "qwen-models");
