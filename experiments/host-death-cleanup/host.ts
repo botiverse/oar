@@ -42,7 +42,10 @@ process.chdir(cwd);
 const input = createInterface({ input: process.stdin });
 const lines = input[Symbol.asyncIterator]();
 const start = await lines.next();
-assert.equal(start.value, "open");
+assert.ok(start.done !== true, "supervisor closed the startup pipe");
+// .NET Framework's redirected StandardInput can start with a UTF-8
+// preamble on a UTF-8 console. Strip it once, only on the first line.
+assert.equal(start.value.replace(/^\uFEFF/u, ""), "open");
 const session = await open(placement, cwd);
 await writeFile("ready", "");
 const stop = await lines.next();
