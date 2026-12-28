@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Frame, RuntimeEventBody } from "../packages/oar/src/index.js";
 import { viewOf } from "../packages/oar/src/observe/session-view.js";
+import { compactionSize } from "../packages/oar/src/shared/compaction-size.js";
 import { createKapProjection, projectKapFrame } from "../packages/oar/src/runtimes/kimi/kap-projection.js";
 import { foldMuseNotification, initialMuseProjection } from "../packages/oar/src/runtimes/muse/projection.js";
 import { foldPiEvent, initialPiProjection } from "../packages/oar/src/runtimes/pi/projection.js";
@@ -43,4 +44,9 @@ test("a compaction notice keeps the sizes", () => {
   const events: RuntimeEventBody[] = [{ kind: "compaction_ended", ...rest }];
   const record: Frame = { kind: "frame", seq: 0, sessionId: "s", agentPath: [], receivedAt: 1, body: { type: "native", native: {}, events } };
   expect(viewOf([record], "stream", "s").messages).toMatchObject([{ sections: [{ parts: [{ kind: "notice", notice: { cause, ...rest } }] }] }]);
+});
+
+test("compactionSize omits positive fractional values that round to zero", () => {
+  expect(compactionSize(0.1, 0.4)).toEqual({});
+  expect(compactionSize(0.5, 1.6)).toEqual({ tokensBefore: 1, tokensAfter: 2 });
 });

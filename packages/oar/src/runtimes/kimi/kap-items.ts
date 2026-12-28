@@ -1,7 +1,7 @@
 import type { ReasoningContent, RuntimeEventBody } from "../../contracts/session.js";
 import { asNumber, asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import { toolContent } from "../../shared/tool-output.js";
-import { projectCompactionItem } from "./kap-compaction-events.js";
+import { clearFailedCompaction, projectCompactionItem } from "./kap-compaction-events.js";
 import { asString, asStringArray, stringifyToolInput, type KapProjectionOptions, type KapProjectionState } from "./kap-projection-state.js";
 
 export function recordChildAgent(
@@ -168,13 +168,18 @@ export function projectItemEvents(
   options: KapProjectionOptions,
   events: RuntimeEventBody[],
   subscribeAgents: string[],
+  liveFrame = false,
 ): void {
   const itemId = asString(item.item_id);
   const itemType = asString(item.type);
   if (itemId === undefined || itemType === undefined) { return; }
-  // Compaction lives inside a system turn, so allow `system` items even inside systemTurnIds.
-  if (turnId !== undefined && (state.historicalTurnIds.has(turnId) || state.systemTurnIds.has(turnId)) && itemType !== "system") {
+  // Compaction lives inside a system turn, so allow `system` items in live systemTurnIds, never in historicalTurnIds.
+  if (turnId !== undefined && (state.historicalTurnIds.has(turnId) || (state.systemTurnIds.has(turnId) && itemType !== "system"))) {
     return;
+  }
+  const isCompactionItem = itemType === "system" && asString(item.kind) === "compaction";
+  if (liveFrame && !isCompactionItem) {
+    clearFailedCompaction(state, parentPath);
   }
   state.itemTypes.set(itemId, itemType);
   if (itemType === "user_message") {
@@ -206,7 +211,7 @@ export function projectItemEvents(
     projectToolCallItem(state, eventType, parentPath, itemId, item, events, subscribeAgents);
     return;
   }
-  if (itemType === "system" && asString(item.kind) === "compaction") {
-    projectCompactionItem(state, eventType, parentPath, itemId, item, options, events);
+  if (isCompactionItem) {
+    projectCompactionItem(state, eventType, parentPath, itemId, item, options, events, liveFrame);
   }
 }

@@ -32,11 +32,23 @@ function operation(
           `/sessions/${encodeURIComponent(options.sessionId)}:compact`,
           { method: "POST", body: {}, timeoutMs: 15_000 },
         );
-        if (kernel.unreachable() !== null) { return; }
+        if (kernel.unreachable() !== null) {
+          active = false;
+          return;
+        }
+        if (options.isSocketClosed()) {
+          active = false;
+          reply({ kind: "rejected", code: "runtime_exited", reason: "Kimi KAP WebSocket is closed" });
+          return;
+        }
         reply({ kind: "accepted", native: data });
       } catch (error) {
         active = false;
         if (kernel.unreachable() !== null) { return; }
+        if (options.isSocketClosed()) {
+          reply({ kind: "rejected", code: "runtime_exited", reason: "Kimi KAP WebSocket is closed" });
+          return;
+        }
         if (error instanceof KapApiError) {
           reply({ kind: "rejected", code: "runtime_refused", reason: error.msg, native: error.envelope });
           return;
