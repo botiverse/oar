@@ -213,6 +213,12 @@ host adds one with its own deployment and credentials, so they are not in
         oi
       </a>
     </td>
+    <td align="center" width="112">
+      <a href="docs/runtimes/omp.md">
+        <img src="packages/oar/assets/brands/omp.svg" width="32" height="32" alt=""><br>
+        Oh My Pi
+      </a>
+    </td>
   </tr>
 </table>
 

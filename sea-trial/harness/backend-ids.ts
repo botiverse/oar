@@ -3,7 +3,7 @@ import { allRuntimes } from "./runtimes.js";
 export const fixtureBackendIds = [
   "opencode-shared", "grok-shared", "mock-shared", "mock-isolated", "mock", "scripted", "claude-aimock",
   "qwen-aimock", "codebuddy-aimock", "dsh-aimock", "factory-aimock", "dim-aimock", "bottega-aimock",
-  "bub-aimock", "minimax-code-aimock", "fx-aimock", "vibe-aimock", "oi-aimock", "antigravity-aimock",
+  "bub-aimock", "minimax-code-aimock", "fx-aimock", "vibe-aimock", "oi-aimock", "omp-aimock", "antigravity-aimock",
   "kimi-aimock", "grok-aimock", "opencode-aimock", "qoder-native", "codex-aimock", "pi-durable-aimock",
   "pi-rpc-aimock", "pi-aimock",
 ] as const;

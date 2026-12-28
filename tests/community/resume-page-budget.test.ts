@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createBubRuntime, createCybionRuntime, createDimRuntime, createFxRuntime, createMiniMaxCodeRuntime, createMorphRuntime, createOiRuntime, createVibeRuntime } from "../../packages/oar/src/community/index.js";
+import { createBubRuntime, createCybionRuntime, createDimRuntime, createFxRuntime, createMiniMaxCodeRuntime, createMorphRuntime, createOiRuntime, createOmpRuntime, createVibeRuntime } from "../../packages/oar/src/community/index.js";
 
 test.each([
   createBubRuntime(), createMiniMaxCodeRuntime(), createOiRuntime(), createVibeRuntime(),
@@ -10,7 +10,7 @@ test.each([
 });
 
 test.each([
-  createCybionRuntime({ baseUrl: "https://cybion.test", apiKey: "test" }), createDimRuntime(), createFxRuntime(), createMorphRuntime(),
+  createCybionRuntime({ baseUrl: "https://cybion.test", apiKey: "test" }), createDimRuntime(), createFxRuntime(), createMorphRuntime(), createOmpRuntime(),
 ])("$id declares and refuses page budgets before launch", async runtime => {
   const installation = runtime.id === "cybion" ? { kind: "available", via: "bundled" } as const : { kind: "available", via: "executable", command: "./nonexistent" } as const;
   const message = runtime.refusedSessionOptions.resumeCwdPageTimeoutMs;
