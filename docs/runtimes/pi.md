@@ -110,6 +110,11 @@ creates services and one `AgentSession`, not the replacement-oriented
 `AgentSessionRuntime`. Hosts can instead select one native RPC process per
 session with `createPiRuntime({ execution: "subprocess" })`, described below. [SDK][native-sdk], [package overview][native-overview].
 
+On Windows, await `session.dispose()` before exiting. In both placements,
+a command running under Git Bash survived an abrupt host kill even with
+ordinary child spawning. See the [Pi 1.9.0 host lifetime experiment](../../experiments/host-death-cleanup/windows.md)
+for the process trees and the limits of Windows job protection.
+
 ## Optional native RPC process
 
 ```ts

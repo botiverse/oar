@@ -617,10 +617,13 @@ Further rules:
   whose start time still matches. Graceful shutdown is unchanged: the host's
   own end of stdin still reaches the runtime at once
   ([host-exit-guard.ts](../../packages/oar/src/shared/executable/host-exit-guard.ts),
-  [test](../../tests/process-host-death.test.ts)). On Windows the job object
-  Node puts each runtime in ends it with the host, with every descendant that
-  stays in the job; one started outside the job (`detached`) outlives a
-  killed host ([measurements](../../experiments/host-death-cleanup/README.md)).
+  [test](../../tests/process-host-death.test.ts)). On Windows, Node's job
+  normally ends an attached direct runtime when the host dies. A detached
+  tool can survive. Even an ordinary child launched through a shell can
+  survive, as observed with cmd and Pi's Bash tool in both SDK and RPC
+  sessions. A separate outer job contained those trees in a dedicated
+  test host. OAR does not install such a job in the application
+  ([Windows measurements](../../experiments/host-death-cleanup/windows.md)).
   The `opencode serve` an OpenCode provider-auth facade owns also runs under a
   watchdog that stops it when its stdin pipe from the host closes
   ([OpenCode page](../runtimes/opencode.md#provider-authentication)).

@@ -1,0 +1,38 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "vitest";
+import { observe, withSupervisor } from "../experiments/host-death-cleanup/windows-job.js";
+
+// #1523. Check the guarantees and the dedicated-host experiment. Never
+// require a leak in the baseline. A runner may already contain its children
+// in a job that does not permit breakaway.
+test.skipIf(process.platform !== "win32").each([
+  { placement: "acp", detached: false, action: "crash", job: "default" },
+  { placement: "cmd", detached: false, action: "dispose", job: "default" },
+  { placement: "acp", detached: true, action: "crash", job: "outer" },
+  { placement: "cmd", detached: true, action: "crash", job: "outer" },
+  { placement: "cmd", detached: true, action: "disconnect", job: "outer" },
+] as const)("Windows $placement after host $action ($job job, detached=$detached)", async scenario => {
+  await withSupervisor(async exe => {
+    const result = await observe(exe, scenario);
+    expect(result).toEqual({ parentAlive: false, childAlive: false });
+  });
+}, 100_000);
+
+test.skipIf(process.platform !== "win32")("a failed host startup is reported before the observer sends a stop request", async () => {
+  await withSupervisor(async exe => {
+    // Deliberately omit the required fixture directory. Keep stdin open:
+    // the supervisor must notice the early host exit on its own.
+    const child = spawn(exe, ["outer", process.execPath], {
+      cwd: fileURLToPath(new URL("../", import.meta.url)),
+      env: { ...process.env, OAR_HOST_DEATH_DIR: undefined },
+      windowsHide: true, stdio: ["pipe", "ignore", "pipe"], timeout: 30_000,
+    });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (text: string) => { stderr += text; });
+    const result: unknown[] = await once(child, "close");
+    expect(result[0]).toBe(1);
+    expect(stderr).toContain("Host exited before the stop request");
+  });
+}, 60_000);

@@ -10,9 +10,8 @@ import { renameSync, writeFileSync } from "node:fs";
  * `node --import <this file> <fixture>`):
  * - OAR_FIXTURE_PIDS=<file>: start a grandchild (a tool the agent runs, here
  *   a Node process sleeping for 60 s) and write {"agent", "grandchild"} to <file>.
- * - OAR_FIXTURE_DETACH_TOOL=1 (POSIX): start that grandchild in a session of
- *   its own (setsid), out of the agent's process group, the way claude runs a
- *   Bash tool command.
+ * - OAR_FIXTURE_DETACH_TOOL=1: start that grandchild detached. On POSIX it
+ *   leads a new session (setsid). On Windows Node skips its own job assignment.
  * - OAR_FIXTURE_IGNORE_SIGTERM=1: ignore SIGTERM and stay alive past stdin
  *   EOF, so only SIGKILL ends the agent. With OAR_FIXTURE_LATE_TOOL=<file>, the
  *   SIGTERM also starts a second tool in a session of its own and writes its

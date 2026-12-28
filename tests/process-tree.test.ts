@@ -41,6 +41,19 @@ async function withChildren(children: readonly ChildProcess[], body: (pids: read
 
 const encodedFixtureUrl = "file:///fixture.ts?directory=C%3A%5Cfixture%20home";
 
+test.skipIf(posix)("the Windows .cmd fixture launches a Unicode agent entry with its original arguments", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "oar-unicode-agent-"));
+  try {
+    const script = path.join(dir, "工具 agent.mjs");
+    writeFileSync(script, "console.log(JSON.stringify(process.argv.slice(1)));");
+    const child = spawnLineProcess(fakeAgentBinary(dir, [script, encodedFixtureUrl]), ["extra"]);
+    const lines: string[] = [];
+    child.onLine(line => { lines.push(line); });
+    await child.exited;
+    assert.deepEqual(lines, [JSON.stringify([script, encodedFixtureUrl, "extra"])]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("the fixture wrapper preserves percent escapes in a fixed preload argument", async () => {
   const directory = mkdtempSync(path.join(tmpdir(), "oar-fixture-wrapper-"));
   try {
