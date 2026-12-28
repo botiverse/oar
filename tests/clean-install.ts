@@ -127,7 +127,7 @@ assert.deepEqual(outside, [], "forms loaded something outside dist/forms: " + ou
 const grok = forms.configForms.grok;
 assert.ok(grok && grok.fields.length > 0);
 assert.equal(typeof JSON.stringify(grok), "string");
-assert.deepEqual(Object.keys(forms), ["configForms"]);
+assert.deepEqual(Object.keys(forms), ["acceptMachineReport", "configForms", "effectiveForm", "storedValueOutcome", "toMachineReport"]);
 assert.deepEqual(Object.getOwnPropertyNames(globalThis).filter((name) => !before.has(name)), [], "forms wrote a global");
 assert.equal(process.getActiveResourcesInfo().length, resources, "forms left something running");
 `;

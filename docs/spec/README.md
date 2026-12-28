@@ -56,7 +56,7 @@ usage *derivation* (cumulative/epoch/boundary views are consumer business).
 | [install.md](install.md) | Installing a runtime that is not found with its vendor's own installer, the read-only plan shown first, and how the outcome is judged |
 | [login.md](login.md) | Signing a runtime in through its own login without a terminal, signing it out through its own logout, the sign-in status query, and the secret-handling rules |
 | [orientation.md](orientation.md) | Bounded machine/account snapshots, cost depths and local-reader declarations |
-| [config-form.md](config-form.md) | The agent-creation form each runtime describes (`@botiverse/oar/forms`, Grok so far), the value shape, validation, the mapping to `SessionOptions`, and the migration rules for hosts; machine capability reporting is a draft |
+| [config-form.md](config-form.md) | The agent-creation form each runtime describes (`@botiverse/oar/forms`, Grok so far), the value shape, validation, the mapping to `SessionOptions`, machine capability reporting, and the migration rules for hosts |
 
 For each runtime's native calls, resume behavior, and current mapping into
 this contract, read [`../runtimes/`](../runtimes/README.md).

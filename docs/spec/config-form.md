@@ -1,12 +1,11 @@
 # Runtime config form
 
 > **Status: SHIPPED in part.** `@botiverse/oar/forms` shipped in 0.67.0 with
-> Grok's form (#417 to #424). The public entry now exports `configForms` and
-> shared form/value types. The historical baseline, validation, listing and
+> Grok's form (#417 to #424). The public entry exports `configForms`, shared
+> form/value types, and [machine capability reporting](#machine-capability-reporting):
+> `toMachineReport`, `acceptMachineReport`, `effectiveForm` and
+> `storedValueOutcome`. The historical baseline, validation, listing and
 > launch helpers below are internal reference implementations, not exports.
-> [Machine capability reporting](#machine-capability-reporting), with its
-> machine states and launch outcomes, is a draft (2026-10-16): nothing in it
-> is built.
 > Codex and Built-in / Pi are not migrated. Origin: Raft
 > `#wg-runtime-form:3fb4c626`, at artin's direction (the agent-creation form
 > moves from the Raft host into OAR). Interface shape: HaoHao. Runtime
@@ -345,9 +344,9 @@ not value semantics: a host may replace them.
 
 ## Machine capability reporting
 
-> **Draft, not built.** The entry has no report type, `toMachineReport` or
-> `effectiveForm` yet, and no machine state or launch outcome below exists
-> in code.
+> **Shipped** in `@botiverse/oar/forms` (`packages/oar/src/forms/machine.ts`):
+> the report types, `toMachineReport`, `acceptMachineReport`, `effectiveForm`
+> and `storedValueOutcome`.
 
 The host and every machine pin their own OAR. A form built from the host's
 form can name a field, a mode or a value that the machine's OAR does not
@@ -416,10 +415,10 @@ first report arrives.
 
 ### Machine states
 
-In this draft, the host would keep exactly one state per machine. The
-proposed pure `effectiveForm(hostForm, state)` would compute the result; it
-is not implemented or exported by `@botiverse/oar/forms`. Any legacy
-baseline would be a frozen form supplied by the host, not an OAR export.
+The host keeps exactly one state per machine. The pure
+`effectiveForm(hostForm, state)` computes the result (exported by
+`@botiverse/oar/forms`); a legacy baseline is a frozen form supplied by the
+host, not an OAR export.
 
 | state | when | form served | submit (create / edit) | launch |
 |---|---|---|---|---|
