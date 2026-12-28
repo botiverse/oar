@@ -1,27 +1,34 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "vitest";
-import { observe, withSupervisor } from "../experiments/host-death-cleanup/windows-job.js";
+import { beforeAll, describe, expect, test } from "vitest";
+import { observe, prepareSupervisor } from "../experiments/host-death-cleanup/windows-job.js";
 
 // #1523. Check the guarantees and the dedicated-host experiment. Never
 // require a leak in the baseline. A runner may already contain its children
 // in a job that does not permit breakaway.
-test.skipIf(process.platform !== "win32").each([
-  { placement: "acp", detached: false, action: "crash", job: "default" },
-  { placement: "cmd", detached: false, action: "dispose", job: "default" },
-  { placement: "acp", detached: true, action: "crash", job: "outer" },
-  { placement: "cmd", detached: true, action: "crash", job: "outer" },
-  { placement: "cmd", detached: true, action: "disconnect", job: "outer" },
-] as const)("Windows $placement after host $action ($job job, detached=$detached)", async scenario => {
-  await withSupervisor(async exe => {
+describe.skipIf(process.platform !== "win32")("Windows host lifetime", () => {
+  let exe = "";
+  beforeAll(async () => {
+    // Share only the binary. Each observation still owns a new supervisor,
+    // host, job (when requested), tool tree and independent sibling.
+    const { exe: binary, dispose } = await prepareSupervisor();
+    exe = binary;
+    return dispose;
+  }, 45_000);
+
+  test.each([
+    { placement: "acp", detached: false, action: "crash", job: "default" },
+    { placement: "cmd", detached: false, action: "dispose", job: "default" },
+    { placement: "acp", detached: true, action: "crash", job: "outer" },
+    { placement: "cmd", detached: true, action: "crash", job: "outer" },
+    { placement: "cmd", detached: true, action: "disconnect", job: "outer" },
+  ] as const)("$placement after host $action ($job job, detached=$detached)", async scenario => {
     const result = await observe(exe, scenario);
     expect(result).toEqual({ parentAlive: false, childAlive: false });
-  });
-}, 100_000);
+  }, 100_000);
 
-test.skipIf(process.platform !== "win32")("a failed host startup is reported before the observer sends a stop request", async () => {
-  await withSupervisor(async exe => {
+  test("a failed host startup is reported before the observer sends a stop request", async () => {
     // Deliberately omit the required fixture directory. Keep stdin open:
     // the supervisor must notice the early host exit on its own.
     const child = spawn(exe, ["outer", process.execPath], {
@@ -34,5 +41,5 @@ test.skipIf(process.platform !== "win32")("a failed host startup is reported bef
     const result: unknown[] = await once(child, "close");
     expect(result[0]).toBe(1);
     expect(stderr).toContain("Host exited before the stop request");
-  });
-}, 60_000);
+  }, 60_000);
+});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { release } from "node:os";
 import { startPiAimock } from "../../sea-trial/harness/aimock.js";
-import { observe, placements, withSupervisor, type Observation, type Placement, type Scenario } from "./windows-job.js";
+import { observe, placements, prepareSupervisor, type Observation, type Placement, type Scenario } from "./windows-job.js";
 
 async function measure(exe: string, scenario: Scenario): Promise<Observation> {
   if (scenario.placement === "acp" || scenario.placement === "cmd") { return observe(exe, scenario); }
@@ -32,11 +32,14 @@ for (const arg of args) {
   assert.ok(placements.some(value => value === arg), "usage: probe.ts [acp] [cmd] [sdk] [rpc]");
 }
 const selected = placements.filter(placement => args.length === 0 || args.includes(placement));
-await withSupervisor(async exe => {
+const supervisor = await prepareSupervisor();
+try {
   console.log(JSON.stringify({ windows: release(), node: process.version, sampleMs: 3000 }));
   for (const scenario of selected.flatMap(placement => scenarios(placement))) {
     // oxlint-disable-next-line no-await-in-loop -- Pi's isolated agent directory is process-wide.
-    const outcome = await measure(exe, scenario);
+    const outcome = await measure(supervisor.exe, scenario);
     console.log(JSON.stringify({ ...scenario, ...outcome }));
   }
-});
+} finally {
+  await supervisor.dispose();
+}

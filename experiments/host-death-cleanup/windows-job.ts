@@ -23,17 +23,21 @@ export interface Observation {
 }
 
 /** Compile once per run, using the same compiler as tests/fixtures/process-start.cs. */
-export async function withSupervisor<T>(run: (exe: string) => Promise<T>): Promise<T> {
+export async function prepareSupervisor(): Promise<{ readonly exe: string; readonly dispose: () => Promise<void> }> {
   assert.equal(process.platform, "win32", "This probe measures Windows job objects.");
   const compiler = path.join(process.env.SystemRoot ?? String.raw`C:\Windows`, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
   const dir = await mkdtemp(path.join(tmpdir(), "oar-host-job-"));
+  const dispose = async (): Promise<void> => {
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  };
   try {
     const target = path.join(dir, "WindowsHost.exe");
     const source = fileURLToPath(new URL("WindowsHost.cs", import.meta.url));
     execFileSync(compiler, ["/nologo", "/target:exe", `/out:${target}`, source], { windowsHide: true, timeout: 30_000 });
-    return await run(target);
-  } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    return { exe: target, dispose };
+  } catch (error) {
+    await dispose();
+    throw error;
   }
 }
 
