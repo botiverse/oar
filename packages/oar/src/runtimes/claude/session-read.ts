@@ -6,7 +6,7 @@ import { assertQueryTimeout, withQueryDeadline } from "../../shared/executable/q
 import { asRecord, parseJson } from "../../shared/json.js";
 import { redactEnvQuery } from "../../shared/runtime.js";
 import { claudeEnv } from "./environment.js";
-import { mayContainStoredMessage, parseMessageRecord, selectStoredMessages, type ClaudeSessionMessage, type TranscriptMessageRecord } from "./session-chain.js";
+import { mayContainStoredMessage, midTurnDeliveryIds, parseMessageRecord, selectStoredMessages, type ClaudeSessionMessage, type TranscriptMessageRecord } from "./session-chain.js";
 import { checkDeadline, configDirectory, isSessionId, openRegularFile, projectDirectories, readLines, validatePagination, type ScanContext, type SessionFile } from "./session-store.js";
 
 /** Options for reading one stored Claude session's messages. */
@@ -81,16 +81,18 @@ async function readTranscript(
   if (handle === null) { return []; }
   try {
     const records: TranscriptMessageRecord[] = [];
+    const deliveries = new Set<string>();
     let order = 0;
     for await (const line of readLines(handle, context)) {
       if (!mayContainStoredMessage(line)) { continue; }
       const record = asRecord(parseJson(line));
       if (record === null) { continue; }
+      for (const delivery of midTurnDeliveryIds(record)) { deliveries.add(delivery); }
       const parsed = parseMessageRecord(record, order);
       order += 1;
       if (parsed !== null) { records.push(parsed); }
     }
-    return selectStoredMessages(records, sessionId, includeSystemMessages);
+    return selectStoredMessages(records, sessionId, includeSystemMessages, deliveries);
   } finally {
     await handle.close().catch(() => {});
   }
