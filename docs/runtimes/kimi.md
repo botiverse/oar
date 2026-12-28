@@ -697,7 +697,10 @@ pre-declares `manualCompaction` as `{ kind: "supported", activeTurn: "reject" }`
 in `sessionCapabilities(installation)` while `>= 2.7.3` omits it until
 `/api/v1/meta` confirms KAP; in both cases `session.compact()` is backed by
 `POST /sessions/{id}:compact` and settled by WebSocket `compaction_started` /
-`compaction_ended` events (`trigger: "manual"`). The compaction item's
+`compaction_ended` events (`trigger: "manual"`). Kimi sends the compaction item
+only at the end. The start is the `agent` frame with `compacting: true`, so
+`compaction_started` has no `compactionId`; `compacting_started_at` tells a new
+compaction from the same state sent again. The compaction item's
 `tokens_before` and `tokens_after` become `tokensBefore` and `tokensAfter`; Kimi
 writes `0` for a size it did not keep, and OAR leaves that one out. A failed compaction ends with a
 `compaction` item whose `error.message` becomes the `reason`, then a

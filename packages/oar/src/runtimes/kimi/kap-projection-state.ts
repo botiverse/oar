@@ -67,6 +67,8 @@ export interface KapProjectionState {
   readonly endedTaskIds: Set<string>;
   readonly startedCompactions: Set<string>;
   readonly endedCompactions: Set<string>;
+  /** By agent path: the `compacting_started_at` whose start OAR reported. `ended` once its item or notice arrived. */
+  readonly liveCompactions: Map<string, { readonly startedAt: string; readonly ended: boolean }>;
   /** Agent paths whose failed compaction item still awaits its `compaction.cancelled` notice. */
   readonly failedCompactionPaths: Set<string>;
   readonly seenPendingInteractions: Set<string>;
@@ -98,6 +100,7 @@ export function createKapProjection(rootSessionId: string): KapProjectionState {
     endedTaskIds: new Set(),
     startedCompactions: new Set(),
     endedCompactions: new Set(),
+    liveCompactions: new Map(),
     failedCompactionPaths: new Set(),
     seenPendingInteractions: new Set(),
   };

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { createKapProjection, projectKapFrame } from "../../packages/oar/src/runtimes/kimi/kap-projection.js";
-import { eventsOf, type Session } from "../../packages/oar/src/index.js";
+import { eventsOf, type RuntimeEventBody, type Session } from "../../packages/oar/src/index.js";
 import { createKapTestFixture, finishAndDispose, waitTurnStarted, type KapTestFixture } from "../fixtures/kimi-kap-support.js";
 
 let fixture: KapTestFixture | null = null;
@@ -16,13 +16,24 @@ async function open(scenario: string): Promise<Session> {
   return session;
 }
 
-function compactionEnds(session: Session): unknown[] {
-  return session.records().flatMap((record) => eventsOf(record)).filter((event) => event.kind === "compaction_ended");
+function compactionEvents(session: Session): unknown[] {
+  return session.records().flatMap((record) => eventsOf(record)).filter((event) => event.kind === "compaction_started" || event.kind === "compaction_ended");
 }
 
 function texts(session: Session): string[] {
   return session.records().flatMap((record) => eventsOf(record)).flatMap((event) => event.kind === "text_delta" ? [event.text] : []);
 }
+
+test("a manual compaction starts when Kimi says so, long before its end", async () => {
+  const session = await open("held_compact");
+  const compacting = session.compact?.({ timeoutMs: 5000 });
+  await expect.poll(() => compactionEvents(session)).toMatchObject([{ kind: "compaction_started", trigger: "manual" }]);
+  expect(session.status().value).toMatchObject({ kind: "running", phase: "compacting", compaction: { started: true } });
+  await session.abort();
+  await compacting;
+  expect(session.status().value.kind).toBe("idle");
+  await session.dispose();
+});
 
 test("abort() cancels a manual compaction, and Kimi's notice ends it", async () => {
   const session = await open("held_compact");
@@ -32,7 +43,7 @@ test("abort() cancels a manual compaction, and Kimi's notice ends it", async () 
   const aborted = await session.abort();
   expect(aborted.response.body).toMatchObject({ kind: "accepted" });
   expect(await compacting).toMatchObject({ kind: "aborted" });
-  expect(compactionEnds(session)).toMatchObject([{ outcome: "aborted", trigger: "manual" }]);
+  expect(compactionEvents(session)).toMatchObject([{ kind: "compaction_started" }, { kind: "compaction_ended", outcome: "aborted", trigger: "manual" }]);
   // The held input is not part of the cancelled compaction. It runs now.
   await finishAndDispose(session, "queued turn after a cancelled compaction");
   expect(texts(session)).toEqual(["reply:AFTER_CANCEL"]);
@@ -59,7 +70,7 @@ test("a failed compaction says why, and its notice is not a second end", async (
   const next = await session.prompt("AFTER_FAILURE");
   expect(next.response.body).toMatchObject({ kind: "accepted" });
   await finishAndDispose(session, "turn after a failed compaction");
-  expect(compactionEnds(session)).toMatchObject([{ outcome: "failed", trigger: "manual", reason }]);
+  expect(compactionEvents(session)).toMatchObject([{ kind: "compaction_started" }, { kind: "compaction_ended", outcome: "failed", trigger: "manual", reason }]);
 });
 
 const child = { agent_id: "agent-1" };
@@ -80,4 +91,34 @@ test.each([
     { kind: "compaction_started", trigger: "auto" },
     { kind: "compaction_ended", outcome: "aborted", trigger: "auto" },
   ]);
+});
+
+const [startedAt, laterAt] = ["2026-12-28T04:21:17.577Z", "2026-12-28T04:25:00.000Z"];
+const compacting = { ...child, type: "agent", status: "running", compacting: true, compacting_started_at: startedAt };
+const completed = { ...failedItem, item_id: "c-9", outcome: "completed", created_at: "2026-12-28T04:21:47.703Z" };
+const completedLive = { ...child, type: "item.ended", turn_id: "t-9", item: completed };
+const start = { kind: "compaction_started", trigger: "auto" };
+const end = { kind: "compaction_ended", compactionId: "c-9", outcome: "completed", trigger: "auto" };
+
+function project(frames: readonly Record<string, unknown>[]): RuntimeEventBody[][] {
+  const state = createKapProjection("sess-1");
+  return frames.map((frame) => projectKapFrame(state, frame, { manualCompactionActive: false }).body.events.filter((event) => event.kind.startsWith("compaction_")));
+}
+
+test("an automatic compaction starts when the agent's state says so, and its item only ends it", () => {
+  const resent = { ...compacting, plan_mode: true };
+  const next = { ...compacting, compacting_started_at: laterAt };
+  expect(project([compacting, resent, completedLive, { ...child, type: "agent", compacting: false }, next]))
+    .toEqual([[start], [], [end], [], [start]]);
+});
+
+test("a compaction too short for the agent's state still has a start", () => {
+  expect(project([completedLive])).toEqual([[{ ...start, compactionId: "c-9" }, end]]);
+});
+
+test("an older compaction in a snapshot does not take the running one's start", () => {
+  const older = { ...child, type: "turns", turns: [{ turn_id: "t-1", kind: "agent", status: "ended", outcome: "completed", items: [{ ...failedItem, created_at: "2026-12-28T04:00:00.000Z" }] }] };
+  const [, snapshot, ended] = project([compacting, older, completedLive]);
+  expect(snapshot).toMatchObject([{ kind: "compaction_started", compactionId: "c-1" }, { kind: "compaction_ended", compactionId: "c-1" }]);
+  expect(ended).toEqual([end]);
 });

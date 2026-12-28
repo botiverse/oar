@@ -1,7 +1,7 @@
 import type { ReasoningContent, RuntimeEventBody } from "../../contracts/session.js";
-import { compactionSize } from "../../shared/compaction-size.js";
 import { asNumber, asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import { toolContent } from "../../shared/tool-output.js";
+import { projectCompactionItem } from "./kap-compaction-events.js";
 import { asString, asStringArray, stringifyToolInput, type KapProjectionOptions, type KapProjectionState } from "./kap-projection-state.js";
 
 export function recordChildAgent(
@@ -85,12 +85,6 @@ function mapToolExitCode(fields: JsonRecord | null): number | null | undefined {
   return rawExitCode ?? undefined;
 }
 
-function mapCompactionOutcome(outcome: string | undefined): "completed" | "aborted" | "failed" {
-  if (outcome === "interrupted") { return "aborted"; }
-  if (outcome === "failed") { return "failed"; }
-  return "completed";
-}
-
 function projectUserMessageItem(
   state: KapProjectionState,
   eventType: "item.started" | "item.ended",
@@ -165,70 +159,6 @@ function projectToolCallItem(
   });
 }
 
-function projectCompactionItem(
-  state: KapProjectionState,
-  eventType: "item.started" | "item.ended",
-  itemId: string,
-  item: JsonRecord,
-  options: KapProjectionOptions,
-  events: RuntimeEventBody[],
-): void {
-  const trigger = asString(item.trigger) ?? (options.manualCompactionActive ? "manual" : "auto");
-  const emitStart = (): void => {
-    if (state.startedCompactions.has(itemId)) { return; }
-    state.startedCompactions.add(itemId);
-    events.push({ kind: "compaction_started", compactionId: itemId, trigger });
-  };
-  if (eventType === "item.started") {
-    emitStart();
-    return;
-  }
-  if (state.endedCompactions.has(itemId)) { return; }
-  state.endedCompactions.add(itemId);
-  emitStart();
-  const outcome = mapCompactionOutcome(asString(item.outcome));
-  const reason = asString(asRecord(item.error)?.message);
-  events.push({
-    kind: "compaction_ended",
-    compactionId: itemId,
-    outcome,
-    trigger,
-    ...(reason === undefined ? {} : { reason }),
-    ...compactionSize(item.tokens_before, item.tokens_after),
-  });
-}
-
-/**
- * Remembers a failed item until its notice. Only for live frames: an item in a
- * `turns` snapshot has no notice to come. Any other live item starts afresh.
- */
-export function trackFailedCompaction(
-  state: KapProjectionState,
-  eventType: "item.started" | "item.ended",
-  agentPath: readonly string[],
-  item: JsonRecord,
-): void {
-  if (asString(item.kind) !== "compaction") { return; }
-  const path = agentPath.join("/");
-  if (eventType === "item.ended" && item.outcome === "failed") { state.failedCompactionPaths.add(path); }
-  else { state.failedCompactionPaths.delete(path); }
-}
-
-/**
- * Kimi sends this notice for every compaction that did not finish. A failed one
- * has its item first. A cancelled one has no item, so the notice is its only end.
- */
-export function projectCompactionCancelled(
-  state: KapProjectionState,
-  agentPath: readonly string[],
-  options: KapProjectionOptions,
-  events: RuntimeEventBody[],
-): void {
-  if (state.failedCompactionPaths.delete(agentPath.join("/"))) { return; }
-  const trigger = agentPath.length === 0 && options.manualCompactionActive ? "manual" : "auto";
-  events.push({ kind: "compaction_started", trigger }, { kind: "compaction_ended", outcome: "aborted", trigger });
-}
-
 export function projectItemEvents(
   state: KapProjectionState,
   eventType: "item.started" | "item.ended",
@@ -277,6 +207,6 @@ export function projectItemEvents(
     return;
   }
   if (itemType === "system" && asString(item.kind) === "compaction") {
-    projectCompactionItem(state, eventType, itemId, item, options, events);
+    projectCompactionItem(state, eventType, parentPath, itemId, item, options, events);
   }
 }

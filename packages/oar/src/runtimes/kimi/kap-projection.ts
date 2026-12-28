@@ -2,7 +2,8 @@ import type { RuntimeEventBody } from "../../contracts/session.js";
 import { asRecord, asRecordList, type JsonRecord } from "../../shared/json.js";
 import type { RecordAt } from "../../shared/session-kernel.js";
 import { projectContextUsage, projectRetryUpdate, projectStepUsage } from "./kap-failures.js";
-import { projectCompactionCancelled, projectItemEvents, recordTaskAgent, registerChildAgentsFromRefs, trackFailedCompaction } from "./kap-items.js";
+import { projectCompactingState, projectCompactionCancelled, trackFailedCompaction } from "./kap-compaction-events.js";
+import { projectItemEvents, recordTaskAgent, registerChildAgentsFromRefs } from "./kap-items.js";
 import {
   asString,
   asStringArray,
@@ -171,9 +172,8 @@ export function projectKapFrame(
   const subscribeAgents: string[] = [];
 
   if (type === "agent") {
-    // A failed item without a notice must not swallow the notice of the next compaction.
-    if (rawFrame.compacting === true) { state.failedCompactionPaths.delete(agentPath.join("/")); }
     projectAgentMetaFrame(state, agentId, rawFrame, events);
+    projectCompactingState(state, agentPath, rawFrame, options, events);
     return { at, body: { type, native: rawFrame, events } };
   }
   if (type === "context") {
