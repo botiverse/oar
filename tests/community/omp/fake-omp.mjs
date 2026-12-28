@@ -3,7 +3,7 @@
 // `--version`, `--help`, and `--mode rpc` speaking omp's JSONL protocol. The
 // scenario comes from FAKE_OMP_SCENARIO; every command line it receives is
 // appended to FAKE_OMP_LOG when set, so tests can read what OAR sent.
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
@@ -81,6 +81,29 @@ const finish = (id, status, error) => {
   running = null;
 };
 
+// Background work (omp 19.8.15 shapes): a prompt naming "background" ends with a command still running, so the
+// session is not settled. Writing how the next run goes into the file `wake` in the cwd ends that command: "ok",
+// "error", "more" (another command is still running) or "hold" (the run goes on until an abort).
+let pending = false;
+let waking = false;
+const endWake = (how) => {
+  const failed = { stopReason: "error", errorStatus: 401, errorMessage: "401 Invalid credential (type=authentication_error)\nraw-http-request=/home/me/.omp/dump.json" };
+  const last = { error: failed, hold: { stopReason: "aborted", errorMessage: "Interrupted by user" } }[how] ?? { stopReason: "stop" };
+  waking = false;
+  pending = how === "more";
+  send({ type: "agent_end", messages: [{ role: "custom", customType: "async-result" }, { role: "assistant", content: [], ...last }], isTerminal: !pending, yielded: true, ...(pending ? { awaitingAsyncWork: true } : {}) });
+  if (!pending) { send({ type: "session_settled" }); }
+};
+setInterval(() => {
+  if (!pending || running !== null || !existsSync("wake")) { return; }
+  const how = readFileSync("wake", "utf8");
+  if (how === "") { return; }
+  rmSync("wake");
+  waking = true;
+  send({ type: "agent_start" });
+  if (how !== "hold") { endWake(how); }
+}, 10).unref();
+
 send({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1, 2], maxFrameBytes: 1_048_576, maxReassembledFrameBytes: 67_108_864, supportsBashExcludeFromContext: true });
 createInterface({ input: process.stdin }).on("line", (line) => {
   log(line);
@@ -91,7 +114,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "get_state": reply({ data: state() }); return;
     case "get_session_stats": reply({ data: { sessionId, contextUsage: { tokens: 120, contextWindow: 32_768, percent: 0.37 } } }); return;
     case "prompt": {
-      if (running !== null) { reply({ success: false, error: "Agent is already processing." }); return; }
+      if (running !== null || waking) { reply({ success: false, error: "Agent is already processing." }); return; }
       reply({});
       running = command.id;
       send({ type: "agent_start" });
@@ -102,6 +125,13 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         send({ type: "tool_execution_end", toolCallId: "call-1", toolName: "bash", isError: false, result: { content: [{ type: "text", text: "/work" }] } });
       }
       if (command.message.includes("slow")) { setTimeout(() => { if (running === command.id) { finish(command.id, "completed"); } }, 1500); return; }
+      if (command.message.includes("background")) {
+        pending = true;
+        send({ type: "agent_end", messages: [{ role: "assistant", content: [], stopReason: "stop" }], isTerminal: false, yielded: true, awaitingAsyncWork: true });
+        send({ type: "prompt_result", id: command.id, agentInvoked: true, status: "completed", sessionSettled: false });
+        running = null;
+        return;
+      }
       if (command.message.includes("fail")) {
         finish(command.id, "error", { message: "401 Invalid credential (type=authentication_error)", provider: "opencode-go", model: "m", retryable: false, httpStatus: 401 });
         return;
@@ -110,7 +140,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       return;
     }
     case "steer": reply({}); return;
-    case "abort": reply({}); if (running !== null) { finish(running, "aborted"); } return;
+    case "abort":
+      reply({});
+      if (waking) { endWake("hold"); } else if (running !== null) { finish(running, "aborted"); }
+      return;
     default: sendMaybeChunked({ id: command.id, type: "response", command: command.type, success: false, error: `Unknown command: ${command.type}` });
   }
 });
