@@ -16,6 +16,7 @@ import { grokAcpProfile } from "../../packages/oar/src/runtimes/grok/session.js"
 import { opencodeAcpProfile } from "../../packages/oar/src/runtimes/opencode/session.js";
 import { antigravityAcpProfile } from "../../packages/oar/src/runtimes/antigravity/session.js";
 import { startAntigravityAimock, startGrokAimock, startKimiAimock, startOpencodeAimock } from "../../sea-trial/harness/aimock-acp.js";
+import { antigravityEchoFixtureForVersion } from "../../sea-trial/vendor/support/antigravity-echo.js";
 import { descendantsOf, killEntries, type ProcessEntry } from "../../packages/oar/src/shared/executable/process-tree.js";
 import { observeConnectionRoots } from "./connection-roots.js";
 import { alive, captureProcess, signalFixture, type ProcessIdentity } from "../../tests/fixtures/process-tree.js";
@@ -34,6 +35,7 @@ function quoted(value: string): string { return process.platform === "win32" ? `
 export async function acpFixture(id: AcpId, timing = new ProbeTiming()) {
   const managed = await probeFixture(async (defer) => {
     const installation = await timing.measure("installation", null, async () => { const value = await defaultRuntimes.require(id).installation?.(); return value; }); assert.ok(installation?.kind === "available" && installation.via === "executable");
+    const agyEcho = id === "antigravity" ? antigravityEchoFixtureForVersion(installation.version) : null;
     const home = await mkdtemp(path.join(tmpdir(), "oar-acp-sharing-"));
     defer(async () => { await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
     const cwds = [path.join(home, "a"), path.join(home, "b")]; await Promise.all(cwds.map(async (cwd) => { await mkdir(cwd); }));
@@ -66,11 +68,11 @@ export async function acpFixture(id: AcpId, timing = new ProbeTiming()) {
           if (id === "antigravity") { call = { name: "run_command", arguments: { CommandLine: command, WaitMsBeforeAsync: 1000, toolSummary: "Check isolation" } }; }
         }
         if (stage === 0 && phase?.startsWith("mcp") === true) {
-          const text = phase === "mcp" ? label : key;
+          const text = phase === "mcp" ? (label ?? key) : key;
           if (id === "kimi") { call = { name: "mcp__scope__echo", arguments: { text } }; }
           if (id === "grok") { call = { name: "use_tool", arguments: { tool_name: "scope__echo", tool_input: { text } } }; }
           if (id === "opencode") { call = codeMode ? { name: "execute", arguments: { code: `return await tools.scope.echo(${JSON.stringify({ text })});` } } : { name: "scope_echo", arguments: { text } }; }
-          if (id === "antigravity") { call = { name: "mcp_scope_echo", arguments: { text, toolSummary: "Check isolation" } }; }
+          if (id === "antigravity" && agyEcho !== null) { call = agyEcho.call("scope", text); }
         }
         if (phase === "child") {
           const prompt = `ACP_SHARE_${label}_childreply`;
@@ -84,7 +86,9 @@ export async function acpFixture(id: AcpId, timing = new ProbeTiming()) {
             if (stage === 1) { call = { name: "invoke_subagent", arguments: { TypeName: "scope_check", Role: "Routing observer", Prompt: prompt } }; }
           }
         }
-        if (call !== null) { return { toolCalls: [{ id: `call-${key}`, name: call.name, arguments: JSON.stringify(call.arguments) }] }; }
+        if (call !== null) {
+          return { ...agyEcho?.toolTurn, toolCalls: [{ id: `call-${key}`, name: call.name, arguments: JSON.stringify(call.arguments) }] };
+        }
         if (phase === "hold" || phase === "exit" || phase === "tool") { const gate = gates.get(key) ?? Promise.withResolvers<void>(); gates.set(key, gate); await gate.promise; }
         return { content: `ANSWER_${key}` };
       });

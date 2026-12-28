@@ -14,6 +14,7 @@ import { startAntigravityAimock, startGrokAimock, startKimiAimock, startOpencode
 import { startCodebuddyAimock } from "../../sea-trial/harness/codebuddy-aimock.js";
 import { startDshAimock } from "../../sea-trial/harness/dsh-aimock.js";
 import { startQwenAimock } from "../../sea-trial/harness/qwen-aimock.js";
+import { antigravityEchoFixtureForVersion } from "../../sea-trial/vendor/support/antigravity-echo.js";
 import { callFor, patchResponse, type Call } from "./calls.js";
 
 const [runtimeId = "codex", output = "oar-trial-run/tool-activity", mode = "catalog"] = process.argv.slice(2);
@@ -30,14 +31,19 @@ const mark = (kind: string, value?: unknown): void => { marks.push({ at: Date.no
 let stage = "catalog";
 let stageRequests = 0;
 let call: Call | undefined = callFor(runtimeId, stage, cwd);
+let runtimeVersion: string | null = null;
 const normalized: ChatCompletionRequest[] = [];
 const configure = (mock: LLMock): void => {
   mock.on({ predicate: () => true }, request => {
     normalized.push(request);
-    const primary = request.tools?.some(tool => tool.function.name === callFor(runtimeId, "command", cwd)?.name) === true;
+    const callContext = runtimeVersion === null ? { cwd } : { cwd, version: runtimeVersion };
+    const primary = request.tools?.some(tool => tool.function.name === callFor(runtimeId, "command", callContext)?.name) === true;
     mark("provider_request", { stage, request: normalized.length, primary });
     if (!primary) { return { content: "Audit background summary" }; }
-    if (++stageRequests === 1 && call !== undefined) { return { toolCalls: [{ ...call, id: `audit_${stage}` }] }; }
+    if (++stageRequests === 1 && call !== undefined) {
+      const turn = runtimeId === "antigravity" ? antigravityEchoFixtureForVersion(runtimeVersion ?? undefined).toolTurn : {};
+      return { ...turn, toolCalls: [{ ...call, id: `audit_${stage}` }] };
+    }
     return { content: `AUDIT_DONE_${stage}` };
   });
 };
@@ -86,6 +92,7 @@ try {
   const detected = await runtime.installation();
   installation = detected;
   if (detected.kind !== "available") { throw new Error(`Unavailable ${runtimeId}`); }
+  runtimeVersion = detected.via === "executable" ? (detected.version ?? null) : null;
   const isolatedHome = path.join(root, "home");
   await mkdir(isolatedHome);
   mark("open_start");
@@ -99,7 +106,7 @@ try {
   mark("open_returned");
   for (const next of stages()) {
     stage = next; stageRequests = 0;
-    call = callFor(runtimeId, stage, cwd);
+    call = callFor(runtimeId, stage, runtimeVersion === null ? { cwd } : { cwd, version: runtimeVersion });
     if (stage === "catalog" || call !== undefined) {
       const cursor: number = session.records().length;
       const firstRequest = normalized.length;

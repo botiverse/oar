@@ -8,14 +8,10 @@ const dispatch: EchoCall = (server, text) => ({
   arguments: { ServerName: server, ToolName: "echo", Arguments: { text } },
 });
 
-/** The ACP suite also loads for other runtimes. Only probe agy for its own cases. */
-async function dispatchesSessionServers(): Promise<boolean> {
-  if (process.env.OAR_TEST !== "antigravity-aimock") { return false; }
-  const installation = await antigravityRuntime.installation();
-  assert.ok(installation.kind === "available" && installation.via === "executable", "MCP fixtures require the agy executable");
-  const { version } = installation;
-  assert.ok(version !== undefined && /^\d+\.\d+\.\d+$/u.test(version), "MCP fixtures require the native agy version");
-  return versionAtLeast(version, "1.5.26");
+export interface AntigravityEchoFixture {
+  readonly call: EchoCall;
+  readonly toolTurn: EchoToolTurn;
+  readonly reported: readonly [string, string];
 }
 
 /**
@@ -23,12 +19,8 @@ async function dispatchesSessionServers(): Promise<boolean> {
  * Earlier versions dispatch only the user's own server and require toolSummary
  * on direct calls to session servers.
  */
-export async function antigravityEchoFixture(): Promise<{
-  readonly call: EchoCall;
-  readonly toolTurn: EchoToolTurn;
-  readonly reported: readonly [string, string];
-}> {
-  if (await dispatchesSessionServers()) {
+export function antigravityEchoFixtureForVersion(version?: string): AntigravityEchoFixture {
+  if (version !== undefined && versionAtLeast(version, "1.5.26")) {
     return { call: dispatch, toolTurn: { finishReason: "stop" }, reported: ["call_mcp_tool", "call_mcp_tool"] };
   }
   return {
@@ -38,4 +30,14 @@ export async function antigravityEchoFixture(): Promise<{
     toolTurn: {},
     reported: ["mcp_echo_echo", "mcp_remote_echo"],
   };
+}
+
+/** The ACP suite also loads for other runtimes. Only probe agy for its own cases. */
+export async function antigravityEchoFixture(): Promise<AntigravityEchoFixture> {
+  if (process.env.OAR_TEST !== "antigravity-aimock") { return antigravityEchoFixtureForVersion(); }
+  const installation = await antigravityRuntime.installation();
+  assert.ok(installation.kind === "available" && installation.via === "executable", "MCP fixtures require the agy executable");
+  const { version } = installation;
+  assert.ok(version !== undefined && /^\d+\.\d+\.\d+$/u.test(version), "MCP fixtures require the native agy version");
+  return antigravityEchoFixtureForVersion(version);
 }
