@@ -182,6 +182,80 @@ test("grok: a failure with no final retry_state falls to the generic rules", () 
   expect(grokFailureOutcome(RequestError.internalError("x"), [retryState({ type: "retrying", error_type: "api" })])).toBeNull();
 });
 
+function autoCompactFailed(error: string): FrameBody {
+  return { type: "_x.ai/session_notification", native: { sessionId: "s", update: { sessionUpdate: "auto_compact_failed", error } }, events: [] };
+}
+
+test.each([
+  {
+    name: "context overflow wrapped in compact failed preserves input_too_large and status 400",
+    data: "compact failed: API error (status 400 Bad Request): invalid_request_error: Your input exceeds the context window of this model.",
+    frames: [autoCompactFailed("this conversation is too large to compact.")],
+    failure: "input_too_large",
+    status: 400,
+  },
+  {
+    name: "explicit context_length_exceeded type maps to input_too_large with status 400",
+    data: "compact failed: API error (status 400 Bad Request): context_length_exceeded: context limit reached",
+    frames: [autoCompactFailed("this conversation is too large to compact.")],
+    failure: "input_too_large",
+    status: 400,
+  },
+  {
+    name: "non-overflow 400 during auto_compact_failed stays invalid_request with status 400",
+    data: "compact failed: API error (status 400 Bad Request): invalid_request_error: Unsupported parameter 'temperature'",
+    frames: [autoCompactFailed("this conversation is too large to compact.")],
+    failure: "invalid_request",
+    status: 400,
+  },
+  {
+    name: "401 during auto_compact_failed preserves auth and status 401",
+    data: "compact failed: API error (status 401 Unauthorized): invalid_api_key: Incorrect API key provided.",
+    frames: [autoCompactFailed("compact request failed")],
+    failure: "auth",
+    status: 401,
+  },
+  {
+    name: "402 during auto_compact_failed preserves billing and status 402",
+    data: "compact failed: API error (status 402 Payment Required): billing_error: Your team is out of credits.",
+    frames: [autoCompactFailed("compact request failed")],
+    failure: "billing",
+    status: 402,
+  },
+  {
+    name: "429 quota during auto_compact_failed preserves quota and status 429",
+    data: "compact failed: API error (status 429 Too Many Requests): insufficient_quota: You exceeded your current quota.",
+    frames: [autoCompactFailed("compact request failed")],
+    failure: "quota",
+    status: 429,
+  },
+  {
+    name: "503 during auto_compact_failed preserves overloaded and status 503",
+    data: "compact failed: API error (status 503 Service Unavailable): server_error: Service overloaded",
+    frames: [autoCompactFailed("compact request failed")],
+    failure: "overloaded",
+    status: 503,
+  },
+  {
+    name: "auto_compact_failed overflow without API error suffix still maps to input_too_large",
+    data: "compact failed: this conversation is too large to compact.",
+    frames: [autoCompactFailed("this conversation is too large to compact.")],
+    failure: "input_too_large",
+    status: undefined,
+  },
+] as const)("grok 1.0.122: $name", ({ data, frames, failure, status }) => {
+  const outcome = acpFailureOutcome(new RequestError(-32_603, "Internal error", data), frames, grokFailureOutcome);
+  expect(outcome).toMatchObject({ kind: "failed", failure, ...(status === undefined ? {} : { status }) });
+  if (status === undefined) { expect(outcome).not.toHaveProperty("status"); }
+});
+
+test("grok 1.0.122: non-overflow auto_compact_failed without API error suffix does not force input_too_large", () => {
+  const error = new RequestError(-32_603, "Internal error", "compact failed: upstream connection reset");
+  const frames = [autoCompactFailed("upstream connection reset")];
+  expect(grokFailureOutcome(error, frames)).toBeNull();
+  expect(acpFailureOutcome(error, frames, grokFailureOutcome)).toMatchObject({ kind: "failed", failure: "provider" });
+});
+
 test("ACP open: a refused login is auth; a refused model is model_unavailable only on the model call", () => {
   const login = acpOpenFailure(RequestError.authRequired({ message: "No authentication method selected." }), "open");
   expect(login).toBeInstanceOf(RuntimeFailureError);
