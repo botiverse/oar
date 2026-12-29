@@ -30,6 +30,17 @@ material is included here. No inference about the account's billing strategy,
 invoice, independently attributed subagent cost or credits-based plan follows
 from these observations.
 
+To check the public OAR adapter without starting another model turn, reopen
+that disposable session with its original directory and ID:
+
+```sh
+pnpm tsx experiments/devin-acu-2026-12-29/resume.ts "$DEVIN_TEST_CWD" "$DEVIN_TEST_SESSION"
+```
+
+The probe prints only the live and replayed numeric estimates and exits
+nonzero when a reading is missing or the two differ. On the two-turn session
+above, both were 0.039821499958634377. The probe sends no prompts.
+
 The session lifetime estimate is distinct from the since-open token contract.
 The projection preserves only the largest nonnegative finite cumulative
 snapshot observed for the root; late or duplicated smaller readings cannot

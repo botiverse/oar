@@ -139,5 +139,12 @@ export function usageOf(records: readonly RawEvent[], sessionId?: string, graph?
       sessions.set(key, foldSessionTokens(sessions.get(key), record.agentPath, event.usage));
     }
   }
-  return { value: usageFromSessions(sessions, sessionId ?? "", sessionId === undefined ? { nodes: [], edges: [] } : lineage), seq };
+  const value = usageFromSessions(sessions, sessionId ?? "", sessionId === undefined ? { nodes: [], edges: [] } : lineage);
+  // Preserve the historical unscoped token fold. A native-session ACU estimate
+  // has no meaning across different sessions: callers must choose which one.
+  if (value.acu !== undefined && sessionId === undefined && records.some(record => record.sessionId !== records[0]?.sessionId)) {
+    const { acu: _ambiguous, ...tokens } = value;
+    return { value: tokens, seq };
+  }
+  return { value, seq };
 }

@@ -234,7 +234,9 @@ An optional `usage.acu` carries a separate native-session cumulative estimated
 ACU reading (currently Devin), not a token total or a per-open delta. The root's
 largest reported estimate survives duplicate or delayed observations; absence
 does not mean zero. It is not attributed to descendants or summed across
-reopened sessions. See [Devin](../runtimes/devin.md#session-acu-estimate).
+reopened sessions. When replaying a mixed-session stream, pass the native
+session ID to `usageOf(records, sessionId)`; without a scope, ACU is omitted.
+See [Devin](../runtimes/devin.md#session-acu-estimate).
 
 **Token totals count from when this Session opened, on every runtime**
 ([#169](https://github.com/botiverse/oar/issues/169)). A `usage` event's

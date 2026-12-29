@@ -85,6 +85,22 @@ function rootAndChildReport(kernel: SessionKernel): void {
   kernel.frame({ type: "thread/tokenUsage/updated", native: {}, events: [usage(500, 50)] }, { sessionId: CHILD });
 }
 
+function acu(total: number): FrameBody {
+  return { type: "usage_update", native: {}, events: [{ kind: "usage", usage: { acu: { total, scope: "native_session", estimated: true } } }] };
+}
+
+test("native session ACUs stay scoped when one stream carries multiple sessions", () => {
+  const kernel = createSessionKernel(ROOT);
+  kernel.frame(acu(0.25));
+  kernel.frame(acu(9), { agentPath: ["worker"] });
+  assert.equal(usageOf(kernel.records()).value.acu?.total, 0.25, "a nested agent cannot overwrite its root");
+  link(kernel, { parent: ROOT, child: CHILD, via: "tool_call" });
+  kernel.frame(acu(2), { sessionId: CHILD });
+  assert.equal(usageOf(kernel.records(), ROOT).value.acu?.total, 0.25);
+  assert.equal(usageOf(kernel.records(), CHILD).value.acu?.total, 2);
+  assert.deepEqual(usageOf(kernel.records()).value, { total: null }, "a mixed stream has no single native ACU estimate");
+});
+
 function assertChildFoldsByItsOwnId(records: readonly RawEvent[]): void {
   assert.equal(modelOf(records, CHILD).value, "child-model", "the child's own answers are in its own records");
   assert.deepEqual(usageOf(records, CHILD).value, { total: { input: 500, output: 50 } });
