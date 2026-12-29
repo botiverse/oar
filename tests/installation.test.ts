@@ -175,18 +175,24 @@ test("claude candidates are the native installer's launcher", () => {
   assert.deepEqual(claudeInstalledExecutableCandidates("win32", String.raw`C:\Users\oar`), [String.raw`C:\Users\oar\.local\bin\claude.exe`]);
 });
 
+const darwinCodexBundleCandidates = [
+  "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+  "/Applications/ChatGPT.app/Contents/Resources/codex",
+  "/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex",
+  "/Applications/Codex.app/Contents/Resources/codex",
+  "/Users/oar/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+  "/Users/oar/Applications/ChatGPT.app/Contents/Resources/codex",
+  "/Users/oar/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex",
+  "/Users/oar/Applications/Codex.app/Contents/Resources/codex",
+];
+
 test("codex candidates are the desktop app bundles, then the standalone installer's launcher; on Windows npm's global shim, then the desktop CLI", () => {
   assert.deepEqual(codexInstalledExecutableCandidates("linux", "/home/oar", { CODEX_INSTALL_DIR: "/opt/codex/bin" }), [
     "/opt/codex/bin/codex",
     "/home/oar/.local/bin/codex",
   ]);
-  assert.deepEqual(codexInstalledExecutableCandidates("darwin", "/Users/oar", {}), [
-    "/Applications/ChatGPT.app/Contents/Resources/codex",
-    "/Applications/Codex.app/Contents/Resources/codex",
-    "/Users/oar/Applications/ChatGPT.app/Contents/Resources/codex",
-    "/Users/oar/Applications/Codex.app/Contents/Resources/codex",
-    "/Users/oar/.local/bin/codex",
-  ]);
+  assert.deepEqual(codexInstalledExecutableCandidates("darwin", "/Users/oar", {}), [...darwinCodexBundleCandidates, "/Users/oar/.local/bin/codex"]);
+  assert.deepEqual(codexInstalledExecutableCandidates("darwin", "/Users/oar", { CODEX_INSTALL_DIR: "/opt/codex/bin" }), [...darwinCodexBundleCandidates, "/opt/codex/bin/codex", "/Users/oar/.local/bin/codex"]);
   assert.deepEqual(codexInstalledExecutableCandidates("win32", String.raw`C:\Users\oar`, {}), [
     String.raw`C:\Users\oar\AppData\Roaming\npm\codex.cmd`,
     String.raw`C:\Users\oar\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe`,
