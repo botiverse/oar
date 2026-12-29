@@ -80,6 +80,8 @@ providers:
 | `compact`, idle (19.8.15, `methodOrder: [soft]`) | `manual_compaction_start`, `manual_compaction_end { result: { summary, firstKeptEntryId, tokensBefore }, aborted: false }`, then the response with the same result. Too small or already compacted: end `skipped: true` with `errorMessage`, response `success: false` with the same text. Provider 401: end with `errorMessage` only, response `success: false`. |
 | `compact`, then `abort` or `prompt` (19.8.15) | Neither is answered until the compaction ends, which it does normally; the prompt then runs. |
 | `compact` while a background command runs (19.8.15) | Completes. The command's result wakes the agent afterwards, whether it ended during the compaction or later. |
+| `get_model_picker`, no `limit` (19.8.15, five placeholder keys) | At most 100 rows of `total: 179`; `limit: 1000000` returns all. `thinking` lists the steps, `auto` first and `off` where the model can stop thinking; absent for a model without levels. `thinkingLevel` is this session's level on that model, not the level it opens at. |
+| RPC mode with no provider | Exits `1` before `ready`: `No default model selected. Use /login, …` on stderr; an unreadable `models.yml` is reported on the lines before it. |
 | Closing stdin | Exit `0` within about 70 ms when idle. |
 
 ## What each answer decided in the adapter

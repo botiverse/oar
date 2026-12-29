@@ -32,6 +32,11 @@ if (resume !== undefined && !fullSessionId.startsWith(resume)) {
 }
 if (model === "aimock/missing") { console.error(`Model "${model}" not found`); process.exit(1); }
 
+if (scenario === "no-provider" || scenario === "bad-config") {
+  if (scenario === "bad-config") { console.error("models.yml: bad indentation\n"); }
+  console.error("No default model selected. Use /login, set an API key environment variable, or select a local model with /model or --model.");
+  process.exit(1);
+}
 const home = process.env.HOME ?? process.cwd();
 const sessionDir = path.join(home, ".omp", "agent", "sessions", "fake");
 const sessionFile = path.join(sessionDir, `${sessionId}.jsonl`);
@@ -105,13 +110,34 @@ setInterval(() => {
 }, 10).unref();
 
 send({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1, 2], maxFrameBytes: 1_048_576, maxReassembledFrameBytes: 67_108_864, supportsBashExcludeFromContext: true });
-createInterface({ input: process.stdin }).on("line", (line) => {
+// "startup-dialog": an extension asks something at startup, and the picker waits until it has an answer.
+let answered = false;
+const waiting = [];
+const input = createInterface({ input: process.stdin });
+if (scenario === "startup-dialog") { send({ type: "extension_ui_request", id: "ui-1", method: "confirm", title: "Trust this?" }); }
+input.on("line", (line) => {
   log(line);
   const command = JSON.parse(line);
+  if (command.type === "extension_ui_response") {
+    answered = true;
+    for (const held of waiting.splice(0)) { input.emit("line", held); }
+    return;
+  }
   const reply = (extra) => { sendMaybeChunked({ id: command.id, type: "response", command: command.type, success: true, ...extra }); };
   switch (command.type) {
     case "negotiate_protocol": protocol = 2; reply({ data: { protocolVersion: 2 } }); return;
     case "get_state": reply({ data: state() }); return;
+    case "get_model_picker": {
+      if (scenario === "startup-dialog" && !answered) { waiting.push(line); return; }
+      // Rows carry the session's level over to every model (omp 19.8.15), whatever that model would open at.
+      const rows = [
+        { provider: "aimock", id: "plain", name: "plain" },
+        { provider: "aimock", id: "aimock-model", name: "The mock", thinking: ["auto", "off", "low", "high"], thinkingLevel: "high", current: true },
+        { provider: "router", id: "vendor/thinker", name: "Thinker", thinking: ["auto", "low", "medium"], thinkingLevel: "medium" },
+      ];
+      reply(scenario === "picker-fails" ? { success: false, error: "models.yml: bad indentation" } : { data: { rows: rows.slice(0, command.limit ?? 2), recent: 0, total: rows.length } });
+      return;
+    }
     case "get_session_stats": reply({ data: { sessionId, contextUsage: { tokens: 120, contextWindow: 32_768, percent: 0.37 } } }); return;
     case "prompt": {
       if (running !== null || waking) { reply({ success: false, error: "Agent is already processing." }); return; }
