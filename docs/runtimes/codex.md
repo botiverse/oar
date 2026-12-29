@@ -1701,8 +1701,10 @@ retry decision
 Installation uses `OAR_CODEX_BIN` alone when non-empty; otherwise it checks `codex` on PATH, then:
 
 - macOS and Linux: on macOS the desktop bundles (`ChatGPT.app` before the
-  legacy `Codex.app`, system before per-user installs), then the standalone
-  installer's launcher (`$CODEX_INSTALL_DIR/codex`, `~/.local/bin/codex`).
+  legacy `Codex.app`, system before per-user installs, each trying
+  `Resources/codex-cli/bin/codex` then `Resources/codex` within the bundle),
+  then the standalone installer's launcher (`$CODEX_INSTALL_DIR/codex`,
+  `~/.local/bin/codex`).
 - Windows: npm's global shim in its default prefix
   (`%APPDATA%\npm\codex.cmd`, whose Node script OAR runs without cmd.exe),
   then the Codex Desktop CLI at

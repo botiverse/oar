@@ -21,7 +21,10 @@ import { desktopBuildExecutables } from "./desktop-builds.js";
  * launcher (https://chatgpt.com/codex/install.sh: `$CODEX_INSTALL_DIR/codex`,
  * by default `~/.local/bin/codex`, a link into
  * `$CODEX_HOME/packages/standalone/current`), which it adds to PATH only in
- * shell profiles.
+ * shell profiles. Current ChatGPT.app bundles nest the CLI under
+ * `codex-cli/bin/codex` instead of `Resources/codex`; within each `.app` the
+ * `codex-cli` launcher is tried before its legacy `Resources/codex` path so
+ * a stale legacy `Codex.app` never outranks `ChatGPT.app`.
  *
  * On Windows (none of them on PATH): npm's global `codex.cmd` shim in its
  * default prefix (`%APPDATA%\npm`; OAR runs the shim's Node script without
@@ -71,11 +74,14 @@ export function codexInstalledExecutableCandidates(
   const paths = path.posix;
   const bundles = platform === "darwin"
     ? [
-        "/Applications/ChatGPT.app/Contents/Resources/codex",
-        "/Applications/Codex.app/Contents/Resources/codex",
-        paths.join(home, "Applications", "ChatGPT.app", "Contents", "Resources", "codex"),
-        paths.join(home, "Applications", "Codex.app", "Contents", "Resources", "codex"),
-      ]
+        "/Applications/ChatGPT.app",
+        "/Applications/Codex.app",
+        paths.join(home, "Applications", "ChatGPT.app"),
+        paths.join(home, "Applications", "Codex.app"),
+      ].flatMap((app) => [
+        paths.join(app, "Contents", "Resources", "codex-cli", "bin", "codex"),
+        paths.join(app, "Contents", "Resources", "codex"),
+      ])
     : [];
   const installDir = env.CODEX_INSTALL_DIR === undefined || env.CODEX_INSTALL_DIR === "" ? [] : [paths.join(env.CODEX_INSTALL_DIR, "codex")];
   return [...bundles, ...installDir, paths.join(home, ".local", "bin", "codex")];
