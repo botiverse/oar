@@ -12,6 +12,67 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## No vendor cost or billing-unit estimates on SessionUsage (2026-12-29)
+
+**Considered:** adding `UsageReport.acu` and `SessionUsage.acu`
+(`{ total: number, scope: "native_session", estimated: true }`) projected from
+Devin's `usage_update._meta["cognition.ai/totalAcuCost"]` and user-invoked
+`/session-stats` `_meta["cognition.ai/sessionStats"]` request dimensions
+([#1830](https://github.com/botiverse/oar/pull/1830)), folding root reports by
+their maximum observed value and omitting `acu` from unscoped `usageOf(records)`
+on multi-session streams.
+
+**Refused:** `UsageReport` (`contracts/records.ts`) and `SessionUsage`
+(`contracts/session.ts`) sit on OAR's foundation boundary
+([foundations](foundations.md#foundations-mistakes-bake-into-consumers-data-models))
+and model verified, since-open token and context accounting rather than
+vendor-specific commercial billing estimates:
+
+- **Vendor-estimated commercial units stay in `Frame.body.native`.**
+  Multiple runtimes emit vendor list-price, credit, or compute-unit estimates on
+  their wire streams, including Claude Code (`result.total_cost_usd`), Grok
+  (`turn_completed.usage.costUsdTicks`), OpenCode (`usage_update.cost`), and Pi
+  (`usage.cost`). Even within Devin (`3000.18.2`), ACU is plan-specific
+  alongside `uid: "credits"` on credits-based plans. Adding `usage.acu` to the
+  common contract would introduce an open-ended set of incompatible vendor
+  billing fields that hosts cannot consume uniformly without branching on
+  `runtime.id` and plan type, while `Frame.body.native` already preserves both
+  `cognition.ai/totalAcuCost` and `cognition.ai/sessionStats` without loss.
+- **A persisted native-session lifetime counter conflicts with since-open usage accounting.**
+  Under [Usage: one constraint](../spec/attribution.md#usage-one-constraint) and
+  [#169](https://github.com/botiverse/oar/issues/169), cumulative totals on
+  `Session.usage()` count strictly from when this `Session` opened so a host can
+  persist one `SessionUsage` per open and sum across resumes. When a runtime
+  exposes a native-session lifetime counter without a verified pre-turn baseline
+  on resume (Claude when `get_usage` fails; Codex `< 0.151.0` without a pre-turn
+  `tokenUsage` report), OAR withholds the total rather than attaching a separate
+  basis tag ([A usage basis label](#a-usage-basis-label-2026-09-03)). Because
+  Devin `session/load` can emit `usage_update` asynchronously after open or only
+  after a turn without a turn-scoped baseline marker, `SessionUsage.acu`
+  attributes prior opens' cumulative spend to a resumed session that ran zero
+  turns and double-counts whenever a host sums `SessionUsage` across reopens.
+- **Monotonic clamping and mixed-stream stripping break stream-fold invariants.**
+  Clamping `foldSessionTokens` to `Math.max` across two distinct native sources
+  (`usage_update._meta["cognition.ai/totalAcuCost"]` versus client-summed
+  `/session-stats` float rows) allows `Session.usage()` to diverge from the
+  latest `{ kind: "usage" }` event on `Session.events()` under float rounding or
+  downward estimate revisions; stripping `acu` from unscoped `usageOf(records)`
+  whenever a second `sessionId` appears drops the root's `acu` while keeping
+  `total`, making `usageOf(session.records()).value` disagree with
+  `session.usage().value` even when a linked child session reports no usage; and
+  appending `projectUpdate` after `projectAcpUpdate` emits two separate
+  `{ kind: "usage" }` events at the same `seq` for a single `usage_update`
+  frame.
+
+**What would reopen it:** either (a) multiple runtimes and a production host
+require a runtime-agnostic non-token spend field with a verified since-open
+accounting basis (or a production host requires a Devin-scoped reader on
+`@botiverse/oar/runtimes/devin` outside `SessionUsage`), or (b) Devin exposes
+structured account quota windows suitable for `Runtime.accountUsage()`. Wiring
+Devin's standard `session/prompt` response token counts into `promptTokenUsage`
+and `SessionUsage.total` (`TokenTotals`) remains open once verified across
+multi-step tool turns, mid-turn steering, cancellation, and resume.
+
 ## No start-only task projections without native settlement (2026-12-26)
 
 **Considered:** emitting `task_started` (`taskType: "agent"`, `background: true`)

@@ -37,7 +37,11 @@ Devin behaves, and why OAR maps it this way.
 - **Login and logout.** [Manual code login](#authentication) uses a private
   terminal on Linux and macOS. An expired login requires explicit logout.
 - **No account usage, limit resets or provider settings.** Devin has no
-  native surface for them.
+  native surface for them. Native cumulative ACU and `/session-stats` estimates
+  (`usage_update._meta["cognition.ai/totalAcuCost"]` and
+  `_meta["cognition.ai/sessionStats"]`) remain in `Frame.body.native` rather
+  than on `Session.usage()`
+  ([decision](../design/decisions.md#no-vendor-cost-or-billing-unit-estimates-on-sessionusage-2026-12-29)).
 
 ## Shell commands
 
