@@ -1,5 +1,5 @@
-// Windows-only experiment. The supervisor owns exactly one child, never an
-// existing process or the test runner. No PID from a file is a kill target.
+// Windows-only experiment. The supervisor owns only processes it starts.
+// No PID from a file is a kill target.
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -39,11 +39,16 @@ class WindowsHost {
 
     // One anonymous, non-inheritable handle. The nested libuv jobs still work,
     // but this outer job grants neither automatic nor explicit breakaway.
-    static SafeFileHandle NewJob() {
+    internal static SafeFileHandle NewJob(bool singleProcess = false) {
         var job = CreateJobObject(IntPtr.Zero, null);
         if (job.IsInvalid) { throw new Win32Exception(); }
         var limits = new ExtendedLimits();
         limits.Basic.Flags = KillOnJobClose;
+        if (singleProcess) {
+            const uint LimitActiveProcesses = 8;
+            limits.Basic.Flags |= LimitActiveProcesses;
+            limits.Basic.ActiveProcesses = 1;
+        }
         if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, ref limits, Marshal.SizeOf(limits))) {
             var error = new Win32Exception();
             job.Dispose();
@@ -53,8 +58,20 @@ class WindowsHost {
     }
 
     static int Main(string[] args) {
-        if (args.Length != 2 || (args[0] != "outer" && args[0] != "default")) { return 2; }
-        try { return Run(args[0], args[1]); }
+        if (args.Length == 1 && args[0] == "slot") {
+            System.Threading.Thread.Sleep(30000);
+            return 0;
+        }
+        if (args.Length != 2) { return 2; }
+        try {
+            switch (args[0]) {
+                case "pair": return WorkerJobs.Pair(args[1]);
+                case "capacity": return WorkerJobs.CheckCapacity(args[1]);
+                case "default":
+                case "outer": return Run(args[0], args[1]);
+                default: return 2;
+            }
+        }
         catch (Exception failure) {
             Console.Error.WriteLine("Windows host experiment: " + failure.Message);
             return 1;

@@ -1,0 +1,14 @@
+{"windows":"10.0.19042","node":"v24.19.0","peer":"acp","detached":true}
+{"action":"capacity","refused":1816}
+{"placement":"acp","action":"worker-crash","cleaned":true,"peerTurn":true,"bystanderAlive":true}
+{"placement":"acp","action":"dispose","cleaned":true,"peerTurn":true,"bystanderAlive":true}
+{"placement":"acp","action":"owner-crash","cleaned":true,"peerTurn":false,"bystanderAlive":true}
+{"placement":"cmd","action":"worker-crash","cleaned":true,"peerTurn":true,"bystanderAlive":true}
+{"placement":"cmd","action":"dispose","cleaned":true,"peerTurn":true,"bystanderAlive":true}
+{"placement":"cmd","action":"owner-crash","cleaned":true,"peerTurn":false,"bystanderAlive":true}
+{"placement":"sdk","action":"worker-crash","cleaned":true,"peerTurn":true,"bystanderAlive":true}
+{"placement":"sdk","action":"dispose","cleaned":true,"peerTurn":true,"bystanderAlive":true}
+{"placement":"sdk","action":"owner-crash","cleaned":true,"peerTurn":false,"bystanderAlive":true}
+{"placement":"rpc","action":"worker-crash","cleaned":true,"peerTurn":true,"bystanderAlive":true}
+{"placement":"rpc","action":"dispose","cleaned":true,"peerTurn":true,"bystanderAlive":true}
+{"placement":"rpc","action":"owner-crash","cleaned":true,"peerTurn":false,"bystanderAlive":true}

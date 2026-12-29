@@ -1,23 +1,7 @@
 import assert from "node:assert/strict";
 import { release } from "node:os";
-import { startPiAimock } from "../../sea-trial/harness/aimock.js";
-import { observe, placements, prepareSupervisor, type Observation, type Placement, type Scenario } from "./windows-job.js";
-
-async function measure(exe: string, scenario: Scenario): Promise<Observation> {
-  if (scenario.placement === "acp" || scenario.placement === "cmd") { return observe(exe, scenario); }
-  let first = true;
-  const mock = await startPiAimock(provider => {
-    provider.onMessage(/[\s\S]*/u, () => {
-      if (!first) { return { content: "done" }; }
-      first = false;
-      // Keep the shell in the chain and use the same Node as the observer.
-      const command = '"$OAR_PROBE_NODE" ./tool.mjs; :';
-      return { toolCalls: [{ name: "bash", arguments: JSON.stringify({ command }) }] };
-    });
-  });
-  try { return await observe(exe, scenario, process.env.OAR_PI_AGENT_DIR); }
-  finally { await mock.stop(); }
-}
+import { withProvider } from "./provider.js";
+import { observe, placements, prepareSupervisor, type Placement, type Scenario } from "./windows-job.js";
 
 function scenarios(placement: Placement): Scenario[] {
   return [false, true].flatMap(detached => [
@@ -36,8 +20,8 @@ const supervisor = await prepareSupervisor();
 try {
   console.log(JSON.stringify({ windows: release(), node: process.version, sampleMs: 3000 }));
   for (const scenario of selected.flatMap(placement => scenarios(placement))) {
-    // oxlint-disable-next-line no-await-in-loop -- Pi's isolated agent directory is process-wide.
-    const outcome = await measure(supervisor.exe, scenario);
+    // oxlint-disable-next-line no-await-in-loop, typescript/promise-function-async -- Run one Pi provider at a time and pass its observation through.
+    const outcome = await withProvider(scenario.placement, dir => observe(supervisor.exe, scenario, dir));
     console.log(JSON.stringify({ ...scenario, ...outcome }));
   }
 } finally {

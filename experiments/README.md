@@ -49,7 +49,7 @@
 - [Antigravity listing cleanup](antigravity-listing-cleanup/README.md) checks that `agy conversations clean` removes only the conversation a model listing opened, from which release, and on Windows.
 - [Antigravity quota notices and prompt usage](antigravity-prompt-usage/README.md) records Gemini account observations and two isolated agy 1.5.12 token controls.
 
-- [What a killed host leaves running](host-death-cleanup/README.md) compares a SIGKILLed host's runtime and tools on macOS, Linux and Windows. The [Windows follow-up](host-death-cleanup/windows.md) compares Node, cmd and Pi SDK/RPC with and without a dedicated outer job.
+- [What a killed host leaves running](host-death-cleanup/README.md) compares a SIGKILLed host's runtime and tools on macOS, Linux and Windows. The [Windows follow-up](host-death-cleanup/windows.md) compares Node, cmd and Pi SDK/RPC with and without a dedicated outer job. The [two-worker experiment](host-death-cleanup/isolation.md) checks launch-time ownership and whether a peer can still complete a turn after a worker crashes.
 
 - [Process-tree kill across a user boundary](cross-user-kill/README.md): under a `sudo -u` wrapper the worker's processes answer OAR's signals with EPERM and an orphan holds the runtime's pipes; EPERM is now not a failure and the pipe wait is bounded, with the holders reported.
 

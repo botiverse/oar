@@ -33,7 +33,8 @@ export async function prepareSupervisor(): Promise<{ readonly exe: string; reado
   try {
     const target = path.join(dir, "WindowsHost.exe");
     const source = fileURLToPath(new URL("WindowsHost.cs", import.meta.url));
-    execFileSync(compiler, ["/nologo", "/target:exe", `/out:${target}`, source], { windowsHide: true, timeout: 30_000 });
+    const workers = fileURLToPath(new URL("WorkerJobs.cs", import.meta.url));
+    execFileSync(compiler, ["/nologo", "/target:exe", `/out:${target}`, source, workers], { windowsHide: true, timeout: 30_000 });
     return { exe: target, dispose };
   } catch (error) {
     await dispose();
@@ -41,7 +42,7 @@ export async function prepareSupervisor(): Promise<{ readonly exe: string; reado
   }
 }
 
-function environment(probe: TreeProbe, placement: Placement, agentDir?: string): NodeJS.ProcessEnv {
+export function environment(probe: TreeProbe, placement: Placement, agentDir?: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const key of ["SystemRoot", "ComSpec", "PATHEXT", "ProgramFiles", "ProgramFiles(x86)", "TEMP", "TMP", "TMPDIR", "LANG"]) {
     if (process.env[key] !== undefined) { env[key] = process.env[key]; }
@@ -58,7 +59,7 @@ function environment(probe: TreeProbe, placement: Placement, agentDir?: string):
   };
 }
 
-async function liveTree(probe: TreeProbe, stopped: () => boolean): Promise<AgentTree> {
+export async function liveTree(probe: TreeProbe, stopped: () => boolean): Promise<AgentTree> {
   const ready = path.join(probe.dir, "ready");
   const report = probe.env.OAR_FIXTURE_PIDS;
   assert.ok(report !== undefined);
@@ -96,30 +97,37 @@ async function runHost(launch: Launch, probe: TreeProbe, scenario: Scenario): Pr
   }
 }
 
+// Git Bash can put a different Node installation first on PATH. Verify the
+// shell launches the same tree on the same Node as the ACP preloader.
+export async function installTool(dir: string): Promise<void> {
+  await writeFile(path.join(dir, "tool.mjs"), [
+    `if (process.version !== ${JSON.stringify(process.version)}) { throw new Error("Unexpected tool Node version"); }`,
+    `await import(${JSON.stringify(agentTreeModule)});`,
+  ].join("\n"));
+}
+
 /** Keep the sample separate from fixture cleanup. Verify survivors are gone afterwards. */
-async function sample(exe: string, scenario: Scenario, agentDir?: string): Promise<Observation> {
-  const { tree, observation } = await withTreeProbe({ ignoreSigterm: true, detachTool: scenario.detached }, async probe => {
-    // The shell launches the exact same synthetic tree as the ACP preloader.
-    // Git Bash can put a different Node installation first on PATH.
-    await writeFile(path.join(probe.dir, "tool.mjs"), [
-      `if (process.version !== ${JSON.stringify(process.version)}) { throw new Error("Unexpected tool Node version"); }`,
-      `await import(${JSON.stringify(agentTreeModule)});`,
-    ].join("\n"));
-    const running = await runHost({ exe, agentDir }, probe, scenario);
-    await delay(3000);
-    return { tree: running, observation: { parentAlive: alive(running.agent), childAlive: alive(running.grandchild) } };
+export async function observe(exe: string, scenario: Scenario, agentDir?: string): Promise<Observation> {
+  const sample = await withBystander(async () => {
+    const { tree, observation } = await withTreeProbe({ ignoreSigterm: true, detachTool: scenario.detached }, async probe => {
+      await installTool(probe.dir);
+      const running = await runHost({ exe, agentDir }, probe, scenario);
+      await delay(3000);
+      return { tree: running, observation: { parentAlive: alive(running.agent), childAlive: alive(running.grandchild) } };
+    });
+    assert.ok(await gone(tree.agent) && await gone(tree.grandchild), "fixture cleanup left a process behind");
+    return observation;
   });
-  assert.ok(await gone(tree.agent) && await gone(tree.grandchild), "fixture cleanup left a process behind");
-  return observation;
+  return sample;
 }
 
 /** The observer's other child must not be in the dedicated host's job. */
-export async function observe(exe: string, scenario: Scenario, agentDir?: string): Promise<Observation> {
+export async function withBystander<T>(run: () => Promise<T>): Promise<T> {
   const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], { stdio: "ignore", windowsHide: true });
   try {
     assert.ok(other.pid !== undefined);
     const identity = captureProcess(other.pid);
-    const result = await sample(exe, scenario, agentDir);
+    const result = await run();
     assert.ok(alive(identity), "the host's unrelated sibling was killed");
     return result;
   } finally {
