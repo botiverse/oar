@@ -236,6 +236,12 @@ function promptResult(stopReason) {
 }
 
 function finishPrompt(req, text) {
+  const updates = process.env.FAKE_DEVIN_USAGE_UPDATES;
+  if (updates !== undefined) {
+    for (const update of JSON.parse(updates)) {
+      send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: activeSessionId, update } });
+    }
+  }
   chunk(text);
   send({ jsonrpc: "2.0", id: req.id, result: promptResult("end_turn") });
 }

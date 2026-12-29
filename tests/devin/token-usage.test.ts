@@ -69,3 +69,23 @@ test.each([
     expectUnknown(session);
   });
 });
+
+test("live raw events preserve Devin's ACU readings in wire order when retained history evicts them", async () => {
+  const updates = [0, 1.5, 1.5, 0.75].map(total => ({
+    sessionUpdate: "usage_update", used: 10, size: 100, _meta: { "cognition.ai/totalAcuCost": total },
+  }));
+  await withSession({ cwd: process.cwd(), retainedRecords: 1, env: { FAKE_DEVIN_USAGE_UPDATES: JSON.stringify(updates) } }, async session => {
+    const native: unknown[] = [];
+    const unsubscribe = session.rawEvents(record => {
+      if (record.kind === "frame" && record.sessionId === session.id && record.body.type === "usage_update") {
+        native.push(record.body.native);
+      }
+    }, { sessionId: session.id, afterSeq: -1 });
+    try {
+      expect(await promptAndWait(session, "report")).toMatchObject({ kind: "ended", outcome: { kind: "completed" } });
+      expect(native).toEqual(updates.map(update => ({ sessionId: session.id, update })));
+      expect(session.records().some(r => r.kind === "frame" && r.body.type === "usage_update")).toBe(false);
+      expect(session.usage().value.total).toBeNull();
+    } finally { unsubscribe(); }
+  });
+});
