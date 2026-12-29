@@ -68,10 +68,10 @@ export async function startOmpAimock(configure: (mock: LLMock) => void): Promise
 }
 
 /**
- * The `omp-aimock` sea-trial backend: omp's runtime with every session opened
- * against the scripted provider, on its model unless the case names one. A
- * community runtime, run locally against an installed `omp`; no CI job
- * installs it.
+ * The `omp-aimock` sea-trial backend: omp's runtime with every session and
+ * model listing opened against the scripted provider, a session on its model
+ * unless the case names one. A community runtime, run locally against an
+ * installed `omp`; no CI job installs it.
  */
 export async function ompAimockBackend(id: string): Promise<{ runtime: Runtime; aimock: OmpAimockEnv }> {
   const omp = createOmpRuntime();
@@ -88,5 +88,9 @@ export async function ompAimockBackend(id: string): Promise<{ runtime: Runtime; 
     const session = await omp.session(installation, { ...options, model: options.model ?? OMP_AIMOCK_MODEL, env: { ...options.env, ...aimock.env, PI_CODING_AGENT_DIR: null, PI_CONFIG_DIR: null } });
     return session;
   };
-  return { aimock, runtime: { ...omp, id, session: open } };
+  const listModels: typeof omp.listModels = async (installation, options) => {
+    const listed = await omp.listModels(installation, { ...options, env: { ...options?.env, ...aimock.env, PI_CODING_AGENT_DIR: null, PI_CONFIG_DIR: null } });
+    return listed;
+  };
+  return { aimock, runtime: { ...omp, id, session: open, listModels } };
 }

@@ -70,6 +70,7 @@ native `steer`.
 | Abort | omp's `abort`; the turn ends `aborted`. |
 | Queue | Held by OAR (`queue.durable: false`) and sent once omp settles or waits only for background work. |
 | Manual compaction | omp's `compact`, between turns; its response ends the operation. |
+| Model list | `get_model_picker` in a process of its own, launched as a session's would be with `--no-session`. |
 | Model and effort | `--model` and `--thinking`, read back from `get_state`. |
 | Usage | Token usage from each assistant `message_end`; context usage from `get_session_stats` at the turn's end. |
 | Subagents | `capabilities.attribution: "opaque"`: omp's subagent events are off by default, so a subagent shows only as the parent's tool call. |
@@ -184,7 +185,25 @@ the model does not list to a nearby one and says so only there (probed:
 `medium` became `low` on a `low`/`high` model and on DeepSeek V4.1 Flash;
 `max` became `high`; `xhigh` became `high`). OAR therefore refuses an open
 whose level does not read back exactly, naming the level, and refuses
-`effortFallback`. `listModels` is not implemented yet.
+`effortFallback`.
+
+`listModels` starts omp in the listing's `cwd` without a session file, waits
+for its model discovery and reads its own model picker (`get_model_picker`):
+every model with credentials, or those in `enabledModels`. An entry's
+`effortLevels` are the picker's thinking steps without `auto`, which a session
+cannot ask for; `off` is there only where omp can stop the model's thinking.
+All 684 listed pairs of a 179-model catalog (Anthropic, OpenAI, Google, xAI and
+DeepSeek, placeholder keys) read back exactly when set.
+
+`default` and `defaultEffort` are the model and level `get_state` reports,
+which is what a session without either option gets. A picker row also has a
+`thinkingLevel`, but that is the current session's level carried over: for ten
+of fourteen models opened to compare, omp chose another one. Other entries
+therefore have no `defaultEffort`.
+
+With no usable credentials omp exits before `ready`, reported as
+`unauthenticated` with omp's own line. A `models.yml` omp cannot read makes it
+print the same line after the reason, and that listing fails with the reason.
 
 ### Tools and permissions
 
@@ -211,8 +230,8 @@ of them (`--append-system-prompt`, `--add-dir`, `set_session_name`, `fork`,
 - Pass 1, `experiments/omp-rpc/probe.ts` against omp 19.8.4 with aimock in an
   isolated `HOME`, plus three live scenarios with an OpenCode Go key: the
   tables in [`experiments/omp-rpc/README.md`](../../experiments/omp-rpc/README.md).
-- `OAR_TEST=omp-aimock pnpm sea-trial`: 19 passed, 3 skipped (account
-  usage; `configure`; `listModels`).
+- `OAR_TEST=omp-aimock pnpm sea-trial`: 20 passed, 2 skipped (account
+  usage; `configure`).
 - `OAR_TEST=omp-aimock` with
   [`omp-background.vendor.test.ts`](../../sea-trial/vendor/omp-background.vendor.test.ts):
   a prompt during a background command, and the run its result starts failing
@@ -222,6 +241,10 @@ of them (`--append-system-prompt`, `--add-dir`, `set_session_name`, `fork`,
   (19.8.15): the next prompt runs on the summary, a second compaction has
   nothing to do, a refused summary, and a background command that ends during
   the compaction.
+- `OAR_TEST=omp-aimock` with
+  [`omp-list-models.vendor.test.ts`](../../sea-trial/vendor/omp-list-models.vendor.test.ts)
+  (19.8.15): the listed model, its levels and default, no provider at all, and
+  a broken `models.yml`.
 - Pass 2: `oar run omp` with an isolated `HOME` and OpenCode Go key across
   two distinct models:
   - `opencode-go/deepseek-v4.1-flash`: shell tool turn (`--effort low`),
@@ -232,8 +255,7 @@ of them (`--append-system-prompt`, `--add-dir`, `set_session_name`, `fork`,
 
 ## Gaps
 
-- `listModels`, account usage, MCP, system prompts, `fork`, `name` and goals
-  are not wired.
+- Account usage, MCP, system prompts, `fork`, `name` and goals are not wired.
 - OAR sends no compaction instructions, though omp's `compact` takes some.
 - No CI job installs omp; the behavior suite runs locally.
 - Not run on Windows; its installer path is not probed, so Windows finds omp
