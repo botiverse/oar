@@ -14,6 +14,7 @@ import { foldPiEvent, initialPiProjection, piPrompted } from "../projection.js";
 import { resolvePiRpcInstallation } from "../installation.js";
 import type { PiRuntimeOptions } from "../options.js";
 import { openPiRpc } from "./open.js";
+import { snapshotSessionConfiguration } from "../../../shared/configure-request.js";
 import { validatePiLiveConfigure } from "../live-configure.js";
 import { configurePiRpc } from "./configure.js";
 
@@ -244,14 +245,16 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       return result;
     },
     configure: async (configuration: SessionConfiguration) => {
-      const validation = validatePiLiveConfigure(configuration);
+      const snapshot = snapshotSessionConfiguration(configuration);
+      const selected = snapshot.wire;
+      const validation = snapshot.refusal ?? validatePiLiveConfigure(selected);
       const preBlocked = kernel.unreachable()
         ?? validation
         ?? (busy() || configuring || dispatching || held.length > 0 || compacting()
           ? { kind: "rejected" as const, code: "busy" as const, reason: "Pi configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }
           : null);
       if (preBlocked === null) { configuring = true; }
-      const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+      const issued = kernel.request("toRuntime", { kind: "configure", configuration: snapshot.recorded });
       const postBlocked = preBlocked ?? kernel.unreachable();
       if (postBlocked !== null) {
         if (preBlocked === null) { configuring = false; }
@@ -261,7 +264,7 @@ export const createPiRpcSession = (runtime: PiRuntimeOptions): StartSession => w
       }
       let decided: ResponseBody;
       try {
-        decided = await configurePiRpc(configuration, async command => {
+        decided = await configurePiRpc(selected, async command => {
           const blocked = kernel.unreachable();
           if (blocked !== null) { throw new Error(blocked.reason); }
           if ((busy() || compacting()) && command.type !== "get_state") { throw new Error("Pi became busy during configure"); }

@@ -16,6 +16,7 @@ import type {
   StartSession,
 } from "../../contracts/session.js";
 import type { SessionConfiguration } from "../../contracts/configure.js";
+import { snapshotSessionConfiguration } from "../configure-request.js";
 import { manualCompaction, type CompactionOperation } from "../manual-compaction.js";
 import { processSessionLifecycle } from "../process-session.js";
 import type { ProcessLease, PooledProcess } from "../process-pool.js";
@@ -276,8 +277,10 @@ export function finishAcpSession(
     ? {}
     : {
       configure: async (configuration: SessionConfiguration): Promise<ControlResult> => {
+        const snapshot = snapshotSessionConfiguration(configuration);
+        const selected = snapshot.wire;
         const admit = (): ResponseBody | null => {
-          const refusal = kernel.unreachable() ?? profile.validateLiveConfigure?.(configuration);
+          const refusal = kernel.unreachable() ?? snapshot.refusal ?? profile.validateLiveConfigure?.(selected);
           if (refusal !== undefined && refusal !== null) { return refusal; }
           if (turns.active() !== null || turns.queued() || turns.pendingCancellation() !== null || compaction?.busy() === true || configuring) {
             return configureBusy;
@@ -290,13 +293,13 @@ export function finishAcpSession(
         const admission = serial(() => runtime.closed && kernel.unreachable() === null
           ? (async (): Promise<ResponseBody | null> => { await runtime.exited; return admit(); })()
           : admit());
-        const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+        const issued = kernel.request("toRuntime", { kind: "configure", configuration: snapshot.recorded });
         const refused = await admission;
         if (refused !== null) { return { request: issued, response: kernel.respond(issued.id, refused) }; }
         const runConfigure = async (): Promise<ResponseBody> => {
           try {
             return await liveConfigure({
-              configuration, sessionId: opened.sessionId, initialized: opened.initialized, response: opened.response, currentConfig,
+              configuration: selected, sessionId: opened.sessionId, initialized: opened.initialized, response: opened.response, currentConfig,
               ...acpConfigureTransport(runtime, sessionState, opened.sessionId, profile.requestTimeoutMs ?? 15_000, disposed.signal),
             });
           } catch (error) {

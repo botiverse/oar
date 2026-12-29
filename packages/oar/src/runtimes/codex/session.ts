@@ -26,6 +26,7 @@ import { missingDirectoryError, nameThread, openThread, rpcControl, updateThread
 import { codexControlRefusal, codexVersion } from "./refusal.js";
 import { semverAtLeast } from "../../shared/semver.js";
 import { codexServerRequests } from "./runtime-requests.js";
+import { snapshotSessionConfiguration } from "../../shared/configure-request.js";
 import { CODEX_CONFIGURE_SINCE, configureAlreadyConfirmed, configureConfirmation, configureCurrent, configureRequest } from "./configure.js";
 import { projectionsForKernel } from "../../shared/session-projections.js";
 import { codexApprovalTurnClosed, codexApprovalWithdrawn, createCodexApprovals } from "./approvals.js";
@@ -197,19 +198,23 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
     /** Turn a plan builder into a Session control member. */
     const via = <Args extends unknown[]>(plan: (...args: Args) => RpcControlPlan) => async (...args: Args): Promise<ControlResult> => { const result = await rpcControl(kernel, client, plan(...args)); return result; };
     const configureControl = async (configuration: SessionConfiguration): Promise<ControlResult> => {
-      const prepared = configureRequest(configuration);
+      const snapshot = snapshotSessionConfiguration(configuration);
+      const selected = snapshot.wire;
+      const prepared = snapshot.refusal === undefined ? configureRequest(selected) : { refusal: snapshot.refusal.reason };
       const preBlocked = kernel.unreachable()
         ?? ("refusal" in prepared ? { kind: "rejected", code: "unsupported", reason: prepared.refusal } as const : null)
         ?? (busy() || idleBusy() || state.queuePausedAfterInterrupt
           ? { kind: "rejected", code: "busy", reason: "Codex configure requires an idle session without a turn, queued input, goal, compaction or another configure in progress" } as const
           : null);
       if (preBlocked === null) { configuring = true; }
-      const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+      const issued = kernel.request("toRuntime", { kind: "configure", configuration: snapshot.recorded });
       const postBlocked = preBlocked ?? kernel.unreachable();
       if (postBlocked !== null || "refusal" in prepared) {
         if (preBlocked === null) { configuring = false; }
         const refusal = postBlocked ?? { kind: "rejected", code: "unsupported", reason: "refusal" in prepared ? prepared.refusal : "unsupported" };
-        return { request: issued, response: kernel.respond(issued.id, refusal) };
+        const response = kernel.respond(issued.id, refusal);
+        ephemeralQueue?.drain();
+        return { request: issued, response };
       }
       const { promise: reported, resolve } = Promise.withResolvers<JsonRecord | null>();
       const answered: { pushed: JsonRecord | null } = { pushed: null };
@@ -236,14 +241,14 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
         const currentSelection = kernelProjections === undefined
           ? configureCurrent(kernel.records(), kernel.sessionId)
           : { model: kernelProjections.model().value, effort: kernelProjections.effort().value };
-        if (answered.pushed === null && configureAlreadyConfirmed(configuration, currentSelection)) {
+        if (answered.pushed === null && configureAlreadyConfirmed(selected, currentSelection)) {
           return { kind: "accepted", native: reply };
         }
         const confirmed = await reported;
         if (confirmed === null) {
           return kernel.unreachable() ?? { kind: "rejected", code: "error", reason: `codex reported no thread/settings/updated within ${String(CODEX_SETTINGS_REPORT_MS)} ms, so configure cannot be confirmed` };
         }
-        const mismatch = configureConfirmation(configuration, confirmed);
+        const mismatch = configureConfirmation(selected, confirmed);
         return mismatch === null ? { kind: "accepted", native: reply } : { kind: "rejected", code: "runtime_refused", reason: mismatch };
       };
       try {
