@@ -2,6 +2,7 @@ import type { TurnOutcome } from "../../contracts/session.js";
 import type { AcpNativeTurns } from "../../shared/acp/profile.js";
 import { classifyFailure } from "../../shared/failure-class.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
+import { classifyGrokApiError } from "./failure.js";
 
 /**
  * Grok runs turns OAR never prompted: a finished sub-agent wakes its parent
@@ -47,6 +48,10 @@ function grokTurnOutcome(update: JsonRecord): TurnOutcome {
   if (update.stop_reason === "cancelled") { return { kind: "aborted" }; }
   if (update.stop_reason === "error") {
     const reason = typeof update.agent_result === "string" && update.agent_result !== "" ? update.agent_result : "Grok reported an error";
+    const api = classifyGrokApiError(reason);
+    if (api !== null) {
+      return { kind: "failed", reason, failure: api.failure, ...(api.status === undefined ? {} : { status: api.status }) };
+    }
     return { kind: "failed", reason, failure: classifyFailure(reason) };
   }
   return { kind: "completed" };

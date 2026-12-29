@@ -62,6 +62,12 @@ test("a failed own turn carries Grok's message and its classified failure", () =
   const { project } = tracker();
   expect(project("_x.ai/session_notification", completed("interject-fallback-1", { stop_reason: "error", agent_result: "429 Too Many Requests: rate limit exceeded" })))
     .toEqual([{ kind: "turn_ended", outcome: { kind: "failed", reason: "429 Too Many Requests: rate limit exceeded", failure: "rate_limited" } }]);
+  const compactOverflow = "compact failed: API error (status 400 Bad Request): invalid_request_error: Your input exceeds the context window of this model.";
+  expect(project("_x.ai/session_notification", completed("interject-fallback-2", { stop_reason: "error", agent_result: compactOverflow })))
+    .toEqual([{ kind: "turn_ended", outcome: { kind: "failed", reason: compactOverflow, failure: "input_too_large", status: 400 } }]);
+  const compactAuth = "compact failed: API error (status 401 Unauthorized): invalid_api_key: Incorrect API key provided.";
+  expect(project("_x.ai/session_notification", completed("interject-fallback-3", { stop_reason: "error", agent_result: compactAuth })))
+    .toEqual([{ kind: "turn_ended", outcome: { kind: "failed", reason: compactAuth, failure: "auth", status: 401 } }]);
 });
 
 test("history, other sessions and opening frames start or end nothing", () => {
