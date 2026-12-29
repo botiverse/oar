@@ -68,10 +68,11 @@ vendor-specific commercial billing estimates:
 require a runtime-agnostic non-token spend field with a verified since-open
 accounting basis (or a production host requires a Devin-scoped reader on
 `@botiverse/oar/runtimes/devin` outside `SessionUsage`), or (b) Devin exposes
-structured account quota windows suitable for `Runtime.accountUsage()`. Wiring
-Devin's standard `session/prompt` response token counts into `promptTokenUsage`
-and `SessionUsage.total` (`TokenTotals`) remains open once verified across
-multi-step tool turns, mid-turn steering, cancellation, and resume.
+structured account quota windows suitable for `Runtime.accountUsage()`. On
+Devin 3000.18.2 and 3000.18.13, standard `session/prompt` usage reported only
+the last model call of a multi-step turn, so OAR leaves the since-open token
+total unknown ([probe](../../experiments/devin-token-accounting/README.md)).
+For an ACU budget, hosts can [observe the native estimate](../runtimes/devin.md#monitoring-acu).
 
 ## No start-only task projections without native settlement (2026-12-26)
 
