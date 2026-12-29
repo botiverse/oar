@@ -4,7 +4,7 @@ import { reportedProcessFailure, reportedStderr } from "../../shared/executable/
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { createOmpFrameDecoder, supportsOmpProtocolV2 } from "./framing.js";
 
-/** How long a control command (not a prompt's work) may go unanswered. */
+/** How long a control command may go unanswered: not a prompt's work, and not `compact`, answered once omp has the summary. */
 const OMP_REQUEST_TIMEOUT_MS = 30_000;
 
 export interface OmpRpcResponse {
@@ -37,7 +37,7 @@ export function ompRpcControl(child: LineProcess, receive: (frame: JsonRecord) =
   const stderr = (): string => reportedStderr(child.diagnostics(), redact);
   const decoder = createOmpFrameDecoder();
   const listeners = new Set<(frame: JsonRecord) => void>();
-  const pending = new Map<string, { resolve(value: OmpRpcResponse): void; reject(error: Error): void; timer: NodeJS.Timeout }>();
+  const pending = new Map<string, { resolve(value: OmpRpcResponse): void; reject(error: Error): void; timer: NodeJS.Timeout | undefined }>();
   const closed = new AbortController();
   let sequence = 0;
 
@@ -84,7 +84,7 @@ export function ompRpcControl(child: LineProcess, receive: (frame: JsonRecord) =
     const id = `oar-omp-${String(sequence++)}`;
     const { promise, resolve, reject } = Promise.withResolvers<OmpRpcResponse>();
     const type = typeof command.type === "string" ? command.type : "command";
-    const timer = setTimeout(() => {
+    const timer = type === "compact" ? undefined : setTimeout(() => {
       pending.delete(id);
       reject(new Error(`omp RPC ${type} did not reply within ${String(OMP_REQUEST_TIMEOUT_MS / 1000)} seconds: ${stderr()}`));
       child.kill();

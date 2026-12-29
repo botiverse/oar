@@ -140,6 +140,24 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       return;
     }
     case "steer": reply({}); return;
+    // omp answers `compact` when the compaction ends. "compact-slow" ends once the file `finish` is in the cwd.
+    case "compact": {
+      const fail = (error, end) => {
+        if (end !== undefined) { send({ type: "manual_compaction_start" }); send({ type: "manual_compaction_end", errorMessage: error, ...end }); }
+        reply({ success: false, error });
+      };
+      if (scenario === "compact-skipped") { fail("Already compacted", { aborted: false, skipped: true }); return; }
+      if (scenario === "compact-failed") { fail("Compaction requires usable credentials", { aborted: false }); return; }
+      if (scenario === "compact-aborted") { fail("Compaction cancelled", { aborted: true }); return; }
+      if (scenario === "compact-refused") { fail("Compaction already in progress"); return; }
+      const result = { summary: "the summary", firstKeptEntryId: "e1", tokensBefore: 29_152, details: {} };
+      const end = () => { send({ type: "manual_compaction_end", result, aborted: false }); reply({ data: result }); };
+      send({ type: "manual_compaction_start" });
+      if (scenario === "compact-exits") { process.exit(3); }
+      if (scenario !== "compact-slow") { end(); return; }
+      const finished = setInterval(() => { if (existsSync("finish")) { clearInterval(finished); end(); } }, 10);
+      return;
+    }
     case "abort":
       reply({});
       if (waking) { endWake("hold"); } else if (running !== null) { finish(running, "aborted"); }

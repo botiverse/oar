@@ -112,9 +112,10 @@ adapter-held queue, including the exceptions below:
 | Cursor | The returned run's native terminal result, after the bounded stream drain |
 | DSH | The matching `compact` command answer or error. Completion also requires matching start and end markers |
 | Kimi (KAP) | Matching WS `compaction_ended` (`trigger` undefined or `manual`) |
+| Oh My Pi (community) | The `compact` command's answer, including a refusal or failure |
 | Muse Code | Matching root `item/completed` (`kind: "compaction"`, non-`auto` trigger, matching `commandId` when reported), or `session/compact` rejection / `status: "noop"` |
 
-DSH, Factory, Grok, OpenCode and Qoder compact requests carry
+DSH, Factory, Grok, Oh My Pi, OpenCode and Qoder compact requests carry
 `settledBy: "native_response"`; their terminal frames carry the exact
 `responseTo` request id. Earlier `turn_ended` and `compaction_ended` events
 remain in place but do not release these operations. Other runtimes (including
@@ -151,11 +152,11 @@ native input identities without inference; see the
 [identity projection](record-stream.md).
 
 While compaction remains unresolved, a new `prompt`, `steer`, or `compact`
-returns `rejected` / `busy`. Claude, Pi, Grok, Kimi (KAP), Factory, Qoder, Cursor, OpenCode v2 and `ephemeral: true` Codex
+returns `rejected` / `busy`. Claude, Pi, Grok, Kimi (KAP), Factory, Oh My Pi, Qoder, Cursor, OpenCode v2 and `ephemeral: true` Codex
 retain `queue()` input in the OAR queue and drain it after native completion; persistent Codex, DSH and Muse Code refuse new
 queue input `busy` because their native queue could start another turn during
 compaction. A submitted but not yet started input also prevents compact.
-`abort()` uses the native cancellation control once it has a target. Factory cannot interrupt its compact RPC and returns `busy`. Cursor
+`abort()` uses the native cancellation control once it has a target. Factory and Oh My Pi cannot interrupt their compact RPC and return `busy`. Cursor
 accepts an early cancellation and applies it when the SDK supplies the run.
 Codex returns `busy` until its native compaction item identifies the turn. Claude's queued `cancelled` command
 settles as `aborted`. Once Claude starts compacting, interrupt stops it but
@@ -196,6 +197,7 @@ its unit regressions use a controlled SDK stand-in.
 | Cursor | Unknown before open. Sessions whose SDK agent supplies `summarize()` offer idle-only compaction. The method returns a run id; its root summary status and terminal run result identify completion. An aborted run without a terminal summary returns aborted without inventing a compaction end. |
 | DSH | Supported, idle only. Native `compactNow` receives a command id; its result and a matching start/end pair prove completion. An empty selection returns `not_compacted`. |
 | Bottega | Unsupported: bottega repaints its screen automatically when a step's cost calls for it; `bottega serve` exposes no command to request compaction. |
+| Oh My Pi (community) | Supported, idle only. The RPC `compact` answer proves completion; the manual end before it tells nothing to compact (`not_compacted`) and cancellation from a failure. A background command may still be running. [Details](../runtimes/omp.md#manual-compaction) |
 | Pi Durable | Undeclared; no session member. |
 | Muse Code | Undeclared. The idle session method sends MSP `session/compact` and watches for a compaction item. The echo provider refused the operation. [Live model verification remains open](../runtimes/muse.md#models-skills-and-session-capabilities). |
 

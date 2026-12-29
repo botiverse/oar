@@ -69,6 +69,7 @@ native `steer`.
 | Steer | omp's `steer` command, during a turn. |
 | Abort | omp's `abort`; the turn ends `aborted`. |
 | Queue | Held by OAR (`queue.durable: false`) and sent once omp settles or waits only for background work. |
+| Manual compaction | omp's `compact`, between turns; its response ends the operation. |
 | Model and effort | `--model` and `--thinking`, read back from `get_state`. |
 | Usage | Token usage from each assistant `message_end`; context usage from `get_session_stats` at the turn's end. |
 | Subagents | `capabilities.attribution: "opaque"`: omp's subagent events are off by default, so a subagent shows only as the parent's tool call. |
@@ -135,6 +136,31 @@ outcome is read from the run's last assistant message, as omp itself decides a
 `prompt_result`; it can be aborted, and a prompt sent as it starts runs after
 it, in the same turn.
 
+### Manual compaction
+
+`session.compact()` sends omp's `compact`. omp reports one
+`manual_compaction_start` and `manual_compaction_end` and then answers the
+command. The answer carries the request's id, so it ends the operation:
+
+| omp | Outcome |
+| --- | --- |
+| Success | `completed`, with a new context reading on the same frame |
+| Failure, end `skipped: true` ("Already compacted", "Nothing to compact") | `failed`, `not_compacted` |
+| Failure, end `aborted: true` | `aborted` |
+| Failure, any other end (no usable credentials) | `failed`, `native_failed` |
+| Failure and no start or end | `rejected`, `runtime_refused` |
+
+omp would abort an active turn to compact, so OAR refuses `compact()` as
+`busy` during one. A command still running in the background does not stop it:
+omp delivers the result once the compaction has ended, during which it may
+have finished (probed).
+
+omp reads its next command only after the compaction ends, an `abort`
+included. OAR therefore refuses `prompt`, `steer` and `abort` as `busy`
+meanwhile and holds queued input. The wait has no time limit unless the caller
+sets one. Disposing then takes about ten seconds, since omp does not see
+stdin close either and OAR ends the process.
+
 ### Failures
 
 A failed provider turn is still an accepted prompt; its `prompt_result` has
@@ -178,20 +204,24 @@ credentials, `disallowedTools`, `additionalDirectories`, `launchArgs`,
 `goals`, `fork`, `maxTokens`, `nativePermissions`, `userQuestions`,
 `approvals` and the rest of the list. omp has flags or commands for several
 of them (`--append-system-prompt`, `--add-dir`, `set_session_name`, `fork`,
-`goal`); wiring each needs its own probe. Manual compaction is declared
-unsupported for the same reason, though omp has a `compact` command.
+`goal`); wiring each needs its own probe.
 
 ## Evidence
 
 - Pass 1, `experiments/omp-rpc/probe.ts` against omp 19.8.4 with aimock in an
   isolated `HOME`, plus three live scenarios with an OpenCode Go key: the
   tables in [`experiments/omp-rpc/README.md`](../../experiments/omp-rpc/README.md).
-- `OAR_TEST=omp-aimock pnpm sea-trial`: 18 passed, 2 skipped (account
-  usage; `listModels`).
+- `OAR_TEST=omp-aimock pnpm sea-trial`: 19 passed, 3 skipped (account
+  usage; `configure`; `listModels`).
 - `OAR_TEST=omp-aimock` with
   [`omp-background.vendor.test.ts`](../../sea-trial/vendor/omp-background.vendor.test.ts):
   a prompt during a background command, and the run its result starts failing
   and aborted.
+- `OAR_TEST=omp-aimock` with
+  [`omp-compaction.vendor.test.ts`](../../sea-trial/vendor/omp-compaction.vendor.test.ts)
+  (19.8.15): the next prompt runs on the summary, a second compaction has
+  nothing to do, a refused summary, and a background command that ends during
+  the compaction.
 - Pass 2: `oar run omp` with an isolated `HOME` and OpenCode Go key across
   two distinct models:
   - `opencode-go/deepseek-v4.1-flash`: shell tool turn (`--effort low`),
@@ -202,8 +232,9 @@ unsupported for the same reason, though omp has a `compact` command.
 
 ## Gaps
 
-- `listModels`, account usage, MCP, system prompts, `fork`, `name`, goals and
-  manual compaction are not wired.
+- `listModels`, account usage, MCP, system prompts, `fork`, `name` and goals
+  are not wired.
+- OAR sends no compaction instructions, though omp's `compact` takes some.
 - No CI job installs omp; the behavior suite runs locally.
 - Not run on Windows; its installer path is not probed, so Windows finds omp
   on PATH only.
