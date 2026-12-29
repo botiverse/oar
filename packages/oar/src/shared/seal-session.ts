@@ -1,5 +1,5 @@
-import type { SessionPlacement } from "../contracts/placement.js";
 import { approvalControl } from "./approval-answer.js";
+import { sealConfigureInput } from "./configure-request.js";
 import { userQuestionControl } from "./user-questions.js";
 import type {
   ControlOutcome,
@@ -47,7 +47,7 @@ export function controlOutcomeOf(result: ControlResult): ControlOutcome {
   return { kind: "accepted", ...at };
 }
 
-function sessionPlacement(session: AdapterSession): SessionPlacement | null {
+function sessionPlacement(session: AdapterSession): Session["placement"] {
   for (const record of session.records()) {
     if (record.sessionId === session.id && record.agentPath.length === 0 && record.kind === "response" && record.body.kind === "opened") { return record.body.placement; }
   }
@@ -90,7 +90,7 @@ export function sealSession(adapterSession: AdapterSession): Session {
   // Keep validation, native writes, read-back and the recorded request on
   // the same selection even if the caller immediately reuses its object.
   const configure = adapterConfigure === undefined ? undefined
-    : async (configuration: SessionConfiguration): Promise<ControlOutcome> => controlOutcomeOf(await adapterConfigure({ ...configuration }));
+    : async (configuration: SessionConfiguration): Promise<ControlOutcome> => controlOutcomeOf(await adapterConfigure(sealConfigureInput(configuration)));
   const abort = async (): Promise<ControlOutcome> => controlOutcomeOf(await adapterSession.abort());
   const steerOrQueue = async (input: string, options?: InputOptions): Promise<SteerOrQueueResult> => {
     const identified = identify(options);

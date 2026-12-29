@@ -20,6 +20,7 @@ import {
 import { disposePiAgentSession } from "./lifecycle.js";
 import { openPiAgentSession, piEffectiveModel } from "./open.js";
 import { snapshotPiNative } from "./snapshot.js";
+import { snapshotSessionConfiguration } from "../../shared/configure-request.js";
 import { configurePiSdk, validatePiLiveConfigure } from "./live-configure.js";
 import { reportedToolNames, sameToolNames } from "../../shared/tool-names.js";
 
@@ -313,14 +314,16 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       return result;
     },
     configure: async (configuration: SessionConfiguration): Promise<ControlResult> => {
-      const validation = validatePiLiveConfigure(configuration);
+      const snapshot = snapshotSessionConfiguration(configuration);
+      const selected = snapshot.wire;
+      const validation = snapshot.refusal ?? validatePiLiveConfigure(selected);
       const preBlocked = kernel.unreachable()
         ?? validation
         ?? (busy() || configuring || dispatching || held.length > 0 || compacting()
           ? { kind: "rejected" as const, code: "busy" as const, reason: "Pi configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }
           : null);
       if (preBlocked === null) { configuring = true; }
-      const issued = kernel.request("toRuntime", { kind: "configure", configuration });
+      const issued = kernel.request("toRuntime", { kind: "configure", configuration: snapshot.recorded });
       const postBlocked = preBlocked ?? kernel.unreachable();
       if (postBlocked !== null) {
         if (preBlocked === null) { configuring = false; }
@@ -330,7 +333,7 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       }
       let decided: ResponseBody = { kind: "rejected", code: "error", reason: "configure did not settle" };
       try {
-        const readback = await configurePiSdk(piAgentSession, configuration, {
+        const readback = await configurePiSdk(piAgentSession, selected, {
           reachable: () => kernel.unreachable() === null,
           modelApplied: model => {
             if (model !== null) { kernel.frame({ type: "pi/configure/model", native: { model }, events: [{ kind: "model", model }] }); }
@@ -349,9 +352,9 @@ export const createPiSession = (project: PiProjectOptions = {}): StartSession =>
       } catch (error) {
         decided = kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: error instanceof Error ? error.message : String(error) };
       } finally {
-        configuring = false;
+        try { syncPiTools(); }
+        finally { configuring = false; }
       }
-      syncPiTools();
       // Record the configure response before admitting a held follow-up.
       const response = kernel.respond(issued.id, kernel.unreachable() ?? decided);
       drainHeld();

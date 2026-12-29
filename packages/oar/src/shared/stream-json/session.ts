@@ -9,6 +9,7 @@ import { streamJsonCompaction } from "./compaction.js";
 /* oxlint-disable import/max-dependencies -- The driver composes protocol, input and process-lifetime mechanisms. */
 import type { ControlResult, InputOptions, RequestRecord, ResponseBody, Session, SessionConfiguration } from "../../contracts/session.js";
 import { createAbortFallback } from "../abort-fallback.js";
+import { snapshotSessionConfiguration } from "../configure-request.js";
 import { withInputImages } from "../input-images.js";
 import { enqueueHeld, withdrawControl } from "../held-input.js";
 import type { JsonRecord } from "../json.js";
@@ -220,20 +221,24 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     ? {}
     : {
       configure: async (configuration: SessionConfiguration): Promise<ControlResult> => {
-        const validation = profile.validateConfigure?.(configuration) ?? null;
+        const snapshot = snapshotSessionConfiguration(configuration);
+        const selected = snapshot.wire;
+        const validation = snapshot.refusal ?? profile.validateConfigure?.(selected) ?? null;
         const preBlocked = kernel.unreachable() ?? validation ?? (busy() || state.projection.unstartedInputs.size > 0 || observingCancellation !== null || heldQueue.length > 0 || nativeControl?.busy() === true
           ? { kind: "rejected" as const, code: "busy" as const, reason: profile.configureBusyReason ?? "stream-json configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }
           : null);
         if (preBlocked === null) { configuring = true; }
-        const request = kernel.request("toRuntime", { kind: "configure", configuration });
+        const request = kernel.request("toRuntime", { kind: "configure", configuration: snapshot.recorded });
         const refused = preBlocked ?? kernel.unreachable();
         if (refused !== null) {
           if (preBlocked === null) { configuring = false; }
-          return { request, response: kernel.respond(request.id, refused) };
+          const response = kernel.respond(request.id, refused);
+          drainHeld();
+          return { request, response };
         }
         let decided: ResponseBody = { kind: "rejected", code: "error", reason: "configure did not settle" };
         try {
-          const configured = await configureProfile({ configuration, kernel, child, current: () => state.projection, report: body => { kernel.frame(body); } });
+          const configured = await configureProfile({ configuration: selected, kernel, child, current: () => state.projection, report: body => { kernel.frame(body); } });
           decided = kernel.unreachable() ?? configured;
         } catch (error) {
           decided = kernel.unreachable() ?? { kind: "rejected" as const, code: "error" as const, reason: error instanceof Error ? error.message : String(error) };

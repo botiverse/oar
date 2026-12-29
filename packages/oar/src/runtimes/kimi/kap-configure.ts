@@ -1,4 +1,5 @@
 import type { ControlResult, ResponseBody, SessionConfiguration } from "../../contracts/session.js";
+import { snapshotSessionConfiguration } from "../../shared/configure-request.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { classifyKapControlFailure, isNotFoundKapError } from "./kap-errors.js";
 import { KapApiError, kapRequest } from "./kap-protocol.js";
@@ -87,8 +88,12 @@ function refusalFor(error: unknown): ResponseBody {
   return { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) };
 }
 
+function unavailableReason(state: KapRuntimeState): ResponseBody | null {
+  return state.kernel.unreachable() ?? (state.socket.closed() ? WS_CLOSED_REJECTION : null);
+}
+
 function unavailableOr(state: KapRuntimeState, fallback: ResponseBody): ResponseBody {
-  return state.kernel.unreachable() ?? (state.socket.closed() ? WS_CLOSED_REJECTION : fallback);
+  return unavailableReason(state) ?? fallback;
 }
 
 function validate(configuration: SessionConfiguration): ResponseBody | null {
@@ -119,36 +124,32 @@ export function createKapConfigure(
   drain: () => void,
 ): (configuration: SessionConfiguration) => Promise<ControlResult> {
   return async (configuration): Promise<ControlResult> => {
+    const snapshot = snapshotSessionConfiguration(configuration);
+    const selected = snapshot.wire;
     const blocked = state.kernel.unreachable();
-    const validation = validate(configuration);
+    const validation = snapshot.refusal ?? validate(selected);
     const busy = blocked === null && validation === null && (isBusy() || state.held.length > 0);
     const claimed = blocked === null && validation === null && !busy && !state.socket.closed();
     const epochBefore = state.agentSnapshotEpoch;
     if (claimed) { state.configureBusy = true; }
-    const issued = state.kernel.request("toRuntime", { kind: "configure", configuration });
-    if (blocked !== null) {
-      return { request: issued, response: state.kernel.respond(issued.id, blocked) };
+    const issued = state.kernel.request("toRuntime", { kind: "configure", configuration: snapshot.recorded });
+    const preRefusal = blocked
+      ?? validation
+      ?? state.kernel.unreachable()
+      ?? (state.socket.closed() ? WS_CLOSED_REJECTION : null)
+      ?? (busy ? { kind: "rejected" as const, code: "busy" as const, reason: "Kimi KAP configure requires an idle session without an active turn, queued input, compaction or another configure in progress" } : null);
+    if (preRefusal !== null) {
+      if (claimed) { state.configureBusy = false; }
+      const response = state.kernel.respond(issued.id, preRefusal);
+      if (claimed) { drain(); }
+      return { request: issued, response };
     }
-    if (validation !== null) {
-      return { request: issued, response: state.kernel.respond(issued.id, validation) };
-    }
-    const unreachableAfterRequest = state.kernel.unreachable();
-    if (unreachableAfterRequest !== null) {
-      if (claimed) { state.configureBusy = false; drain(); }
-      return { request: issued, response: state.kernel.respond(issued.id, unreachableAfterRequest) };
-    }
-    if (state.socket.closed()) {
-      if (claimed) { state.configureBusy = false; drain(); }
-      return { request: issued, response: state.kernel.respond(issued.id, WS_CLOSED_REJECTION) };
-    }
-    if (busy) {
-      return { request: issued, response: state.kernel.respond(issued.id, { kind: "rejected", code: "busy", reason: "Kimi KAP configure requires an idle session without an active turn, queued input, compaction or another configure in progress" }) };
-    }
-    const alreadyMatchesCurrent = state.agentSnapshot !== null && kapAgentMatches(state.agentSnapshot, configuration);
+    const alreadyMatchesCurrent = state.agentSnapshot !== null && kapAgentMatches(state.agentSnapshot, selected);
     const agentConfig = {
-      ...(configuration.model === undefined ? {} : { model: configuration.model }),
-      ...(configuration.effort === undefined ? {} : { thinking: configuration.effort }),
+      ...(selected.model === undefined ? {} : { model: selected.model }),
+      ...(selected.effort === undefined ? {} : { thinking: selected.effort }),
     };
+    let decided: ResponseBody = { kind: "rejected", code: "error", reason: "configure did not settle" };
     try {
       const data = await kapRequest(
         state.endpoint.origin,
@@ -156,27 +157,27 @@ export function createKapConfigure(
         `/sessions/${encodeURIComponent(state.sessionId)}/profile`,
         { method: "POST", body: { agent_config: agentConfig }, timeoutMs: 30_000 },
       );
-      const unreachableAfterPost = state.kernel.unreachable();
-      if (unreachableAfterPost !== null) {
-        return { request: issued, response: state.kernel.respond(issued.id, unreachableAfterPost) };
-      }
-      const responseAgent = asRecord(data.agent);
-      if (responseAgent !== null) {
-        if (kapAgentHasRequestedFields(responseAgent, configuration) && !kapAgentMatches(responseAgent, configuration)) {
-          return { request: issued, response: state.kernel.respond(issued.id, state.kernel.unreachable() ?? { kind: "rejected", code: "runtime_refused", reason: mismatchReason(responseAgent), native: data }) };
+      const unavailableAfterPost = unavailableReason(state);
+      if (unavailableAfterPost !== null) {
+        decided = unavailableAfterPost;
+      } else {
+        const responseAgent = asRecord(data.agent);
+        if (responseAgent !== null && kapAgentHasRequestedFields(responseAgent, selected) && !kapAgentMatches(responseAgent, selected)) {
+          decided = unavailableOr(state, { kind: "rejected", code: "runtime_refused", reason: mismatchReason(responseAgent), native: data });
+        } else if (responseAgent !== null && alreadyMatchesCurrent && kapAgentMatches(responseAgent, selected)) {
+          decided = unavailableOr(state, { kind: "accepted", native: data });
+        } else {
+          await waitForKapAgent(state, epochBefore, (agent) => kapAgentMatches(agent, selected));
+          decided = unavailableOr(state, { kind: "accepted", native: data });
         }
-        if (alreadyMatchesCurrent && kapAgentMatches(responseAgent, configuration)) {
-          return { request: issued, response: state.kernel.respond(issued.id, state.kernel.unreachable() ?? { kind: "accepted", native: data }) };
-        }
       }
-      await waitForKapAgent(state, epochBefore, (agent) => kapAgentMatches(agent, configuration));
-      return { request: issued, response: state.kernel.respond(issued.id, state.kernel.unreachable() ?? { kind: "accepted", native: data }) };
     } catch (error) {
-      const unreachable = state.kernel.unreachable();
-      return { request: issued, response: state.kernel.respond(issued.id, unreachable ?? unavailableOr(state, refusalFor(error))) };
+      decided = unavailableOr(state, refusalFor(error));
     } finally {
       state.configureBusy = false;
-      drain();
     }
+    const response = state.kernel.respond(issued.id, unavailableOr(state, decided));
+    drain();
+    return { request: issued, response };
   };
 }

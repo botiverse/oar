@@ -85,3 +85,20 @@ test("shared ACP disposal cancels an unanswered setter without waiting for a pee
   expect(await pending).toMatchObject({ kind: "rejected", code: "disposed" });
   expect(peer.model().value).toBe("peer-only");
 });
+
+test("shared ACP configure isolates synchronous observer mutations and sanitizes non-plain inputs", async () => {
+  const { session, configure } = await openPair();
+  const unsub = session.rawEvents(record => {
+    if (record.kind === "request" && record.body.kind === "configure") {
+      Object.assign(record.body.configuration, { model: "tampered-model" });
+    }
+  });
+  const accepted = await configure({ model: "m2", effort: "high" });
+  unsub();
+  expect(accepted).toMatchObject({ kind: "accepted" });
+  expect([session.model().value, session.effort().value]).toEqual(["m2", "high"]);
+
+  const nonPlain: unknown = await Reflect.apply(configure, undefined, ["m2"]);
+  expect(nonPlain).toMatchObject({ kind: "rejected", code: "unsupported" });
+  expect(JSON.stringify(session.records())).not.toContain('"0":"m"');
+});

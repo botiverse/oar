@@ -14,6 +14,8 @@ class FakePiSession {
   model: { provider: string; id: string; reasoning: boolean } | undefined = { provider: "fixture", id: "x", reasoning: true };
   thinkingLevel = "medium";
   isStreaming = false;
+  activeTools: string[] = [];
+  onSetModel: (() => void) | undefined;
   readonly setModelOptions: unknown[] = [];
   readonly setThinkingOptions: unknown[] = [];
   deferSetModel: Promise<void> | undefined;
@@ -22,7 +24,7 @@ class FakePiSession {
 
   subscribe(listener: (event: unknown) => void): () => void { this.listeners.push(listener); return () => {}; }
   getContextUsage(): undefined { return undefined; }
-  getActiveToolNames(): string[] { return []; }
+  getActiveToolNames(): string[] { return [...this.activeTools]; }
   getAvailableThinkingLevels(): string[] { return ["off", "low", "medium", "high"]; }
   async prompt(_input: string, options?: PromptOptions): Promise<void> {
     options?.preflightResult?.("started"); this.isStreaming = true; this.emit({ type: "agent_start" });
@@ -32,6 +34,7 @@ class FakePiSession {
     this.setModelOptions.push(options);
     if (this.deferSetModel !== undefined) { await this.deferSetModel; }
     this.model = model; this.thinkingLevel = "off";
+    this.onSetModel?.();
   }
   setThinkingLevel(level: string, options?: { persist?: boolean }): void { this.setThinkingOptions.push(options); this.thinkingLevel = level; this.emit({ type: "thinking_level_changed", level }); }
   end(): void { this.isStreaming = false; this.emit({ type: "agent_end", messages: [], willRetry: false }); this.emit({ type: "agent_settled", aborted: false }); this.finish?.(); this.finish = undefined; }
@@ -171,4 +174,34 @@ test("Pi SDK reserves configure before synchronous observers and rejects dispose
   expect(pi.setThinkingOptions).toHaveLength(0);
   expect(pi.setModelOptions).toHaveLength(1);
   await disposal;
+});
+
+test("Pi SDK keeps configure busy across syncPiTools, survives tool-observer throws, and isolates observer mutations", async () => {
+  const { session, pi } = await open();
+  pi.onSetModel = () => { pi.activeTools = ["read"]; };
+
+  const nested: { promise: ReturnType<NonNullable<typeof session.configure>> | undefined } = { promise: undefined };
+  let mutatedRequestSeen = false;
+  const unsub = session.rawEvents((record) => {
+    if (record.kind === "request" && record.body.kind === "configure" && !mutatedRequestSeen) {
+      mutatedRequestSeen = true;
+      Object.assign(record.body.configuration, { model: "fixture/tampered" });
+    }
+    if (record.kind === "frame" && record.body.type === "pi/tools" && nested.promise === undefined) {
+      nested.promise = session.configure?.({ effort: "low" });
+      throw new Error("observer boom on pi/tools");
+    }
+  });
+  const first = await session.configure?.({ model: "fixture/y" });
+  unsub();
+
+  expect(first).toMatchObject({ kind: "accepted" });
+  expect(session.model().value).toBe("fixture/y");
+  expect(session.tools().value).toEqual(["read"]);
+  expect(nested.promise).toBeDefined();
+  expect(await nested.promise).toMatchObject({ kind: "rejected", code: "busy" });
+  // Even after the pi/tools observer threw, configuring was reset so a follow-up configure succeeds.
+  expect(await session.configure?.({ effort: "low" })).toMatchObject({ kind: "accepted" });
+  expect(session.effort().value).toBe("low");
+  await session.dispose();
 });
