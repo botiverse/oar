@@ -2,18 +2,18 @@
 /* oxlint-disable eslint/require-await -- Session controls return kernel promises directly; native delivery callbacks may decide synchronously. */
 import type { RequestRecord, ResponseBody, RuntimeEventBody, StartSession, TurnOutcome } from "../../contracts/session.js";
 import { createAbortFallback } from "../../shared/abort-fallback.js";
-import { automaticAppReply } from "../../shared/automatic-app-reply.js";
 import { sessionExitReason } from "../../shared/executable/reported-stderr.js";
 import { enqueueHeld, recordHeldRefusal, withdrawControl } from "../../shared/held-input.js";
 import { withInputImages, type LoadedImage } from "../../shared/input-images.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { sessionFileLocator } from "../../shared/native-session-file.js";
 import { withSessionCredentials } from "../../shared/session-credentials.js";
+import { ompManualCompaction } from "./compaction.js";
 import { ompPromptOutcome, ompRunOutcome } from "./failure.js";
-import { ompInput, type HeldInput } from "./input.js";
+import { cancelOmpDialog, ompInput, sendOmpAbort, type HeldInput } from "./input.js";
 import { executableOf, openOmpRpc, validateOmpOptions } from "./open.js";
 import { foldOmpFrame, initialOmpProjection } from "./projection.js";
-import { ompDroppedPrompt, ompRunEnd, ompStateReport } from "./reports.js";
+import { ompContextReport, ompDroppedPrompt, ompRunEnd, ompStateReport } from "./reports.js";
 
 /*
  * One `omp --mode rpc` process per OAR session (docs/rpc.md; probe:
@@ -31,12 +31,12 @@ import { ompDroppedPrompt, ompRunEnd, ompStateReport } from "./reports.js";
  *   turn, so OAR refuses it with no turn running);
  * - abort: `abort`; the prompt then ends `status: "aborted"`;
  * - queue: held here and sent once omp has settled or waits only for
- *   background work (omp refuses a second `prompt` while it streams).
+ *   background work (omp refuses a second `prompt` while it streams);
+ * - compact: compaction.ts. omp reads its next command only once the
+ *   compaction ends, an `abort` included, so OAR sends nothing meanwhile.
  */
 
 interface Turn { readonly request: RequestRecord; readonly queued: boolean; commandId: string | undefined }
-
-const DIALOG_METHODS: ReadonlySet<string> = new Set(["select", "confirm", "input", "editor", "form", "ask"]);
 
 export const ompSession: StartSession = withSessionCredentials(async (installation, options, credentials) => {
   validateOmpOptions(options);
@@ -61,17 +61,14 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
   const held: HeldInput[] = [];
   let pump = Promise.resolve();
   let exitSettled: Promise<void> = Promise.resolve();
-  const busy = (): boolean => turn !== null || runOpen || !settled || dispatching;
+  const compaction = ompManualCompaction(kernel, control, {
+    busy: () => busy() || held.length > 0,
+    issued: (id, request) => { commands.set(id, request); },
+    exited: async () => exitSettled,
+    released: () => { queueMicrotask(drain); },
+  });
+  const busy = (): boolean => turn !== null || runOpen || !settled || dispatching || compaction.busy();
   const fallback = createAbortFallback(() => { child.kill(); });
-  const sendAbort = async (disarm: () => void): Promise<void> => {
-    try {
-      const response = await control.request({ type: "abort" });
-      if (!response.success) {
-        disarm();
-        kernel.frame({ type: "omp/abort_rejected", native: response, events: [] });
-      }
-    } catch { /* Exit and the bounded fallback are observed separately. */ }
-  };
 
   /** A prompt OAR sent ended without a run: no session_settled is owed for it. */
   const releaseTurn = (request: RequestRecord): void => {
@@ -159,18 +156,14 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
     const type = typeof frame.type === "string" ? frame.type : "unknown";
     if (type === "response") {
       const request = typeof frame.id === "string" ? commands.get(frame.id) : undefined;
-      kernel.frame({ type, native: frame, events: responseEvents(frame, request), ...(request === undefined ? {} : { responseTo: request.id }) });
+      const events = responseEvents(frame, request);
+      if (frame.command === "compact" && frame.success === true) { events.push(...await ompContextReport(control)); }
+      kernel.frame({ type, native: frame, events, ...(request === undefined ? {} : { responseTo: request.id }) });
       // A prompt's id stays known until its prompt_result; every other command is answered once.
       if (typeof frame.id === "string" && frame.command !== "prompt") { commands.delete(frame.id); }
       return;
     }
-    if (type === "extension_ui_request" && DIALOG_METHODS.has(String(frame.method)) && typeof frame.id === "string") {
-      // No host answers omp's dialogs here, so cancel and record both unless disposed synchronously.
-      const request = kernel.request("toApp", { kind: "native", type, native: frame }, { id: frame.id });
-      const answer = { type: "extension_ui_response", id: frame.id, cancelled: true };
-      automaticAppReply(kernel, request.id, () => { control.write(answer); return answer; });
-      return;
-    }
+    if (cancelOmpDialog(kernel, control, frame)) { return; }
     const events: RuntimeEventBody[] = [];
     if (type === "agent_start") {
       awaitingWork = false;
@@ -244,6 +237,7 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
       return result;
     },
     steer: async (input, inputOptions) => kernel.control({ kind: "steer", input, ...inputOptions }, async (request) => {
+      if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "omp is compacting the conversation" }; }
       if (turn === null && !runOpen) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
       return withInputImages(capabilities, inputOptions?.images, async (images): Promise<ResponseBody> => {
         try {
@@ -271,10 +265,12 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
       return result;
     },
     withdraw: withdrawControl(kernel, held, drain),
+    compact: compaction.compact,
     abort: async () => kernel.control({ kind: "abort" }, () => {
+      if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "omp reads an abort only after its compaction ends" }; }
       if (turn === null && !runOpen) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }
       // omp also drops a prompt it admitted but has not started (docs/rpc.md, prompt payload).
-      void sendAbort(fallback.arm());
+      void sendOmpAbort(kernel, control, fallback.arm());
       return { kind: "accepted" };
     }),
     rawEvents: (observer, cursor) => kernel.rawEvents(observer, cursor),

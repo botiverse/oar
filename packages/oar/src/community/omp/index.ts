@@ -29,7 +29,7 @@ export function createOmpRuntime(): OmpRuntime {
     id: "omp",
     // steer is omp's own RPC command; stopTask has no RPC target for OAR yet.
     sessionCapabilities: () => ({ taskEventTypes: [], steer: true, stopTask: false, images: true, mcpTransports: [] }),
-    manualCompaction: { kind: "unsupported", reason: "omp has a compact RPC command with manual_compaction_start/end events, which this adapter has not wired or verified yet" },
+    manualCompaction: { kind: "supported", activeTurn: "reject" },
     brand: ompBrand,
     installation: ompInstallation,
     installPlan: ompInstallPlan,
