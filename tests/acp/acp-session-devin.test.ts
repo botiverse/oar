@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test } from "vitest";
-import { RuntimeFailureError, SessionNotFoundError, UnsupportedOptionError } from "../../packages/oar/src/index.js";
+import { RuntimeFailureError, SessionNotFoundError, UnsupportedOptionError, usageOf, awaitTurnEnd, promptAndWait, initialSessionView, reduceSessionView } from "../../packages/oar/src/index.js";
 import {
   devinAcpArgs,
   devinAcpProfile,
@@ -11,7 +11,6 @@ import {
   supportsDevinBypass,
 } from "../../packages/oar/src/runtimes/devin/session.js";
 import { acpSession } from "../../packages/oar/src/shared/acp/session.js";
-import { promptAndWait } from "../../packages/oar/src/observe/turns.js";
 import { describe } from "../fixtures/acp-session-support.js";
 
 type DevinSessionOptions = Parameters<typeof devinSession>[1];
@@ -208,4 +207,89 @@ test("devin refuses unsupported session options with UnsupportedOptionError befo
       option,
     });
   }));
+});
+
+const acuUpdate = (total: unknown) => ({
+  sessionUpdate: "usage_update",
+  used: 10,
+  size: 100,
+  _meta: { "cognition.ai/totalAcuCost": total },
+});
+const statsUpdate = (requests: unknown) => ({
+  sessionUpdate: "agent_message_chunk",
+  content: { type: "text", text: "Response statistics" },
+  _meta: { "cognition.ai/instant": true, "cognition.ai/sessionStats": { requests } },
+});
+const acuRequest = (requestId: string, value: unknown) => ({
+  requestId,
+  responseDimensions: [{ uid: "acu", kind: { type: "cumulativeMetric", value } }],
+});
+
+test("Devin exposes the native cumulative estimate separately from token usage", async () => {
+  const dir = scratchDir("oar-devin-acu-");
+  await withDevinSession({ cwd: dir }, async (session) => {
+    expect(session.usage().value).toEqual({ total: null });
+    const run = async (updates: readonly { update: unknown; sessionId?: string }[]) => {
+      await promptAndWait(session, `acu-fixture ${JSON.stringify(updates)}`);
+    };
+    await run([{ update: acuUpdate(0) }]);
+    expect(session.usage().value).toEqual({ total: null, acu: { total: 0, scope: "native_session", estimated: true } });
+    await run([{ update: acuUpdate(0.125) }, { update: acuUpdate(0.125) }, { update: acuUpdate(0.25) }]);
+    expect(session.usage().value.acu?.total).toBe(0.25);
+    expect(usageOf(session.records(), session.id).value).toEqual(session.usage().value);
+    expect(reduceSessionView(initialSessionView(session.id), session.records()).usage).toEqual(session.usage().value);
+  });
+});
+
+test("Devin rejects invalid and stale ACU snapshots without attributing foreign reports", async () => {
+  const dir = scratchDir("oar-devin-acu-invalid-");
+  await withDevinSession({ cwd: dir }, async (session) => {
+    const run = async (updates: readonly { update: unknown; sessionId?: string }[]) => {
+      await promptAndWait(session, `acu-fixture ${JSON.stringify(updates)}`);
+    };
+    await run([{ update: acuUpdate(0.25) }]);
+    await run([{ update: acuUpdate(99), sessionId: "foreign" }, { update: acuUpdate(-1) }, { update: acuUpdate("99") }, { update: acuUpdate(null) }]);
+    expect(session.usage().value.acu?.total).toBe(0.25);
+    await run([{ update: acuUpdate(0.125) }, { update: statsUpdate([acuRequest("one", 0.125)]) }]);
+    expect(session.usage().value.acu?.total).toBe(0.25);
+    await run([{ update: statsUpdate([acuRequest("one", 0.125), acuRequest("two", 0.25)]) }]);
+    expect(session.usage().value.acu?.total).toBe(0.375);
+    await run([{ update: statsUpdate([acuRequest("one", 6), acuRequest("one", 6)]) }, { update: statsUpdate([acuRequest("one", 6), { requestId: "credits", responseDimensions: [{ uid: "credits", kind: { type: "cumulativeMetric", value: 7 } }] }]) }]);
+    expect(session.usage().value.acu?.total).toBe(0.375);
+  });
+});
+
+test("Devin resume can report a native session total without fabricating a since-open delta", async () => {
+  const dir = scratchDir("oar-devin-acu-resume-");
+  await withDevinSession({ cwd: dir, resume: "devin-sess-1", env: { FAKE_DEVIN_SESSION_CWD: dir, FAKE_DEVIN_RESUME_ACU: "3" } }, async (session) => {
+    expect(session.usage().value.total).toBeNull();
+    expect(session.usage().value.acu?.total).toBe(3);
+    await promptAndWait(session, `acu-fixture ${JSON.stringify([{ update: acuUpdate(3.5) }, { update: acuUpdate(3.5) }])}`);
+    expect(session.usage().value.acu?.total).toBe(3.5);
+  });
+});
+
+
+test("Devin steering does not duplicate cumulative ACU reports", async () => {
+  const dir = scratchDir("oar-devin-acu-steer-");
+  await withDevinSession({ cwd: dir }, async (session) => {
+    const held = await session.prompt("hold");
+    expect(held.kind).toBe("accepted");
+    expect(await session.steer?.("acu-steer")).toMatchObject({ kind: "accepted" });
+    await awaitTurnEnd(session, held.request.seq);
+    expect(session.usage().value.acu?.total).toBe(0.5);
+    expect(usageOf(session.records(), session.id).value).toEqual(session.usage().value);
+  });
+});
+
+
+test("Devin retains observed ACU when a later turn is cancelled", async () => {
+  const dir = scratchDir("oar-devin-acu-cancel-");
+  await withDevinSession({ cwd: dir }, async (session) => {
+    await promptAndWait(session, `acu-fixture ${JSON.stringify([{ update: acuUpdate(1) }])}`);
+    const held = await session.prompt("hold");
+    await session.abort();
+    expect(await awaitTurnEnd(session, held.request.seq)).toEqual({ kind: "aborted" });
+    expect(session.usage().value.acu?.total).toBe(1);
+  });
 });

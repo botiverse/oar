@@ -173,6 +173,19 @@ function handleSessionNew(req) {
   });
 }
 
+function emitRepeatedAcu(total) {
+  const update = { sessionUpdate: "usage_update", used: 10, size: 100, _meta: { "cognition.ai/totalAcuCost": total } };
+  for (let index = 0; index < 2; index += 1) {
+    send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: activeSessionId, update } });
+  }
+}
+
+function emitResumeAcu() {
+  if (process.env.FAKE_DEVIN_RESUME_ACU !== undefined) {
+    emitRepeatedAcu(Number(process.env.FAKE_DEVIN_RESUME_ACU));
+  }
+}
+
 function handleSessionLoad(req) {
   if (process.env.FAKE_DEVIN_LOAD_ERROR !== undefined) {
     send({ jsonrpc: "2.0", id: req.id, error: JSON.parse(process.env.FAKE_DEVIN_LOAD_ERROR) });
@@ -192,6 +205,7 @@ function handleSessionLoad(req) {
     return;
   }
   activeSessionId = sessionId;
+  emitResumeAcu();
   send({
     jsonrpc: "2.0",
     id: req.id,
@@ -243,6 +257,7 @@ function steerHeldPrompt(req, text) {
   const held = heldPrompt;
   heldPrompt = null;
   chunk(`took:${text}`);
+  if (text === "acu-steer") { emitRepeatedAcu(0.5); }
   send({ jsonrpc: "2.0", id: held, result: { stopReason: "end_turn" } });
   send({ jsonrpc: "2.0", id: req.id, result: { stopReason: "end_turn" } });
 }
@@ -344,12 +359,24 @@ function routeCompactionPrompt(req, text) {
   return true;
 }
 
+/** @param {string} text */
+function routeAcuPrompt(req, text) {
+  if (!text.startsWith("acu-fixture ")) { return false; }
+  const updates = JSON.parse(text.slice("acu-fixture ".length));
+  for (const { sessionId = activeSessionId, update } of updates) {
+    send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update } });
+  }
+  finishPrompt(req, "acu-fixture-done");
+  return true;
+}
+
 function handleSessionPrompt(req) {
   if (process.env.FAKE_DEVIN_PROMPT_ERROR !== undefined) {
     refusePrompt(req);
     return;
   }
   const text = String(req.params?.prompt?.find((block) => block?.type === "text")?.text ?? "");
+  if (routeAcuPrompt(req, text)) { return; }
   if (midTurnPrompt(req, text) || routeTerminalPrompt(req, text) || routeCompactionPrompt(req, text)) {
     return;
   }

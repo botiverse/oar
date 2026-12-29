@@ -5,6 +5,7 @@ import { acpSession, type AcpSessionProfile } from "../../shared/acp/session.js"
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { devinRefusedSessionOptions } from "./options.js";
+import { devinAcuEvents } from "./acu-usage.js";
 
 /** Cognition ACP extension notification emitted for Devin context compaction (`devin 3000.17.16`). */
 export const DEVIN_COMPACTION_NOTIFICATION = "_cognition.ai/compaction";
@@ -85,6 +86,7 @@ export const devinAcpProfile: AcpSessionProfile = {
   terminalShellCommand: true,
   extensionNotifications: [DEVIN_COMPACTION_NOTIFICATION],
   projectExtension: devinCompactionEvents,
+  projectUpdate: devinAcuEvents,
   openFailure: devinOpenFailure,
   failureOutcome: devinFailureOutcome,
   configureSession: async ({ request, sessionId, response }) => {

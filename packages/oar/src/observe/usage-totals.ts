@@ -12,6 +12,7 @@ export interface AgentTotal {
 export interface SessionTokens {
   readonly agents: ReadonlyMap<string, AgentTotal>;
   readonly total: TokenTotals | null;
+  readonly acu?: UsageReport["acu"];
 }
 
 function hasTokens(tokens: TokenTotals): boolean {
@@ -50,14 +51,20 @@ export function foldSessionTokens(previous: SessionTokens | undefined, agentPath
   if (usage.tokens !== undefined) {
     agents.set(JSON.stringify(agentPath), { agentPath, tokens: usage.tokens });
   }
-  return { agents, total: usage.total ?? previous?.total ?? null };
+  // A delayed report or a replayed prefix cannot reduce cumulative spend.
+  const reportedAcu = agentPath.length === 0 ? usage.acu : undefined;
+  const acu = reportedAcu !== undefined && (previous?.acu === undefined || reportedAcu.total >= previous.acu.total)
+    ? reportedAcu : previous?.acu;
+  return { agents, total: usage.total ?? previous?.total ?? null, ...(acu === undefined ? {} : { acu }) };
 }
 
 /** Own usage and each reachable child's latest total, shared by query and view. */
 export function usageFromSessions(sessions: ReadonlyMap<string, SessionTokens>, sessionId: string, graph: SessionGraph): SessionUsage {
   const ofSession = (id: string): SessionUsage => {
     const session = sessions.get(id);
-    return session === undefined ? { total: null } : sessionUsageFrom([...session.agents.values()], session.total);
+    if (session === undefined) { return { total: null }; }
+    const tokens = sessionUsageFrom([...session.agents.values()], session.total);
+    return session.acu === undefined ? tokens : { ...tokens, acu: session.acu };
   };
   const own = ofSession(sessionId);
   const childTotals = [...derivedFrom(graph, sessionId)].flatMap((child) => ofSession(child).total ?? []);

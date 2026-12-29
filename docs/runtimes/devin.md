@@ -82,6 +82,25 @@ the same `stopReason: "end_turn"` and the same usage, exactly one
 `turn_ended` was recorded, and the turn's reply was `DONE BANANA`
 ([test](../../tests/devin/steering.test.ts)).
 
+## Session ACU estimate
+
+On CLI 3000.18.2, `usage_update._meta["cognition.ai/totalAcuCost"]` is
+cumulative across the native session, including earlier opens. It is exposed
+as `Session.usage().value.acu`, e.g.
+`{ total: 0.0398, scope: "native_session", estimated: true }`.
+An explicit advertised `/session-stats` can also supply the estimate from
+its structured metadata when every request has a valid ACU dimension.
+No query is sent automatically. Missing or credits-only data stays unknown;
+a reported zero is preserved. We retain the largest cumulative reading to
+avoid counting duplicates or moving backward on replay or stale statistics.
+This is not an account quota or an invoice and is not added to tokens or
+child-session totals. Never add observations for repeated opens of a native session.
+
+[Native two-turn and resume evidence](../../experiments/devin-acu-2026-12-29/README.md)
+and [fixture regression](../../tests/acp/acp-session-devin.test.ts).
+Token totals are still not wired; the independent ACU field does not change
+the existing since-open token contract.
+
 ## Compaction notifications
 
 Devin emits the Cognition ACP extension notification `_cognition.ai/compaction`

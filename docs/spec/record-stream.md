@@ -844,7 +844,7 @@ interface FrameBody {
 //   tool_call_input_delta {callId, delta} |
 //   tool_call_progress {callId, output?, outputDelta?} |
 //   tool_call_ended {callId, content?: ToolOutputPart[], result?: "ok" | "failed", exitCode?: number | null, fileChanges?: FileChange[]} |
-//   turn_ended {outcome, inputId?, inputIds?, forkAnchor?} | usage {usage: {context?, tokens?: {input, output, reasoning?, cacheRead?, cacheWrite?}, total?: <same>, cacheWriteByTtl?: {"5m"?: number, "1h"?: number}}} | model {model} | tools {tools: readonly string[]} |
+//   turn_ended {outcome, inputId?, inputIds?, forkAnchor?} | usage {usage: {context?, tokens?: {input, output, reasoning?, cacheRead?, cacheWrite?}, total?: <same>, cacheWriteByTtl?: {"5m"?: number, "1h"?: number}, acu?: {total: number, scope: "native_session", estimated: true}}} | model {model} | tools {tools: readonly string[]} |
 //   goal_changed {goal: GoalSnapshot | null} |
 //   effort {effort: string | null} | service_tier {serviceTier} | app_request_cancelled {requestId} |
 //   compaction_started {compactionId?, trigger?} |

@@ -122,6 +122,8 @@ export interface UsageReport {
   readonly tokens?: TokenTotals;
   readonly total?: TokenTotals;
   readonly cacheWriteByTtl?: CacheWriteByTtl;
+  /** Native cumulative estimated ACUs across the persisted session (including prior opens), not tokens or a billing invoice. */
+  readonly acu?: { readonly total: number; readonly scope: "native_session"; readonly estimated: true };
 }
 
 /**

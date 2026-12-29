@@ -3,7 +3,7 @@ import type { ApprovalControl } from "./approvals.js";
 import type { ConfigureControl, SessionConfiguration } from "./configure.js";
 import type { AdapterGoalControl, GoalControl } from "./goal.js";
 import type { CompactionOptions, CompactionOutcome } from "./compaction.js";
-import type { ContextUsage, Cursor, Event, RawEvent, RejectionCode, SessionGraph, TokenTotals } from "./records.js";
+import type { ContextUsage, Cursor, Event, RawEvent, RejectionCode, SessionGraph, TokenTotals, UsageReport } from "./records.js";
 import type { ControlOutcome, ControlResult } from "./control.js";
 import type { DeliverOptions, DeliverResult } from "./deliver.js";
 import type { InputImage, InputOrigin } from "./input.js";
@@ -292,6 +292,8 @@ export interface Session extends AdapterSession {
 export interface SessionUsage {
   /** Null until the runtime has reported token totals, never a guessed zero (kimi's ACP surface reports context only). */
   readonly total: TokenTotals | null;
+  /** Highest observed native session ACU estimate; absent until reported, never added to token totals or child reports. */
+  readonly acu?: UsageReport["acu"];
   /** Present only when more than the root agent reported tokens, or part of `total` is `unattributed`. */
   readonly byAgent?: readonly { readonly agentPath: readonly string[]; readonly tokens: TokenTotals }[];
   /** What `total` includes that no `byAgent` entry accounts for (claude's subagents, sidechains and compaction, which its stream does not attribute per agent): `total` less every entry, never split by estimate. Absent when the agents account for all of it. */
