@@ -228,9 +228,16 @@ function chunk(text) {
 /** A prompt held open by `hold` or `terminal-hold` until steering or cancellation answers it. */
 let heldPrompt = null;
 
+// Opt-in native prompt reply. On 3000.18.2 the same last-call usage is returned
+// to both outstanding requests, and even a cancelled reply can carry usage.
+function promptResult(stopReason) {
+  const raw = process.env.FAKE_DEVIN_LAST_CALL_USAGE;
+  return raw === undefined ? { stopReason } : { stopReason, usage: JSON.parse(raw) };
+}
+
 function finishPrompt(req, text) {
   chunk(text);
-  send({ jsonrpc: "2.0", id: req.id, result: { stopReason: "end_turn" } });
+  send({ jsonrpc: "2.0", id: req.id, result: promptResult("end_turn") });
 }
 
 function refusePrompt(req) {
@@ -243,8 +250,8 @@ function steerHeldPrompt(req, text) {
   const held = heldPrompt;
   heldPrompt = null;
   chunk(`took:${text}`);
-  send({ jsonrpc: "2.0", id: held, result: { stopReason: "end_turn" } });
-  send({ jsonrpc: "2.0", id: req.id, result: { stopReason: "end_turn" } });
+  send({ jsonrpc: "2.0", id: held, result: promptResult("end_turn") });
+  send({ jsonrpc: "2.0", id: req.id, result: promptResult("end_turn") });
 }
 
 /** `hold` leaves the turn open; a second prompt is the steer. Returns whether the request was one of those. */
@@ -427,7 +434,7 @@ function cancelHeldPrompt(req) {
   if (req.method !== "session/cancel" || heldPrompt === null) {
     return;
   }
-  send({ jsonrpc: "2.0", id: heldPrompt, result: { stopReason: "cancelled" } });
+  send({ jsonrpc: "2.0", id: heldPrompt, result: promptResult("cancelled") });
   heldPrompt = null;
 }
 

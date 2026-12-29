@@ -73,10 +73,9 @@ answers. OAR sends the steer's text as that prompt (`steerParams` adds no
 fields), and without the advertised capability the session has no `steer`
 (`steerParamsAdvertised`): a second prompt would then start a turn of its own.
 
-Both answers repeat the same `usage` object, the whole turn's totals, instead
-of splitting them between the two requests. OAR wires no `promptTokenUsage`
-for Devin today, so nothing counts twice; a future wiring must take the
-closing answer only and never sum the superseded replies.
+Both answers repeat the same `usage` object. Do not sum them, or treat even
+the closing reply as the whole turn: a tool turn's reply reports just its
+last model call ([token accounting](#token-accounting)).
 
 **Verified:** Linux x64, CLI 3000.14.30821, real account, one turn. A turn
 running `sleep 12` through `terminal/create` took "Before you finish, also
@@ -85,6 +84,24 @@ reply with the single word BANANA in your final answer." as a second
 the same `stopReason: "end_turn"` and the same usage, exactly one
 `turn_ended` was recorded, and the turn's reply was `DONE BANANA`
 ([test](../../tests/devin/steering.test.ts)).
+
+## Token accounting
+
+`Session.usage().value.total` is `null` (unknown), not zero. On Devin
+3000.18.2 and 3000.18.13 a tool-using turn's standard `session/prompt` reply
+reported only the **last model call**. After two file reads, the .13 reply
+reported 28,033 input / 7 output; the three request rows totaled 82,638 /
+252. Steering can duplicate a reply, and even a cancelled reply can contain
+last-call tokens. A context-window snapshot is not a spend counter.
+
+The native replies, context updates and any explicitly requested
+[`/session-stats`](https://docs.devin.ai/cli/reference/commands) remain in
+`Session.records()`. Its request ledger includes prior opens; the command is a
+visible prompt, not an automatic query. For since-open totals OAR would need
+whole-turn counts (once per turn, including cancellations), uniquely keyed
+per-call counts scoped to this open, or a trustworthy lifetime counter with
+a synchronous opening baseline. See the [measured rows and reproduction
+steps](../../experiments/devin-token-accounting/README.md).
 
 ## Compaction notifications
 
