@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, test } from "vitest";
+import { actions, checkCapacity, observePair } from "../experiments/host-death-cleanup/pair.js";
 import { observe, prepareSupervisor } from "../experiments/host-death-cleanup/windows-job.js";
 
 // #1523. Check the guarantees and the dedicated-host experiment. Never
@@ -27,6 +28,16 @@ describe.skipIf(process.platform !== "win32")("Windows host lifetime", () => {
     const result = await observe(exe, scenario);
     expect(result).toEqual({ parentAlive: false, childAlive: false });
   }, 100_000);
+
+  test.each(actions)("two workers with separate jobs at creation (%s)", async action => {
+    // The first worker exercises a shell. Its peer must still complete a
+    // fresh ACP turn after the first job closes, unless the owner died too.
+    await observePair(exe, { placement: "cmd", action });
+  }, 125_000);
+
+  test("a full job refuses the worker before it can start any tools", async () => {
+    expect(await checkCapacity(exe)).toBe(1816);
+  }, 30_000);
 
   test("a failed host startup is reported before the observer sends a stop request", async () => {
     // Deliberately omit the required fixture directory. Keep stdin open:

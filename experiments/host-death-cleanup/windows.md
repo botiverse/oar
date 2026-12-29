@@ -116,3 +116,7 @@ surface assignment failure. The in-process SDK has no separate runtime
 PID to assign. Until those decisions are made, hosts should await disposal
 whenever possible and avoid assuming RPC placement alone contains every
 Windows tool after abrupt host death.
+
+The [two-worker follow-up](isolation.md) tests assignment during process
+creation, a failed launch into a full job and independent worker lifetimes
+under one supervisor.
