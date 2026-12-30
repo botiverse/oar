@@ -3,7 +3,7 @@
 // `--version`, `--help`, and `--mode rpc` speaking omp's JSONL protocol. The
 // scenario comes from FAKE_OMP_SCENARIO; every command line it receives is
 // appended to FAKE_OMP_LOG when set, so tests can read what OAR sent.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
@@ -19,6 +19,8 @@ if (args[0] === "--help") {
 }
 const flag = (name) => { const at = args.indexOf(name); return at === -1 ? undefined : args[at + 1]; };
 const resume = flag("--resume");
+const promptFile = flag("--system-prompt");
+if (promptFile !== undefined) { log(JSON.stringify({ systemPrompt: readFileSync(promptFile, "utf8"), mode: (statSync(promptFile).mode & 0o777).toString(8) })); }
 const model = flag("--model") ?? "aimock/aimock-model";
 const requestedLevel = flag("--thinking") ?? "high";
 // The scripted model offers low and high: like omp, other levels are fitted to the nearest one.

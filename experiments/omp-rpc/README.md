@@ -81,6 +81,8 @@ providers:
 | `compact`, then `abort` or `prompt` (19.8.15) | Neither is answered until the compaction ends, which it does normally; the prompt then runs. |
 | `compact` while a background command runs (19.8.15) | Completes. The command's result wakes the agent afterwards, whether it ended during the compaction or later. |
 | `get_model_picker`, no `limit` (19.8.15, five placeholder keys) | At most 100 rows of `total: 179`; `limit: 1000000` returns all. `thinking` lists the steps, `auto` first and `off` where the model can stop thinking; absent for a model without levels. `thinkingLevel` is this session's level on that model, not the level it opens at. |
+| `--system-prompt <file>` (19.8.15) | The file's text opens the system message as written (CRLF, `{{x}}`, `{% %}`, `@path`; only leading blank lines go) in place of omp's prompt and `SYSTEM.md`; context files, skills and tool guidance follow. An empty file runs omp's default prompt. Kept across `compact`. Not saved: `--resume` without the flag runs `SYSTEM.md`, with another file that one. A file that disappears leaves the last text it held. |
+| `--append-system-prompt` (19.8.15) | Added after the prompt, but `APPEND_SYSTEM.md` is then not read; a file's `@path` is expanded. |
 | RPC mode with no provider | Exits `1` before `ready`: `No default model selected. Use /login, …` on stderr; an unreadable `models.yml` is reported on the lines before it. |
 | Closing stdin | Exit `0` within about 70 ms when idle. |
 
