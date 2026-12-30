@@ -1,40 +1,26 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import {
-  alive, eventually, gone, reportedProcess, withTreeProbe, type ProcessIdentity, type TreeProbe,
+  alive, gone, withTreeProbe, type ProcessIdentity, type TreeProbe,
 } from "../../tests/fixtures/process-tree.js";
 import { environment, installTool, liveTree, withBystander, type Placement } from "./windows-job.js";
+import { cwd, has, identity, send, supervise, type Supervisor } from "./supervisor.js";
 
-const cwd = fileURLToPath(new URL("../../", import.meta.url));
 const fixture = { ignoreSigterm: true, detachTool: true };
 export const actions = ["worker-crash", "dispose", "owner-crash"] as const;
 export type Action = typeof actions[number];
-export interface PairScenario { readonly placement: Placement; readonly action: Action }
+export type PairScenario =
+  | { readonly placement: Placement; readonly action: Action; readonly background?: false }
+  | { readonly placement: "sdk"; readonly action: "dispose"; readonly background: true };
 interface Pair { readonly left: TreeProbe; readonly right: TreeProbe }
 interface Worker {
   readonly probe: TreeProbe;
   readonly identities: readonly ProcessIdentity[];
 }
 
-function has(probe: TreeProbe, name: string): boolean {
-  return existsSync(path.join(probe.dir, name));
-}
-
-async function send(probe: TreeProbe, name: string): Promise<void> {
-  await writeFile(path.join(probe.dir, name), "", { flag: "wx" });
-}
-
 async function ready(probe: TreeProbe, stopped: () => boolean): Promise<Worker> {
   const tree = await liveTree(probe, stopped);
-  const read = (file: string): ProcessIdentity => {
-    const data = readFileSync(path.join(probe.dir, file), "utf8");
-    return reportedProcess(JSON.parse(data));
-  };
-  const identities = [read("worker.json"), read("early.json"), tree.agent, tree.grandchild];
+  const identities = [identity(probe, "worker.json"), identity(probe, "early.json"), tree.agent, tree.grandchild];
   assert.ok(identities.every(id => alive(id)), "worker tree incomplete before stop");
   return { probe, identities };
 }
@@ -47,52 +33,6 @@ async function cleaned(worker: Worker, disposed: boolean): Promise<void> {
     assert.ok(await gone(id, 8000), `${roles[index]} survived job release`);
   }));
   assert.equal(has(worker.probe, "disposed"), disposed);
-}
-
-interface Supervisor {
-  readonly stopped: () => boolean;
-  lines(): string[];
-  wait(check: () => boolean): Promise<void>;
-  finish(): Promise<number | null>;
-  kill(): Promise<void>;
-  close(): Promise<void>;
-  report(): string;
-}
-
-function supervise(exe: string, env: NodeJS.ProcessEnv): Supervisor {
-  const child = spawn(exe, ["pair", process.execPath], {
-    cwd, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, timeout: 110_000,
-  });
-  const closed = Promise.withResolvers<number | null>();
-  let out = "";
-  let errors = "";
-  child.stdout.setEncoding("utf8").on("data", (text: string) => { out += text; });
-  child.stderr.setEncoding("utf8").on("data", (text: string) => { errors += text; });
-  child.once("error", error => { errors += error.message; });
-  child.once("close", code => { closed.resolve(code); });
-  const stopped = (): boolean => errors !== "" || child.exitCode !== null || child.signalCode !== null;
-  return {
-    stopped,
-    lines: () => out.trim().split(/\r?\n/u),
-    async wait(check: () => boolean) {
-      assert.ok(await eventually(() => check() || stopped(), 20_000) && !stopped(), "barrier not reached");
-    },
-    async finish() {
-      const code = await closed.promise;
-      assert.equal(errors, "");
-      return code;
-    },
-    async kill() {
-      assert.ok(child.kill("SIGKILL"));
-      await closed.promise;
-      assert.equal(child.signalCode, "SIGKILL");
-    },
-    async close() {
-      if (child.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); }
-      await closed.promise;
-    },
-    report: () => [out.trim(), errors.trim()].filter(Boolean).join(" "),
-  };
 }
 
 async function keepPeer(owner: Supervisor, workers: readonly [Worker, Worker], action: Action): Promise<void> {
@@ -129,10 +69,11 @@ async function exercise(owner: Supervisor, pair: Pair, action: Action): Promise<
 }
 
 async function runPair(exe: string, pair: Pair, options: PairScenario & { agentDir: string | undefined }): Promise<void> {
-  await installTool(pair.left.dir);
+  await installTool(pair.left.dir, options.background);
   const started = performance.now();
-  const owner = supervise(exe, {
+  const owner = supervise(exe, options.background === true ? "enclosed-pair" : "pair", {
     ...environment(pair.left, options.placement, options.agentDir),
+    OAR_BACKGROUND: options.background === true ? "1" : "0",
     OAR_PEER_DIR: pair.right.dir, OAR_PEER_REPORT: pair.right.env.OAR_FIXTURE_PIDS,
   });
   try {

@@ -99,10 +99,18 @@ async function runHost(launch: Launch, probe: TreeProbe, scenario: Scenario): Pr
 
 // Git Bash can put a different Node installation first on PATH. Verify the
 // shell launches the same tree on the same Node as the ACP preloader.
-export async function installTool(dir: string): Promise<void> {
-  await writeFile(path.join(dir, "tool.mjs"), [
+export async function installTool(dir: string, background = false): Promise<void> {
+  await writeFile(path.join(dir, background ? "background.mjs" : "tool.mjs"), [
     `if (process.version !== ${JSON.stringify(process.version)}) { throw new Error("Unexpected tool Node version"); }`,
     `await import(${JSON.stringify(agentTreeModule)});`,
+  ].join("\n"));
+  if (!background) { return; }
+  // The command returns without holding the shell's pipes open. Measure
+  // the same detached tree under the shared desktop and a dedicated worker.
+  await writeFile(path.join(dir, "tool.mjs"), [
+    'import { spawn } from "node:child_process";',
+    'const child = spawn(process.execPath, ["background.mjs"], { detached: true, stdio: "ignore", windowsHide: true });',
+    'child.unref();',
   ].join("\n"));
 }
 

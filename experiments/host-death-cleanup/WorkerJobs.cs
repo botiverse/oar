@@ -105,7 +105,7 @@ static class WorkerJobs {
 
     // A worker's exit releases only its own job. If the supervisor itself
     // dies, Windows closes both handles even though no finally can run.
-    internal static int Pair(string node) {
+    internal static int Pair(string node, SafeFileHandle parent = null) {
         using (var left = WindowsHost.NewJob())
         using (var right = WindowsHost.NewJob())
         using (var a = Start(left, node, Worker + "left"))
@@ -114,6 +114,10 @@ static class WorkerJobs {
             RequireMembership(a, right, false);
             RequireMembership(b, right, true);
             RequireMembership(b, left, false);
+            if (parent != null) {
+                RequireMembership(a, parent, true);
+                RequireMembership(b, parent, true);
+            }
             Console.WriteLine("admitted");
             var handles = new[] { a.DangerousGetHandle(), b.DangerousGetHandle() };
             uint first = WaitForMultipleObjects(2, handles, false, 90000);
@@ -134,21 +138,86 @@ static class WorkerJobs {
         }
     }
 
-    // Exercise a real OS admission failure. An idle process fills the single
-    // slot. Only refusal of the next CreateProcessW is a valid observation.
+    // Only a failed CreateProcessW while the occupant is still running is
+    // a valid refusal. Attribute setup failures must surface separately.
+    static void ExpectRefusal(SafeFileHandle job, SafeFileHandle occupant, string node, string arguments) {
+        try {
+            using (var unexpected = Start(job, node, arguments)) {
+                throw new Exception("Process admitted despite exhausted quota");
+            }
+        } catch (LaunchFailure failure) {
+            if (WaitForSingleObject(occupant, 0) != Timeout) { throw new Exception("Slot expired before admission"); }
+            Console.WriteLine("refused " + failure.NativeErrorCode);
+        }
+    }
+
     internal static int CheckCapacity(string node) {
-        using (var job = WindowsHost.NewJob(true))
+        using (var job = WindowsHost.NewJob(1))
         using (var slot = Start(job, typeof(WorkerJobs).Assembly.Location, "slot")) {
             RequireMembership(slot, job, true);
-            try {
-                using (var unexpected = Start(job, node, Worker + "left")) {
-                    throw new Exception("Worker admitted into a full job");
-                }
-            } catch (LaunchFailure failure) {
-                if (WaitForSingleObject(slot, 0) != Timeout) { throw new Exception("Slot expired before admission"); }
-                Console.WriteLine("refused " + failure.NativeErrorCode);
-                return 0;
-            }
+            ExpectRefusal(job, slot, node, Worker + "left");
+            return 0;
+        }
+    }
+
+    static uint ExitCode(SafeFileHandle process, uint timeout) {
+        uint wait = WaitForSingleObject(process, timeout);
+        if (wait == Timeout) { throw new TimeoutException("Child did not exit"); }
+        uint code;
+        if (wait != 0 || !GetExitCodeProcess(process, out code)) { throw new Win32Exception(); }
+        return code;
+    }
+
+    // Two slots across the whole hierarchy. The supervisor consumes one.
+    // Both nested jobs are unlimited. An unrelated sibling fills the other
+    // slot until we explicitly release its job.
+    const string Probe = "experiments/host-death-cleanup/admission.ts";
+    internal static int CheckEnclosing(string node) {
+        using (var parent = WindowsHost.Enclose(2))
+        using (var target = WindowsHost.NewJob())
+        using (var sibling = WindowsHost.NewJob())
+        using (var slot = Start(sibling, typeof(WorkerJobs).Assembly.Location, "slot")) {
+            RequireMembership(slot, parent, true);
+            RequireMembership(slot, sibling, true);
+            RequireMembership(slot, target, false);
+            ExpectRefusal(target, slot, node, Probe);
+            sibling.Dispose();
+            ExitCode(slot, 5000);
+            // Deliberate positive control with the same image, attributes
+            // and job. Never retry outside the original hierarchy.
+            return Admit(parent, target, node);
+        }
+    }
+
+    internal static int CheckHeadroom(string node) {
+        using (var parent = WindowsHost.Enclose(3))
+        using (var target = WindowsHost.NewJob()) {
+            return Admit(parent, target, node);
+        }
+    }
+
+    static int Admit(SafeFileHandle parent, SafeFileHandle target, string node) {
+        using (var accepted = Start(target, node, Probe)) {
+            RequireMembership(accepted, parent, true);
+            RequireMembership(accepted, target, true);
+            if (ExitCode(accepted, 15000) != 0) { throw new Exception("Admission probe failed"); }
+            Console.WriteLine("admitted");
+            return 0;
+        }
+    }
+
+    // Both in-process sessions and the application's own child share one
+    // job. The observer checks their lifetimes before closing this job.
+    internal static int Desktop(string node) {
+        using (var parent = WindowsHost.Enclose(32))
+        using (var target = WindowsHost.NewJob())
+        using (var desktop = Start(target, node, "--import tsx experiments/host-death-cleanup/desktop.ts")) {
+            RequireMembership(desktop, parent, true);
+            RequireMembership(desktop, target, true);
+            Console.WriteLine("admitted");
+            uint code = ExitCode(desktop, 90000);
+            Console.WriteLine("exit " + code);
+            return 0;
         }
     }
 }

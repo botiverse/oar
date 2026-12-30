@@ -50,6 +50,7 @@
 - [Antigravity quota notices and prompt usage](antigravity-prompt-usage/README.md) records Gemini account observations and two isolated agy 1.5.12 token controls.
 
 - [What a killed host leaves running](host-death-cleanup/README.md) compares a SIGKILLed host's runtime and tools on macOS, Linux and Windows. The [Windows follow-up](host-death-cleanup/windows.md) compares Node, cmd and Pi SDK/RPC with and without a dedicated outer job. The [two-worker experiment](host-death-cleanup/isolation.md) checks launch-time ownership and whether a peer can still complete a turn after a worker crashes.
+- [Two sessions in one Windows process](host-death-cleanup/enclosing.md) measures what survives disposal, including a completed Pi Bash command's detached descendants, and how a parent job's process limit affects both startup and later tools.
 
 - [Process-tree kill across a user boundary](cross-user-kill/README.md): under a `sudo -u` wrapper the worker's processes answer OAR's signals with EPERM and an orphan holds the runtime's pipes; EPERM is now not a failure and the pipe wait is bounded, with the holders reported.
 
