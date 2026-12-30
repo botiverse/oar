@@ -80,8 +80,16 @@ export async function startClaudeAimock(
   configure(mock);
   await mock.start();
   const { url, capture } = await providerUrl(mock, options);
+  // A scripted-provider run must not load the developer's own Claude home:
+  // user settings and hooks can override the provider URL, run real model
+  // calls, or hold every prompt (for example a UserPromptSubmit hook), and
+  // the home also carries memories and user-scope MCP servers.
+  const home = await mkdtemp(path.join(tmpdir(), "oar-claude-aimock-"));
   return {
     env: {
+      HOME: home,
+      USERPROFILE: home,
+      CLAUDE_CONFIG_DIR: home,
       ANTHROPIC_BASE_URL: url,
       ANTHROPIC_API_KEY: "aimock",
       ANTHROPIC_AUTH_TOKEN: "",
@@ -90,6 +98,7 @@ export async function startClaudeAimock(
       CLAUDE_CODE_USE_BEDROCK: "",
       CLAUDE_CODE_USE_VERTEX: "",
       CLAUDE_CODE_USE_FOUNDRY: "",
+      CLAUDE_CODE_ATTRIBUTION_HEADER: "",
       NO_PROXY: "*",
     },
     mock,
@@ -97,6 +106,7 @@ export async function startClaudeAimock(
     stop: async () => {
       await capture?.stop();
       await mock.stop();
+      await removeFixtureDirectory(home, "claude-home");
     },
   };
 }
