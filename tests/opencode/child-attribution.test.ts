@@ -115,7 +115,8 @@ test("recorded v2 child shell and text keep their own session and verbatim paren
   `);
   for (const [index, record] of kernel.records().entries()) {
     assert.equal(record.kind, "frame");
-    expect(record.body.native).toBe(notifications[index]);
+    expect(record.body.native).toStrictEqual(notifications[index]);
+    expect(record.body.native).not.toBe(notifications[index]);
   }
   // Both live subscription and replay use the same frame envelopes; child text is never root text.
   expect(kernel.records().flatMap((record) => record.kind === "frame" && record.sessionId === "root" ? record.body.events.filter((event) => event.kind === "text_delta") : [])).toMatchInlineSnapshot(`

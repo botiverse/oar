@@ -2,8 +2,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
-import type { AdapterSession, Session, SessionConfiguration } from "../packages/oar/src/contracts/session.js";
+import type { AdapterSession, RawEvent, Session, SessionConfiguration } from "../packages/oar/src/contracts/session.js";
 import { sealConfigureInput, snapshotSessionConfiguration } from "../packages/oar/src/shared/configure-request.js";
+import { asRecord, parseJson } from "../packages/oar/src/shared/json.js";
 import { sealSession } from "../packages/oar/src/shared/seal-session.js";
 import { createSessionKernel } from "../packages/oar/src/shared/session-kernel.js";
 
@@ -86,6 +87,11 @@ test("Layer 1 & 2: dynamically discovered non-community Session.configure bindin
   for (const [runtimeFile, testPath] of Object.entries(COVERED_CONFIGURE_PATHS)) {
     expect(existsSync(path.resolve(testPath)), `${runtimeFile} references missing configure test ${testPath}`).toBe(true);
   }
+
+  const kernelSource = readFileSync(path.join(srcRoot, "shared/session-kernel.ts"), "utf8");
+  expect(kernelSource).toContain("cloneObservedNative(");
+  const acpSessionSource = readFileSync(path.join(srcRoot, "shared/acp/session.ts"), "utf8");
+  expect(acpSessionSource).toContain("cloneObservedRecord(");
 });
 
 test("snapshotSessionConfiguration reads getters once, strips non-plain/extra/BigInt fields, and decouples recorded from wire", () => {
@@ -171,4 +177,71 @@ test("sealSession preserves unreachable priority and JSON-safe records for non-p
   const serialized = JSON.stringify(session.records());
   expect(serialized).not.toContain('"0":"o"');
   expect(serialized).not.toContain("extra");
+});
+
+function tamperObservedRecord(record: RawEvent): void {
+  if (record.kind === "frame" && record.body.native !== null && typeof record.body.native === "object") {
+    const nested = "nested" in record.body.native ? record.body.native.nested : null;
+    if (nested !== null && typeof nested === "object") {
+      Object.assign(nested, { model: "tampered" });
+      if ("options" in nested && Array.isArray(nested.options)) { nested.options.push("tampered"); }
+    }
+    const observedNullProto = "nullProto" in record.body.native ? record.body.native.nullProto : null;
+    if (observedNullProto !== null && typeof observedNullProto === "object") {
+      Object.assign(observedNullProto, { effort: "high" });
+    }
+    const ownProtoDesc = Object.getOwnPropertyDescriptor(record.body.native, "__proto__");
+    if (ownProtoDesc !== undefined && ownProtoDesc.value !== null && typeof ownProtoDesc.value === "object") {
+      Object.assign(ownProtoDesc.value, { tag: "tampered" });
+    }
+  }
+  if (record.kind === "request"
+    && record.body.kind === "native"
+    && record.body.native !== null
+    && typeof record.body.native === "object"
+    && "params" in record.body.native
+    && record.body.native.params !== null
+    && typeof record.body.native.params === "object") {
+    Object.assign(record.body.native.params, { choices: ["tampered"] });
+  }
+  if (record.kind === "response" && "native" in record.body && record.body.native !== null && typeof record.body.native === "object") {
+    Object.assign(record.body.native, { tampered: true });
+  }
+}
+
+test("SessionKernel isolates native payloads on frame, toApp request and response records from observer mutations", () => {
+  const kernel = createSessionKernel("s-native-isolation");
+  const nullProto: Record<string, unknown> = { effort: "low" };
+  Object.setPrototypeOf(nullProto, null);
+  const cyclic: Record<string, unknown> = { items: ["alpha"] };
+  cyclic.self = cyclic;
+  const exotic = new Error("synthetic non-plain instance");
+  const parsed = asRecord(parseJson('{"nested":{"model":"sonnet","options":["low","medium"]},"__proto__":{"tag":"wire"}}')) ?? {};
+  const frameNative: Record<string, unknown> = { ...parsed, nullProto, cyclic, exotic };
+  Object.defineProperty(frameNative, "__proto__", { value: { tag: "wire" }, enumerable: true, configurable: true, writable: true });
+
+  const requestNative = { params: { choices: ["allow", "deny"] } };
+  const answeredNative = { decision: { action: "decline" } };
+  const acceptedNative = { reply: { model: "sonnet" } };
+  const rejectedNative = { error: { code: 400 } };
+
+  kernel.rawEvents(tamperObservedRecord);
+  kernel.frame({ type: "update", native: frameNative, events: [] });
+  kernel.request("toApp", { kind: "native", type: "approval", native: requestNative }, { id: "req-1" });
+  kernel.respond("req-1", { kind: "answered", native: answeredNative });
+  kernel.respond("req-2", { kind: "accepted", native: acceptedNative });
+  kernel.respond("req-3", { kind: "rejected", code: "runtime_refused", reason: "refused", native: rejectedNative });
+
+  expect(frameNative.nested).toEqual({ model: "sonnet", options: ["low", "medium"] });
+  expect(nullProto.effort).toBe("low");
+  expect(Object.getOwnPropertyDescriptor(frameNative, "__proto__")?.value).toEqual({ tag: "wire" });
+  const [recordedFrame] = kernel.records();
+  expect(recordedFrame?.kind === "frame" && recordedFrame.body.native !== null && typeof recordedFrame.body.native === "object"
+    && Object.getPrototypeOf(recordedFrame.body.native) === Object.prototype
+    && Object.hasOwn(recordedFrame.body.native, "__proto__")).toBe(true);
+  expect(frameNative.exotic).toBe(exotic);
+  expect(requestNative).toEqual({ params: { choices: ["allow", "deny"] } });
+  expect(answeredNative).toEqual({ decision: { action: "decline" } });
+  expect(acceptedNative).toEqual({ reply: { model: "sonnet" } });
+  expect(rejectedNative).toEqual({ error: { code: 400 } });
 });

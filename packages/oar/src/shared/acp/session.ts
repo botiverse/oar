@@ -17,6 +17,7 @@ import type {
 } from "../../contracts/session.js";
 import type { SessionConfiguration } from "../../contracts/configure.js";
 import { snapshotSessionConfiguration } from "../configure-request.js";
+import { cloneObservedRecord } from "../observed-native.js";
 import { manualCompaction, type CompactionOperation } from "../manual-compaction.js";
 import { processSessionLifecycle } from "../process-session.js";
 import type { ProcessLease, PooledProcess } from "../process-pool.js";
@@ -120,18 +121,19 @@ export function finishAcpSession(
   const disposed = new AbortController();
   let configuring = false;
   let compaction: ReturnType<typeof manualCompaction> | null = null;
-  let latestConfig: JsonRecord = opened.response;
+  let latestConfig: JsonRecord = cloneObservedRecord(opened.response);
   const rememberConfig = (candidate: JsonRecord): void => {
     // A model setter may report the applied model in `_meta` after an earlier
     // config_option_update carried the refreshed effort menu, or after an
     // opening handshake reported `models.currentModelId` or a `model` option.
     // Synchronize older model envelopes whenever `candidate` reports a model,
     // while keeping the rest of `configOptions` if `candidate` omits it.
-    const reportedModel = acpReportedModel(candidate);
+    const isolated = cloneObservedRecord(candidate);
+    const reportedModel = acpReportedModel(isolated);
     const base = reportedModel === null
       ? latestConfig
       : Object.fromEntries(Object.entries(latestConfig).filter(([key]) => key !== "models" && key !== "_meta"));
-    const preservedConfigOptions = candidate.configOptions === undefined && Array.isArray(latestConfig.configOptions)
+    const preservedConfigOptions = isolated.configOptions === undefined && Array.isArray(latestConfig.configOptions)
       ? (reportedModel === null
         ? latestConfig.configOptions
         : latestConfig.configOptions.map((entry: unknown): unknown => {
@@ -141,8 +143,8 @@ export function finishAcpSession(
       : latestConfig.configOptions;
     latestConfig = {
       ...base,
-      ...candidate,
-      ...(candidate.configOptions === undefined && preservedConfigOptions !== undefined ? { configOptions: preservedConfigOptions } : {}),
+      ...isolated,
+      ...(isolated.configOptions === undefined && preservedConfigOptions !== undefined ? { configOptions: preservedConfigOptions } : {}),
     };
   };
   kernel.rawEvents((record) => {

@@ -51,7 +51,8 @@ test("native v2 MCP through execute retains code, tool result and metadata witho
   for (const [index, record] of records.entries()) {
     assert.equal(record.kind, "frame");
     expect(record.sessionId).toBe("root");
-    expect(record.body.native).toBe(notifications[index]);
+    expect(record.body.native).toStrictEqual(notifications[index]);
+    expect(record.body.native).not.toBe(notifications[index]);
   }
   const input = notifications.map((notification) => asRecord(asRecord(notification.update)?.rawInput)).find((value) => value?.code !== undefined);
   expect(classifyTool("opencode", "execute", JSON.stringify(input))).toMatchInlineSnapshot(`

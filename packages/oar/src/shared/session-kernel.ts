@@ -1,5 +1,6 @@
 import type { SessionOpenContext } from "../contracts/placement.js";
 import { emptyInputRefusal } from "./control-input.js";
+import { cloneObservedNative } from "./observed-native.js";
 import { createRetainedLog } from "./record-retention.js";
 import { createSessionProjections, registerKernelProjections, registerRecordsProjections } from "./session-projections.js";
 import { withSessionRecord } from "../observe/graph.js";
@@ -118,6 +119,17 @@ function deliver(observer: RawEventObserver, record: RawEvent): void {
   }
 }
 
+function isolateRequestBody(body: RequestBody): RequestBody {
+  return body.kind === "native" ? { ...body, native: cloneObservedNative(body.native) } : body;
+}
+
+function isolateResponseBody(body: ResponseBody): ResponseBody {
+  if (body.kind === "answered") { return { ...body, native: cloneObservedNative(body.native) }; }
+  return (body.kind === "accepted" || body.kind === "rejected") && body.native !== undefined
+    ? { ...body, native: cloneObservedNative(body.native) }
+    : body;
+}
+
 /** An optional session credential redactor runs before retention and observer delivery; native command inputs remain unchanged. */
 export function createSessionKernel(
   sessionId: string = globalThis.crypto.randomUUID(),
@@ -201,10 +213,14 @@ export function createSessionKernel(
     if (disposing) { return { kind: "rejected", code: "disposed", reason: "session disposed" }; }
     return released ? { kind: "rejected", code: "session_released", reason: "session released; its runtime process may still be running" } : null;
   };
-  const request: SessionKernel["request"] = (direction, body, at) =>
-    append((envelope) => ({ ...envelope, kind: "request", id: at?.id ?? globalThis.crypto.randomUUID(), direction, body }), at);
-  const respond: SessionKernel["respond"] = (requestId, body, at) =>
-    append((envelope) => ({ ...envelope, kind: "response", requestId, body }), at);
+  const request: SessionKernel["request"] = (direction, body, at) => {
+    const isolated = isolateRequestBody(body);
+    return append((envelope) => ({ ...envelope, kind: "request", id: at?.id ?? globalThis.crypto.randomUUID(), direction, body: isolated }), at);
+  };
+  const respond: SessionKernel["respond"] = (requestId, body, at) => {
+    const isolated = isolateResponseBody(body);
+    return append((envelope) => ({ ...envelope, kind: "response", requestId, body: isolated }), at);
+  };
 
   const kernel: SessionKernel = {
     sessionId,
@@ -215,7 +231,10 @@ export function createSessionKernel(
       const issued = request("toRuntime", { kind: "open", placement: context.requested });
       respond(issued.id, { kind: "opened", placement: context.placement });
     },
-    frame: (body, at) => append((envelope) => ({ ...envelope, kind: "frame", body }), at),
+    frame: (body, at) => {
+      const isolated: FrameBody = { ...body, native: cloneObservedNative(body.native) };
+      return append((envelope) => ({ ...envelope, kind: "frame", body: isolated }), at);
+    },
     request,
     respond,
     async control(body, decide, at) {
