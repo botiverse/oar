@@ -13,3 +13,6 @@ export { createFxRuntime, type FxRuntime } from "./fx/index.js";
 export { createVibeRuntime, type VibeRuntime } from "./vibe/index.js";
 export { createOiRuntime, type OiRuntime } from "./oi/index.js";
 export { createOmpRuntime, type OmpRuntime } from "./omp/index.js";
+export { createKiroRuntime, type KiroRuntime } from "./kiro/index.js";
+export { kiroCreditsOf } from "./kiro/credits.js";
+export type { KiroUsage } from "./kiro/credits.js";

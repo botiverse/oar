@@ -1,6 +1,7 @@
 import path from "node:path";
 import { Option, type Command } from "commander";
 import { openVoyage, promptAndWait, type EventObserver, type RawEventObserver, type Session } from "@botiverse/oar";
+import { kiroCreditsOf } from "@botiverse/oar/community";
 import { exitWhenFinished } from "./exit.js";
 import { createProgressRenderer, renderOpened } from "./progress.js";
 import { runtimeNamed } from "./runtime-named.js";
@@ -98,7 +99,20 @@ export async function runOpenedSession(
     process.on("SIGINT", onSigint);
     process.on("SIGTERM", onSigterm);
     const images = flags.image?.map((file) => ({ path: path.resolve(file) }));
+    const credits: Partial<Record<"turn" | "session", number>> = {};
+    // Only listen live, after the opening replay of a resumed session.
+    if (id === "kiro" && flags.json !== true) {
+      session.rawEvents(record => {
+        if (record.sessionId !== session.id) { return; }
+        const usage = kiroCreditsOf(record);
+        if (usage !== null) { credits[usage.scope] = usage.credits; }
+      });
+    }
     run = await promptAndWait(session, prompt, { signal: interrupt.signal, ...(images === undefined ? {} : { images }) });
+    if (credits.turn !== undefined) {
+      const total = credits.session === undefined ? "" : `, session ${credits.session.toFixed(6)}`;
+      process.stdout.write(`[credits: turn ${credits.turn.toFixed(6)}${total}]\n`);
+    }
   } finally {
     try {
       await dispose();

@@ -7,7 +7,7 @@ import {
   type CursorSdk,
   type InstallationSnapshot,
 } from "@botiverse/oar";
-import { createBubRuntime, createDimRuntime, createFxRuntime, createMiniMaxCodeRuntime, createMorphRuntime, createOiRuntime, createOmpRuntime, createVibeRuntime } from "@botiverse/oar/community";
+import { createBubRuntime, createDimRuntime, createFxRuntime, createKiroRuntime, createMiniMaxCodeRuntime, createMorphRuntime, createOiRuntime, createOmpRuntime, createVibeRuntime } from "@botiverse/oar/community";
 
 const CURSOR_SDK_MODULE = "@cursor/sdk";
 
@@ -114,6 +114,7 @@ export const runtimes = createRuntimeRegistry([
   createMiniMaxCodeRuntime(),
   createFxRuntime(),
   createVibeRuntime(),
+  createKiroRuntime(),
   createOiRuntime(),
   createOmpRuntime(),
 ]);

@@ -128,6 +128,8 @@ echoes, queued, withdrawn, handled and dropped inputs, `ambient: true`
 and oar's own answers to app requests print nothing (the full mapping is
 `src/progress.ts`):
 
+For [Kiro CLI](../../docs/runtimes/kiro.md), `oar run kiro` also prints native turn and session credits when reported. The CLI declines permission requests. Use the host API to review file changes. `oar account usage kiro --json` includes base plan counts in `planCredits`.
+
 ```
 [session 01a0e982-… · model gpt-6-luna · effort low]
 [thinking] The user wants...
