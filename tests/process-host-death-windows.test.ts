@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, test } from "vitest";
+import { observeShutdown } from "../experiments/host-death-cleanup/drain.js";
 import { checkParent, observeDesktop } from "../experiments/host-death-cleanup/embedded.js";
 import { actions, checkCapacity, observePair } from "../experiments/host-death-cleanup/pair.js";
 import { observe, prepareSupervisor } from "../experiments/host-death-cleanup/windows-job.js";
@@ -41,6 +42,7 @@ describe.skipIf(process.platform !== "win32")("Windows host lifetime", () => {
   }, 30_000);
 
   enclosingCases(() => exe);
+  shutdownCases(() => exe);
 
   test("a failed host startup is reported before the observer sends a stop request", async () => {
     // Deliberately omit the required fixture directory. Keep stdin open:
@@ -80,5 +82,23 @@ function enclosingCases(binary: () => string): void {
     const result = await observeDesktop(binary(), { placement: "acp", action: "crash" });
     expect(result.afterDispose).toBeNull();
     expect(result.peerTurn).toBe(false);
+  }, 125_000);
+}
+
+function shutdownCases(binary: () => string): void {
+  test.each([
+    { action: "cooperative", phase: "exited", disposed: true, replacementCompleted: true },
+    { action: "blocked", phase: "deadline", disposed: false, replacementCompleted: true },
+    { action: "linger", phase: "deadline", disposed: true, replacementCompleted: true },
+    { action: "startup", phase: "early-exit", disposed: false, replacementCompleted: false },
+    { action: "disconnect", phase: "abandoned", disposed: false, replacementCompleted: false },
+    { action: "stale", phase: "exited", disposed: true, replacementCompleted: false },
+  ] as const)("worker shutdown before replacement ($action)", async ({ action, ...expected }) => {
+    const result = await observeShutdown(binary(), { placement: "acp", action });
+    // Even a graceful root exit leaves the early detached child. A worker
+    // that hangs after disposal also has a new, live child outside the
+    // original inventory. Both cases require cleanup of the whole job.
+    expect(result).toMatchObject({ ...expected, activeAfter: 0 });
+    expect(result.activeBefore).toBeGreaterThanOrEqual(action === "linger" ? 3 : 1);
   }, 125_000);
 }

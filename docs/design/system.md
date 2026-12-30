@@ -154,6 +154,30 @@ difference. A host shipped as a single executable supplies the command that
 starts the runtime process, and OAR checks that the started runtime is the
 version it pins.
 
+### Lifetime of a host-owned worker
+
+An application that runs OAR in a worker has two shutdown decisions.
+It asks OAR to dispose a session, then decides whether it can retire
+the worker and everything the worker owns. The host knows which other
+sessions, background services and user tasks need that process. OAR
+cannot infer their intended lifetimes from ancestry or a turn ending.
+
+Choose that boundary **before** opening the session. When descendants
+must end independently, give the work a dedicated owner. Launch a service
+that must survive through a separate owner from the start. A shared
+runtime and its tenants retire together. Releasing one tenant does not
+authorize a tree kill. This choice is independent of the runtime's own
+placement and adds no SDK wrapper or new `Session` option.
+
+On Windows an application can hold a private job for its dedicated
+worker. It can then bound graceful shutdown and check the entire job
+before allowing another worker to use the same exclusive resources.
+The [shutdown experiment](../../experiments/host-death-cleanup/shutdown.md)
+separates disposal, process exit, cleanup confirmation and permission
+to start again. None of those observations establishes whether a prior
+tool committed its effects. The host still owns any decision to resume
+or retry.
+
 ### Shared runtime processes
 
 Some runtimes' own servers hold many sessions in one process: the Codex

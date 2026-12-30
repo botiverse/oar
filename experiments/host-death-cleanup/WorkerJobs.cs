@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-static class WorkerJobs {
+static partial class WorkerJobs {
     [StructLayout(LayoutKind.Sequential)]
     struct StartupInfoEx {
         public int Size;

@@ -95,6 +95,9 @@ The process limits were chosen for controlled comparisons. They are
 not sizing recommendations. UI restrictions, alternate shell launchers
 and work delegated to external services remain untested.
 
+The [shutdown follow-up](shutdown.md) tests when a host can confirm
+cleanup of a dedicated worker before launching its replacement.
+
 ## Reproduce
 
 Use the [Windows prerequisites](windows.md) and run each command
