@@ -21,10 +21,12 @@ const flag = (name) => { const at = args.indexOf(name); return at === -1 ? undef
 const resume = flag("--resume");
 const promptFile = flag("--system-prompt");
 if (promptFile !== undefined) { log(JSON.stringify({ systemPrompt: readFileSync(promptFile, "utf8"), mode: (statSync(promptFile).mode & 0o777).toString(8) })); }
-const model = flag("--model") ?? "aimock/aimock-model";
+let model = flag("--model") ?? "aimock/aimock-model";
 const requestedLevel = flag("--thinking") ?? "high";
 // The scripted model offers low and high: like omp, other levels are fitted to the nearest one.
 const fitted = { off: "off", minimal: "low", low: "low", medium: "low", high: "high", xhigh: "high", max: "high", persistent: "high" }[requestedLevel] ?? "high";
+let level = fitted;
+const levelsOf = (id) => ({ "aimock/plain": [], "aimock/deep": ["off", "auto", "low", "high", "max"] })[id] ?? ["off", "auto", "low", "high"];
 const fullSessionId = "01a29166-2dc2-7061-a810-ddd984ee9e91";
 const sessionId = resume !== undefined && fullSessionId.startsWith(resume) ? fullSessionId : (resume ?? fullSessionId);
 
@@ -73,8 +75,9 @@ const state = () => ({
   ...(sessionName === undefined ? {} : { sessionName }),
   ...(args.includes("--no-session") ? {} : { sessionFile }),
   model: { provider: model.split("/")[0], id: model.split("/").slice(1).join("/") },
-  thinkingLevel: fitted,
-  thinkingLevels: ["off", "auto", "low", "high"],
+  // `auto` runs at a level of omp's choice; a model without levels has neither field.
+  ...(level === undefined ? {} : { thinkingLevel: level === "auto" ? "high" : level, configuredThinkingLevel: level }),
+  thinkingLevels: levelsOf(model),
   isStreaming: false,
   isSettled: true,
 });
@@ -142,6 +145,22 @@ input.on("line", (line) => {
       reply({});
       return;
     }
+    case "set_model": {
+      const next = `${command.provider}/${command.modelId}`;
+      if (scenario === "configure-exits") { process.exit(3); }
+      if (next === "aimock/nope") { reply({ success: false, error: `Model not found: ${next}` }); return; }
+      if (scenario !== "model-ignored") {
+        model = next;
+        // omp carries the level over where the new model has it.
+        level = [command.thinkingLevel, level].find((entry) => levelsOf(model).includes(entry)) ?? levelsOf(model).at(-1);
+      }
+      setTimeout(() => { reply({}); }, scenario === "configure-slow" ? 300 : 0);
+      return;
+    }
+    case "set_thinking_level":
+      if (scenario !== "level-ignored") { level = command.level; }
+      reply({});
+      return;
     case "get_state": reply({ data: state() }); return;
     case "get_model_picker": {
       if (scenario === "startup-dialog" && !answered) { waiting.push(line); return; }

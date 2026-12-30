@@ -7,7 +7,8 @@ describes until someone re-runs the probe.
 
 - **Verified omp version:** 19.8.4 (Linux x64), 2026-12-20; the behavior suite
   and background commands on 19.8.15 (macOS arm64), 2026-12-28; system prompt
-  replacement, session names and additional directories on 19.8.15, 2026-12-30.
+  replacement, session names, additional directories and live configuration on
+  19.8.15, 2026-12-30.
 - **Minimum omp version:** 19.8.4. The installation probe refuses older
   releases (`version_unsupported`), because nothing here was checked on them.
 
@@ -73,6 +74,7 @@ native `steer`.
 | Manual compaction | omp's `compact`, between turns; its response ends the operation. |
 | Model list | `get_model_picker` in a process of its own, launched as a session's would be with `--no-session`. |
 | Model and effort | `--model` and `--thinking`, read back from `get_state`. |
+| Live configuration | `set_model` and `set_thinking_level` between turns, read back from `get_state`. |
 | Usage | Token usage from each assistant `message_end`; context usage from `get_session_stats` at the turn's end. |
 | Subagents | `capabilities.attribution: "opaque"`: omp's subagent events are off by default, so a subagent shows only as the parent's tool call. |
 
@@ -206,6 +208,20 @@ With no usable credentials omp exits before `ready`, reported as
 `unauthenticated` with omp's own line. A `models.yml` omp cannot read makes it
 print the same line after the reason, and that listing fails with the reason.
 
+### Live configuration
+
+`session.configure({ model, effort })` changes a running session between turns
+([contract](../spec/configure.md#oh-my-pi-mapping)). omp matches `set_model`
+exactly, by provider and id, and refuses an unknown one with
+`Model not found: <provider>/<id>`. `set_thinking_level` answers success for
+any string, and an unknown one leaves the session with no level at all
+(probed), so OAR sends only what `get_state.thinkingLevels` lists.
+
+The change goes into the session file: a resume without `model` or `effort`
+runs it. `config.yml` stays as it was, though omp's own recently-used list
+includes the model. A command still running in the background does not stop a
+change; the run its result starts uses whatever is set by then.
+
 ### System prompt
 
 `systemPrompt` is `--system-prompt` with a private file (mode `0600`) that
@@ -271,8 +287,8 @@ of them (`fork`, `goal`); wiring each needs its own probe.
 - Pass 1, `experiments/omp-rpc/probe.ts` against omp 19.8.4 with aimock in an
   isolated `HOME`, plus three live scenarios with an OpenCode Go key: the
   tables in [`experiments/omp-rpc/README.md`](../../experiments/omp-rpc/README.md).
-- `OAR_TEST=omp-aimock pnpm sea-trial`: 20 passed, 2 skipped (account
-  usage; `configure`).
+- `OAR_TEST=omp-aimock pnpm sea-trial`: 21 passed, 1 skipped (account
+  usage).
 - `OAR_TEST=omp-aimock` with
   [`omp-background.vendor.test.ts`](../../sea-trial/vendor/omp-background.vendor.test.ts):
   a prompt during a background command, and the run its result starts failing
@@ -294,6 +310,10 @@ of them (`fork`, `goal`); wiring each needs its own probe.
   [`omp-open-options.vendor.test.ts`](../../sea-trial/vendor/omp-open-options.vendor.test.ts)
   (19.8.15): a name on new, named and unnamed sessions, and directories on a
   new session and two resumes.
+- `OAR_TEST=omp-aimock` with
+  [`omp-configure.vendor.test.ts`](../../sea-trial/vendor/omp-configure.vendor.test.ts)
+  (19.8.15): the model and level of the next provider request after each
+  change, a resume, a model without levels, and a refused change under `auto`.
 - Pass 2: `oar run omp` with an isolated `HOME` and OpenCode Go key across
   two distinct models:
   - `opencode-go/deepseek-v4.1-flash`: shell tool turn (`--effort low`),

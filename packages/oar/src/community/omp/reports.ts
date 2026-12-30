@@ -4,14 +4,14 @@ import type { OmpRpcControl } from "./control.js";
 import { modelOf } from "./open.js";
 import { ompContextUsage } from "./projection.js";
 
-/** The model and thinking level a `get_state` response reports; nothing for any other frame. */
+/** The model and thinking level a `get_state` response reports (no level for a model without any); nothing for any other frame. */
 export function ompStateReport(frame: JsonRecord): RuntimeEventBody[] {
   if (frame.command !== "get_state" || frame.success !== true) { return []; }
   const reported = asRecord(frame.data) ?? {};
   const model = modelOf(reported);
   return [
     ...(model === null ? [] : [{ kind: "model" as const, model }]),
-    ...(typeof reported.thinkingLevel === "string" ? [{ kind: "effort" as const, effort: reported.thinkingLevel }] : []),
+    { kind: "effort", effort: typeof reported.thinkingLevel === "string" ? reported.thinkingLevel : null },
   ];
 }
 
