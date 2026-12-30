@@ -194,7 +194,7 @@ Community runtimes are contributed and maintained outside the core team (each ma
 `SessionOptions.model`. When resuming an old Azure session, pass
 `model: "azure/<model>"` explicitly; without it, Pi can retain the
 conversation while selecting a different default model. The opening `model`
-event and `Session.model()` report the effective selection. OAR's `~1.9.0`
+event and `Session.model()` report the effective selection. OAR's `~1.12.0`
 dependency range includes this change
 ([migration evidence and limits](https://github.com/botiverse/oar/blob/main/experiments/runtime-version-checks/2026-10-05.md)).
 
@@ -630,10 +630,10 @@ TypeScript hosts: keep `skipLibCheck` on when Pi or Cursor is installed. With `n
 
 ## Host-owned durable sessions
 
-Install the optional native peers in the host: `npm install @earendil-works/pi-durable@~1.9.0 @earendil-works/chord@~1.9.0`.
+Install the optional native peers in the host: `npm install @earendil-works/pi-durable@~1.12.0 @earendil-works/chord@~1.12.0`.
 Resolve Durable and Chord to exactly the same version.
-For the host catalog, keep `@earendil-works/pi-ai@1.9.0` under its normal
-name and add `@earendil-works/pi-ai-durable` as an npm alias of Pi AI 1.9.0;
+For the host catalog, keep `@earendil-works/pi-ai@1.12.0` under its normal
+name and add `@earendil-works/pi-ai-durable` as an npm alias of Pi AI 1.12.0;
 import Durable models/providers from that alias. See the
 [copyable host configuration](https://github.com/botiverse/oar/blob/main/docs/runtimes/pi-durable.md#native-objects-and-calling-interface).
 Using a different Pi AI version under its normal name can split the coding
@@ -670,7 +670,7 @@ array returns the same view. Keep the single-record call when every update
 matters. The [browser demo](https://github.com/botiverse/oar/blob/main/apps/pi-durable/transcript.ts)
 buffers text and reasoning only, flushing controls immediately.
 
-The host owns its Pi Durable 1.9.0 Harness, providers, credentials, extensions
+The host owns its Pi Durable 1.12.0 Harness, providers, credentials, extensions
 and storage. `resume: session.id` attaches to that storage's conversation and
 resumes unfinished work. Queue and input-id deduplication are native and
 durable. `dispose()` detaches the observer; it does not stop work or close the
