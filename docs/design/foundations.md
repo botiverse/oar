@@ -30,7 +30,8 @@ be *right*:
   unsummable overlapping usage views show how easy wrong is).
 - **Fact vs control separation.** If status/control leaks into the fact
   stream, consumers encode assumptions that can never be unwound. Status
-  must stay a derivation, a fold over events, not a parallel channel.
+  must stay a derivation, a fold over the record stream (facts plus the
+  accepted controls that settle them), not a parallel channel.
 - **Capability honesty.** If we silently fake support, application logic
   gets written against lies, and the correction is a breaking change for
   *consumers*, not for us. Weak runtimes return typed `unsupported`; absent

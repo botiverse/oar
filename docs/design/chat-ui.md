@@ -35,8 +35,14 @@ framework:
 - `SessionView`: `messages` (inputs, turn segments and outside-turn activity, each content segment holding per
   lane sections and parts), `pendingInputs` (steered or queued inputs the
   runtime has not taken yet; a withdrawn one leaves it), `openTurn`, `status`, `model`, `effort`, `serviceTier`,
-  `tools`, `context`, `usage`, `usageByAgent`, `pendingRequests`, `exited`, and the
-  underlying `conversation` fold.
+  `tools`, `context`, `usage`, `usageByAgent`, `usageBySession`, `usageTotal`,
+  `sessionGraph`, `rootSessionId`, `pendingRequests`, `exited`, and the
+  underlying `conversation` fold. `usage` is the deduplicated total over the
+  observed session graph; `usageByAgent` is the root session's own per-agent
+  split, `usageBySession` keeps every observed session's totals, and
+  `usageTotal` is the runtime's own total when it reported one beyond its
+  agents'. `sessionGraph` and `rootSessionId` are the lineage checkpoint that
+  keeps cross-session attribution across replay and resume.
 - `initialSessionView(session.id)` creates the initial view with the known root. Pass the root when replaying cross-session slices; without it the initial root is provisional.
   `reduceSessionView(view, record, streamId?)` folds one raw record. Pass an
   ordered array from the same stream as the second argument when the host
@@ -119,13 +125,15 @@ held by OAR can be withdrawn, edited or sent now (Commands).
 |---|---|---|
 | send | `deliver` | prompts when idle, steers or queues when running; where it landed is in the result and the stream, never assumed |
 | steer now | `steer` | the control exists only when `session.steer` does (a qwen, codebuddy, kimi ACP, or unadvertised opencode v2 session has none); the UI reads the member, never a runtime name |
-| withdraw a queued input | `withdraw(inputId)` | the control exists only when `session.withdraw` does (not on codex). `accepted`: the input is the caller's again; `not_queued`: none is waiting (it already went to the runtime, or was withdrawn before) |
+| withdraw a queued input | `withdraw(inputId)` | the control exists only when `session.withdraw` does (persistent codex threads lack it, whose queue is the runtime's own; ephemeral codex sessions hold their queue in OAR and expose it). `accepted`: the input is the caller's again; `not_queued`: none is waiting (it already went to the runtime, or was withdrawn before) |
 | edit a queued input | `withdraw`, then `queue` with the same `inputId` | only after an accepted withdraw; the input waits again from its new request |
 | send a queued input now | `withdraw`, then `deliver` with the same `inputId` and `{ when: "interrupt", maxWaitMs }` | only after an accepted withdraw; prompts when idle or steers when available. Without steer, takes all held inputs back, interrupts at a bounded root-tool boundary and sends one merged prompt. Retain every id in `undeliveredInputIds` returned on failure; choosing to interrupt is host policy |
 | cancel | `abort` | acceptance says the stop was taken over; the outcome arrives at `turn_ended` or process exit |
 | answer an agent question | `answerQuestion(requestId, answer)` | with `SessionOptions.userQuestions: "host"`, present only when the runtime supports it (Claude `>= 2.1.274`, Codex `>= 0.107.0`, Muse Code); `appRequestKind(type, body)` separates questions from approvals |
 | answer a runtime approval | `answerApproval(requestId, decision)` | with `SessionOptions.approvals: "host"`, present only when the runtime supports it ([matrix](../spec/runtime-matrix.md#host-approvals)); `approvalOf(type, body)` reads the prompt and native options |
 | change model or effort between turns | `configure({ model?, effort? })` | while idle between turns, present only where verified ([contract](../spec/configure.md)) |
+| compact the conversation now | `compact({ timeoutMs?, signal })` | present only when `session.compact` does, and only where the runtime's declaration admits it ([contract](../spec/manual-compaction.md)); a busy session is refused. The outcome is the native settlement (`completed`, `failed`, `aborted`, `rejected`, or `unconfirmed` after a caller wait limit), never inferred from an ordinary reply; accepted dispatch is not completion. Compaction ends also appear as `compaction_started`/`compaction_ended` notices in the transcript |
+| stop one background task | `stopTask(taskId)` | present only when `session.stopTask` does; the task id comes from the task events or `tasksOf` projection. Accepted is only the native acknowledgement: the `task_ended` event is the fact that the task stopped, and peers or the parent turn are not aborted |
 | dispose | `dispose` | lifecycle, not a chat command |
 
 ## What this position refuses
