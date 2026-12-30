@@ -46,8 +46,11 @@ if (args.includes("--no-session")) {
   // No file at all.
 } else {
   mkdirSync(sessionDir, { recursive: true });
+  // omp adds --add-dir to the session's own list and saves it as it starts.
+  const header = existsSync(sessionFile) ? JSON.parse(readFileSync(sessionFile, "utf8").split("\n")[1]) : {};
+  const additionalDirectories = [...new Set([...header.additionalDirectories ?? [], ...args.filter((_, index) => args[index - 1] === "--add-dir")])];
   const savedCwd = scenario === "other-cwd" ? path.join(home, "elsewhere") : process.cwd();
-  writeFileSync(sessionFile, `${JSON.stringify({ type: "title" })}\n${JSON.stringify({ type: "session", version: 3, id: sessionId, cwd: savedCwd })}\n`);
+  writeFileSync(sessionFile, `${JSON.stringify({ type: "title" })}\n${JSON.stringify({ type: "session", version: 3, id: sessionId, cwd: savedCwd, ...(additionalDirectories.length === 0 ? {} : { additionalDirectories }) })}\n`);
 }
 
 const send = (frame) => { process.stdout.write(`${JSON.stringify(frame)}\n`); };
@@ -63,8 +66,11 @@ const sendMaybeChunked = (frame) => {
     send({ type: "rpc_chunk", chunkId: "rpc-1", index, count, byteLength: bytes.byteLength, data: bytes.subarray(index * size, (index + 1) * size).toString("base64") });
   }
 };
+// "named": the session already has a name.
+let sessionName = scenario === "named" ? "The user's name" : undefined;
 const state = () => ({
   sessionId,
+  ...(sessionName === undefined ? {} : { sessionName }),
   ...(args.includes("--no-session") ? {} : { sessionFile }),
   model: { provider: model.split("/")[0], id: model.split("/").slice(1).join("/") },
   thinkingLevel: fitted,
@@ -128,6 +134,14 @@ input.on("line", (line) => {
   const reply = (extra) => { sendMaybeChunked({ id: command.id, type: "response", command: command.type, success: true, ...extra }); };
   switch (command.type) {
     case "negotiate_protocol": protocol = 2; reply({ data: { protocolVersion: 2 } }); return;
+    case "set_session_name": {
+      // omp drops control characters, then refuses a name with nothing left.
+      const name = command.name.replaceAll(/\p{Cc}/gu, " ").trim();
+      if (name === "") { reply({ success: false, error: "Session name cannot be empty" }); return; }
+      sessionName = name;
+      reply({});
+      return;
+    }
     case "get_state": reply({ data: state() }); return;
     case "get_model_picker": {
       if (scenario === "startup-dialog" && !answered) { waiting.push(line); return; }
