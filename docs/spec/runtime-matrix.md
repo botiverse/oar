@@ -1649,7 +1649,8 @@ deadline (at least `requestTimeoutMs` when unset;
 `requestTimeoutMs` and `sessionStartTimeoutMs`). Existing profile overrides remain:
 Antigravity, CodeBuddy, Devin, Grok, Kimi and OpenCode use 30 seconds for
 ordinary bounded requests; Kimi gives `session/new` and `session/resume`
-630 seconds for native SessionStart hooks. Each phase gets its own budget,
+630 seconds for native SessionStart hooks, and Antigravity gives them
+60 seconds for its session worker to start. Each phase gets its own budget,
 so a slow initialize does not consume authentication or session creation
 time; post-open readiness checks (such as Grok's served-MCP discovery
 in `waitForOpenReadiness`) share the opening method's deadline.
