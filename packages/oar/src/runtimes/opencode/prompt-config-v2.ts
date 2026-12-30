@@ -15,6 +15,26 @@ async function gated<T>(options: SessionOptions, work: () => Promise<T>): Promis
   try { return await work(); } finally { release(); }
 }
 
+export async function openCodeQuery(command: string, args: readonly string[], options: SessionOptions, run: ExecutableRunner): Promise<unknown> {
+  // oxlint-disable-next-line typescript/promise-function-async -- the runner already returns its promise.
+  const result = await gated(options, () => run(command, [...args, "--standalone"], { cwd: options.cwd, env: sessionEnvironment(options.env), timeoutMs: 30_000 }));
+  if (!result.ok) {
+    throw processFailure(`opencode ${args.join(" ")} failed while resolving session configuration`, result.diagnostics ?? { exitCode: result.exitCode, signal: null, stderr: result.stderr });
+  }
+  let listed: unknown = undefined;
+  try { listed = JSON.parse(result.stdout); } catch { /* reported below */ }
+  return listed;
+}
+
+export async function listOpenCodeAgents(command: string, options: SessionOptions, run: ExecutableRunner): Promise<readonly unknown[]> {
+  const listed = await openCodeQuery(command, ["debug", "agents"], options, run);
+  if (!Array.isArray(listed)) {
+    throw new TypeError("opencode debug agents returned no agent list while resolving the session's agents");
+  }
+  const agents: readonly unknown[] = listed;
+  return agents;
+}
+
 /**
  * The agents a v2 session can open on: primary or all-mode agents that are not
  * hidden, from `debug agents` on a private server with the session's own
@@ -22,16 +42,7 @@ async function gated<T>(options: SessionOptions, work: () => Promise<T>): Promis
  * keep their native prompts.
  */
 async function primaryAgents(command: string, options: SessionOptions, run: ExecutableRunner): Promise<readonly { id: string; system: unknown }[]> {
-  // oxlint-disable-next-line typescript/promise-function-async -- the runner already returns its promise.
-  const result = await gated(options, () => run(command, ["debug", "agents", "--standalone"], { cwd: options.cwd, env: sessionEnvironment(options.env), timeoutMs: 30_000 }));
-  if (!result.ok) {
-    throw processFailure("opencode debug agents failed while resolving the session's agents", result.diagnostics ?? { exitCode: result.exitCode, signal: null, stderr: result.stderr });
-  }
-  let listed: unknown = undefined;
-  try { listed = JSON.parse(result.stdout); } catch { /* reported below */ }
-  if (!Array.isArray(listed)) {
-    throw new TypeError("opencode debug agents returned no agent list while resolving the session's agents");
-  }
+  const listed = await listOpenCodeAgents(command, options, run);
   const agents = listed.map((entry) => asRecord(entry)).flatMap((entry) =>
     entry !== null && typeof entry.id === "string" && entry.mode !== "subagent" && entry.hidden !== true ? [{ id: entry.id, system: entry.system }] : []);
   if (agents.length === 0) {

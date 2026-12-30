@@ -1,4 +1,4 @@
-import { semverAtLeast } from "../../shared/semver.js";
+import { compareSemver, semverAtLeast } from "../../shared/semver.js";
 import { atLeastV2, hasBackgroundChildUpdates, parseOpencodeRelease, type OpencodeRelease } from "./version.js";
 import type { AvailableInstallation } from "../../contracts/installation.js";
 import type { RefusedSessionOptions, SessionCapabilityDeclaration } from "../../contracts/runtime.js";
@@ -26,12 +26,19 @@ export const opencodeRefusedSessionOptions: RefusedSessionOptions = {
   sessionLogUpload: "This adapter has no verified switch to stop vendor session-log upload",
   maxTokens: "This adapter has no verified per-session output token limit",
   nativePermissions: "This adapter has no verified per-session switch to inherit native permission and sandbox settings",
-  approvals: "This adapter has no verified non-bypass approval path for host control",
   userQuestions: "This adapter has no verified way for a host to answer the agent's questions",
 };
 
+const unverifiedApprovals = { approvals: "OpenCode ACP approvals require a verified v2 installation at 2.2.7 or later" } as const;
+
+export function opencodeApprovalRefusals(installation: AvailableInstallation): RefusedSessionOptions {
+  const release = installation.via === "executable" && installation.version !== undefined ? parseOpencodeRelease(installation.version) : undefined;
+  return release?.major === 2 && (compareSemver(release.version, "2.2.7") ?? -1) >= 0 ? {} : unverifiedApprovals;
+}
+
 export const opencodeV1RefusedSessionOptions: RefusedSessionOptions = {
   ...opencodeRefusedSessionOptions,
+  ...unverifiedApprovals,
   fork: "OAR has not verified a native copy of a saved OpenCode v1 session",
   additionalDirectories: "opencode v1 ACP exposes no additional workspace directory setting",
 };
@@ -50,7 +57,7 @@ export function opencodeV2PromptRefusals(release: OpencodeRelease): Pick<Refused
 }
 
 export function opencodeSessionCapabilities(installation: AvailableInstallation): SessionCapabilityDeclaration {
-  if (installation.via !== "executable" || installation.version === undefined) { return { stopTask: false }; }
+  if (installation.via !== "executable" || installation.version === undefined) { return { stopTask: false, refusedSessionOptions: unverifiedApprovals }; }
   const release = parseOpencodeRelease(installation.version);
   if (release?.major === 1) {
     return {
@@ -62,7 +69,7 @@ export function opencodeSessionCapabilities(installation: AvailableInstallation)
       manualCompaction: { kind: "unsupported", reason: "OpenCode v1 ACP has no verified structural completion signal for /compact" },
     };
   }
-  if (release?.major !== 2) { return { stopTask: false }; }
+  if (release?.major !== 2) { return { stopTask: false, refusedSessionOptions: unverifiedApprovals }; }
   const background = hasBackgroundChildUpdates(release);
   return {
     taskEventTypes: background ? ["agent"] : [],
@@ -70,6 +77,6 @@ export function opencodeSessionCapabilities(installation: AvailableInstallation)
     ...(!background && atLeastV2(release, { minor: 2, patch: 7 }) ? { subagentResults: { foreground: "parent_tool_result" } as const } : {}),
     stopTask: false, contextUsage: { tokens: true, contextWindow: true },
     ...(atLeastV2(release, V2_MCP_HTTP) ? { mcpTransports: ["stdio", "http"] as const } : {}),
-    refusedSessionOptions: opencodeV2PromptRefusals(release), manualCompaction: { kind: "supported", activeTurn: "reject" },
+    refusedSessionOptions: { ...opencodeV2PromptRefusals(release), ...opencodeApprovalRefusals(installation) }, manualCompaction: { kind: "supported", activeTurn: "reject" },
   };
 }

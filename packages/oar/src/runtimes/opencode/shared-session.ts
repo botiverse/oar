@@ -77,6 +77,7 @@ export function createOpenCodeSharedSession(diagnostic: (entry: AcpUnattributed)
   });
   return withSessionCredentials(async (installation, options, _credentials, context) => {
     opencodeV2AcpProfile.validateOptions?.(options);
+    if (options.approvals !== undefined) { throw new UnsupportedOptionError("approvals", "OpenCode approval rules require an isolated process"); }
     checkMcpServerNames(options.mcpServers ?? []);
     if (installation.via !== "executable") { throw new Error("opencode requires an executable installation"); }
     // Session prompts travel in the process's own OPENCODE_CONFIG_CONTENT, which a shared process cannot carry per session.

@@ -868,7 +868,7 @@ OAR reads out of it. Control calls are request/response record pairs.
 | Native agent and turn | Every `session/update` is one frame with `native` verbatim. No `spanId`. Attribution tier `opaque`: a `task` subagent's child session never reaches the transport, so only the parent's tool call shows (subagent). |
 | Prompt, steer, queue and cancel | A turn is one `session/prompt` RPC, its answer carrying `turn_ended`. `steer()` is a second `session/prompt` while one runs; it joins the running loop and both answers close the one turn (steer). `queue()` is a host-memory FIFO; `abort()` is `session/cancel` with a kill fallback (abort). |
 | Typed events, history and child graph | Events for message, reasoning, tool, usage and model updates; unknown kinds are recorded with no events. The graph is the root session only. |
-| Client execution and interaction duties | opencode runs its own tools and asks for no terminal. OpenCode refuses `SessionOptions.approvals` (unlike ACP adapters with a verified host-approval path): when a `session/request_permission` arrives for what opencode's permission rules ask about, OAR answers with its unattended ACP allow fallback (`allow_always`, then `allow_once`, otherwise `cancelled`). The `question` tool is off for ACP clients ([src] `tool/registry.ts`). |
+| Client execution and interaction duties | opencode runs its own tools and asks for no terminal. See [host approvals](#host-approvals) for OpenCode v2. Without an explicit policy OAR keeps the unattended ACP fallback (`allow_always`, then `allow_once`, otherwise `cancelled`). The `question` tool is off for ACP clients ([src] `tool/registry.ts`). |
 
 Sources: [OpenCode profile](../../packages/oar/src/runtimes/opencode/session.ts),
 [ACP opening path](../../packages/oar/src/shared/acp/profile.ts),
@@ -1134,6 +1134,35 @@ selection; `session/llm/request.ts` chooses the agent prompt; and
 | `env` | Child-process environment, shared by native queries, the ACP process and its tools. |
 | `goals: true`, `endTurnProcessesOnAbort: true` | Both lines refuse these options. ACP exposes no structured goal control, and OAR has no verified way to end only the processes owned by an aborted turn. |
 | `name` | Refused with `UnsupportedOptionError` on both lines (no verified session name setting), declared in `Runtime.refusedSessionOptions` ([session name](../spec/runtime-matrix.md#session-name)). |
+
+### Host approvals
+
+OpenCode v2 from 2.2.7 supports `approvals: "host"` and `"decline"` in an
+isolated process. Older, unknown and other major versions refuse both.
+OAR reads every agent's ordered rules with `debug agents --standalone`.
+It adds an ask fallback and replays the rules in the child process's
+`OPENCODE_CONFIG_CONTENT`, converting allows to asks and preserving denies.
+This covers agent-specific overrides, including subagents. OAR checks the
+result with the same native reader and checks the opened agent over ACP.
+No user configuration file changes.
+
+A saved project permission can bypass an ask across sessions. On every
+open, including resume and fork, OAR requires an empty list from
+`api GET /api/permission/saved --standalone`. It never clears grants.
+These checks are snapshots at startup. Avoid concurrent changes to project
+permissions or agent configuration while a session runs.
+
+With `"host"`, ACP `session/request_permission` waits for
+`Session.answerApproval`. Inspect the input as well as the title. Code Mode
+can show an MCP call as `execute` with the proposed code in its input.
+`allow_once` selects `once`, `reject` selects `reject` and `cancel` sends
+`cancelled`. Explicitly choosing option `always` can save a project grant
+and prevent subsequent approval-controlled opens. With `"decline"`, OAR
+rejects once or cancels immediately and exposes no answer control.
+Omitting the option preserves unattended behavior.
+
+[Vendor regressions](../../sea-trial/vendor/opencode-approvals.vendor.test.ts)
+cover 2.2.7 and 2.7.0. See also the [entry guards](../../tests/opencode/approvals.test.ts).
 
 ### Tools, permissions, and process
 
@@ -1505,7 +1534,7 @@ Evidence and verification limits: [tool-denial audit](../../experiments/disallow
 
 ## Launch arguments
 
-`SessionOptions.launchArgs` go after `acp`, on the process the session runs; OAR's helper queries (`--version`, `models`, and the prompt path's `debug config` and `export`) do not get them. OAR passes them unchecked and never records them; give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
+`SessionOptions.launchArgs` go after `acp`, on the process the session runs; OAR's helper queries (`--version`, `models`, and the prompt path's `debug config` and `export`) do not get them. Explicit approvals reject `--auto`. OAR never records launch arguments, so give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
 
 ## Additional directories
 

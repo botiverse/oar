@@ -6,7 +6,7 @@ import { sessionEnvironment } from "../../shared/environment.js";
 
 type PromptOption = "systemPrompt" | "appendSystemPrompt";
 
-function root(content: string, option: PromptOption): Node {
+function root(content: string, option: PromptOption | "approvals"): Node {
   const errors: ParseError[] = [];
   const node = parseTree(content, errors, { disallowComments: true });
   if (errors.length > 0 || node?.type !== "object") {
@@ -48,18 +48,21 @@ function literal(text: string): string {
   return JSON.stringify(text).replaceAll(/\{(?=env:|file:)/gu, String.raw`\u007b`);
 }
 
-function addAgentPrompt(content: string, group: string, agent: string, field: string, text: string): string {
+function addAgentField(content: string, group: string, agent: string, field: string, encoded: string, option: "systemPrompt" | "approvals"): string {
   const path = [group, agent, field];
-  let target = root(content, "systemPrompt");
+  let target = root(content, option);
   for (const [index, key] of path.entries()) {
     const child = member(target, key);
     if (child === undefined) {
-      let value = literal(text);
+      let value = encoded;
       for (const name of path.slice(index + 1).toReversed()) { value = `{${literal(name)}:${value}}`; }
       return insert(content, target, `${literal(key)}:${value}`);
     }
+    if (index === path.length - 1 && option === "approvals" && child.type === "array") {
+      return content.slice(0, child.offset) + encoded + content.slice(child.offset + child.length);
+    }
     if (index === path.length - 1 || child.type !== "object") {
-      throw new UnsupportedOptionError("systemPrompt", `OPENCODE_CONFIG_CONTENT already sets ${path.slice(0, index + 1).join(".")}`);
+      throw new UnsupportedOptionError(option, `OPENCODE_CONFIG_CONTENT already sets ${path.slice(0, index + 1).join(".")}`);
     }
     target = child;
   }
@@ -70,7 +73,7 @@ export function promptContent(options: SessionOptions, group: "agent" | "agents"
   let content = inlineContent(options) ?? "{}";
   if (options.systemPrompt !== undefined) {
     for (const agent of agents) {
-      content = addAgentPrompt(content, group, agent, group === "agent" ? "prompt" : "system", options.systemPrompt);
+      content = addAgentField(content, group, agent, group === "agent" ? "prompt" : "system", literal(options.systemPrompt), "systemPrompt");
     }
   }
   if (file === undefined) { return content; }
@@ -79,4 +82,9 @@ export function promptContent(options: SessionOptions, group: "agent" | "agents"
   if (list === undefined) { return insert(content, config, `"instructions":[${literal(file)}]`); }
   if (list.type !== "array") { throw new UnsupportedOptionError("appendSystemPrompt", "OPENCODE_CONFIG_CONTENT.instructions must be an array"); }
   return insert(content, list, literal(file));
+}
+
+export function addAgentPermissions(content: string, id: string, rules: readonly unknown[]): string {
+  const encoded = JSON.stringify(rules).replaceAll(/\{(?=env:|file:)/gu, String.raw`\u007b`);
+  return addAgentField(content, "agents", id, "permissions", encoded, "approvals");
 }

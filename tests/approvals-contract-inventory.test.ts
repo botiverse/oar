@@ -1,4 +1,4 @@
-/* oxlint-disable import/max-dependencies -- Guard C verifies all 9 built-in approval entry guards and all 6 protocol handlers in one inventory. */
+/* oxlint-disable import/max-dependencies -- Guard C verifies all 10 built-in approval entry guards and all 6 protocol handlers in one inventory. */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
@@ -93,6 +93,14 @@ const COVERED_APPROVAL_RUNTIMES: Readonly<Record<string, {
       expect(modeRefusal.refusal).toContain("reported approvalMode allowAll");
       const profileRefusal = museOpenReadback("session/start", { cwd: "/work", approvals: policy }, { session: { permissionState: { profileId: ":yolo" } } });
       expect(profileRefusal.refusal).toContain("reported permissionProfile :yolo");
+    },
+  },
+  opencode: {
+    testPath: "tests/opencode/approvals.test.ts",
+    verifyGuard: async policy => {
+      const runtime = defaultRuntimes.require("opencode");
+      await expect(runtime.session({ kind: "available", via: "executable", command: "not-spawned", version: "opencode v2.2.7" },
+        { cwd: "/work", approvals: policy, launchArgs: ["--auto=true"] })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "launchArgs" });
     },
   },
   qoder: {
