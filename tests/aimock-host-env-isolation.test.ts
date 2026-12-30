@@ -20,6 +20,7 @@ const POISONED_HOST: Readonly<NodeJS.ProcessEnv> = {
   CLAUDE_CODE_USE_BEDROCK: "1",
   CLAUDE_CODE_USE_VERTEX: "1",
   CLAUDE_CODE_USE_FOUNDRY: "1",
+  CLAUDE_CODE_ATTRIBUTION_HEADER: "0",
   OPENAI_API_KEY: HOST_CANARY,
   OPENAI_BASE_URL: "https://evil.example/v1",
   CODEX_API_KEY: HOST_CANARY,
@@ -56,8 +57,8 @@ const LAUNCHERS: readonly LauncherCase[] = [
   {
     name: "claude",
     start: async () => startClaudeAimock(noop),
-    mustClear: ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"],
-    mustReplace: ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"],
+    mustClear: ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_ATTRIBUTION_HEADER"],
+    mustReplace: ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "HOME", "USERPROFILE", "CLAUDE_CONFIG_DIR"],
   },
   {
     name: "codex",
@@ -145,6 +146,18 @@ describe("aimock harness host-environment isolation", () => {
     const fixture = await start();
     try {
       assertIsolatedOverlay(fixture.env, mustClear, mustReplace);
+    } finally {
+      await fixture.stop();
+    }
+  });
+
+  test("claude aimock starts from a fresh Claude config home, not the developer's", async () => {
+    const fixture = await startClaudeAimock(noop);
+    try {
+      expect(fixture.env?.HOME).toBe(fixture.env?.CLAUDE_CONFIG_DIR);
+      expect(fixture.env?.USERPROFILE).toBe(fixture.env?.HOME);
+      expect(fixture.env?.HOME).not.toBe(environmentValue(process.env, "HOME"));
+      expect(fixture.env?.HOME).toContain("oar-claude-aimock-");
     } finally {
       await fixture.stop();
     }
