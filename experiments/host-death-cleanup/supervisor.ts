@@ -24,30 +24,39 @@ export function identity(probe: TreeProbe, name: string): ProcessIdentity {
 export interface Supervisor {
   readonly stopped: () => boolean;
   lines(): string[];
-  wait(check: () => boolean): Promise<void>;
+  command(line: "stop" | "stop-short" | "replace" | `replace ${string}` | null): void;
+  wait(check: () => boolean, withinMs?: number): Promise<void>;
   finish(): Promise<number | null>;
   kill(): Promise<void>;
   close(): Promise<void>;
   report(): string;
 }
 
-export function supervise(exe: string, mode: "desktop" | "pair" | "enclosed-pair", env: NodeJS.ProcessEnv): Supervisor {
+export function supervise(exe: string, mode: "desktop" | "pair" | "enclosed-pair" | "shutdown", env: NodeJS.ProcessEnv): Supervisor {
   const child = spawn(exe, [mode, process.execPath], {
-    cwd, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, timeout: 110_000,
+    cwd, env, stdio: [mode === "shutdown" ? "pipe" : "ignore", "pipe", "pipe"], windowsHide: true, timeout: 110_000,
   });
   const closed = Promise.withResolvers<number | null>();
   let out = "";
   let errors = "";
+  assert.ok(child.stdout !== null && child.stderr !== null);
   child.stdout.setEncoding("utf8").on("data", (text: string) => { out += text; });
   child.stderr.setEncoding("utf8").on("data", (text: string) => { errors += text; });
   child.once("error", error => { errors += error.message; });
+  child.stdin?.on("error", error => { errors += error.message; });
   child.once("close", code => { closed.resolve(code); });
   const stopped = (): boolean => errors !== "" || child.exitCode !== null || child.signalCode !== null;
   return {
     stopped,
     lines: () => out.trim().split(/\r?\n/u),
-    async wait(check: () => boolean) {
-      assert.ok(await eventually(() => check() || stopped(), 20_000) && !stopped(), "barrier not reached");
+    command(line) {
+      assert.equal(mode, "shutdown");
+      assert.ok(child.stdin !== null);
+      if (line === null) { child.stdin.end(); }
+      else { child.stdin.write(`${line}\n`); }
+    },
+    async wait(check: () => boolean, withinMs = 20_000) {
+      assert.ok(await eventually(() => check() || stopped(), withinMs) && !stopped(), "barrier not reached");
     },
     async finish() {
       const code = await closed.promise;

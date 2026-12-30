@@ -81,6 +81,7 @@ class WindowsHost {
         if (args.Length != 2) { return 2; }
         try {
             switch (args[0]) {
+                case "shutdown": return WorkerJobs.Shutdown(args[1]);
                 case "pair": return WorkerJobs.Pair(args[1]);
                 case "enclosed-pair":
                     using (var parent = Enclose(32)) { return WorkerJobs.Pair(args[1], parent); }

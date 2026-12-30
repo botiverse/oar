@@ -1,0 +1,11 @@
+{"windows":"10.0.19042","node":"v24.19.0"}
+{"placement":"acp","action":"cooperative","phase":"exited","workerExit":0,"activeBefore":2,"activeAfter":0,"disposed":true,"replacementCompleted":true}
+{"placement":"acp","action":"blocked","phase":"deadline","workerExit":73,"activeBefore":6,"activeAfter":0,"disposed":false,"replacementCompleted":true}
+{"placement":"acp","action":"linger","phase":"deadline","workerExit":73,"activeBefore":4,"activeAfter":0,"disposed":true,"replacementCompleted":true}
+{"placement":"acp","action":"startup","phase":"early-exit","workerExit":17,"activeBefore":1,"activeAfter":0,"disposed":false,"replacementCompleted":false}
+{"placement":"acp","action":"disconnect","phase":"abandoned","workerExit":73,"activeBefore":6,"activeAfter":0,"disposed":false,"replacementCompleted":false}
+{"placement":"acp","action":"stale","phase":"exited","workerExit":0,"activeBefore":2,"activeAfter":0,"disposed":true,"replacementCompleted":false}
+{"placement":"sdk","action":"cooperative","phase":"exited","workerExit":0,"activeBefore":1,"activeAfter":0,"disposed":true,"replacementCompleted":true}
+{"placement":"sdk","action":"blocked","phase":"deadline","workerExit":73,"activeBefore":9,"activeAfter":0,"disposed":false,"replacementCompleted":true}
+{"placement":"sdk","action":"linger","phase":"deadline","workerExit":73,"activeBefore":4,"activeAfter":0,"disposed":true,"replacementCompleted":true}
+{"placement":"sdk","action":"background","phase":"exited","workerExit":0,"activeBefore":3,"activeAfter":0,"disposed":true,"replacementCompleted":true}

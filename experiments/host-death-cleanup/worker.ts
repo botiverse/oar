@@ -31,6 +31,12 @@ assert.ok(early.pid !== undefined);
 early.unref();
 writeProcessReport("early.json", early.pid);
 writeProcessReport("worker.json", process.pid);
+const shutdown = process.env.OAR_SHUTDOWN_SCENARIO;
+if (shutdown === "startup") {
+  // The observer requires this exact exit code. An unrelated startup
+  // failure must never count as a successful injection.
+  process.exit(17);
+}
 const { open } = await import("./session.js");
 const session = await open(placement, cwd, !right && process.env.OAR_BACKGROUND === "1");
 await writeFile("ready", "");
@@ -40,6 +46,25 @@ if (right) {
   assert.ok(session.verifyTurn !== undefined);
   await session.verifyTurn();
   await writeFile("answered", "");
+}
+if (shutdown === "linger") {
+  // Disposal completed but an application callback spawned another child
+  // after the observer's initial inventory. Both must be covered at exit.
+  await barrier("prepare");
+  await session.dispose();
+  await writeFile("disposed", "");
+  const late = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], {
+    detached: true, stdio: "ignore", windowsHide: true,
+  });
+  assert.ok(late.pid !== undefined);
+  writeProcessReport("late.json", late.pid);
+}
+if (shutdown === "blocked" || shutdown === "linger") {
+  if (shutdown === "blocked") { await barrier(report); }
+  // An unresponsive event loop cannot run a shutdown callback or timer.
+  await writeFile("blocking", "");
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 75_000);
+  assert.fail("worker safety timeout");
 }
 await barrier("stop");
 if (existsSync("abrupt")) {

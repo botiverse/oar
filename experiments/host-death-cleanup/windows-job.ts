@@ -34,7 +34,8 @@ export async function prepareSupervisor(): Promise<{ readonly exe: string; reado
     const target = path.join(dir, "WindowsHost.exe");
     const source = fileURLToPath(new URL("WindowsHost.cs", import.meta.url));
     const workers = fileURLToPath(new URL("WorkerJobs.cs", import.meta.url));
-    execFileSync(compiler, ["/nologo", "/target:exe", `/out:${target}`, source, workers], { windowsHide: true, timeout: 30_000 });
+    const shutdown = fileURLToPath(new URL("WorkerShutdown.cs", import.meta.url));
+    execFileSync(compiler, ["/nologo", "/target:exe", `/out:${target}`, source, workers, shutdown], { windowsHide: true, timeout: 30_000 });
     return { exe: target, dispose };
   } catch (error) {
     await dispose();
