@@ -32,7 +32,7 @@ early.unref();
 writeProcessReport("early.json", early.pid);
 writeProcessReport("worker.json", process.pid);
 const { open } = await import("./session.js");
-const session = await open(placement, cwd);
+const session = await open(placement, cwd, !right && process.env.OAR_BACKGROUND === "1");
 await writeFile("ready", "");
 
 if (right) {

@@ -1,0 +1,9 @@
+{"windows":"10.0.19042","node":"v24.19.0","sampleMs":3000}
+{"parentLimit":2,"applicationRefused":1816,"toolAfterAdmission":"UNKNOWN"}
+{"parentLimit":3,"toolAfterAdmission":"ok"}
+{"placement":"acp","action":"dispose","afterDispose":{"parentAlive":false,"childAlive":false},"helperAfterDispose":true,"peerTurn":true,"cleanedOnExit":true,"bystanderAlive":true}
+{"placement":"acp","action":"crash","afterDispose":null,"helperAfterDispose":null,"peerTurn":false,"cleanedOnExit":true,"bystanderAlive":true}
+{"placement":"sdk","action":"dispose","afterDispose":{"parentAlive":false,"childAlive":false},"helperAfterDispose":true,"peerTurn":true,"cleanedOnExit":true,"bystanderAlive":true}
+{"placement":"sdk","action":"background","afterDispose":{"parentAlive":true,"childAlive":true},"helperAfterDispose":true,"peerTurn":true,"cleanedOnExit":true,"bystanderAlive":true}
+{"placement":"sdk","action":"crash","afterDispose":null,"helperAfterDispose":null,"peerTurn":false,"cleanedOnExit":true,"bystanderAlive":true}
+{"placement":"sdk","action":"background","dedicatedWorker":true,"cleanedOnExit":true,"peerTurn":true,"bystanderAlive":true}

@@ -115,6 +115,15 @@ a command running under Git Bash survived an abrupt host kill even with
 ordinary child spawning. See the [Pi 1.9.0 host lifetime experiment](../../experiments/host-death-cleanup/windows.md)
 for the process trees and the limits of Windows job protection.
 
+Consider which background work may outlive a session. In a
+[two-session Windows SDK experiment](../../experiments/host-death-cleanup/enclosing.md),
+disposing a session stopped its active Bash command. A command that had
+already returned left a detached process and its child running while the
+other session completed a new turn. Hosts that need an independent end
+to that work can run the session in a dedicated worker with its own job
+and end the worker after disposal. Closing a job around the entire
+application would also terminate unrelated helpers in that job.
+
 ## Optional native RPC process
 
 ```ts

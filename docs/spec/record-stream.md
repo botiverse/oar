@@ -624,6 +624,11 @@ Further rules:
   sessions. A separate outer job contained those trees in a dedicated
   test host. OAR does not install such a job in the application
   ([Windows measurements](../../experiments/host-death-cleanup/windows.md)).
+  A shared application's job has no per-session boundary. In the
+  [embedded SDK and enclosing job tests](../../experiments/host-death-cleanup/enclosing.md),
+  a detached background task survived disposal of the session that
+  started it. The enclosing process limit could also allow a worker to
+  start while preventing its next tool from starting.
   The `opencode serve` an OpenCode provider-auth facade owns also runs under a
   watchdog that stops it when its stdin pipe from the host closes
   ([OpenCode page](../runtimes/opencode.md#provider-authentication)).

@@ -39,15 +39,31 @@ class WindowsHost {
 
     // One anonymous, non-inheritable handle. The nested libuv jobs still work,
     // but this outer job grants neither automatic nor explicit breakaway.
-    internal static SafeFileHandle NewJob(bool singleProcess = false) {
+    internal static SafeFileHandle NewJob(uint limit = 0) {
+        return CreateJob(KillOnJobClose, limit);
+    }
+
+    // Model a site policy on this disposable supervisor only. The enclosing
+    // job must not clean up on close or mask a missing inner job release.
+    internal static SafeFileHandle Enclose(uint limit) {
+        var parent = CreateJob(0, limit);
+        using (var self = Process.GetCurrentProcess()) {
+            if (AssignProcessToJobObject(parent, self.Handle)) { return parent; }
+            var error = new Win32Exception();
+            parent.Dispose();
+            throw error;
+        }
+    }
+
+    static SafeFileHandle CreateJob(uint flags, uint limit) {
         var job = CreateJobObject(IntPtr.Zero, null);
         if (job.IsInvalid) { throw new Win32Exception(); }
         var limits = new ExtendedLimits();
-        limits.Basic.Flags = KillOnJobClose;
-        if (singleProcess) {
+        limits.Basic.Flags = flags;
+        if (limit != 0) {
             const uint LimitActiveProcesses = 8;
             limits.Basic.Flags |= LimitActiveProcesses;
-            limits.Basic.ActiveProcesses = 1;
+            limits.Basic.ActiveProcesses = limit;
         }
         if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, ref limits, Marshal.SizeOf(limits))) {
             var error = new Win32Exception();
@@ -66,7 +82,12 @@ class WindowsHost {
         try {
             switch (args[0]) {
                 case "pair": return WorkerJobs.Pair(args[1]);
+                case "enclosed-pair":
+                    using (var parent = Enclose(32)) { return WorkerJobs.Pair(args[1], parent); }
                 case "capacity": return WorkerJobs.CheckCapacity(args[1]);
+                case "enclosing": return WorkerJobs.CheckEnclosing(args[1]);
+                case "headroom": return WorkerJobs.CheckHeadroom(args[1]);
+                case "desktop": return WorkerJobs.Desktop(args[1]);
                 case "default":
                 case "outer": return Run(args[0], args[1]);
                 default: return 2;

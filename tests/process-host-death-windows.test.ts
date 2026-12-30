@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, test } from "vitest";
+import { checkParent, observeDesktop } from "../experiments/host-death-cleanup/embedded.js";
 import { actions, checkCapacity, observePair } from "../experiments/host-death-cleanup/pair.js";
 import { observe, prepareSupervisor } from "../experiments/host-death-cleanup/windows-job.js";
 
@@ -39,6 +40,8 @@ describe.skipIf(process.platform !== "win32")("Windows host lifetime", () => {
     expect(await checkCapacity(exe)).toBe(1816);
   }, 30_000);
 
+  enclosingCases(() => exe);
+
   test("a failed host startup is reported before the observer sends a stop request", async () => {
     // Deliberately omit the required fixture directory. Keep stdin open:
     // the supervisor must notice the early host exit on its own.
@@ -54,3 +57,28 @@ describe.skipIf(process.platform !== "win32")("Windows host lifetime", () => {
     expect(stderr).toContain("Host exited before the stop request");
   }, 60_000);
 });
+
+function enclosingCases(binary: () => string): void {
+  test("the enclosing quota applies to admission and to a later tool spawn", async () => {
+    // Node can lose the native error number. Check actual execution with
+    // one extra slot rather than inferring the cause from a JS error code.
+    expect(await checkParent(binary(), 2)).not.toBe("ok");
+    expect(await checkParent(binary(), 3)).toBe("ok");
+  }, 70_000);
+
+  test("disposing an ACP session spares the desktop helper and the other session", async () => {
+    const result = await observeDesktop(binary(), { placement: "acp", action: "dispose" });
+    expect(result).toEqual({
+      afterDispose: { parentAlive: false, childAlive: false },
+      afterPeerTurn: { parentAlive: false, childAlive: false },
+      helperAfterDispose: true,
+      peerTurn: true,
+    });
+  }, 125_000);
+
+  test("abrupt desktop exit also ends its detached helper inside the job", async () => {
+    const result = await observeDesktop(binary(), { placement: "acp", action: "crash" });
+    expect(result.afterDispose).toBeNull();
+    expect(result.peerTurn).toBe(false);
+  }, 125_000);
+}
