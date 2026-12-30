@@ -1,5 +1,7 @@
+/* oxlint-disable import/max-dependencies -- Session sealing wires each control snapshot boundary and projection query. */
 import { approvalControl } from "./approval-answer.js";
 import { sealConfigureInput } from "./configure-request.js";
+import { sealGoalSetInput } from "./goal-request.js";
 import { userQuestionControl } from "./user-questions.js";
 import type {
   ControlOutcome,
@@ -20,12 +22,29 @@ import { contextUsageOf, effortOf, modelOf, serviceTierOf, toolsOf, usageOf } fr
 import { deliverInto } from "./deliver.js";
 import { projectionsForRecords } from "./session-projections.js";
 
+const copyImage = (image: NonNullable<InputOptions["images"]>[number]): NonNullable<InputOptions["images"]>[number] =>
+  image.mediaType === undefined ? { path: image.path } : { path: image.path, mediaType: image.mediaType };
+
 const identify = (options: InputOptions = {}): InputOptions => {
-  const inputId = options.inputId ?? globalThis.crypto.randomUUID();
+  const { inputId: rawInputId, images, origin } = options;
+  const inputId = rawInputId ?? globalThis.crypto.randomUUID();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(inputId)) {
     throw new Error("inputId must be a UUID");
   }
-  return { ...options, inputId };
+  return {
+    inputId,
+    ...(images === undefined ? {} : { images: images.map((image) => copyImage(image)) }),
+    ...(origin === undefined ? {} : { origin: origin.source === undefined ? { kind: origin.kind } : { kind: origin.kind, source: origin.source } }),
+  };
+};
+
+const snapshotPromptOptions = (options: PromptOptions = {}): PromptOptions => {
+  const base = identify(options);
+  const { carries } = options;
+  return {
+    ...base,
+    ...(carries === undefined ? {} : { carries: [...carries] }),
+  };
 };
 
 /**
@@ -67,7 +86,7 @@ function sessionPlacement(session: AdapterSession): Session["placement"] {
 
 export function sealSession(adapterSession: AdapterSession): Session {
   const prompt = async (input: string, options?: PromptOptions): Promise<ControlOutcome> =>
-    controlOutcomeOf(await adapterSession.prompt(input, { ...options, ...identify(options) }));
+    controlOutcomeOf(await adapterSession.prompt(input, snapshotPromptOptions(options)));
   // A session that cannot steer (or withdraw) has no `steer` (`withdraw`): its
   // absence is the capability. Where the adapter has one, the sealed member
   // below replaces it in the spread.
@@ -112,7 +131,7 @@ export function sealSession(adapterSession: AdapterSession): Session {
     ...adapterFace,
     placement: kernelProjections === undefined ? sessionPlacement(adapterSession) : kernelProjections.placement(),
     ...(adapterGoal === undefined ? {} : { goal: {
-      set: async (options) => controlOutcomeOf(await adapterGoal.set(options)),
+      set: async (options) => controlOutcomeOf(await adapterGoal.set(sealGoalSetInput(options))),
       read: async () => controlOutcomeOf(await adapterGoal.read()),
       clear: async () => controlOutcomeOf(await adapterGoal.clear()),
     } }),
@@ -162,7 +181,8 @@ export function sealSession(adapterSession: AdapterSession): Session {
     status: () => kernelProjections === undefined ? status(adapterSession.records()) : kernelProjections.status(),
     steerOrQueue,
     deliver: async (input, options = {}) => {
-      const result = await deliverInto(sealed, input, { ...options, inputId: identify(options).inputId ?? "" });
+      const identified = identify(options);
+      const result = await deliverInto(sealed, input, { ...options, ...identified, inputId: identified.inputId ?? "" });
       return result;
     },
   };

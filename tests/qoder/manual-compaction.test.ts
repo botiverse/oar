@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { qoderSession } from "../../packages/oar/src/runtimes/qoder/session.js";
 import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { fakeLineProcess } from "../fixtures/fake-line-process.js";
+import { observedObject } from "../fixtures/approval-record.js";
 
 const launch = vi.hoisted(() => ({ launchQoder: vi.fn() }));
 vi.mock("../../packages/oar/src/runtimes/qoder/launch.js", () => launch);
@@ -101,5 +102,21 @@ test.each([["prompt", true], ["queue", true], ["prompt", false], ["queue", false
       expect(writtenIds()).toEqual([first, second.inputId, third]);
     } else { expect(writtenIds()).toEqual([first, second.inputId]); }
     expect(f.session.status().value.kind).toBe("idle");
+  } finally { await f.session.dispose(); }
+});
+
+test.each([true, false])("Qoder manual compaction ignores synchronous observer mutation of result is_error=%s", async (isError) => {
+  const f = await open();
+  try {
+    f.session.rawEvents((record) => {
+      if (record.kind === "frame" && record.body.type === "result") {
+        observedObject(record.body.native).is_error = !isError;
+      }
+    });
+    const waiting = f.compact(); const id = f.input();
+    f.emit({ type: "command_lifecycle", command_uuid: id, state: "started" });
+    f.emit({ type: "result", subtype: "success", is_error: isError });
+    f.emit({ type: "command_lifecycle", command_uuid: id, state: "completed" });
+    expect(await waiting).toMatchObject({ kind: "failed", code: isError ? "native_failed" : "not_compacted" });
   } finally { await f.session.dispose(); }
 });

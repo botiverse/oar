@@ -1,6 +1,6 @@
 import type { SessionOpenContext } from "../contracts/placement.js";
 import { emptyInputRefusal } from "./control-input.js";
-import { cloneObservedNative } from "./observed-native.js";
+import { cloneObservedArray, cloneObservedNative, isolateRequestBody, isolateResponseBody } from "./observed-native.js";
 import { createRetainedLog } from "./record-retention.js";
 import { createSessionProjections, registerKernelProjections, registerRecordsProjections } from "./session-projections.js";
 import { withSessionRecord } from "../observe/graph.js";
@@ -119,17 +119,6 @@ function deliver(observer: RawEventObserver, record: RawEvent): void {
   }
 }
 
-function isolateRequestBody(body: RequestBody): RequestBody {
-  return body.kind === "native" ? { ...body, native: cloneObservedNative(body.native) } : body;
-}
-
-function isolateResponseBody(body: ResponseBody): ResponseBody {
-  if (body.kind === "answered") { return { ...body, native: cloneObservedNative(body.native) }; }
-  return (body.kind === "accepted" || body.kind === "rejected") && body.native !== undefined
-    ? { ...body, native: cloneObservedNative(body.native) }
-    : body;
-}
-
 /** An optional session credential redactor runs before retention and observer delivery; native command inputs remain unchanged. */
 export function createSessionKernel(
   sessionId: string = globalThis.crypto.randomUUID(),
@@ -232,7 +221,11 @@ export function createSessionKernel(
       respond(issued.id, { kind: "opened", placement: context.placement });
     },
     frame: (body, at) => {
-      const isolated: FrameBody = { ...body, native: cloneObservedNative(body.native) };
+      const isolated: FrameBody = {
+        ...body,
+        native: cloneObservedNative(body.native),
+        events: cloneObservedArray(body.events),
+      };
       return append((envelope) => ({ ...envelope, kind: "frame", body: isolated }), at);
     },
     request,

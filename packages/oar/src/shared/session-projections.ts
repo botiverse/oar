@@ -72,6 +72,15 @@ interface EdgeLinkSeq {
   readonly seq: number;
 }
 
+function cloneSessionUsage(usage: SessionUsage): SessionUsage {
+  return {
+    total: usage.total === null ? null : { ...usage.total },
+    ...(usage.byAgent === undefined ? {} : { byAgent: usage.byAgent.map((entry) => ({ agentPath: [...entry.agentPath], tokens: { ...entry.tokens } })) }),
+    ...(usage.unattributed === undefined ? {} : { unattributed: { ...usage.unattributed } }),
+    ...(usage.withChildren === undefined ? {} : { withChildren: { ...usage.withChildren } }),
+  };
+}
+
 /**
  * Incremental projections folded as each record enters a SessionKernel, before
  * payload elision or record eviction runs. Every query remains O(1) in session
@@ -166,7 +175,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
             else if (event.kind === "effort") { effortValue = event.effort; }
             else if (event.kind === "service_tier") { serviceTierValue = event.serviceTier; }
             else if (event.kind === "tools") { toolsValue = [...event.tools]; }
-            else if (event.kind === "usage" && event.usage.context !== undefined) { contextUsageValue = event.usage.context; }
+            else if (event.kind === "usage" && event.usage.context !== undefined) { contextUsageValue = { ...event.usage.context }; }
             else if (statusState.kind === "running" && event.kind === "tool_call_started") { openTools.add(event.callId); }
             else if (statusState.kind === "running" && event.kind === "tool_call_ended") { openTools.delete(event.callId); }
           }
@@ -203,10 +212,10 @@ export function createSessionProjections(sessionId: string): SessionProjections 
     effort: () => ({ value: effortValue, seq: inSessionSeq }),
     serviceTier: () => ({ value: serviceTierValue, seq: inSessionSeq }),
     tools: () => ({ value: toolsValue === null ? null : [...toolsValue], seq: inSessionSeq }),
-    contextUsage: () => ({ value: contextUsageValue, seq: inSessionSeq }),
+    contextUsage: () => ({ value: contextUsageValue === null ? null : { ...contextUsageValue }, seq: inSessionSeq }),
     usage(graph) {
       if (cachedUsageVersion === usageVersion && cachedUsageGraph === graph) {
-        return cachedUsage;
+        return { value: cloneSessionUsage(cachedUsage.value), seq: cachedUsage.seq };
       }
       const children = derivedFrom(graph, sessionId);
       let seq = lastSeqBySession.get(sessionId) ?? -1;
@@ -222,7 +231,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
       cachedUsage = { value: usageFromSessions(usageBySession, sessionId, graph), seq };
       cachedUsageVersion = usageVersion;
       cachedUsageGraph = graph;
-      return cachedUsage;
+      return { value: cloneSessionUsage(cachedUsage.value), seq: cachedUsage.seq };
     },
     carriesRefusal(body, targetSessionId, agentPath) {
       if (body.kind !== "prompt" || (body.carries?.length ?? 0) === 0) { return null; }

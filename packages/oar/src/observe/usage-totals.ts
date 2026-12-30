@@ -48,9 +48,9 @@ export function sessionUsageFrom(byAgent: readonly AgentTotal[], reported: Token
 export function foldSessionTokens(previous: SessionTokens | undefined, agentPath: readonly string[], usage: UsageReport): SessionTokens {
   const agents = new Map(previous?.agents);
   if (usage.tokens !== undefined) {
-    agents.set(JSON.stringify(agentPath), { agentPath, tokens: usage.tokens });
+    agents.set(JSON.stringify(agentPath), { agentPath: [...agentPath], tokens: { ...usage.tokens } });
   }
-  return { agents, total: usage.total ?? previous?.total ?? null };
+  return { agents, total: usage.total !== undefined ? { ...usage.total } : (previous?.total ?? null) };
 }
 
 /** Own usage and each reachable child's latest total, shared by query and view. */
