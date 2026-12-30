@@ -12,6 +12,7 @@ import { spawnLineProcess, type LineProcess } from "../../shared/executable/inde
 import { reportedStderr } from "../../shared/executable/reported-stderr.js";
 import type { CredentialRedactor } from "../../shared/credential-redactor.js";
 import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
+import { nativePromptFiles } from "../../shared/prompt-files.js";
 import { sameDirectory } from "../../shared/same-directory.js";
 import { refuseSessionOptions } from "../../shared/session-options.js";
 import { ompRpcControl, type OmpRpcControl } from "./control.js";
@@ -35,6 +36,9 @@ export function validateOmpOptions(options: SessionOptions): void {
   }
   if (options.model !== undefined && (options.model.trim() === "" || options.model.startsWith("-"))) {
     throw new UnsupportedOptionError("model", "model must be omp's provider/model id, not empty and not starting with -");
+  }
+  if (options.systemPrompt === "") {
+    throw new UnsupportedOptionError("systemPrompt", "omp runs its own system prompt for an empty one, so it cannot replace the system prompt with an empty string");
   }
 }
 
@@ -126,16 +130,30 @@ export interface OpenOmpRpc {
   readonly state: JsonRecord;
 }
 
+/** omp's process; `ended` runs once it is gone, or could not start. */
+function spawnOmp(command: string, args: readonly string[], options: SessionOptions, ended: () => void): LineProcess {
+  try {
+    const child = spawnLineProcess(command, args, {
+      cwd: options.cwd,
+      env: sessionEnvironment(options.env),
+      killTree: true,
+      shutdown: "stdin",
+      inheritStderr: false,
+    });
+    child.onExit(ended);
+    return child;
+  } catch (error) {
+    ended();
+    throw error;
+  }
+}
+
 /** Start omp, handshake and confirm the open; every frame goes to `receive`, the handshake's too. */
 export async function openOmpRpc(command: string, options: SessionOptions, credentials: CredentialRedactor, receive: (frame: JsonRecord) => void): Promise<OpenOmpRpc> {
   validateOmpOptions(options);
-  const child = spawnLineProcess(command, ompArgs(options), {
-    cwd: options.cwd,
-    env: sessionEnvironment(options.env),
-    killTree: true,
-    shutdown: "stdin",
-    inheritStderr: false,
-  });
+  // `--system-prompt` reads a file it is given as it stands, and again whenever omp rebuilds its prompt.
+  const prompts = await nativePromptFiles("oar-omp-prompts-", options, { system: "--system-prompt", append: "--append-system-prompt" });
+  const child = spawnOmp(command, [...ompArgs(options), ...prompts?.args ?? []], options, () => { prompts?.remove(); });
   const control = ompRpcControl(child, receive, credentials.redact);
   // Listen for `ready` before the first stdout line can arrive.
   const handshake = control.handshake();

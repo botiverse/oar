@@ -9,8 +9,7 @@ import type { RefusedSessionOptions } from "../../contracts/runtime.js";
 export const ompRefusedSessionOptions: RefusedSessionOptions = {
   launchArgs: "OAR owns omp's RPC launch line (mode, model, thinking, permissions, persistence); passing more flags is not wired or verified",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
-  systemPrompt: "omp has --system-prompt, which this adapter has not wired or verified over RPC",
-  appendSystemPrompt: "omp has --append-system-prompt, which this adapter has not wired or verified over RPC",
+  appendSystemPrompt: "omp's --append-system-prompt takes the place of the user's own APPEND_SYSTEM.md; this adapter has no verified way to keep both",
   mcpServers: "omp loads MCP servers from its own configuration; RPC has no per-session MCP channel this adapter has verified",
   mcpServerCredentials: "omp loads MCP servers from its own configuration; RPC has no per-session MCP channel this adapter has verified",
   disallowedTools: "omp has --tools to choose built-in tools, which this adapter has not mapped to a per-tool denial or verified",

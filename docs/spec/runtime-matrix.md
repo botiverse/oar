@@ -1492,6 +1492,7 @@ this declaration; that is separate from changing the system prompt.
 | Codex, `appendSystemPrompt` | Next native compaction | Saved until compaction, then default | Declared; 0.166.0, local automatic compaction |
 | Qwen, both prompts | Immediate | Default, including after compaction | Both declared; 0.26.5, native `/compress` |
 | Pi SDK/RPC, both prompts | Immediate | Default, including current project resources and after compaction | Both declared; 1.4.0, native automatic compaction |
+| Community Oh My Pi, `systemPrompt` | Immediate | Default, including the user's `SYSTEM.md` and after compaction | Declared; 19.8.15, native manual compaction ([details](../runtimes/omp.md#system-prompt)) |
 | Bottega, `appendSystemPrompt` | Immediate | Saved | Declared; 0.3.0 ([details](../runtimes/bottega.md)) |
 | Bottega, `effort` | Immediate | Saved | Declared; 0.3.0 ([details](../runtimes/bottega.md#where-bottega-differs-from-the-contract)) |
 | Pi Durable, `appendSystemPrompt` | Immediate | Saved, including after compaction | Declared; 1.5.2, native automatic compaction. Changing settings while adopting an active run is refused. Replacement is always refused. |

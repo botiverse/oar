@@ -6,7 +6,8 @@ releases on any schedule, and a newer omp may change behavior this page
 describes until someone re-runs the probe.
 
 - **Verified omp version:** 19.8.4 (Linux x64), 2026-12-20; the behavior suite
-  and background commands on 19.8.15 (macOS arm64), 2026-12-28.
+  and background commands on 19.8.15 (macOS arm64), 2026-12-28; system prompt
+  replacement on 19.8.15, 2026-12-30.
 - **Minimum omp version:** 19.8.4. The installation probe refuses older
   releases (`version_unsupported`), because nothing here was checked on them.
 
@@ -205,6 +206,26 @@ With no usable credentials omp exits before `ready`, reported as
 `unauthenticated` with omp's own line. A `models.yml` omp cannot read makes it
 print the same line after the reason, and that listing fails with the reason.
 
+### System prompt
+
+`systemPrompt` is `--system-prompt` with a private file (mode `0600`) that
+lives as long as the process: omp reads it again whenever it rebuilds its
+prompt. The text reaches the provider as given, without its leading blank
+lines; `@path` and template syntax in it are not expanded (probed).
+
+It takes the place of omp's own prompt and of a user's or project's
+`SYSTEM.md`. omp still adds the project's context files (`AGENTS.md`), skills
+and its tool guidance around it, as Pi does.
+
+A session file does not hold the prompt. A resume runs the one it is given, at
+once; without one it runs what a new session would, a `SYSTEM.md` included
+(both probed before and after a compaction, and declared in
+`resumedSessionOptions`). An empty prompt is refused, since omp runs its own
+for it. A blank one is allowed: neither omp's nor the user's text is sent.
+
+`appendSystemPrompt` stays refused. `--append-system-prompt` takes the place of
+the user's `APPEND_SYSTEM.md` rather than following it.
+
 ### Tools and permissions
 
 Sessions run with `--approval-mode yolo`, for that process only.
@@ -217,12 +238,12 @@ tool is denied rather than the turn hanging.
 ### Refused options
 
 Every option not verified here is refused before launch, with its reason in
-`options.ts`: `systemPrompt`, `appendSystemPrompt`, `mcpServers` and MCP
+`options.ts`: `appendSystemPrompt`, `mcpServers` and MCP
 credentials, `disallowedTools`, `additionalDirectories`, `launchArgs`,
 `outputSchema`, `name`, `serviceTier`, `effortFallback`, `userConfiguration`,
 `goals`, `fork`, `maxTokens`, `nativePermissions`, `userQuestions`,
 `approvals` and the rest of the list. omp has flags or commands for several
-of them (`--append-system-prompt`, `--add-dir`, `set_session_name`, `fork`,
+of them (`--add-dir`, `set_session_name`, `fork`,
 `goal`); wiring each needs its own probe.
 
 ## Evidence
@@ -245,6 +266,10 @@ of them (`--append-system-prompt`, `--add-dir`, `set_session_name`, `fork`,
   [`omp-list-models.vendor.test.ts`](../../sea-trial/vendor/omp-list-models.vendor.test.ts)
   (19.8.15): the listed model, its levels and default, no provider at all, and
   a broken `models.yml`.
+- `OAR_TEST=omp-aimock` with
+  [`omp-system-prompt.vendor.test.ts`](../../sea-trial/vendor/omp-system-prompt.vendor.test.ts)
+  (19.8.15): a replacement on a new session, a resume with another and with
+  none, each before and after a compaction, and literal and blank text.
 - Pass 2: `oar run omp` with an isolated `HOME` and OpenCode Go key across
   two distinct models:
   - `opencode-go/deepseek-v4.1-flash`: shell tool turn (`--effort low`),
@@ -255,7 +280,7 @@ of them (`--append-system-prompt`, `--add-dir`, `set_session_name`, `fork`,
 
 ## Gaps
 
-- Account usage, MCP, system prompts, `fork`, `name` and goals are not wired.
+- Account usage, MCP, appended system prompts, `fork`, `name` and goals are not wired.
 - OAR sends no compaction instructions, though omp's `compact` takes some.
 - No CI job installs omp; the behavior suite runs locally.
 - Not run on Windows; its installer path is not probed, so Windows finds omp
