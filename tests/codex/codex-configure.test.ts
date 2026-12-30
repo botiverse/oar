@@ -7,6 +7,7 @@ import { codexSession } from "../../packages/oar/src/runtimes/codex/session.js";
 import type { Session } from "../../packages/oar/src/contracts/session.js";
 import { asRecord, parseJson, type JsonRecord } from "../../packages/oar/src/shared/json.js";
 import { fakeLineProcess, type FakeLineProcess } from "../fixtures/fake-line-process.js";
+import { observedObject } from "../fixtures/approval-record.js";
 
 const spawnLineProcess = vi.hoisted(() => vi.fn());
 vi.mock("../../packages/oar/src/shared/executable/index.js", () => ({ spawnLineProcess }));
@@ -307,4 +308,21 @@ test("dispose firing on thread/settings/updated settles codex configure unreacha
   await Promise.all(disposals);
   expect(settled?.kind).toBe("rejected");
   expect(["disposed", "runtime_exited"]).toContain(settled?.kind === "rejected" ? settled.code : undefined);
+});
+
+test("a synchronous observer edit of the settings push does not change configure's confirmation", async () => {
+  const opened = await open(() => ({ pushed: { model: "gpt-5.5", effort: "low" } }));
+  opened.session.rawEvents((record) => {
+    if (record.kind === "frame" && record.body.type === "thread/settings/updated") {
+      observedObject(observedObject(record.body.native).threadSettings).effort = "high";
+    }
+  });
+  const settled = await opened.session.configure?.({ effort: "high" });
+  expect(settled).toMatchObject({
+    kind: "rejected",
+    code: "runtime_refused",
+    reason: "codex thread/settings/updated reports effort low although high was configured",
+  });
+  expect(opened.session.effort().value).toBe("low");
+  await opened.session.dispose();
 });
