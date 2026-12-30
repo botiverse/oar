@@ -1,6 +1,7 @@
 /* oxlint-disable eslint/require-await -- Goal controls return the kernel and native request promises directly. */
-import type { AdapterGoalControl, GoalSetOptions, GoalSnapshot } from "../../contracts/goal.js";
+import type { AdapterGoalControl, GoalSnapshot } from "../../contracts/goal.js";
 import type { ResponseBody, RuntimeEventBody } from "../../contracts/session.js";
+import { snapshotGoalSetOptions, type GoalSetSnapshot } from "../../shared/goal-request.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { DshControl } from "./control.js";
@@ -24,22 +25,23 @@ export function dshGoalEvents(data: JsonRecord): RuntimeEventBody[] {
   return goal === undefined ? [] : [{ kind: "goal_changed", goal }];
 }
 
-function setRefusal(options: GoalSetOptions): ResponseBody | null {
+function setRefusal(snapshot: GoalSetSnapshot): ResponseBody | null {
   let reason: string | undefined = undefined;
-  if (Object.keys(options).some((key) => !["objective", "status", "tokenBudget"].includes(key))) { reason = "DSH goal.set supports only objective and status"; }
-  else if (options.tokenBudget !== undefined) { reason = "DSH budgets count rounds, not tokens"; }
-  else if (options.status !== undefined && !["active", "paused", "complete"].includes(options.status)) { reason = "DSH goal.set supports active, paused and complete; blocked needs a native reason not represented by GoalSetOptions"; }
-  else if (typeof options.objective !== "string") { reason = "DSH goal.set requires an objective string"; }
+  if (snapshot.nonObject) { reason = "DSH goal.set requires a plain object with objective"; }
+  else if (snapshot.hasUnknownKeys) { reason = "DSH goal.set supports only objective and status"; }
+  else if (snapshot.hasTokenBudget) { reason = "DSH budgets count rounds, not tokens"; }
+  else if (snapshot.hasStatus && (snapshot.hasInvalidStatus || !["active", "paused", "complete"].includes(snapshot.wire.status ?? ""))) { reason = "DSH goal.set supports active, paused and complete; blocked needs a native reason not represented by GoalSetOptions"; }
+  else if (snapshot.hasInvalidObjective) { reason = "DSH goal.set requires an objective string"; }
   return reason === undefined ? null : { kind: "rejected", code: "unsupported", reason };
 }
 
 /** The bridge emits native observations before its command response; no optimistic state. */
 export function dshGoalControl(kernel: SessionKernel, control: DshControl, sessionId: string, refusalOf: (error: unknown) => ResponseBody): AdapterGoalControl {
-  const send = async (method: string, options?: GoalSetOptions): Promise<ResponseBody> => {
-    const refusal = options === undefined ? null : setRefusal(options);
+  const send = async (method: string, snapshot?: GoalSetSnapshot): Promise<ResponseBody> => {
+    const refusal = snapshot === undefined ? null : setRefusal(snapshot);
     if (refusal !== null) { return refusal; }
     try {
-      const reply = await control.request(method, { sessionId, ...(options === undefined ? {} : { options: { ...options } }) });
+      const reply = await control.request(method, { sessionId, ...(snapshot === undefined ? {} : { options: { ...snapshot.wire } }) });
       const observed = dshGoal(reply.goal);
       return observed === undefined || (method === "goalSet" && observed === null)
         ? { kind: "rejected", code: "runtime_refused", reason: "DSH did not report a valid goal observation", native: reply }
@@ -47,7 +49,10 @@ export function dshGoalControl(kernel: SessionKernel, control: DshControl, sessi
     } catch (error) { return refusalOf(error); }
   };
   return {
-    set: async (options) => kernel.control({ kind: "goal_set", options }, async () => send("goalSet", options)),
+    set: async (options) => {
+      const snapshot = snapshotGoalSetOptions(options);
+      return kernel.control({ kind: "goal_set", options: snapshot.recorded }, async () => send("goalSet", snapshot));
+    },
     read: async () => kernel.control({ kind: "goal_read" }, async () => send("goalRead")),
     clear: async () => kernel.control({ kind: "goal_clear" }, async () => send("goalClear")),
   };

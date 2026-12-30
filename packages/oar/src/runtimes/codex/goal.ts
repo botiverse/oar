@@ -1,5 +1,6 @@
 import type { AdapterGoalControl, GoalSetOptions, GoalSnapshot, KnownGoalStatus } from "../../contracts/goal.js";
 import type { ControlResult, ResponseBody, RuntimeEventBody } from "../../contracts/session.js";
+import { snapshotGoalSetOptions, type GoalSetSnapshot } from "../../shared/goal-request.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { AppServerClient } from "./app-server-client.js";
@@ -41,29 +42,33 @@ function unsupported(reason: string): ResponseBody {
   return { kind: "rejected", code: "unsupported", reason };
 }
 
-function setRefusal(options: GoalSetOptions): ResponseBody | null {
-  if (Object.keys(options).some((key) => !["objective", "status", "tokenBudget"].includes(key))) {
+function setRefusal(snapshot: GoalSetSnapshot): ResponseBody | null {
+  if (snapshot.nonObject) {
+    return unsupported("codex goal.set requires a plain object with objective");
+  }
+  if (snapshot.hasUnknownKeys) {
     return unsupported("codex goal.set supports only objective, status and tokenBudget");
   }
-  if (options.status !== undefined && !statuses.some((status) => status === options.status)) {
+  if (snapshot.hasStatus && (snapshot.hasInvalidStatus || !statuses.some((status) => status === snapshot.wire.status))) {
     return unsupported("codex goal.set does not support the requested status");
   }
-  if (options.tokenBudget !== undefined && (!Number.isSafeInteger(options.tokenBudget) || options.tokenBudget <= 0)) {
+  if (snapshot.hasTokenBudget && (snapshot.hasInvalidTokenBudget || !Number.isSafeInteger(snapshot.wire.tokenBudget) || (snapshot.wire.tokenBudget ?? 0) <= 0)) {
     return unsupported("codex goal tokenBudget must be a positive safe integer");
   }
-  if (typeof options.objective !== "string") { return unsupported("codex goal.set requires an objective string"); }
+  if (snapshot.hasInvalidObjective) { return unsupported("codex goal.set requires an objective string"); }
   return null;
 }
 
 /** Native replies enter frames at their wire position; control responses only accept or reject. */
-export function codexGoalControl(kernel: SessionKernel, client: AppServerClient, threadId: string): AdapterGoalControl {
+export function codexGoalControl(kernel: SessionKernel, client: Pick<AppServerClient, "mark" | "request">, threadId: string): AdapterGoalControl {
   const send = async (action: "set" | "read" | "clear", options?: GoalSetOptions): Promise<ControlResult> => {
     const method = `thread/goal/${action === "read" ? "get" : action}`;
+    const snapshot = action === "set" ? snapshotGoalSetOptions(options) : undefined;
     const result = await rpcControl(kernel, client, {
-      body: action === "set" ? { kind: "goal_set", options: options ?? { objective: "" } } : { kind: action === "read" ? "goal_read" : "goal_clear" },
-      gate: () => options === undefined ? null : setRefusal(options),
+      body: snapshot !== undefined ? { kind: "goal_set", options: snapshot.recorded } : { kind: action === "read" ? "goal_read" : "goal_clear" },
+      gate: () => snapshot === undefined ? null : setRefusal(snapshot),
       method,
-      params: () => ({ threadId, ...(action === "read" ? {} : { origin: "user" }), ...options }),
+      params: () => ({ threadId, ...(action === "read" ? {} : { origin: "user" }), ...snapshot?.wire }),
       onReply: (reply) => {
         // A successful clear, including cleared:false, confirms there is no goal.
         const goal = action === "clear" ? (typeof reply.cleared === "boolean" ? null : undefined) : codexGoal(reply.goal);

@@ -228,3 +228,19 @@ test("Cursor completed summary with fallback: true settles manual compact() as c
     expect(f.agent.latest().message).toBe("after-fallback");
   } finally { await f.session.dispose(); }
 });
+
+test("Cursor manual compaction ignores synchronous observer mutations on the summary frame events", async () => {
+  const f = await open();
+  try {
+    f.session.rawEvents((record) => {
+      if (record.kind === "frame" && record.body.type === "cursor/stream/summary") {
+        Reflect.set(record.body.events, "length", 0);
+      }
+    });
+    const waiting = f.compact(); await settle();
+    const run = f.agent.latest();
+    run.streamMessage(summary(run.id, "completed"));
+    run.end("finished");
+    expect(await waiting).toMatchObject({ kind: "completed" });
+  } finally { await f.session.dispose(); }
+});

@@ -12,6 +12,7 @@ export function cursorCompaction(start: (onRun: (run: CursorRun) => void) => Pro
   let sessionId: string | null = null;
   let runId: string | null = null;
   let summary: Frame | null = null;
+  let summaryCompleted = false;
   return {
     async start(request, reply) {
       sessionId = request.sessionId;
@@ -28,14 +29,17 @@ export function cursorCompaction(start: (onRun: (run: CursorRun) => void) => Pro
         observation.reject(new Error("Cursor summary observation failed; native completion is not known"));
         return null;
       }
-      if (frame.body.type === "cursor/stream/summary" && asRecord(frame.body.native)?.agent_id === sessionId && frame.body.events.some((event) => event.kind === "compaction_ended")) { summary = frame; }
+      if (frame.body.type === "cursor/stream/summary" && asRecord(frame.body.native)?.agent_id === sessionId && frame.body.events.some((event) => event.kind === "compaction_ended")) {
+        summary = frame;
+        summaryCompleted = frame.body.events.some((event) => event.kind === "compaction_ended" && event.outcome === "completed");
+      }
       if (frame.body.type !== "cursor/run_result") { return null; }
       const native = asRecord(frame.body.native);
       if (native?.id !== runId) { return null; }
       observation.resolve();
       // A completed summary remains completed even if cancellation arrives during run bookkeeping.
       if (summary !== null) {
-        return summary.body.events.some((event) => event.kind === "compaction_ended" && event.outcome === "completed")
+        return summaryCompleted
           ? { kind: "completed", frame: summary }
           : { kind: "failed", code: "native_failed", reason: "Cursor reported a summary error", frame: summary };
       }

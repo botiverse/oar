@@ -9,6 +9,7 @@ import { inputBytesRefusal } from "../control-input.js";
 import { asRecord, type JsonRecord } from "../json.js";
 import type { CancellationObservation } from "../executable/process-cancellation.js";
 import type { SessionKernel } from "../session-kernel.js";
+import { cloneObservedArray, cloneObservedNative } from "../observed-native.js";
 import { AcpError, acpProcessExitedError } from "./errors.js";
 import { type AcpSessionProfile, type UsageUpdateGate } from "./profile.js";
 import { acpPrompt, promptAcp } from "./prompt.js";
@@ -60,6 +61,18 @@ export interface AcpTurns {
 }
 
 const noActiveTurn = (): ResponseBody => ({ kind: "rejected", code: "no_active_turn", reason: "not_steerable: no active turn" });
+
+function snapshotTurnRecord(record: RawEvent): RawEvent {
+  if (record.kind !== "frame") { return record; }
+  return {
+    ...record,
+    body: {
+      ...record.body,
+      native: cloneObservedNative(record.body.native),
+      events: cloneObservedArray(record.body.events),
+    },
+  };
+}
 export function createAcpTurns(deps: {
   readonly kernel: SessionKernel;
   readonly runtime: AcpProcess;
@@ -85,7 +98,7 @@ export function createAcpTurns(deps: {
   let active: ActiveTurn | null = null;
   kernel.rawEvents((record) => {
     if (needsTurnEvidence && active !== null && record.seq > active.since && record.sessionId === rootId && record.agentPath.length === 0) {
-      active.turnRecords.push(record);
+      active.turnRecords.push(snapshotTurnRecord(record));
       if (active.turnRecords.length > MAX_ACTIVE_TURN_RECORDS) {
         const shifted = active.turnRecords.shift();
         if (shifted?.kind === "frame" && (shifted.body.type === "tool_call" || shifted.body.type === "tool_call_update")) {
