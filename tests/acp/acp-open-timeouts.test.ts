@@ -170,6 +170,14 @@ test.each(["session/new", "authenticate", "session/set_model"])("Grok %s retains
   await expectTimeoutAt({ startSession: grokSession, heldMethod: method, authMethodId: "cached_token" }, 30_000, method);
 });
 
+test.each(["session/new", "session/resume"])("Antigravity %s admits an answer slower than 30 seconds", async (method) => {
+  await expectAdmitsSlowOpen({ startSession: antigravitySession, heldMethod: method }, 45_000, method);
+});
+
+test("Antigravity session/list retains its 30-second bound", async () => {
+  await expectTimeoutAt({ startSession: antigravitySession, heldMethod: "session/list" }, 30_000, "session/list");
+});
+
 const customProfile: AcpSessionProfile = {
   args: ["acp"],
   capabilities: { queue: { durable: false }, attribution: "opaque" },
@@ -224,7 +232,7 @@ test("each resume list page gets its own full budget, no cursor or fabricated ti
 
 test.each(["initialize", "session/new", "session/resume"])("list budget preserves the %s clock and isolates a throwing observer", async method => {
   const { steps, options } = measured();
-  const timeoutMs = method === "initialize" ? 60_000 : 30_000;
+  const timeoutMs = 60_000;
   await expectTimeoutAt({ startSession: antigravitySession, heldMethod: method, options: { ...options, resumeCwdPageTimeoutMs: 42_000 } }, timeoutMs, method);
   expect(steps.at(-1)).toMatchObject({ method, durationMs: timeoutMs, timeoutMs, outcome: "timed_out" });
   expect(steps.filter(step => step.method === "session/list")).toMatchObject(method === "session/resume"

@@ -82,6 +82,9 @@ export const antigravityAcpProfile: AcpSessionProfile = {
   // Native invalid image prompts return invalid-params without entering the loop.
   isSteerRefusal: (error) => rpcErrorCode(error) === -32_602,
   requestTimeoutMs: 30_000,
+  // Both methods start a session worker. On a busy machine agy has taken over
+  // 30 seconds to answer them.
+  sessionStartTimeoutMs: 60_000,
   // Keep headroom below agy 1.5.20's 192,000-byte cap on wrapped input.
   // It clips silently (experiments/antigravity-input-size-2026-11-29).
   maxInputBytes: 185_000,
