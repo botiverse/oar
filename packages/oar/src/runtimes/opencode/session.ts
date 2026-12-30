@@ -1,7 +1,9 @@
 /* oxlint-disable import/max-dependencies -- Session profiles and assembly wire the native control, projection and lifecycle helpers. */
 import type { RefusedSessionOptions } from "../../contracts/runtime.js";
 import { withSessionCredentials } from "../../shared/session-credentials.js";
-import { opencodeRefusedSessionOptions, opencodeV1RefusedSessionOptions } from "./options.js";
+import { prepareOpenCodeApprovals } from "./approvals.js";
+import { checkManagedLaunchArgs } from "../../shared/launch-args.js";
+import { opencodeApprovalRefusals, opencodeRefusedSessionOptions, opencodeV1RefusedSessionOptions } from "./options.js";
 import { opencodeCompaction, opencodeCompactionEvents } from "./compaction.js";
 import { hasBackgroundChildUpdates, opencodeRelease } from "./version.js";
 import { OPENCODE_CHILD_UPDATE, OPENCODE_CHILD_UPDATES, opencodeChildAttribution, opencodeChildTasks, opencodeChildUpdate, opencodeSpawnedSessions } from "./attribution.js";
@@ -110,28 +112,33 @@ function withPromptCleanup(session: Session, cleanup: () => Promise<void>): Sess
 }
 
 export const opencodeSession: StartSession = withSessionCredentials(async (installation, options, _credentials, context) => {
-  refuseSessionOptions(opencodeRefusedSessionOptions, options);
+  refuseSessionOptions({ ...opencodeRefusedSessionOptions, ...opencodeApprovalRefusals(installation) }, options);
+  if (options.approvals !== undefined) {
+    checkManagedLaunchArgs(options.launchArgs, new Set(["--auto"]), () => "OpenCode --auto can bypass host approvals");
+  }
   // Invalid MCP entries fail before even the release-line helper can start.
   checkMcpServerNames(options.mcpServers ?? []);
   if (installation.via !== "executable") { throw new Error("opencode requires an executable installation"); }
   const release = await opencodeRelease(installation, options);
   if (release.major === 2) {
     const background = hasBackgroundChildUpdates(release);
-    if (options.systemPrompt === undefined && options.appendSystemPrompt === undefined) {
+    if (options.approvals === undefined && options.systemPrompt === undefined && options.appendSystemPrompt === undefined) {
       return (background ? backgroundChildSession : directV2Session)(installation, options, context);
     }
     const prepared = await prepareOpenCodeV2Prompts(installation.command, release, options);
     try {
+      const guarded = await prepareOpenCodeApprovals(installation.command, prepared.options);
       const session = await acpSession({
         ...(background ? opencodeBackgroundChildProfile : opencodeV2AcpProfile),
         // oxlint-disable-next-line typescript/promise-function-async -- Synchronous read-back through an async ACP hook.
         configureSession: ({ response }) => {
+          guarded.verify(response);
           if (prepared.agents !== undefined) {
             verifyOpenCodeAgents(response, prepared.agents);
           }
           return Promise.resolve();
         },
-      })(installation, prepared.options, context);
+      })(installation, guarded.options, context);
       return withPromptCleanup(session, prepared.cleanup);
     } catch (error) {
       await prepared.cleanup();

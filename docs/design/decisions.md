@@ -1700,6 +1700,11 @@ Revisit Windows when a verified terminal and browser controls are available.
 
 ## Keep OpenCode and Devin host approvals refused until a native non-bypass gate is verified
 
+**Update for OpenCode v2 only.** The [v2 approval path](../runtimes/opencode.md#host-approvals)
+uses per-agent rule readback and refuses saved project grants from 2.2.7.
+The two major lines have separate installation capabilities, so v1 and
+Devin retain the refusal below.
+
 **Rejected (2026-12-22).** Do not remove `approvals` from
 `opencodeRefusedSessionOptions` (#1708) or `devinRefusedSessionOptions` (#1709)
 without a verified native non-bypass permission gate and captured permission
