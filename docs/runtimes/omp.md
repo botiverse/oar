@@ -7,7 +7,7 @@ describes until someone re-runs the probe.
 
 - **Verified omp version:** 19.8.4 (Linux x64), 2026-12-20; the behavior suite
   and background commands on 19.8.15 (macOS arm64), 2026-12-28; system prompt
-  replacement on 19.8.15, 2026-12-30.
+  replacement, session names and additional directories on 19.8.15, 2026-12-30.
 - **Minimum omp version:** 19.8.4. The installation probe refuses older
   releases (`version_unsupported`), because nothing here was checked on them.
 
@@ -226,6 +226,28 @@ for it. A blank one is allowed: neither omp's nor the user's text is sent.
 `appendSystemPrompt` stays refused. `--append-system-prompt` takes the place of
 the user's `APPEND_SYSTEM.md` rather than following it.
 
+### Session name
+
+`name` is omp's `set_session_name`, sent once the open's checks pass and only
+when `get_state` shows no name, so a resume never replaces one. omp keeps it in
+the session file as a name the user gave, which its own generated titles do not
+replace; it turns control characters into spaces and refuses a name with
+nothing left, which fails the open. An unnamed session stays unnamed: OAR
+starts omp with `--no-title`.
+
+### Additional directories
+
+`additionalDirectories` are `--add-dir`, one per directory, as absolute paths.
+omp names them to the model as workspace directories, with the rules files it
+finds there, beside those in the user's `workspace.additionalDirectories`. The
+session file holds the whole list, so a resume has them without the option,
+and directories given on a resume are added; none can be taken away. omp does
+not check that a directory exists.
+
+omp saves the flag's directories as it starts, before OAR can refuse a resume
+(probed). A resume is therefore confirmed without them, and omp is started a
+second time only when the session lacks one of them.
+
 ### Tools and permissions
 
 Sessions run with `--approval-mode yolo`, for that process only.
@@ -239,12 +261,10 @@ tool is denied rather than the turn hanging.
 
 Every option not verified here is refused before launch, with its reason in
 `options.ts`: `appendSystemPrompt`, `mcpServers` and MCP
-credentials, `disallowedTools`, `additionalDirectories`, `launchArgs`,
-`outputSchema`, `name`, `serviceTier`, `effortFallback`, `userConfiguration`,
+credentials, `disallowedTools`, `launchArgs`, `outputSchema`, `serviceTier`, `effortFallback`, `userConfiguration`,
 `goals`, `fork`, `maxTokens`, `nativePermissions`, `userQuestions`,
 `approvals` and the rest of the list. omp has flags or commands for several
-of them (`--add-dir`, `set_session_name`, `fork`,
-`goal`); wiring each needs its own probe.
+of them (`fork`, `goal`); wiring each needs its own probe.
 
 ## Evidence
 
@@ -270,6 +290,10 @@ of them (`--add-dir`, `set_session_name`, `fork`,
   [`omp-system-prompt.vendor.test.ts`](../../sea-trial/vendor/omp-system-prompt.vendor.test.ts)
   (19.8.15): a replacement on a new session, a resume with another and with
   none, each before and after a compaction, and literal and blank text.
+- `OAR_TEST=omp-aimock` with
+  [`omp-open-options.vendor.test.ts`](../../sea-trial/vendor/omp-open-options.vendor.test.ts)
+  (19.8.15): a name on new, named and unnamed sessions, and directories on a
+  new session and two resumes.
 - Pass 2: `oar run omp` with an isolated `HOME` and OpenCode Go key across
   two distinct models:
   - `opencode-go/deepseek-v4.1-flash`: shell tool turn (`--effort low`),
@@ -280,7 +304,7 @@ of them (`--add-dir`, `set_session_name`, `fork`,
 
 ## Gaps
 
-- Account usage, MCP, appended system prompts, `fork`, `name` and goals are not wired.
+- Account usage, MCP, appended system prompts, `fork` and goals are not wired.
 - OAR sends no compaction instructions, though omp's `compact` takes some.
 - No CI job installs omp; the behavior suite runs locally.
 - Not run on Windows; its installer path is not probed, so Windows finds omp

@@ -165,8 +165,8 @@ export interface SessionOptions {
   /**
    * The session's display name in the runtime's own UI and session list
    * helps a user tell a host's sessions apart from their own. Claude, Codex,
-   * Pi, DSH, Muse Code and community Cybion accept it for a new session.
-   * On resume, Codex, Pi and DSH set it only when they can establish that
+   * Pi, DSH, Muse Code and community Cybion and omp accept it for a new session.
+   * On resume, Codex, Pi, DSH and omp set it only when they can establish that
    * the session is unnamed. Claude, Muse Code and Cybion preserve the name.
    * Muse Code can name a fork without changing its source. Other runtimes
    * refuse this option. A blank name or one with a NUL character is refused

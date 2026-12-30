@@ -7,6 +7,7 @@ import { ModelConfirmationError } from "../../contracts/model-confirmation-error
 import { ResumeCwdError } from "../../contracts/resume-cwd-error.js";
 import { RuntimeFailureError } from "../../contracts/runtime-failure-error.js";
 import { SessionNotFoundError } from "../../contracts/session-not-found-error.js";
+import { resolvedAdditionalDirectories } from "../../shared/additional-directories.js";
 import { sessionEnvironment } from "../../shared/environment.js";
 import { spawnLineProcess, type LineProcess } from "../../shared/executable/index.js";
 import { reportedStderr } from "../../shared/executable/reported-stderr.js";
@@ -14,7 +15,7 @@ import type { CredentialRedactor } from "../../shared/credential-redactor.js";
 import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
 import { nativePromptFiles } from "../../shared/prompt-files.js";
 import { sameDirectory } from "../../shared/same-directory.js";
-import { refuseSessionOptions } from "../../shared/session-options.js";
+import { checkSessionName, refuseSessionOptions } from "../../shared/session-options.js";
 import { ompRpcControl, type OmpRpcControl } from "./control.js";
 import { ompRefusedSessionOptions } from "./options.js";
 
@@ -31,6 +32,8 @@ const OMP_THINKING_LEVELS: ReadonlySet<string> = new Set(["off", "minimal", "low
 /** Refused before omp starts: declared refusals, then the values omp's flags cannot take. */
 export function validateOmpOptions(options: SessionOptions): void {
   refuseSessionOptions(ompRefusedSessionOptions, options);
+  checkSessionName(options);
+  resolvedAdditionalDirectories(options);
   if (options.effort !== undefined && !OMP_THINKING_LEVELS.has(options.effort)) {
     throw new UnsupportedOptionError("effort", `omp has no thinking level "${options.effort}"; it takes ${[...OMP_THINKING_LEVELS].join(", ")}`);
   }
@@ -45,7 +48,8 @@ export function validateOmpOptions(options: SessionOptions): void {
 /**
  * omp's launch line: RPC mode, no title model call, yolo approvals for this
  * process only (OAR has no host to answer omp's approval dialogs), and the
- * session's model, thinking level, resume target and persistence.
+ * session's model, thinking level, resume target, persistence and further
+ * workspace directories (omp adds these to the ones a resumed session has).
  */
 export function ompArgs(options: SessionOptions): readonly string[] {
   return [
@@ -56,6 +60,7 @@ export function ompArgs(options: SessionOptions): readonly string[] {
     ...(options.effort === undefined ? [] : ["--thinking", options.effort]),
     ...(options.resume === undefined ? [] : ["--resume", options.resume]),
     ...(options.ephemeral === true ? ["--no-session"] : []),
+    ...resolvedAdditionalDirectories(options).flatMap((directory) => ["--add-dir", directory]),
   ];
 }
 
@@ -64,8 +69,8 @@ export const modelOf = (state: JsonRecord): string | null => {
   return typeof model?.provider === "string" && typeof model.id === "string" ? `${model.provider}/${model.id}` : null;
 };
 
-/** The `cwd` of an omp session file's header: the first `session` record after its optional title line. */
-async function savedCwd(sessionFile: unknown): Promise<string | null> {
+/** An omp session file's header: the first `session` record after its optional title line. */
+async function savedHeader(sessionFile: unknown): Promise<JsonRecord | null> {
   if (typeof sessionFile !== "string") { return null; }
   let handle: Awaited<ReturnType<typeof open>> | null = null;
   try {
@@ -75,7 +80,7 @@ async function savedCwd(sessionFile: unknown): Promise<string | null> {
     const text = buffer.subarray(0, bytesRead).toString("utf8");
     for (const line of text.split("\n").slice(0, 4)) {
       const record = asRecord(parseJson(line));
-      if (record?.type === "session") { return typeof record.cwd === "string" ? record.cwd : null; }
+      if (record?.type === "session") { return record; }
     }
   } catch { /* Unreadable: the caller refuses an unconfirmed resume. */ } finally {
     await handle?.close().catch(() => { /* Best-effort close on a read-only probe. */ });
@@ -92,8 +97,9 @@ async function confirmOpen(options: SessionOptions, state: JsonRecord): Promise<
       throw new SessionNotFoundError(options.resume, `omp has no session ${options.resume}`, { method: "--resume", native: { sessionId } });
     }
     // omp runs a resumed session in its saved directory, whatever the launch cwd (probe: resume-other-cwd).
-    const saved = await savedCwd(state.sessionFile);
-    if (saved === null) {
+    const header = await savedHeader(state.sessionFile);
+    const saved = header?.cwd;
+    if (typeof saved !== "string") {
       throw new ResumeCwdError(`could not verify the saved directory of session ${sessionId}, so it was not resumed; omp resumes a session only in its saved directory`, { sessionId, requestedCwd: options.cwd, reason: "cwd_unreported" });
     }
     if (!sameDirectory(saved, options.cwd)) {
@@ -110,6 +116,16 @@ async function confirmOpen(options: SessionOptions, state: JsonRecord): Promise<
     // omp fits a level the model does not list to a nearby one (medium → low on a low/high model) and reports the result.
     throw new UnsupportedOptionError("effort", `omp runs thinking level ${level ?? "none"} for a requested "${options.effort}" on ${model ?? "this model"}, which offers ${offered.join(", ")}`);
   }
+}
+
+/**
+ * Name a session that has no name. omp keeps the name as one the user gave,
+ * so its own titles never replace it; one it has, it keeps here too.
+ */
+async function nameSession(control: OmpRpcControl, name: string | undefined, state: JsonRecord): Promise<void> {
+  if (name === undefined || (typeof state.sessionName === "string" && state.sessionName !== "")) { return; }
+  const response = await control.request({ type: "set_session_name", name });
+  if (!response.success) { throw new UnsupportedOptionError("name", `omp refused the session name: ${response.error ?? "no reason given"}`); }
 }
 
 /** Startup failures omp reports only on stderr before it exits. */
@@ -148,9 +164,41 @@ function spawnOmp(command: string, args: readonly string[], options: SessionOpti
   }
 }
 
-/** Start omp, handshake and confirm the open; every frame goes to `receive`, the handshake's too. */
+/** Whether the saved session already has every directory; omp never lists the session's own cwd. */
+async function hasDirectories(state: JsonRecord, directories: readonly string[]): Promise<boolean> {
+  const header = await savedHeader(state.sessionFile);
+  const saved: readonly unknown[] = Array.isArray(header?.additionalDirectories) ? header.additionalDirectories : [];
+  return directories.every((directory) => saved.includes(directory) || (typeof header?.cwd === "string" && sameDirectory(directory, header.cwd)));
+}
+
+/**
+ * Open a session; every frame of the omp it runs on goes to `receive`, the
+ * handshake's too. omp writes `--add-dir` into a resumed session as it starts,
+ * before OAR can refuse the resume, so a resume is confirmed without it first.
+ * omp is started again only for a directory the session does not have yet.
+ */
 export async function openOmpRpc(command: string, options: SessionOptions, credentials: CredentialRedactor, receive: (frame: JsonRecord) => void): Promise<OpenOmpRpc> {
   validateOmpOptions(options);
+  const { additionalDirectories: _directories, ...withoutDirectories } = options;
+  const directories = resolvedAdditionalDirectories(options);
+  if (options.resume !== undefined && directories.length > 0) {
+    const early: JsonRecord[] = [];
+    let deliver = (frame: JsonRecord): void => { early.push(frame); };
+    const confirmed = await startOmpRpc(command, withoutDirectories, credentials, (frame) => { deliver(frame); });
+    if (await hasDirectories(confirmed.state, directories)) {
+      deliver = receive;
+      for (const frame of early) { receive(frame); }
+      return confirmed;
+    }
+    confirmed.child.kill();
+    await confirmed.child.exited;
+  }
+  const opened = await startOmpRpc(command, options, credentials, receive);
+  return opened;
+}
+
+/** Start omp, handshake and confirm what it opened. */
+async function startOmpRpc(command: string, options: SessionOptions, credentials: CredentialRedactor, receive: (frame: JsonRecord) => void): Promise<OpenOmpRpc> {
   // `--system-prompt` reads a file it is given as it stands, and again whenever omp rebuilds its prompt.
   const prompts = await nativePromptFiles("oar-omp-prompts-", options, { system: "--system-prompt", append: "--append-system-prompt" });
   const child = spawnOmp(command, [...ompArgs(options), ...prompts?.args ?? []], options, () => { prompts?.remove(); });
@@ -164,6 +212,7 @@ export async function openOmpRpc(command: string, options: SessionOptions, crede
     if (!response.success) { throw new Error(`omp refused get_state: ${response.error ?? "no reason given"}`); }
     const state = asRecord(response.data) ?? {};
     await confirmOpen(options, state);
+    await nameSession(control, options.name, state);
     return { child, control, state };
   } catch (error) {
     child.kill();

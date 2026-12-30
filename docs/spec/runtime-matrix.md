@@ -1072,6 +1072,7 @@ runtime and is not guaranteed by this option.
 | qwen | `--include-directories` | Pass the list again for the new process. |
 | qoder | `--add-dir` | Pass the list again for the new process. |
 | dsh | Linux and macOS from 0.2.2-rc.3 register each path on the session in its existing sandbox policy. Earlier releases and Windows refuse. | Each resume registers only the paths supplied for that session. |
+| community Oh My Pi | `--add-dir`, beside the directories in omp's own configuration | The session keeps the ones it has; a list given again is added to them. |
 | opencode v1, bottega, grok, antigravity, codebuddy, devin, factory, pi, pi-durable | Refused with `UnsupportedOptionError` | Same refusal. |
 
 The unconditional refusals are declared in `Runtime.refusedSessionOptions`.
@@ -1099,6 +1100,7 @@ nothing. A blank name, or one with a NUL character, is refused with
 | pi | a `session_info` entry, as pi's own `--name` writes it | Set only when the session never had one, so a name the user cleared stays cleared. |
 | muse | MSP `session/rename` on the new session or fork | Always preserved. The [resume metadata](../runtimes/muse.md#session-names) can omit the name. |
 | community Cybion | `title` when creating a thread | A resumed thread keeps its title. |
+| community Oh My Pi | `set_session_name` once the open's checks pass | Set only when `get_state` shows no name. |
 | dsh | native `sessionTitle.rename` after opening checks | Preserve any native title; set only when none exists. |
 | bottega, cursor, devin, factory, kimi, grok, antigravity, opencode, codebuddy, qwen, qoder, pi-durable | Refused with `UnsupportedOptionError` | Same refusal. |
 
