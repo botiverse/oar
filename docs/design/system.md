@@ -39,9 +39,14 @@ flowchart TB
 - **Project** is disposable read-model code. The default read model is the
   flat `Event` stream (`Session.events()`), a projection over the record
   stream that hides record kinds and native frames without removing them:
-  `rawEvents()` keeps every native payload reachable underneath. Status,
-  liveness, usage, and UI views are further folds over records and can be
-  rebuilt without changing history.
+  under the default unbounded retention, `rawEvents()` keeps every native
+  payload reachable underneath. The opt-in `retainedBytes` and
+  `retainedRecords` bounds trade later replay for memory: live observers
+  receive each record complete, but retention then elides old frame payloads
+  or evicts old records
+  ([bounding retained records](../spec/record-stream.md#bounding-retained-records)).
+  Status, liveness, usage, and UI views are further folds over records and
+  can be rebuilt without changing history.
 - **Continue** is how work compounds: cursors, native resume identities,
   voyage logs, experiments, tests, and handoffs prevent rediscovery.
 
@@ -219,8 +224,11 @@ Sharing follows five rules:
    certificates, its home directory), and a thread cannot change what the
    process it runs in has read. Variables meant only for the tools the
    runtime starts for the session, such as each agent's own credential, are
-   a separate input with its own scope (`toolEnv`, defined in the spec with
-   its implementation). On Linux, Codex 0.169.0 carries that
+   proposed as a separate session input with its own scope (`toolEnv`).
+   `SessionOptions` has no `toolEnv` yet; it is designed, not implemented,
+   and lands with admitted shared placement
+   ([decision](decisions.md#tool-environment-in-a-shared-codex-process-2026-11-16)).
+   On Linux, Codex 0.169.0 carries that
    scope in the thread's own configuration for two consumers: the shell tool
    (`shell_environment_policy.set`) and stdio MCP servers
    (`mcp_servers.<name>.env`). Each thread's values reached its own children,
@@ -228,9 +236,10 @@ Sharing follows five rules:
    model requests found none of them
    ([process environment](../../experiments/codex-thread-isolation-2026-11-16/README.md),
    [MCP environment](../../experiments/codex-thread-isolation-2026-11-16/mcp-env/README.md)).
-   Where that holds, an explicit shared request pools sessions whose tool
-   environment differs; automatic placement still splits them, and so does
-   every platform not yet measured. OAR never moves tool variables into the
+   The proposal therefore pools sessions whose tool environment differs
+   only on an explicit shared request and only on a measured platform
+   (Linux so far); automatic placement keeps them apart, and so does every
+   platform not yet measured. It never moves tool variables into the
    process environment,
    because Codex copies process variables into live shell snapshots. This is
    not a credential boundary: any tool running as the same system user can
@@ -238,12 +247,13 @@ Sharing follows five rules:
    separating mutually untrusted agents needs a separate system user or
    sandbox. In a shared process a session's tools can also read the other
    sessions' conversations through the app-server itself, so a host pools
-   only sessions whose users may see each other's history. Two consumers do not receive the tool environment in a shared
-   process, and that difference is declared, not a reason to refuse: hooks
-   (Codex snapshots the process environment for them; a user `PreToolUse`
-   hook was measured), and MCP servers from user configuration that forward
-   variables with `env_vars`. A host meets these differences only when it
-   both uses that input and asks for shared placement.
+   only sessions whose users may see each other's history. With that input, two consumers would still not receive the tool
+   environment in a shared process, a difference to declare rather than a
+   reason to refuse: hooks (Codex snapshots the process environment for
+   them; a user `PreToolUse` hook was measured), and MCP servers from user
+   configuration that forward variables with `env_vars`. A host meets these
+   differences only when it both uses that input and asks for shared
+   placement.
    A Codex hook trust decision written through one session also takes effect
    for the others in a shared process at once, where an isolated process reads
    it at its next refresh; it is declared, because the decision is the user's

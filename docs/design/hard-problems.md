@@ -30,15 +30,20 @@ subject of [foundations.md](foundations.md).
 5. **Session identity and resume.** What "the same session" means differs:
    claude session ids, codex resume that replays full history, pi forks
    (transcript branches, not sub-agents), grok's session/load replay. Resume
-   is not a universal primitive. Reading stored history back through oar
-   was considered and refused; see
-   [design decision: session history readback](decisions.md#session-history-readback-2026-09-15).
+   is not a universal primitive. Reading stored history back through the
+   common `Session` contract was refused because stored state and the live
+   wire are not isomorphic
+   ([decision](decisions.md#session-history-readback-2026-09-15)); a
+   runtime's own entry point may still expose native session listing and
+   reading as experimentally named, runtime-shaped readers outside
+   `Session.events()`.
 6. **Event vocabulary with no shared semantics.** Each harness has its own
    event types; turn/run boundaries are genuinely absent or partial in some
    (pi, claude). The tempting fix, synthesizing boundaries yourself, is a
    trap. Unknown events must be preserved, never dropped.
 7. **Deriving status.** "Is it running / waiting for input / done" is a fold
-   over events, and it is easy to conflate control flow with fact flow.
+   over the record stream, and it is easy to conflate control flow with fact
+   flow.
 8. **Process-death edges.** Kill the process mid-tool-call and you get
    dangling tool calls with no ended/result events; you need explicit
    dispose semantics and post-mortem records, or consumers hang on state

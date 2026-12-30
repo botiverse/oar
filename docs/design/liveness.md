@@ -13,9 +13,10 @@ dead" into one boolean when it is really three different questions.
    progress forever, and the "why" is invisible unless the integration
    surfaces it.
 2. **Is the session progressing?** A fact-stream question: are events
-   flowing, are tool calls settling. Answerable only if
-   status = fold(events) actually holds, which is why fact/control
-   separation matters here too.
+   flowing, are tool calls settling. Answerable only if status is a fold
+   over the record stream (facts plus the accepted controls that settle
+   them; flat events alone cannot tell whether an exit followed an accepted
+   stop), which is why fact/control separation matters here too.
 3. **If dead or stuck, why?** The one applications get wrong, because the
    natural implementation is *inference from silence*: no events for N
    seconds → "probably dead". But silence is ambiguous between thinking,

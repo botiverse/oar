@@ -80,7 +80,7 @@ system (that layer exists as separate protocols; oar emits, they persist).
   runtime.
 - **Lossless producer, semantically clear consumer.** Everything the harness
   emits is available (unknown events preserved, never dropped), through a
-  typed surface where status is a fold over events.
+  typed surface where status is a fold over the record stream.
 - **Honesty about differences, not lowest common denominator.** The
   capability surface shows what each runtime actually supports
   ([capabilities](capabilities.md)); strong harnesses aren't dragged down,
