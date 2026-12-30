@@ -7,10 +7,14 @@ import { utcInstantFromDate } from "../../shared/instant.js";
  * A failed codex turn, classified from its `turn.error.codexErrorInfo`
  * (docs/spec/runtime-matrix.md#failure-evidence): a named value, or a
  * transport variant carrying the HTTP status. `other` (an HTTP 400 codex does
- * not name) carries the provider's JSON body as its message, read for its
- * code. A usage limit and an exhausted credit balance share `usageLimitExceeded`
- * (`quota`). Unmapped schema variants (`badRequest`, `sessionBudgetExceeded`,
- * `cyberPolicy`, ...) stay `unknown`.
+ * not name, including upstream `CoreCodexErrorInfo::InvalidPrompt`) carries
+ * the provider's JSON body as its message, read for its code. A usage limit
+ * and an exhausted credit balance share `usageLimitExceeded` (`quota`).
+ * Safety-policy refusals (`cyberPolicy`, `bioPolicy`,
+ * `misalignmentPolicyViolation`) map to `model_refused` without surfacing
+ * `turn.error.misalignment` details. Unmapped schema variants (`badRequest`,
+ * `sessionBudgetExceeded`, `tooManyDenials`, `inferenceHookDenied`, ...) stay
+ * `unknown`.
  */
 
 const NAMED: Readonly<Partial<Record<string, Classified["failure"]>>> = {
@@ -21,6 +25,9 @@ const NAMED: Readonly<Partial<Record<string, Classified["failure"]>>> = {
   serverOverloaded: "overloaded", // [env] 0.160.1 (failure-classes.vendor.test.ts)
   internalServerError: "provider", // [env] 0.160.1 (failure-classes.vendor.test.ts)
   contextWindowExceeded: "input_too_large", // [env] 0.160.1 (failure-classes.vendor.test.ts)
+  cyberPolicy: "model_refused", // [src] openai/codex main 2c3aa99b28a4
+  bioPolicy: "model_refused", // [src] openai/codex main 2c3aa99b28a4
+  misalignmentPolicyViolation: "model_refused", // [src] openai/codex main 2c3aa99b28a4
 };
 
 // [env] 0.160.1 + [schema] generated protocol transport variants carrying httpStatusCode.
@@ -46,13 +53,14 @@ function fromInfo(info: unknown, message: string): Classified {
 /** Classify a failed codex turn whose reason is `reason`, from its `turn.error`. */
 export function codexFailure(reason: string, turnError: unknown): FailedTurn {
   const error = asRecord(turnError);
+  const info = error?.codexErrorInfo;
   const message = typeof error?.message === "string" ? error.message : "";
   // Native 0.169.0 prefixes remote-compaction HTTP bodies with this exact envelope.
   // Parse only the remaining JSON, never the usage-limit sentence or its local time.
   const prefix = "Error running remote compact task: ";
   const body = message.startsWith(prefix) ? message.slice(prefix.length) : message;
-  const classified = fromInfo(error?.codexErrorInfo, body);
-  if (error?.codexErrorInfo === "other" && classified.failure === "quota") {
+  const classified = fromInfo(info, body);
+  if (info === "other" && classified.failure === "quota") {
     const provider = asRecord(asRecord(parseJson(body))?.error);
     const seconds = asNumber(provider?.resets_at);
     const resetsAt = seconds === null ? null : utcInstantFromDate(new Date(seconds * 1000));

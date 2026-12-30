@@ -2639,9 +2639,14 @@ The observed 401 is `httpConnectionFailed`. `unauthorized` maps to `auth` from
 the 0.167.0 generated schema without fabricating a status or credential detail
 ([evidence](../../experiments/codex-projection/README.md)); a provider SSE
 error named `unauthorized` produced native `other` in the local probe and
-remains `unknown`. Other schema variants (`sessionBudgetExceeded`,
-`badRequest`, `cyberPolicy`, ...) stay `unknown` (`[schema]` `codex app-server
-generate-json-schema`). After a tool call the values are the same. On
+remains `unknown`. Safety-policy variants from upstream `openai/codex` `main`
+(`2c3aa99b28a4`) map to `model_refused`: `cyberPolicy`, `bioPolicy`, and
+`misalignmentPolicyViolation` (`turn.error.misalignment` is never surfaced;
+hosts needing the exact variant can read `Frame.body.native`). Other schema
+variants (`sessionBudgetExceeded`, `badRequest`, `tooManyDenials`,
+`inferenceHookDenied`, ...) stay `unknown` (`[schema]` `codex app-server
+generate-json-schema`; upstream maps `CoreCodexErrorInfo::InvalidPrompt` to
+`"other"`). After a tool call the values are the same. On
 0.169.0/0.169.1, HTTP-400 `other` preserves a quota JSON body's numeric
 `error.resets_at` (including after the remote-compaction prefix), and a 429
 `usageLimitExceeded` can take a unique reset from an exhausted current-turn
