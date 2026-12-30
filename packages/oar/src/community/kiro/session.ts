@@ -8,7 +8,8 @@ import { kiroArgs, kiroRefusedOptions } from "./options.js";
 
 // Reapply after model selection and on every load. Autopilot bypasses
 // session/request_permission even if a host approval handler is installed.
-export const superviseKiro: NonNullable<AcpSessionProfile["configureSession"]> = async ({ request, sessionId }) => {
+const superviseKiro: NonNullable<AcpSessionProfile["configureSession"]> = async ({ request, sessionId, options }) => {
+  if (options.approvals === undefined) { return; }
   const reply = await request("session/set_config_option", { sessionId, configId: "autopilot", value: "off" });
   const policy = asRecordList(asRecord(reply)?.configOptions).filter(row => row.id === "autopilot");
   if (policy.length !== 1 || policy[0]?.currentValue !== "off") {
@@ -19,6 +20,8 @@ export const superviseKiro: NonNullable<AcpSessionProfile["configureSession"]> =
 export const kiroProfile: AcpSessionProfile = {
   args: kiroArgs,
   capabilities: { queue: { durable: false }, attribution: "opaque" },
+  // Kiro sends the whole shell line as terminal/create.command without argv.
+  terminalShellCommand: true,
   requestTimeoutMs: 30_000,
   // Kiro can accept an unknown session/load id. Require a matching saved cwd first.
   resumeKeepsSessionCwd: true,
@@ -37,8 +40,4 @@ export const kiroProfile: AcpSessionProfile = {
   configureSession: superviseKiro,
 };
 
-const open = acpSession(kiroProfile);
-export const kiroSession: typeof open = async (installation, options, context) => {
-  const session = await open(installation, { ...options, approvals: options.approvals ?? "decline" }, context);
-  return session;
-};
+export const kiroSession = acpSession(kiroProfile);

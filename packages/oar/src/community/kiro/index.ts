@@ -1,12 +1,10 @@
-import type { kiroAccountUsage } from "./queries.js";
 import type { Runtime } from "../../contracts/runtime.js";
 import { onFirstCall } from "../../shared/lazy.js";
 import { defineRedactedRuntime } from "../../shared/runtime.js";
 import { kiroRefusedOptions } from "./options.js";
 import { authStatus, installation } from "./installation.js";
 
-export type KiroRuntime = { readonly accountUsage: typeof kiroAccountUsage } & Runtime
-  & Required<Pick<Runtime, "installation" | "authStatus" | "listModels" | "refusedSessionOptions">>;
+export type KiroRuntime = Runtime & Required<Pick<Runtime, "installation" | "authStatus" | "listModels" | "accountUsage" | "refusedSessionOptions">>;
 
 export function createKiroRuntime(): KiroRuntime {
   return defineRedactedRuntime({

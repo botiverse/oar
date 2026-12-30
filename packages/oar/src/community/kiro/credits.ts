@@ -21,12 +21,7 @@ export function kiroCreditsOf(record: RawEvent): { scope: "turn" | "session"; cr
   return { scope: turn ? "turn" : "session", credits };
 }
 
-export type KiroUsage = Exclude<AccountUsageSnapshot, { kind: "available" }>
-  | (Extract<AccountUsageSnapshot, { kind: "available" }> & {
-    readonly planCredits: { readonly used: number; readonly limit: number; readonly remaining: number; readonly resetDate?: string };
-  });
-
-export function kiroUsage(payload: unknown): KiroUsage {
+export function kiroUsage(payload: unknown): AccountUsageSnapshot {
   const response = asRecord(payload);
   const data = asRecord(response?.data);
   if (response?.success !== true || data === null) { throw new Error("Kiro usage query failed"); }
@@ -48,7 +43,6 @@ export function kiroUsage(payload: unknown): KiroUsage {
   return {
     kind: "available",
     ...(typeof data.planName === "string" ? { plan: data.planName } : {}),
-    planCredits: { used, limit, remaining, ...(resetDate === undefined ? {} : { resetDate }) },
     rateLimited: exhausted,
     windows: [{ id: "CREDIT", label, usedRatio: usedRatioFromCounts(used, limit), scope: { kind: "account" } }],
   };

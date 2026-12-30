@@ -1,6 +1,7 @@
 import type { ListModelsOptions } from "../../contracts/list-models.js";
 import { initializeAcpConnection } from "../../shared/acp/initialize.js";
 import { createAcpClient, methods, startAcpProcess, withAcpDeadline } from "../../shared/acp/process.js";
+import { sessionCredentialRedactor } from "../../shared/credential-redactor.js";
 import { sessionEnvironment } from "../../shared/environment.js";
 import { withQueryDeadline } from "../../shared/executable/query.js";
 import { asRecord } from "../../shared/json.js";
@@ -15,7 +16,7 @@ export async function kiroQuery(command: string, kind: "models" | "usage", optio
   const response = await withQueryDeadline("Kiro query", timeout, async (signal, own) => {
     const runtime = own(startAcpProcess(command, kiroArgs, createAcpClient({ name: "oar" }), {
       cwd, env: sessionEnvironment(options.env), inheritStderr: false,
-      redact: () => "Kiro query failed",
+      sessionExit: "isolated", redact: sessionCredentialRedactor(options.env === undefined ? {} : { env: options.env }).redact,
     }));
     const init = await initializeAcpConnection(runtime, { initializeTimeoutMs: timeout }, { cwd }, () => {});
     // Route errors through the shared ACP redactor before retaining any cause.

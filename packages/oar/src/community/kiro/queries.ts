@@ -1,9 +1,8 @@
 import { RequestError } from "@agentclientprotocol/sdk";
-import type { AccountUsageReadOptions } from "../../contracts/account-usage.js";
-import type { AvailableInstallation } from "../../contracts/installation.js";
+import type { AccountUsageReader } from "../../contracts/account-usage.js";
 import type { ModelEntry, ModelLister } from "../../contracts/list-models.js";
 import { asRecord, asRecordList } from "../../shared/json.js";
-import { kiroUsage, type KiroUsage } from "./credits.js";
+import { kiroUsage } from "./credits.js";
 import { kiroQuery } from "./acp-query.js";
 
 export function kiroModels(payload: unknown): ModelEntry[] {
@@ -44,7 +43,7 @@ export const kiroListModels: ModelLister = async (installation, options = {}) =>
   }
 };
 
-export async function kiroAccountUsage(installation: AvailableInstallation, options: AccountUsageReadOptions = {}): Promise<KiroUsage> {
+export const kiroAccountUsage: AccountUsageReader = async (installation, options = {}) => {
   if (installation.via !== "executable") { return { kind: "unsupported", reason: "unsupported_installation" }; }
   try {
     return kiroUsage(await kiroQuery(installation.command, "usage", options));
@@ -53,4 +52,4 @@ export async function kiroAccountUsage(installation: AvailableInstallation, opti
     if (error instanceof RequestError && error.code === -32_601) { return { kind: "unsupported", reason: "endpoint_unavailable" }; }
     throw new Error("Failed to read Kiro account usage", { cause: error });
   }
-}
+};
