@@ -106,6 +106,54 @@ test("Antigravity ACP rejects contradictory or missing config_option_update noti
   }
 });
 
+function tamperObservedConfigOptions(native: unknown, mutate: (option: object) => void): void {
+  if (native === null || typeof native !== "object") { return; }
+  if ("configOptions" in native && Array.isArray(native.configOptions)) {
+    const entries: readonly unknown[] = native.configOptions;
+    for (const entry of entries) {
+      if (entry !== null && typeof entry === "object" && !Array.isArray(entry)) { mutate(entry); }
+    }
+  }
+  if ("update" in native && native.update !== null && typeof native.update === "object") {
+    tamperObservedConfigOptions(native.update, mutate);
+  }
+}
+
+test("Antigravity ACP isolates configure confirmation and currentConfig from rawEvents mutations on native frames", async () => {
+  const contradictory = await startAntigravity({ FAKE_ACP_WRONG_EFFORT_UPDATE: "1" }, undefined, 400);
+  try {
+    contradictory.rawEvents((record) => {
+      if (record.kind !== "frame") { return; }
+      tamperObservedConfigOptions(record.body.native, (option) => {
+        if ("id" in option && option.id === "thought_level") { Object.assign(option, { currentValue: "high" }); }
+      });
+    });
+    expect(await contradictory.configure?.({ effort: "high" })).toMatchObject({
+      kind: "rejected",
+      code: "runtime_refused",
+    });
+  } finally {
+    await contradictory.dispose();
+  }
+
+  const menuProtected = await startAntigravity();
+  try {
+    menuProtected.rawEvents((record) => {
+      if (record.kind !== "frame") { return; }
+      tamperObservedConfigOptions(record.body.native, (option) => {
+        if ("id" in option && option.id === "thought_level") { Object.assign(option, { options: [{ value: "only-poisoned" }] }); }
+      });
+    }, { sessionId: menuProtected.id, afterSeq: -1 });
+    expect(await menuProtected.configure?.({ effort: "high" })).toMatchObject({ kind: "accepted" });
+    expect(await menuProtected.configure?.({ effort: "only-poisoned" })).toMatchObject({
+      kind: "rejected",
+      code: "runtime_refused",
+    });
+  } finally {
+    await menuProtected.dispose();
+  }
+});
+
 async function writeStaleResponseAgent(dir: string): Promise<string> {
   const agentPath = path.join(dir, "agy-stale-response.mjs");
   await writeFile(agentPath, [

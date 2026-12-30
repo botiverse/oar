@@ -146,10 +146,6 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
         ...codexApprovalTurnClosed(approvals, method, scrubbedParams),
       ];
       const links = newSessionLinks(kernel, commands.flatMap((command) => command.kind === "link" ? [command.edge] : []));
-      // Resume effort and configure decide from this push. Keep a private copy
-      // before publishing the frame: a synchronous observer that edits the
-      // published record must not change what the decision confirms.
-      const settingsReport = isRoot && method === "thread/settings/updated" ? structuredClone(params) : null;
       for (const command of commands) {
         switch (command.kind) {
           case "frame":
@@ -165,7 +161,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
         }
       }
       if (isRoot && method === "turn/completed") { turnProcesses.turnCompleted(params); ephemeralQueue?.drain(); }
-      if (settingsReport !== null) { settingsWaiter?.(settingsReport); }
+      if (isRoot && method === "thread/settings/updated") { settingsWaiter?.(params); }
       if (isRoot && method.startsWith("thread/realtime/")) { realtime.observe(method, scrubbedParams); }
     };
     const onServerRequest = codexServerRequests(kernel, client, questions, secretQuestions, approvals);

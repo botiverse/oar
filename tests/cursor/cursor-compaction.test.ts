@@ -1,5 +1,6 @@
 /* oxlint-disable eslint/max-statements -- each race is driven and checked as one complete run. */
 import { setImmediate as settle } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { afterEach, expect, test, vi } from "vitest";
 import { awaitTurnEnd } from "../../packages/oar/src/observe/turns.js";
 import { FakeCursorRun, openFakeCursor } from "../fixtures/fake-cursor-sdk.js";
@@ -113,7 +114,7 @@ test("the second view retains messages without duplicating text, tools or usage 
   const frames = session.records().flatMap((record) => record.kind === "frame" ? [record.body] : []);
   expect(frames.filter((frame) => frame.type.startsWith("cursor/stream/")).map((frame) => frame.native)).toEqual(messages);
   expect(frames.flatMap((frame) => frame.events).filter((event) => ["text_delta", "tool_call_started", "usage"].includes(event.kind))).toHaveLength(3);
-  expect(frames.filter((frame) => deltas.some((delta) => delta === frame.native))).toHaveLength(3);
+  expect(frames.filter((frame) => deltas.some((delta) => isDeepStrictEqual(delta, frame.native)))).toHaveLength(3);
   await session.dispose();
 });
 

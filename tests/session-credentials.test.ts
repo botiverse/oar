@@ -97,12 +97,13 @@ test("errors from later session methods use the same redactor", async () => {
 });
 
 
-test.each([{}, { API_KEY: secret }])("retains unmatched frame objects without copying (env %j)", (env) => {
+test.each([{}, { API_KEY: secret }])("retains unmatched frame payloads verbatim while isolating native objects (env %j)", (env) => {
   const { redactValue } = sessionCredentialRedactor({ cwd: "/work", env });
   const kernel = createSessionKernel("session", redactValue);
   const body = { type: "tool/output", native: { output: "ordinary output", nested: ["unchanged"] }, events: [] };
   const frame = kernel.frame(body);
-  expect(frame.body).toBe(body);
+  expect(frame.body).toEqual(body);
+  expect(frame.body.native).not.toBe(body.native);
   expect(kernel.records()[0]).toBe(frame);
   expect(redactValue(frame)).toBe(frame);
 });
@@ -111,7 +112,7 @@ test("a key learned after opening enables redaction for subsequent records", () 
   const { redactValue, add } = sessionCredentialRedactor({ cwd: "/work" });
   const kernel = createSessionKernel("session", redactValue);
   const body = { type: "native/error", native: { message: secret }, events: [] };
-  expect(kernel.frame(body).body).toBe(body);
+  expect(kernel.frame(body).body).toEqual(body);
   add(secret);
   expect(kernel.frame(body).body.native).toEqual({ message: "[redacted]" });
   expect(body.native.message).toBe(secret);
@@ -134,7 +135,7 @@ test("MCP ordinary env and headers remain unchanged in records and error text", 
   const { redactValue } = sessionCredentialRedactor({ cwd: "/work", mcpServers: servers });
   const kernel = createSessionKernel("session", redactValue);
   const body = { type: "tool/output", native: { text: "debug is true in production, application/json, short, /path/to/secret" }, events: [] };
-  expect(kernel.frame(body).body).toBe(body);
+  expect(kernel.frame(body).body).toEqual(body);
   expect(mcpCredentialRedactor(servers)(body.native.text)).toBe(body.native.text);
 });
 

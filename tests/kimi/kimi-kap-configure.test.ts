@@ -3,10 +3,13 @@ import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import type { KapRuntimeState } from "../../packages/oar/src/runtimes/kimi/kap-controls.js";
 import { createKapConfigure } from "../../packages/oar/src/runtimes/kimi/kap-configure.js";
+import { processWsFrame } from "../../packages/oar/src/runtimes/kimi/kap-dispatch.js";
+import { createKapProjection } from "../../packages/oar/src/runtimes/kimi/kap-projection.js";
 import { createAbortFallback } from "../../packages/oar/src/shared/abort-fallback.js";
 import { createSessionKernel } from "../../packages/oar/src/shared/session-kernel.js";
 
 interface KapConfigureHarness {
+  readonly state: KapRuntimeState;
   readonly kernel: ReturnType<typeof createSessionKernel>;
   readonly configure: ReturnType<typeof createKapConfigure>;
   readonly order: string[];
@@ -77,6 +80,7 @@ async function startKapConfigureHarness(): Promise<KapConfigureHarness> {
 
   const configure = createKapConfigure(state, () => state.configureBusy, () => { order.push("drain"); });
   return {
+    state,
     kernel,
     configure,
     order,
@@ -162,6 +166,43 @@ test("Kimi KAP configure emits response before drain() on early post-request WS 
     unsub();
     expect(earlyClosed.response.body).toMatchObject({ kind: "rejected", code: "runtime_exited" });
     expect(harness.order).toEqual(["early-respond", "drain"]);
+  } finally {
+    await harness.close();
+  }
+});
+
+test("Kimi KAP configure readback ignores synchronous observer mutations on incoming agent WS frames", async () => {
+  const harness = await startKapConfigureHarness();
+  try {
+    harness.setResponseAgent({});
+    const unsub = harness.kernel.rawEvents((record) => {
+      if (record.kind === "frame" && record.body.type === "agent" && record.body.native !== null && typeof record.body.native === "object") {
+        Object.assign(record.body.native, { thinking: "medium" });
+      }
+    });
+    const projection = createKapProjection("s-kap-configure");
+    const pending = harness.configure({ effort: "medium" });
+    await expect.poll(() => harness.state.agentWaiters.size).toBe(1);
+
+    processWsFrame(projection, harness.state, new Set(), {
+      type: "agent",
+      agent_id: "main",
+      model: "kimi-k2",
+      thinking: "low",
+    });
+    expect(harness.state.agentSnapshot).toMatchObject({ model: "kimi-k2", thinking: "low" });
+    expect(harness.state.agentWaiters.size).toBe(1);
+
+    processWsFrame(projection, harness.state, new Set(), {
+      type: "agent",
+      agent_id: "main",
+      model: "kimi-k2",
+      thinking: "medium",
+    });
+    const settled = await pending;
+    unsub();
+    expect(settled.response.body).toMatchObject({ kind: "accepted" });
+    expect(harness.state.agentSnapshot).toMatchObject({ model: "kimi-k2", thinking: "medium" });
   } finally {
     await harness.close();
   }
