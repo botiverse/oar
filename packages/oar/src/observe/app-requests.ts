@@ -78,6 +78,7 @@ const KINDS: ReadonlyMap<string, AppRequestKind> = new Map<string, AppRequestKin
  */
 export function appRequestKind(type: string, body?: unknown): AppRequestKind {
   if (streamJsonQuestionRequest(type, body) !== null) { return "question"; }
+  if (type === "mcpServer/elicitation/request" && approvalOf(type, body) !== null) { return "approval"; }
   return KINDS.get(type) ?? "unknown";
 }
 

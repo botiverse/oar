@@ -72,7 +72,7 @@ ends the turn. On persistent threads the adapter declares `capabilities: { queue
 | Reconnects | `error` with `willRetry: true` → `retry`, with the native message and details as `reason`. `attempt` is OAR's count within that thread's turn: native states it only in display text (`Reconnecting... 1/5`), so `maxAttempts` is absent. These appear in the notification stream and not on stderr on 0.163.0 and 0.167.0; a 503 that codex retried below this level announced nothing ([probe](../../experiments/codex-native-signals/README.md)). An `error` without `willRetry` carries detail into the failed `turn_ended` only. |
 | Control replies | The `turn/start`, `turn/steer`, `turn/interrupt` and `thread/queue/add` replies are the `accepted` / `rejected` responses to prompt / steer / abort / queue, with the reply as `native` (so the queue submission id is retained). A `thread/goal/*` reply is its own frame; the [goal control](#native-goals) response only accepts or rejects. Each response is recorded as the reply line is read, before notifications codex wrote after it. |
 | Effective configuration | `model()`, `effort()` and `serviceTier()` fold the `model` / `effort` / `service_tier` events of the open reply and of `thread/settings/updated` ([models](#models-instructions-and-context)). `Session.configure` changes model and/or effort between turns through `thread/settings/update` ([live configuration](#live-configuration)). |
-| Server requests | Recorded as `toApp` request records (method and params verbatim, the server's own id), then answered at once: an open request would hang the turn. The exceptions are `item/tool/requestUserInput` under `SessionOptions.userQuestions: "host"` ([user questions](#user-questions)) and `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` and `item/permissions/requestApproval` under `SessionOptions.approvals: "host"` ([approvals](#approvals)), which wait for `Session.answerQuestion` / `Session.answerApproval`. Decisions get their native refusal (`decline`, `denied`, an empty grant or answer set, `success: false`; [table](../../packages/oar/src/runtimes/codex/runtime-requests.ts)); any other method gets JSON-RPC `-32601`. The reply is the `answered` response record, so `events()` reads `app_request` then `app_answered`; the `serverRequest/resolved {threadId, requestId}` that follows has no event; for a question or approval not yet answered it is `app_request_cancelled`. Through OAR (`approvalPolicy: never`) requests are rare: codex declines MCP elicitations itself and `request_user_input` is unavailable in Default mode. Driving 0.160.1 app-server directly, a `requestUserInput` (plan mode) and an MCP tool approval (`mcpServer/elicitation/request` under `on-request`) cut by `turn/interrupt` were each followed by `serverRequest/resolved` right after the interrupted `turn/completed`. |
+| Server requests | Recorded as `toApp` request records (method and params verbatim, the server's own id), then answered at once: an open request would hang the turn. The exceptions are `item/tool/requestUserInput` under `SessionOptions.userQuestions: "host"` ([user questions](#user-questions)) and `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval` and MCP tool confirmations under `SessionOptions.approvals: "host"` ([approvals](#approvals)), which wait for `Session.answerQuestion` / `Session.answerApproval`. Decisions get their native refusal (`decline`, `denied`, an empty grant or answer set, `success: false`; [table](../../packages/oar/src/runtimes/codex/runtime-requests.ts)); any other method gets JSON-RPC `-32601`. The reply is the `answered` response record, so `events()` reads `app_request` then `app_answered`; the `serverRequest/resolved {threadId, requestId}` that follows has no event; for a question or approval not yet answered it is `app_request_cancelled`. Through OAR (`approvalPolicy: never`) requests are rare: codex declines MCP elicitations itself and `request_user_input` is unavailable in Default mode. Driving 0.160.1 app-server directly, a `requestUserInput` (plan mode) and an MCP tool approval (`mcpServer/elicitation/request` under `on-request`) cut by `turn/interrupt` were each followed by `serverRequest/resolved` right after the interrupted `turn/completed`. |
 | Native children | Notifications of another thread are child-session records (`sessionId` = that thread id, a `graph()` node); a collaboration item naming `receiverThreadIds` / `agentThreadId` emits `session_linked` on that frame for the `tool_call` edge from the sender thread; without such an item no edge is fabricated ([children](#observation-children-and-history)). |
 | Process and observation lifetime | The Session owns its process; `dispose` is a request answered by the observed `exited` response (also recorded, pointing at no request, when the app-server dies on its own). The retained log backs the cursor for this process's lifetime. See the [record-stream spec](../spec/record-stream.md#placement-and-release) for resume. |
 
@@ -1296,7 +1296,7 @@ decisions, user input, MCP elicitation, and experimental dynamic tools. OAR
 records each server request as a `toApp` request record and refuses it at once,
 except `item/tool/requestUserInput` held for `Session.answerQuestion` under
 `SessionOptions.userQuestions: "host"` (`>= 0.107.0`, [below](#user-questions))
-and command, file-change and permission approval requests held for
+and command, file-change, permission and MCP tool approvals held for
 `Session.answerApproval` under `SessionOptions.approvals: "host"`
 ([below](#approvals), [mapping](#high-level-mapping-to-oar)). By default it sets
 `approvalPolicy: "never"` on `thread/start`, `thread/resume`, and `thread/fork`,
@@ -1342,8 +1342,8 @@ run). `isSecret` answers are sent as given and recorded as `[redacted]`. [env]
 both: the floor is 0.107.0 ([probe](../../experiments/user-questions-2026-11-25.md)).
 
 <a id="approvals"></a>
-`SessionOptions.approvals: "host"` holds command, file-change and permission
-approval requests for `Session.answerApproval`. Both explicit values
+`SessionOptions.approvals: "host"` holds command, file-change, permission
+and MCP tool approval requests for `Session.answerApproval`. Both explicit values
 (`"host"` and `"decline"`) take precedence over `nativePermissions: "inherit"`
 and open a non-bypass policy: `approvalPolicy: "on-request"` and
 `approvalsReviewer: "user"` on `thread/start`, `thread/resume` and
@@ -1355,9 +1355,19 @@ tightens the sandbox to `read-only`; other values cannot widen it to
 report `on-request` with the `user` reviewer, or reports `dangerFullAccess`
 when `launchArgs` did not override sandbox, refuses the open. `"decline"`
 answers every request at once with Codex's native refusal (`decline` for
-commands and file changes, an empty permission profile) and exposes no
+commands, file changes and MCP confirmations, an empty permission profile) and exposes no
 `answerApproval`; omitted `approvals` keeps `approvalPolicy: "never"` and the
 existing full-access default.
+
+Codex sends both tool confirmations and ordinary MCP elicitations through
+`mcpServer/elicitation/request`. In host mode OAR holds an empty object form
+marked `_meta.codex_approval_kind: "mcp_tool_call"` with a server and tool name.
+`approvalOf` exposes the qualified `mcp__<server>__<tool>` name and
+`_meta.tool_params`. A host can select `accept`, `decline` or `cancel` by ID,
+or use `allow_once`, `reject` or `cancel` respectively. Acceptance sends
+`{ action: "accept", content: {} }` with no persistence metadata. Other
+forms and URL requests still receive an immediate `decline`. Verified on
+Codex 0.175.0 and 0.180.0 with a [local MCP tool](../../sea-trial/vendor/codex-mcp-approvals.vendor.test.ts).
 
 With `"host"`, `Session.answerApproval(requestId, decision)` maps to Codex's
 native decisions: `allow_once` selects `accept` (only when

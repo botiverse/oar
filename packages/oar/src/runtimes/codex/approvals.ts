@@ -1,3 +1,4 @@
+import { MCP_ACTIONS, MCP_ELICITATION, mcpToolConfirmation } from "../../shared/mcp-tool-confirmation.js";
 import type { AnswerApprovalOutcome, AnswerApprovalRejectionCode, ApprovalDecision } from "../../contracts/approvals.js";
 import type { RuntimeEventBody } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
@@ -5,11 +6,17 @@ import type { SessionKernel } from "../../shared/session-kernel.js";
 import { captureApproval } from "../../shared/approval-answer.js";
 
 /** Server requests codex can ask a host to decide. The legacy v1 approval methods stay declined (OAR uses app-server v2). */
-export const CODEX_APPROVAL_METHODS = new Set([
+const CODEX_APPROVAL_METHODS = new Set([
   "item/commandExecution/requestApproval",
   "item/fileChange/requestApproval",
   "item/permissions/requestApproval",
 ]);
+
+export function isCodexApproval(method: string, params: JsonRecord, redact?: (value: JsonRecord) => JsonRecord): boolean {
+  if (CODEX_APPROVAL_METHODS.has(method)) { return true; }
+  // Only hold a confirmation the host can still identify in the redacted record.
+  return mcpToolConfirmation(method, params) !== null && (redact === undefined || mcpToolConfirmation(method, redact(params)) !== null);
+}
 
 /** A reply as codex gets it and as the stream keeps it. */
 export interface NativeApprovalReply { readonly send: () => void; readonly recorded: JsonRecord }
@@ -51,6 +58,12 @@ function grantedPermissions(params: JsonRecord): JsonRecord {
  * grants the requested profile for the turn or denies with an empty profile.
  */
 export function codexApprovalResult(method: string, params: JsonRecord, decision: ApprovalDecision): JsonRecord | null {
+  if (method === MCP_ELICITATION) {
+    const actions = { allow_once: "accept", reject: "decline", cancel: "cancel" };
+    const action = decision.kind === "option" ? decision.optionId : actions[decision.kind];
+    if (!MCP_ACTIONS.some(candidate => candidate === action)) { return null; }
+    return action === "accept" ? { action, content: {} } : { action };
+  }
   if (method === "item/permissions/requestApproval") {
     if (decision.kind === "option") { return null; }
     if (decision.kind === "allow_once") { return { permissions: grantedPermissions(params), scope: "turn" }; }

@@ -164,7 +164,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       if (isRoot && method === "thread/settings/updated") { settingsWaiter?.(params); }
       if (isRoot && method.startsWith("thread/realtime/")) { realtime.observe(method, scrubbedParams); }
     };
-    const onServerRequest = codexServerRequests(kernel, client, questions, secretQuestions, approvals);
+    const onServerRequest = codexServerRequests(kernel, client, questions, secretQuestions, approvals, credentials.redactValue);
     // Registering flushes held frames in wire order around the open mark.
     client.handle({ onNotification, onServerRequest });
     client.onExit((code, reason) => {
