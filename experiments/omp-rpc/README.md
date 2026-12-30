@@ -85,6 +85,8 @@ providers:
 | `--append-system-prompt` (19.8.15) | Added after the prompt, but `APPEND_SYSTEM.md` is then not read; a file's `@path` is expanded. |
 | `set_session_name` (19.8.15) | `success: true`; `get_state.sessionName` and the session file's title line (`source: "user"`) hold it, and a resume shows it. Control characters become spaces; nothing left: `Session name cannot be empty`. No file is written before the first turn, and `--no-session` takes a name too. Without it, `sessionName` stays absent under `--no-title`. |
 | `--add-dir` (19.8.15, repeated) | The system message lists each directory beside the configured ones, a missing one too. The session header saves the list; `--resume` keeps it and adds what the flag names, on disk before `ready`. |
+| `set_model` (19.8.15) | `model_changed`, then the response with the model; no `model_changed` for the current model. The level is carried over where the new model has it (`configuredThinkingLevel`, `auto` too), else `get_state` has none. Unknown: `Model not found: <provider>/<id>`. A resume opens on it; `config.yml` is unchanged. |
+| `set_thinking_level` (19.8.15) | `success: true` for any string. A listed level reads back; `"bogus"` leaves `thinkingLevel` absent. |
 | RPC mode with no provider | Exits `1` before `ready`: `No default model selected. Use /login, …` on stderr; an unreadable `models.yml` is reported on the lines before it. |
 | Closing stdin | Exit `0` within about 70 ms when idle. |
 

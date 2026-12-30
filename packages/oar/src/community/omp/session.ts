@@ -9,6 +9,7 @@ import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { sessionFileLocator } from "../../shared/native-session-file.js";
 import { withSessionCredentials } from "../../shared/session-credentials.js";
 import { ompManualCompaction } from "./compaction.js";
+import { ompConfigure } from "./configure.js";
 import { ompPromptOutcome, ompRunOutcome } from "./failure.js";
 import { cancelOmpDialog, ompInput, sendOmpAbort, type HeldInput } from "./input.js";
 import { executableOf, openOmpRpc, validateOmpOptions } from "./open.js";
@@ -67,7 +68,12 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
     exited: async () => exitSettled,
     released: () => { queueMicrotask(drain); },
   });
-  const busy = (): boolean => turn !== null || runOpen || !settled || dispatching || compaction.busy();
+  const configuration = ompConfigure(kernel, {
+    busy: () => busy() || held.length > 0,
+    send: async (setter) => { const response = await control.request(setter); await pump; return response; },
+    exited: async () => exitSettled, released: () => { queueMicrotask(drain); },
+  });
+  const busy = (): boolean => turn !== null || runOpen || !settled || dispatching || compaction.busy() || configuration.busy();
   const fallback = createAbortFallback(() => { child.kill(); });
 
   /** A prompt OAR sent ended without a run: no session_settled is owed for it. */
@@ -266,6 +272,7 @@ export const ompSession: StartSession = withSessionCredentials(async (installati
     },
     withdraw: withdrawControl(kernel, held, drain),
     compact: compaction.compact,
+    configure: configuration.configure,
     abort: async () => kernel.control({ kind: "abort" }, () => {
       if (compaction.busy()) { return { kind: "rejected", code: "busy", reason: "omp reads an abort only after its compaction ends" }; }
       if (turn === null && !runOpen) { return { kind: "rejected", code: "no_active_turn", reason: "no active turn" }; }

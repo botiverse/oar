@@ -5,7 +5,7 @@ reasoning effort between turns without restarting its process. The member is
 present only where the runtime exposes a verified live setter; its absence is
 the capability. Current mappings cover Codex app-server, Kimi ACP fallback and
 KAP, Claude stream-json on Claude Code `>= 2.1.284`, Grok ACP, Antigravity ACP,
-and Pi SDK/RPC.
+Pi SDK/RPC and community Oh My Pi (omp).
 
 ## Configuration
 
@@ -220,3 +220,21 @@ Evidence: [Pi runtime page](../runtimes/pi.md#models-instructions-and-context),
 [RPC unit](../../tests/pi/pi-rpc-live-configure.test.ts),
 [provider requests](../../sea-trial/vendor/effort.vendor.test.ts), and
 [SDK transcript failure probe](../../experiments/pi-live-configure-settings.ts).
+
+## Oh My Pi mapping
+
+The community omp adapter sends `set_model { provider, modelId }` and
+`set_thinking_level { level }`. Both answer success for a level the model does
+not run, so OAR reads `get_state` before the first and after each: it sends only
+a level the selected model offers and accepts only the reported result. Neither
+writes the user's settings; the session file keeps the change for a resume.
+
+omp carries the thinking level over to a new model that offers it, a configured
+`auto` included. A model without levels reports a cleared effort. `effort: null`
+is omp's `off`, refused as `runtime_refused` where the model always thinks and
+nothing to send where it has no levels. A refused change puts back the previous
+model and configured level if either moved.
+
+Evidence: [omp runtime page](../runtimes/omp.md#live-configuration),
+[unit](../../tests/community/omp/omp-configure.test.ts) and the
+[real RPC regression](../../sea-trial/vendor/omp-configure.vendor.test.ts).
