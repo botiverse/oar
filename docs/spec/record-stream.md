@@ -1528,6 +1528,9 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   `AskUserQuestion` from its other `can_use_tool` requests. The tool name
   identifies a question even if the input is malformed. A prompt with an
   unreadable question or duplicate question ID yields `null`.
+- For Codex `mcpServer/elicitation/request`, `appRequestKind(type, body)`
+  identifies a [tool confirmation](../runtimes/codex.md#approvals) as an
+  approval. Without the body or for other elicitations it returns `question`.
 - Both Muse `userInput/request` and `userInput/requested` classify as
   questions. Kimi KAP `interaction/approval` and `interaction/question`
   classify separately. The latter is observable even though Kimi dismisses

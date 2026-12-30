@@ -4,7 +4,7 @@ import type { SessionKernel } from "../../shared/session-kernel.js";
 import type { JsonRecord } from "../../shared/json.js";
 import type { NativeReply, UserQuestions } from "../../shared/user-questions.js";
 import type { AppServerClient } from "./app-server-client.js";
-import { CODEX_APPROVAL_METHODS, codexApprovalResult, type CodexApprovals, type NativeApprovalReply } from "./approvals.js";
+import { isCodexApproval, codexApprovalResult, type CodexApprovals, type NativeApprovalReply } from "./approvals.js";
 import { CODEX_QUESTION_METHOD, codexQuestionReply, type CodexSecretQuestions } from "./user-questions.js";
 
 const declined = "OAR has no way to answer this request";
@@ -36,13 +36,13 @@ export function codexRequestReply(method: string): { readonly result: JsonRecord
 const stringField = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
 /** Record a request codex sent, verbatim, then answer it and record the answer; a question or approval the host answers stays open instead. */
-export function codexServerRequests(kernel: SessionKernel, client: AppServerClient, questions?: UserQuestions, secrets?: CodexSecretQuestions, approvals?: CodexApprovals) {
+export function codexServerRequests(kernel: SessionKernel, client: AppServerClient, questions?: UserQuestions, secrets?: CodexSecretQuestions, approvals?: CodexApprovals, redact?: (value: JsonRecord) => JsonRecord) {
   return (id: string, method: string, params: JsonRecord): void => {
     // The app server shares one ID space across all reverse requests. Retire
     // either old owner before observers can answer the replacement.
     questions?.withdraw(id);
     approvals?.withdraw(id);
-    if (approvals !== undefined && CODEX_APPROVAL_METHODS.has(method)) {
+    if (approvals !== undefined && isCodexApproval(method, params, redact)) {
       const threadId = stringField(params.threadId);
       const turnId = stringField(params.turnId);
       // A synchronous request observer can submit an answer immediately.

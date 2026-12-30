@@ -1,3 +1,4 @@
+import { MCP_ACTIONS, mcpToolConfirmation } from "../shared/mcp-tool-confirmation.js";
 import type { ApprovalPrompt, ApprovalOption } from "../contracts/approvals.js";
 import { asRecord, asRecordList, type JsonRecord } from "../shared/json.js";
 import { isStreamJsonQuestionTool } from "../shared/user-question-prompt.js";
@@ -93,6 +94,13 @@ function codexOptions(offered: readonly unknown[] = CODEX_DECISION_ORDER): Appro
 }
 
 function codexApproval(type: string, record: Record<string, unknown>): ApprovalPrompt | null {
+  const confirmation = mcpToolConfirmation(type, record);
+  if (confirmation !== null) {
+    return {
+      action: { kind: "tool", title: text(record.message) ?? confirmation.toolName, ...confirmation },
+      options: codexOptions(MCP_ACTIONS),
+    };
+  }
   if (type === "item/commandExecution/requestApproval") {
     const title = text(record.command) ?? text(record.reason) ?? text(record.itemId);
     const actionKind = text(record.kind) ?? "command";
