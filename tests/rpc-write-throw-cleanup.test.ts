@@ -244,6 +244,7 @@ const NON_RPC_PENDING_STATE_MAPS: readonly string[] = [
   "runtimes/muse/user-questions.ts",
   "shared/acp/approvals.ts",
   "shared/acp/turn-terminals.ts",
+  "shared/mcp-elicitation.ts",
   "shared/stream-json/approvals.ts",
   "shared/user-questions.ts",
 ];

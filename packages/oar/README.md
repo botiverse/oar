@@ -181,7 +181,7 @@ The package has these public entry points, plus `@botiverse/oar/pi-durable` ([be
 - `@botiverse/oar/testing`: `scriptedRuntime({ turn })`, a ready-made runtime on the kernel SPI whose model is a script. It yields a real `Session` (same records, folds and control semantics) with no binary, login or provider, for hosts' tests and demos. A script can also start tasks (`turn.task`) that end after the turn, like a background command, and make the runtime's process exit on its own (`turn.exit`, during the turn or kept for later, while idle), recorded as a vendor process's unexpected exit is. Node-only.
 - `@botiverse/oar/forms`: runtime config forms for a host's agent-creation UI, as plain data (`configForms`, keyed by runtime id; grok only so far) and shared form types. Hosts validate and map selected values to session options. A form states what the runtime accepts; a host may only narrow it. Loads no runtime SDK and does nothing on import, so it runs in a browser. See [config form](https://github.com/botiverse/oar/blob/main/docs/spec/config-form.md).
 - `@botiverse/oar/capabilities`: `installedSessionCapabilities` and its session-capability contract types (`SessionCapabilityDeclaration`, `CompactionEvents`, `ManualCompaction`, `ContextUsageCapability`, `McpTransport`, `RefusedSessionOptions`, `RefusableSessionOption`, `AvailableInstallation`, `Runtime`). Loads only contract modules, no runtime adapters or native SDKs, for hosts that avoid the root entry to keep memory low.
-- `@botiverse/oar/mcp`: `serveMcpTools` and its types (`HostTool`, `HostToolContent`, `HostToolResult`, `ServeMcpToolsOptions`, `ServedMcpTools`). Loads only the loopback MCP HTTP server and shared contract helpers, with no runtime adapters or native SDKs, for hosts that avoid the root entry and load runtimes selectively via `@botiverse/oar/runtimes/<id>`. Node-only.
+- `@botiverse/oar/mcp`: `serveMcpTools`, `experimentalMcpElicitationServer` and their types. This Node-only entry loads no runtime adapters or native SDKs.
 
 Brand SVGs (`<runtime-id>.svg`, plus themed `*-on-light.svg`/`*-on-dark.svg` variants and `NOTICE.md`) are exported under `@botiverse/oar/assets/brands/*`. Any other deep import (`@botiverse/oar/dist/...`, source paths) is internal and may break without notice.
 
@@ -434,6 +434,13 @@ and `__lookupSetter__` (`option: "mcpServers"`), which some runtimes drop
 without a word. See the
 [channels](https://github.com/botiverse/oar/blob/main/docs/spec/runtime-matrix.md#refused-session-options)
 and each runtime page's "Session MCP servers".
+
+To answer forms, empty confirmations and URL requests from a local stdio
+server, wrap that entry with `experimentalMcpElicitationServer({ server, handler })`
+from `@botiverse/oar/mcp`. Pass `bridge.server` in `mcpServers` and call
+`await bridge.close()` after disposing the session. The callback is separate
+from tool approval and receives an abort signal. See the
+[example and lifecycle](https://github.com/oarstack/oar/blob/main/docs/spec/runtime-matrix.md#host-input-for-stdio-mcp-servers).
 
 Tools the host implements itself go through the same option. `serveMcpTools`
 serves them from an MCP server inside the host process and returns the

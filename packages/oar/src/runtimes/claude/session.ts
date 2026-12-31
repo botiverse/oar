@@ -18,6 +18,7 @@ import { claudeApprovalRefusal } from "./options.js";
 import { createStreamJsonApprovals } from "../../shared/stream-json/approvals.js";
 import { isStreamJsonQuestionTool } from "../../shared/user-question-prompt.js";
 import { semverAtLeast } from "../../shared/semver.js";
+import { McpElicitations } from "../../shared/mcp-elicitation.js";
 import { claudeNativeControl, registerClaudeNativeSession, type ClaudeNativeControl } from "./native-session.js";
 
 /** Decline unattended MCP elicitations as Claude's Agent SDK does when no handler is set; leave other control requests unanswered. */
@@ -45,11 +46,13 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
   const readback = claudeOpenSettings(child, undefined, options.openReadbackTimeoutMs);
   const contextBreakdown = claudeContextBreakdownReader(child);
   const compaction = claudeCompaction(child);
+  const elicitations = new McpElicitations(credentials.redactValue);
   const nativeControls: ClaudeNativeControl[] = [];
   const session = await streamJsonSession<ClaudeProjectionState>(child, sessionId, credentials, {
     projection: claudeProjectionProfile,
+    elicitations,
     nativeControl: ({ kernel, child: nativeChild, busy }) => {
-      const control = claudeNativeControl(kernel, nativeChild, busy);
+      const control = claudeNativeControl(kernel, nativeChild, busy, elicitations);
       nativeControls.push(control);
       return control;
     },
@@ -85,8 +88,8 @@ export const claudeSession: StartSession = withSessionCredentials(async (install
         return result;
       },
     } : {}),
-    exited: (code) => { readback.exited(code); contextBreakdown.exited(); compaction.close(); },
-    disposing: () => { readback.disposing(); requests?.close(); contextBreakdown.exited(); compaction.close(); },
+    exited: (code) => { elicitations.clear(); readback.exited(code); contextBreakdown.exited(); compaction.close(); },
+    disposing: () => { elicitations.clear(); readback.disposing(); requests?.close(); contextBreakdown.exited(); compaction.close(); },
     contextBreakdown: contextBreakdown.read,
     ...(options.approvals === "host" ? { createApprovals: createStreamJsonApprovals("Claude") } : {}),
     close: async (active) => { if (active) { child.kill(); await child.exited; } else { await closeLineProcess(child); } },

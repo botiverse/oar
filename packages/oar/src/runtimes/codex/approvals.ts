@@ -1,6 +1,5 @@
 import { MCP_ACTIONS, MCP_ELICITATION, mcpToolConfirmation } from "../../shared/mcp-tool-confirmation.js";
 import type { AnswerApprovalOutcome, AnswerApprovalRejectionCode, ApprovalDecision } from "../../contracts/approvals.js";
-import type { RuntimeEventBody } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import { captureApproval } from "../../shared/approval-answer.js";
@@ -156,18 +155,4 @@ export function createCodexApprovals(kernel: SessionKernel): CodexApprovals {
     },
     clear: () => { pending.clear(); },
   };
-}
-
-/** `serverRequest/resolved` for an approval nobody answered; an answer's own resolution withdraws nothing. */
-export function codexApprovalWithdrawn(approvals: CodexApprovals | undefined, method: string, params: JsonRecord): readonly RuntimeEventBody[] {
-  if (method !== "serverRequest/resolved" || approvals === undefined) { return []; }
-  if (typeof params.requestId !== "string" && typeof params.requestId !== "number") { return []; }
-  const requestId = String(params.requestId);
-  return approvals.withdraw(requestId) ? [{ kind: "app_request_cancelled", requestId }] : [];
-}
-
-/** `turn/completed` closes any pending approval for that `(threadId, turnId)` before Codex's trailing resolution arrives. */
-export function codexApprovalTurnClosed(approvals: CodexApprovals | undefined, method: string, params: JsonRecord): readonly RuntimeEventBody[] {
-  if (method !== "turn/completed" || approvals === undefined) { return []; }
-  return approvals.closeTurn(params).map(requestId => ({ kind: "app_request_cancelled" as const, requestId }));
 }

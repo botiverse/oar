@@ -256,7 +256,7 @@ copy of the history.
 | OpenCode v2 (`>= 2.2.7`) | Both policies convert native allows to asks for each agent, preserve denies and refuse projects with saved grants. `"host"` holds ACP permission requests for the host. `"decline"` rejects once or cancels. Omission keeps unattended approval. [Details](../runtimes/opencode.md#host-approvals) and [vendor tests](../../sea-trial/vendor/opencode-approvals.vendor.test.ts). |
 | CodeBuddy (2.191.3 evidence) | `"host"` passes `--permission-mode default` and holds ACP `session/request_permission` (`allow_once` executes the tool and completes the turn; `reject` prevents execution and CodeBuddy ends `session/prompt` with `stopReason: "cancelled"`, yielding `aborted`). `"decline"` passes `--permission-mode dontAsk`, feeding a tool denial back to the model so the turn completes without executing the tool (and selects a unique `reject_once` option or `cancelled` if any permission request still reaches OAR). Both explicit `--permission-mode` flags take precedence over `permissionMode: bypassPermissions` in user or project `settings.json`. |
 | Muse Code (1.5.1 evidence) | `"host"` opens MSP with `approvalMode: "promptUnmatched"` and `permissionProfile: ":ask-me"`, then holds `approval/request` until `Session.answerApproval` sends the selected `approval/decide` choice. `allow_once` selects a unique one-time `approved` choice, `reject` selects a unique one-time `denied` choice or falls back to one-time `abort`, `cancel` selects one-time `abort`, and `option` requires an exact current choice ID. `"decline"` uses `approvalMode: "denyUnmatched"` and the same human profile. Native `approval/resolved` is recorded with cancellation when it settles an unanswered request, while turn closure, exit and disposal use a fallback withdrawal frame. |
-| Codex (0.177.4 evidence; verified on 0.179.0) | Both explicit values open `approvalPolicy: "on-request"` with `approvalsReviewer: "user"` and sandbox `workspace-write` (or `read-only` when `OAR_CODEX_SANDBOX=read-only`; other values cannot widen it) on start, resume and fork, taking precedence over `nativePermissions: "inherit"`; the open reply is read back for the policy, reviewer and sandbox (`read-only` requires `readOnly` with `networkAccess: false`). `"host"` holds `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval` and marked MCP tool confirmations for `Session.answerApproval`: command/file `allow_once`→`accept` (when offered), `reject`→`decline`, `cancel`→`cancel` (when offered), `option`→one exact offered string decision; permissions `allow_once` grants the requested profile with `scope: "turn"`, `reject`/`cancel` answer an empty profile, and `option` is unsupported. MCP confirmations accept one-time `accept`, `decline` or `cancel` actions. Other MCP elicitations are declined immediately. `approvalOf` keeps Codex's native decision strings as `optionId` and `kind` without synthesized labels. Turn closure withdraws that turn's pending approvals on the `turn/completed` frame, and child-thread requests/responses carry the child `sessionId` and turn `spanId`. `"decline"` answers each request with the native refusal at once and exposes no `answerApproval`; omitted keeps `approvalPolicy: "never"` and full access by default (verifying `readOnly` with `networkAccess: false` or `workspaceWrite`/`readOnly` on open when `OAR_CODEX_SANDBOX` selects `read-only` or `workspace-write` without `nativePermissions: "inherit"` or sandbox `launchArgs`). ([details](../runtimes/codex.md#approvals), [vendor](../../sea-trial/vendor/codex-approvals.vendor.test.ts), [unit](../../tests/codex/codex-approvals.test.ts)) |
+| Codex (0.177.4 evidence; verified on 0.179.0) | Both explicit values open `approvalPolicy: "on-request"` with `approvalsReviewer: "user"` and sandbox `workspace-write` (or `read-only` when `OAR_CODEX_SANDBOX=read-only`; other values cannot widen it) on start, resume and fork, taking precedence over `nativePermissions: "inherit"`; the open reply is read back for the policy, reviewer and sandbox (`read-only` requires `readOnly` with `networkAccess: false`). `"host"` holds `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval` and marked MCP tool confirmations for `Session.answerApproval`: command/file `allow_once`→`accept` (when offered), `reject`→`decline`, `cancel`→`cancel` (when offered), `option`→one exact offered string decision; permissions `allow_once` grants the requested profile with `scope: "turn"`, `reject`/`cancel` answer an empty profile, and `option` is unsupported. MCP confirmations accept one-time `accept`, `decline` or `cancel` actions. Ordinary MCP forms and URLs default to decline unless a [native handler](../runtimes/codex.md#mcp-elicitation) is registered. Vendor-specific challenges still decline immediately. `approvalOf` keeps Codex's native decision strings as `optionId` and `kind` without synthesized labels. Turn closure withdraws that turn's pending approvals on the `turn/completed` frame, and child-thread requests/responses carry the child `sessionId` and turn `spanId`. `"decline"` answers each request with the native refusal at once and exposes no `answerApproval`; omitted keeps `approvalPolicy: "never"` and full access by default (verifying `readOnly` with `networkAccess: false` or `workspaceWrite`/`readOnly` on open when `OAR_CODEX_SANDBOX` selects `read-only` or `workspace-write` without `nativePermissions: "inherit"` or sandbox `launchArgs`). ([details](../runtimes/codex.md#approvals), [vendor](../../sea-trial/vendor/codex-approvals.vendor.test.ts), [unit](../../tests/codex/codex-approvals.test.ts)) |
 | Grok (1.0.112 evidence) | Both explicit values replace `--always-approve` and `_meta.yoloMode: true` with a top-level `--permission-mode` (`default` for `"host"`, `dontAsk` for `"decline"`) on `grok agent --no-leader stdio`; `launchArgs` may not include `--always-approve`, `--yolo` or `--permission-mode`. `"host"` holds `session/request_permission` for `Session.answerApproval` (`allow_once`→`allow-once`, `reject`→`reject-once` which aborts the turn, `cancel`→ACP `cancelled`, `option`→one exact option ID); `"decline"` answers a unique `reject-once` (or `cancelled`) at once and exposes no `answerApproval`. Grok emits requests only for what its permission rules ask about, not every command. Omitted keeps `--always-approve` and the yolo session meta. ([details](../runtimes/grok.md#tools-mcp-and-permissions), [vendor](../../sea-trial/vendor/grok-approvals.vendor.test.ts), [unit](../../tests/grok/grok-approvals.test.ts)) |
 | Qwen Code (`>= 0.26.0` evidence on 0.26.5) | Both explicit values use native `--approval-mode default`, which is the only verified Qwen mode that emits `can_use_tool`. `"host"` holds the request for `Session.answerApproval` (`allow_once` or option `allow` sends `{ behavior: "allow", updatedInput }`, `reject` or option `deny` sends `{ behavior: "deny", message }`; `cancel` and unknown options are unsupported). `"decline"` sends a native deny immediately and exposes no `answerApproval`. Omitted keeps `--approval-mode yolo` and the existing automatic allow response. Qwen has no verified persistent approval choice. ([details](../runtimes/qwen.md), [vendor](../../sea-trial/vendor/qwen-approvals.vendor.test.ts), [unit](../../tests/qwen/approvals.test.ts)) |
 | Kimi Code (`>= 2.7.2-botiverse.1` KAP and ACP fallback) | Both explicit values use Kimi's approval-gated mode. KAP sends `agent_config.permission_mode: "manual"` and requires initial `agent.permission_mode: "manual"` readback. KAP `"host"` holds `interaction/approval` until `Session.answerApproval` sends `{ kind: "approval", decision: "approved" | "rejected" | "cancelled" }` to `POST /sessions/{id}/interactions/{interaction_id}`. `"decline"` sends `rejected` immediately and exposes no `answerApproval`. KAP has no persistent grant choice in this adapter. ACP fallback uses `session/set_mode { modeId: "default" }` and the shared ACP permission lifecycle. Omitted preserves Kimi's yolo mode and automatic approval. ([details](../runtimes/kimi.md#tools-permissions-and-extensions), [vendor](../../sea-trial/vendor/kimi-approvals.vendor.test.ts), [unit](../../tests/kimi/kimi-kap-session.test.ts)) |
@@ -1560,6 +1560,72 @@ supplied on a previous resume. A
 [registry-wide test](../../tests/resumed-session-options.test.ts) fixes the
 measured runtime/option inventory and rejects overlap with refused options,
 so a vendor behavior change fails the declared contract.
+
+## Host input for stdio MCP servers
+
+A tool can request input after its initial approval. Some MCP clients cancel
+the request, answer it themselves or return method-not-found. For a local
+stdio server the host controls, wrap the entry before opening a session.
+
+```ts
+import { experimentalMcpElicitationServer } from "@botiverse/oar/mcp";
+
+const bridge = await experimentalMcpElicitationServer({
+  server: { name: "catalog", command: "node", args: [serverFile] },
+  async handler(prompt, signal) {
+    if (prompt.mode === "url") {
+      const accepted = await confirmAndOpenUrl(prompt, signal);
+      return { action: accepted ? "accept" : "decline" };
+    }
+    const content = await showAndValidateForm(prompt, signal);
+    if (content === null) { return { action: "cancel" }; }
+    return { action: "accept", content };
+  },
+});
+try {
+  const session = await runtime.session(installation, { cwd, mcpServers: [bridge.server] });
+  try {
+    await promptAndWait(session, task);
+  } finally {
+    await session.dispose();
+  }
+} finally {
+  await bridge.close();
+}
+```
+
+The host provides the two UI functions. Show the server name and the actual
+destination before opening a link. OAR never opens URLs. Accepting a URL
+reports consent only. Validate form fields against the requested schema and
+return an explicit decision for an empty confirmation. The handler receives
+an `AbortSignal` for dismissing stale UI. Exceptions and invalid answers
+decline. Keep the original tool approval policy in the session options.
+
+The runtime starts a local Node relay in the server's environment. Set
+`nodeExecutable` when `node` on its PATH is unsuitable. The relay advertises
+both input modes to the server. It exchanges `elicitation/create` and the
+answer with the host over a private socket or named pipe. Other traffic
+continues over stdio. Tool output can still echo submitted fields. The
+handler sees requests only for that wrapped entry. A URL request can arrive
+over stdio. Streamable HTTP entries and the agent's own configuration stay
+outside this helper. Normal restrictions on server credentials still apply.
+
+Each child tracks its own request IDs. An explicit server cancellation,
+replacement of an ID, the last outstanding client request ending, a
+disconnect or `close()` withdraws pending input. With concurrent calls a
+server must cancel its own prompt to withdraw it before the other calls
+finish. Late answers are discarded. Give each independent UI its own
+wrapper, and keep it alive until its sessions have been disposed.
+
+[Vendor cases](../../sea-trial/vendor/mcp-elicitation-stdio.vendor.test.ts)
+check the answer received by the server on Antigravity, CodeBuddy, DSH,
+Factory, Grok, Kimi, OpenCode, Pi, Qoder, Qwen and an isolated
+[Bottega app](../runtimes/bottega.md#installed-mcp-apps). The
+[transport tests](../../tests/mcp-elicitation-transports.test.ts) run a
+scripted client with the adapter's Cursor, ACP and Muse launch configurations.
+[Codex](../runtimes/codex.md#mcp-elicitation) and
+[Claude](../runtimes/claude.md#mcp-elicitation) additionally expose native
+handlers for requests their CLIs forward.
 
 ## Host-served tools
 

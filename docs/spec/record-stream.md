@@ -1542,6 +1542,11 @@ Which runtimes say which kinds (runtime pages hold the evidence):
 - For Codex `mcpServer/elicitation/request`, `appRequestKind(type, body)`
   identifies a [tool confirmation](../runtimes/codex.md#approvals) as an
   approval. Without the body or for other elicitations it returns `question`.
+- [Codex](../runtimes/codex.md#mcp-elicitation) and
+  [Claude](../runtimes/claude.md#mcp-elicitation) native sessions can hold
+  MCP forms and URL requests for a registered handler. The `answered` record
+  retains the action and omits submitted fields. The request and later tool
+  output remain subject to the usual credential redaction rules.
 - Both Muse `userInput/request` and `userInput/requested` classify as
   questions. Kimi KAP `interaction/approval` and `interaction/question`
   classify separately. The latter is observable even though Kimi dismisses
@@ -1553,11 +1558,11 @@ Which runtimes say which kinds (runtime pages hold the evidence):
   waiting for dispatch. Session views keep the earlier request's body and
   outcome when the ID appears again in the same turn. In stream JSON,
   a cancellation applies to the latest request with that ID. The end
-  of the root turn withdraws any remaining held questions and approvals.
+  of the root turn withdraws any remaining held questions, approvals and elicitations.
 - `app_request_cancelled`: a pending `toApp` request was withdrawn and no
   longer waits on an answer: claude, qwen and qoder `control_cancel_request` (an
   interrupt cancels a pending question or approval), codex
-  `serverRequest/resolved` for an unanswered host question or approval (after a
+  `serverRequest/resolved` for an unanswered host question, approval or elicitation (after a
   host answer codex sends the same notification and it produces no event; on an
   interrupted turn codex can send a question's resolution after
   `turn/completed`, following `turn_ended`), Factory `permission_resolved` for a

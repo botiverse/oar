@@ -102,6 +102,19 @@ carries it); and `accountUsage`, because neither `bottega serve` nor the
 command line reports a plan, quota or balance. Each step's tokens and cost
 arrive as `step` lines on the stream instead.
 
+## Installed MCP apps
+
+Bottega 0.3.0 takes an MCP server as an installed app. It still refuses
+`SessionOptions.mcpServers`. A host that owns a disposable `BOTTEGA_HOME`
+can use the [stdio input helper](../spec/runtime-matrix.md#host-input-for-stdio-mcp-servers)
+there. The [vendor fixture](../../sea-trial/vendor/mcp-elicitation-stdio.vendor.test.ts)
+writes `{ name, summary, mcp: { command, args } }` to
+`apps/<name>/agent-app.json` under that home, taking the command and arguments
+from `bridge.server`. It includes the app in `BOTTEGA_APPS` for that session.
+Dispose the session before closing the bridge and removing the temporary
+home. The relay path expires on close, so a persistent app would lose its
+command.
+
 ## Running it in a container
 
 The adapter spawns the pinned executable with the session's `cwd` as its
@@ -134,4 +147,4 @@ mounted at the path it has on the host, and the session's environment
   `bottega/src/serve.test.ts`. The same 6 pass with `OAR_BOTTEGA_BIN`
   naming a launcher of `bottega.cjs` alone (macOS arm64, 2026-12-02).
 - Not verified: Windows; macOS in CI; images; a provider failure through the
-  real process; a host's own MCP servers.
+  real process; persistent user-installed MCP apps.

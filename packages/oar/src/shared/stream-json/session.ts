@@ -113,7 +113,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
           const nativeResponse = profile.compaction?.responseTo?.(message);
           const correlated = command.agentPath.length === 0 && nativeResponse !== undefined && nativeResponse === compaction?.requestId();
           const closes = command.agentPath.length === 0 && (correlated || command.body.events.some((event) => event.kind === "turn_ended"));
-          const withdrawnOnClose = closes ? [...(approvals?.clear() ?? []), ...(questions?.clear() ?? [])] : [];
+          const withdrawnOnClose = closes ? [...(approvals?.clear() ?? []), ...(questions?.clear() ?? []), ...(profile.elicitations?.clear() ?? [])] : [];
           const bodyEvents = [...command.body.events, ...withdrawnOnClose.map(requestId => ({ kind: "app_request_cancelled" as const, requestId }))]
             .filter((event) => event.kind !== "app_request_cancelled" || !answeredAppRequestIds.has(event.requestId));
           const body = bodyEvents.length === command.body.events.length && withdrawnOnClose.length === 0
@@ -132,7 +132,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
             if (state.active !== null && cancelled.inputId === (state.active.body.kind === "compact" ? state.active.id : ("inputId" in state.active.body ? state.active.body.inputId : undefined))) { state.active = null; }
           }
           for (const event of body.events) {
-            if (event.kind === "app_request_cancelled") { questions?.withdraw(event.requestId); approvals?.withdraw(event.requestId); }
+            if (event.kind === "app_request_cancelled") { questions?.withdraw(event.requestId); approvals?.withdraw(event.requestId); profile.elicitations?.withdraw(event.requestId); }
           }
           const recordBody = correlated ? { ...body, responseTo: nativeResponse } : body;
           const record = kernel.frame(recordBody, { agentPath: command.agentPath, receivedAt });

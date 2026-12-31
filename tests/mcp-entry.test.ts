@@ -41,7 +41,7 @@ import assert from "node:assert/strict";
 const before = new Set(Object.getOwnPropertyNames(globalThis));
 const resources = process.getActiveResourcesInfo().length;
 const mod = await import(process.argv[1]);
-assert.deepEqual(Object.keys(mod), ["serveMcpTools"]);
+assert.deepEqual(Object.keys(mod), ["experimentalMcpElicitationServer", "serveMcpTools"]);
 assert.equal(typeof mod.serveMcpTools, "function");
 const added = Object.getOwnPropertyNames(globalThis).filter((name) => !before.has(name));
 if (added.length > 0) { console.error("global written: " + added.join(",")); process.exit(3); }

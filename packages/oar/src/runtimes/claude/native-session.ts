@@ -3,6 +3,7 @@ import type { ControlResult, RequestBody, ResponseBody, ResponseRecord, Session 
 import type { LineProcess } from "../../shared/executable/index.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { snapshotNativeRequest } from "../../shared/native-request.js";
+import type { McpElicitationControl } from "../../shared/mcp-elicitation.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
 import { assertPositiveTimerMs } from "../../shared/timer.js";
 
@@ -13,7 +14,7 @@ export interface ClaudeNativeRequestOptions {
 }
 
 /** A live Claude stream-json native control channel bound to one Session. */
-export interface ClaudeNativeSession {
+export interface ClaudeNativeSession extends McpElicitationControl {
   /** Send one native `control_request` subtype and retain its request and response. */
   request(subtype: string, request?: JsonRecord, options?: ClaudeNativeRequestOptions): Promise<ControlResult>;
 }
@@ -122,6 +123,7 @@ export function claudeNativeControl(
   kernel: SessionKernel,
   child: Pick<LineProcess, "write">,
   driverBusy: () => boolean,
+  elicitations: McpElicitationControl,
 ): ClaudeNativeControl {
   const pending = new Map<string, PendingNativeRequest>();
   const written = new Set<string>();
@@ -156,6 +158,7 @@ export function claudeNativeControl(
   };
 
   const session: ClaudeNativeSession = {
+    setMcpElicitationHandler: handler => { elicitations.setMcpElicitationHandler(handler); },
     request: async (subtype, request, options): Promise<ControlResult> => {
       if (typeof subtype !== "string" || subtype.trim().length === 0) {
         throw new Error("subtype must be a non-empty string");

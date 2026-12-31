@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 type JsonRecord = Record<string, unknown>;
@@ -36,6 +37,7 @@ function elicitationParams(mode: string, index: number): JsonRecord {
       url: "https://example.invalid/oauth",
     };
   }
+  if (mode === "confirm") { return { mode: "form", message: "Continue?", requestedSchema: { type: "object", properties: {} } }; }
   return {
     mode: "form",
     message: "Enter your name",
@@ -47,16 +49,17 @@ function elicitationParams(mode: string, index: number): JsonRecord {
   };
 }
 
-function extractAction(message: JsonRecord): string {
+function describeAnswer(message: JsonRecord, mode: string): string {
   const result = asRecord(message.result);
+  if (process.argv[2] !== undefined) { appendFileSync(process.argv[2], JSON.stringify(result)); }
   if (typeof result?.action === "string") {
+    if (mode === "form" && result.action === "accept") {
+      return `accept name=${String(asRecord(result.content)?.name)}`;
+    }
     return result.action;
   }
   const error = asRecord(message.error);
-  if (error !== null) {
-    return `error:${String(error.code)}`;
-  }
-  return "unknown";
+  return error === null ? "unknown" : `error:${String(error.code)}`;
 }
 
 function handleInitialize(params: JsonRecord): JsonRecord {
@@ -83,7 +86,7 @@ let nextElicitId = 0;
 
 function startElicitation(id: string | number, params: JsonRecord): void {
   const args = asRecord(params.arguments);
-  const mode = args?.mode === "url" ? "url" : "form";
+  const mode = typeof args?.mode === "string" ? args.mode : "form";
   nextElicitId += 1;
   const elicitId = `elicit-${String(nextElicitId)}`;
   const timer = setTimeout(() => {
@@ -131,11 +134,11 @@ function handleResponse(message: JsonRecord): void {
   }
   pending.delete(id);
   clearTimeout(entry.timer);
-  const action = extractAction(message);
+  const answer = describeAnswer(message, entry.mode);
   send({
     jsonrpc: "2.0",
     id: entry.toolCallId,
-    result: { content: [{ type: "text", text: `elicit:${entry.mode} action=${action}` }] },
+    result: { content: [{ type: "text", text: `elicit:${entry.mode} action=${answer}` }] },
   });
 }
 

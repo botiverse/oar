@@ -74,6 +74,7 @@ export {
   type ClaudeSessionReadOptions,
   type ClaudeSessionReadOutcome,
 } from "./session-read.js";
+export type { McpElicitation, McpElicitationHandler, McpElicitationResult } from "../../shared/mcp-elicitation.js";
 export {
   experimentalClaudeNative,
   type ClaudeNativeRequestOptions,

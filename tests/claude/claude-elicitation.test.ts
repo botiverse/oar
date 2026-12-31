@@ -1,6 +1,10 @@
+/* oxlint-disable max-statements -- Keep each elicitation, its wire reply and the resulting session records together. */
+import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, test, vi } from "vitest";
 import { appRequestText, eventsOf } from "../../packages/oar/src/observe/index.js";
 import { viewOf } from "../../packages/oar/src/observe/session-view.js";
+import { experimentalClaudeNative } from "../../packages/oar/src/runtimes/claude/native-session.js";
+import type { McpElicitation, McpElicitationResult } from "../../packages/oar/src/runtimes/claude/index.js";
 import { claudeAppRequestResponse, claudeSession } from "../../packages/oar/src/runtimes/claude/session.js";
 import { fakeLineProcess, type FakeLineProcess } from "../fixtures/fake-line-process.js";
 
@@ -84,4 +88,49 @@ test("claudeAppRequestResponse declines only exact elicitation subtype", () => {
   for (const other of ["can_use_tool", "request_user_dialog", "toString", "constructor", "__proto__"]) {
     expect(claudeAppRequestResponse(other, "req-2")).toBeNull();
   }
+});
+
+test.each(["form", "url"] as const)("Claude holds %s for the native handler and keeps field values off the answer record", async mode => {
+  const { child, session } = await openSession();
+  const answer = Promise.withResolvers<McpElicitationResult>();
+  const prompts: McpElicitation[] = [];
+  const frame = elicitationFrame("ask-1", mode);
+  try {
+    experimentalClaudeNative(session)?.setMcpElicitationHandler(async prompt => { prompts.push(prompt); return answer.promise; });
+    const before = await emitAndSettle(child, frame);
+    expect(child.written).toEqual(before);
+    expect(viewOf(session.records()).pendingRequests).toMatchObject([{ requestId: "ask-1" }]);
+    const details = mode === "form" ? { requestedSchema: frame.request.requested_schema } : { url: frame.request.url };
+    expect(prompts).toEqual([{ requestId: "ask-1", serverName: frame.request.mcp_server_name, message: frame.request.message, mode, ...details }]);
+    const response = mode === "form" ? { action: "accept", content: { color: "private blue" } } as const : { action: "cancel" } as const;
+    answer.resolve(response);
+    await setImmediate();
+    expect(child.written.slice(before.length)).toEqual([
+      `${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: "ask-1", response } })}\n`,
+    ]);
+    expect(JSON.stringify(session.records())).not.toContain("private blue");
+    expect(appEvents(session)).toMatchObject([{ kind: "app_request" }, { kind: "app_answered" }]);
+    expect(viewOf(session.records()).pendingRequests).toEqual([]);
+  } finally { await session.dispose(); }
+});
+
+test("Claude aborts withdrawn elicitations and discards a late answer even when the id is reused", async () => {
+  const { child, session } = await openSession();
+  const answer = Promise.withResolvers<McpElicitationResult>();
+  const signals: AbortSignal[] = [];
+  const native = experimentalClaudeNative(session);
+  try {
+    native?.setMcpElicitationHandler(async (_prompt, signal) => { signals.push(signal); return answer.promise; });
+    const before = await emitAndSettle(child, elicitationFrame("reuse", "form"));
+    await emitAndSettle(child, { type: "control_cancel_request", request_id: "reuse" });
+    expect(signals.map(signal => signal.aborted)).toEqual([true]);
+    expect(appEvents(session)).toMatchObject([{ kind: "app_request" }, { kind: "app_request_cancelled" }]);
+    native?.setMcpElicitationHandler(() => ({ action: "accept" }));
+    await emitAndSettle(child, elicitationFrame("reuse", "url"));
+    answer.resolve({ action: "cancel" });
+    await setImmediate();
+    expect(child.written.slice(before.length)).toEqual([
+      `${JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: "reuse", response: { action: "accept" } } })}\n`,
+    ]);
+  } finally { await session.dispose(); }
 });

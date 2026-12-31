@@ -1,7 +1,9 @@
+import { MCP_ELICITATION } from "../../shared/mcp-tool-confirmation.js";
 import { automaticAppReply } from "../../shared/automatic-app-reply.js";
 import { userQuestionOf } from "../../shared/user-question-prompt.js";
 import type { SessionKernel } from "../../shared/session-kernel.js";
-import type { JsonRecord } from "../../shared/json.js";
+import type { McpElicitations } from "../../shared/mcp-elicitation.js";
+import { asRecord, type JsonRecord } from "../../shared/json.js";
 import type { NativeReply, UserQuestions } from "../../shared/user-questions.js";
 import type { AppServerClient } from "./app-server-client.js";
 import { isCodexApproval, codexApprovalResult, type CodexApprovals, type NativeApprovalReply } from "./approvals.js";
@@ -10,9 +12,8 @@ import { CODEX_QUESTION_METHOD, codexQuestionReply, type CodexSecretQuestions } 
 const declined = "OAR has no way to answer this request";
 
 /**
- * Each decision request's own "no", from the app-server schema. Only a
- * question or approval can be answered by a host, and only when it opted in
- * (`SessionOptions.userQuestions` / `approvals`); any other request left open would hang the turn.
+ * Each decision request's own "no", from the app-server schema. Answer
+ * immediately unless a host has taken responsibility for this request.
  */
 const nativeRefusals = new Map<string, JsonRecord>([
   ["item/commandExecution/requestApproval", { decision: "decline" }],
@@ -20,7 +21,7 @@ const nativeRefusals = new Map<string, JsonRecord>([
   ["item/permissions/requestApproval", { permissions: {} }],
   ["item/tool/requestUserInput", { answers: {} }],
   ["item/tool/call", { contentItems: [{ type: "inputText", text: declined }], success: false }],
-  ["mcpServer/elicitation/request", { action: "decline" }],
+  [MCP_ELICITATION, { action: "decline" }],
   ["applyPatchApproval", { decision: "denied" }],
   ["execCommandApproval", { decision: "denied" }],
 ]);
@@ -35,31 +36,72 @@ export function codexRequestReply(method: string): { readonly result: JsonRecord
 
 const stringField = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
-/** Record a request codex sent, verbatim, then answer it and record the answer; a question or approval the host answers stays open instead. */
-export function codexServerRequests(kernel: SessionKernel, client: AppServerClient, questions?: UserQuestions, secrets?: CodexSecretQuestions, approvals?: CodexApprovals, redact?: (value: JsonRecord) => JsonRecord) {
+/** Reverse requests share one id space. A resolution after an answer withdraws nothing. */
+export function codexRequestsWithdrawn(
+  method: string,
+  params: JsonRecord,
+  sessionId: string,
+  elicitations: McpElicitations,
+  approvals?: CodexApprovals,
+  questions?: UserQuestions,
+): readonly { readonly kind: "app_request_cancelled"; readonly requestId: string }[] {
+  if (method === "serverRequest/resolved" && (typeof params.requestId === "string" || typeof params.requestId === "number")) {
+    const requestId = String(params.requestId);
+    const open = questions?.withdraw(requestId) === true || approvals?.withdraw(requestId) === true || elicitations.withdraw(requestId);
+    return open ? [{ kind: "app_request_cancelled" as const, requestId }] : [];
+  }
+  if (method !== "turn/completed") { return []; }
+  const threadId = stringField(params.threadId) ?? sessionId;
+  const turnId = stringField(asRecord(params.turn)?.id) ?? stringField(params.turnId);
+  const closed = elicitations.clear(at => (at.sessionId ?? sessionId) === threadId && (at.spanId === undefined || at.spanId === turnId));
+  return [...(approvals?.closeTurn(params) ?? []), ...closed].map(requestId => ({ kind: "app_request_cancelled" as const, requestId }));
+}
+
+/** Publish each reverse request, then reply unless an opted-in host will answer. */
+export function codexServerRequests(
+  kernel: SessionKernel,
+  client: AppServerClient,
+  questions?: UserQuestions,
+  secrets?: CodexSecretQuestions,
+  approvals?: CodexApprovals,
+  redact?: (value: JsonRecord) => JsonRecord,
+  elicitations?: McpElicitations,
+) {
   return (id: string, method: string, params: JsonRecord): void => {
     // The app server shares one ID space across all reverse requests. Retire
-    // either old owner before observers can answer the replacement.
+    // the old owner before observers can answer the replacement.
     questions?.withdraw(id);
     approvals?.withdraw(id);
-    if (approvals !== undefined && isCodexApproval(method, params, redact)) {
+    elicitations?.withdraw(id);
+    const { _meta: metadata } = params;
+    const ordinary = method === MCP_ELICITATION && asRecord(metadata)?.codex_approval_kind === undefined;
+    const approval = approvals !== undefined && isCodexApproval(method, params, redact);
+    if (ordinary || approval) {
       const threadId = stringField(params.threadId);
       const turnId = stringField(params.turnId);
-      // A synchronous request observer can submit an answer immediately.
-      approvals.hold(id, params, (decision): NativeApprovalReply | null => {
-        const result = codexApprovalResult(method, params, decision);
-        if (result === null) { return null; }
-        const reply = { result };
-        return { send: () => { client.respond(id, reply); }, recorded: reply };
-      });
-      // The decision closure reads the original menu and nested permission
-      // profile. A host may retain the published request for the whole turn.
-      kernel.request("toApp", { kind: "native", type: method, native: structuredClone(params) }, {
-        id,
+      const at = {
         ...(threadId !== undefined && threadId !== kernel.sessionId ? { sessionId: threadId } : {}),
         ...(turnId === undefined ? {} : { spanId: turnId }),
+      };
+      if (approval) {
+        // A synchronous observer can submit an answer immediately. Keep the decision menu private.
+        approvals.hold(id, params, (decision): NativeApprovalReply | null => {
+          const result = codexApprovalResult(method, params, decision);
+          if (result === null) { return null; }
+          const reply = { result };
+          return { send: () => { client.respond(id, reply); }, recorded: reply };
+        });
+        kernel.request("toApp", { kind: "native", type: method, native: structuredClone(params) }, { id, ...at });
+        return;
+      }
+      const held = elicitations?.hold(kernel, id, params, at, (result, recorded) => {
+        client.respond(id, { result });
+        return { result: recorded };
       });
-      return;
+      if (held === true) {
+        kernel.request("toApp", { kind: "native", type: method, native: params }, { id, ...at });
+        return;
+      }
     }
     const prompt = questions === undefined || method !== CODEX_QUESTION_METHOD ? null : userQuestionOf(method, params);
     if (questions !== undefined && prompt !== null) {

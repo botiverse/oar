@@ -72,7 +72,7 @@ ends the turn. On persistent threads the adapter declares `capabilities: { queue
 | Reconnects | `error` with `willRetry: true` → `retry`, with the native message and details as `reason`. `attempt` is OAR's count within that thread's turn: native states it only in display text (`Reconnecting... 1/5`), so `maxAttempts` is absent. These appear in the notification stream and not on stderr on 0.163.0 and 0.167.0; a 503 that codex retried below this level announced nothing ([probe](../../experiments/codex-native-signals/README.md)). An `error` without `willRetry` carries detail into the failed `turn_ended` only. |
 | Control replies | The `turn/start`, `turn/steer`, `turn/interrupt` and `thread/queue/add` replies are the `accepted` / `rejected` responses to prompt / steer / abort / queue, with the reply as `native` (so the queue submission id is retained). A `thread/goal/*` reply is its own frame; the [goal control](#native-goals) response only accepts or rejects. Each response is recorded as the reply line is read, before notifications codex wrote after it. |
 | Effective configuration | `model()`, `effort()` and `serviceTier()` fold the `model` / `effort` / `service_tier` events of the open reply and of `thread/settings/updated` ([models](#models-instructions-and-context)). `Session.configure` changes model and/or effort between turns through `thread/settings/update` ([live configuration](#live-configuration)). |
-| Server requests | Recorded as `toApp` request records (method and params verbatim, the server's own id), then answered at once: an open request would hang the turn. The exceptions are `item/tool/requestUserInput` under `SessionOptions.userQuestions: "host"` ([user questions](#user-questions)) and `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval` and MCP tool confirmations under `SessionOptions.approvals: "host"` ([approvals](#approvals)), which wait for `Session.answerQuestion` / `Session.answerApproval`. Decisions get their native refusal (`decline`, `denied`, an empty grant or answer set, `success: false`; [table](../../packages/oar/src/runtimes/codex/runtime-requests.ts)); any other method gets JSON-RPC `-32601`. The reply is the `answered` response record, so `events()` reads `app_request` then `app_answered`; the `serverRequest/resolved {threadId, requestId}` that follows has no event; for a question or approval not yet answered it is `app_request_cancelled`. Through OAR (`approvalPolicy: never`) requests are rare: codex declines MCP elicitations itself and `request_user_input` is unavailable in Default mode. Driving 0.160.1 app-server directly, a `requestUserInput` (plan mode) and an MCP tool approval (`mcpServer/elicitation/request` under `on-request`) cut by `turn/interrupt` were each followed by `serverRequest/resolved` right after the interrupted `turn/completed`. |
+| Server requests | Recorded as `toApp` request records (method and params verbatim, the server's own id), then answered at once: an open request would hang the turn. An optional [MCP elicitation handler](#mcp-elicitation) can hold ordinary forms and URL requests. The other exceptions are `item/tool/requestUserInput` under `SessionOptions.userQuestions: "host"` ([user questions](#user-questions)) and `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval` and MCP tool confirmations under `SessionOptions.approvals: "host"` ([approvals](#approvals)), which wait for `Session.answerQuestion` / `Session.answerApproval`. Decisions get their native refusal (`decline`, `denied`, an empty grant or answer set, `success: false`; [table](../../packages/oar/src/runtimes/codex/runtime-requests.ts)); any other method gets JSON-RPC `-32601`. The reply is the `answered` response record, so `events()` reads `app_request` then `app_answered`; the `serverRequest/resolved {threadId, requestId}` that follows has no event; for a question, approval or elicitation awaiting a host answer it is `app_request_cancelled`. Through OAR (`approvalPolicy: never`) requests are rare: codex declines MCP elicitations itself and `request_user_input` is unavailable in Default mode. Driving 0.160.1 app-server directly, a `requestUserInput` (plan mode) and an MCP tool approval (`mcpServer/elicitation/request` under `on-request`) cut by `turn/interrupt` were each followed by `serverRequest/resolved` right after the interrupted `turn/completed`. |
 | Native children | Notifications of another thread are child-session records (`sessionId` = that thread id, a `graph()` node); a collaboration item naming `receiverThreadIds` / `agentThreadId` emits `session_linked` on that frame for the `tool_call` edge from the sender thread; without such an item no edge is fabricated ([children](#observation-children-and-history)). |
 | Process and observation lifetime | The Session owns its process; `dispose` is a request answered by the observed `exited` response (also recorded, pointing at no request, when the app-server dies on its own). The retained log backs the cursor for this process's lifetime. See the [record-stream spec](../spec/record-stream.md#placement-and-release) for resume. |
 
@@ -1299,7 +1299,8 @@ finishes ([contract](../spec/configure.md),
 App-server supports native policy plus server requests for command/file/permission
 decisions, user input, MCP elicitation, and experimental dynamic tools. OAR
 records each server request as a `toApp` request record and refuses it at once,
-except `item/tool/requestUserInput` held for `Session.answerQuestion` under
+except [MCP elicitations with a handler](#mcp-elicitation),
+`item/tool/requestUserInput` held for `Session.answerQuestion` under
 `SessionOptions.userQuestions: "host"` (`>= 0.107.0`, [below](#user-questions))
 and command, file-change, permission and MCP tool approvals held for
 `Session.answerApproval` under `SessionOptions.approvals: "host"`
@@ -1370,8 +1371,9 @@ marked `_meta.codex_approval_kind: "mcp_tool_call"` with a server and tool name.
 `approvalOf` exposes the qualified `mcp__<server>__<tool>` name and
 `_meta.tool_params`. A host can select `accept`, `decline` or `cancel` by ID,
 or use `allow_once`, `reject` or `cancel` respectively. Acceptance sends
-`{ action: "accept", content: {} }` with no persistence metadata. Other
-forms (`form`, `openai/form`, `openaiForm`), `url` requests, and
+`{ action: "accept", content: {} }` with no persistence metadata. Ordinary
+`form` and `url` requests default to `decline` and can go to the separate
+[MCP elicitation handler](#mcp-elicitation). `openai/form`, `openaiForm` and
 `openai/userVerification` device-attestation requests (which upstream restricts
 to first-party host-owned App connectors and requires a hardware P-256 ECDSA
 biometric `UserVerificationProof` over `challenge` to accept) receive an
@@ -1486,8 +1488,8 @@ operations in a scripted patch. From the first verified version,
 
 OAR projects command execution, file changes, MCP calls, web search and
 sleeps ([outcomes](#tool-call-outcome-reporting)), but exposes no tool registration,
-dynamic-tool execution callback, MCP management, or elicitation API; tools
-the host implements reach codex as a [session MCP server](#session-mcp-servers).
+dynamic-tool execution callback or MCP management. Host tools reach codex
+as a [session MCP server](#session-mcp-servers).
 
 Codex 0.162.0 has no native notification for streamed tool arguments, so OAR
 emits no `tool_call_input_delta` for it. Verified 2026-10-10 with
@@ -1505,6 +1507,46 @@ configuration, plus the session's own MCP servers
 MCP-only (2026-09-16; [query contract](../spec/inventory.md),
 [native probe evidence](inventory.md)). [Native interaction flows][approvals],
 [transport][oar-transport], [projection][oar-projection].
+
+### MCP elicitation
+
+A tool can ask for input after the host has allowed the call. Register a
+handler on the live session before prompting. For example, a host with a form
+renderer and a URL confirmation dialog can use the following pattern.
+
+```ts
+import { experimentalCodexNative } from "@botiverse/oar/runtimes/codex";
+
+experimentalCodexNative(session)?.setMcpElicitationHandler(async (prompt, signal) => {
+  if (prompt.mode === "url") {
+    const accepted = await confirmAndOpenUrl(prompt, signal);
+    return { action: accepted ? "accept" : "decline" };
+  }
+  const content = await showAndValidateForm(prompt, signal);
+  if (content === null) { return { action: "cancel" }; }
+  return { action: "accept", content };
+});
+```
+
+The host supplies both UI functions. Each `McpElicitation` includes
+`requestId`, `serverName`, `message` and either `requestedSchema` for a form
+or `url` for an HTTP(S) link. An empty form can ask for confirmation.
+Validate inputs against the schema, show the server and destination before
+opening a link, and return a decision even when the user dismisses the UI.
+OAR never opens a URL. Accepting a URL communicates consent to proceed,
+without reporting that authentication succeeded.
+
+The handler only sees requests delivered by Codex. Use `approvals: "host"`
+to let Codex ask for tool approval and answer marked confirmations with
+`Session.answerApproval`. Registering a handler leaves launch policy unchanged.
+The default policy can suppress requests before they reach OAR.
+
+Pass `null` to restore automatic decline for future requests. A thrown or
+rejected handler also declines. Withdrawal aborts the signal and discards late
+answers. OAR sends accepted form fields to the runtime and retains only the
+action in the response record. The original request and any subsequent tool
+output can still contain sensitive data. Register again on a resumed session.
+[Real CLI test](../../sea-trial/vendor/mcp-elicitation.vendor.test.ts).
 
 ### Session MCP servers
 
