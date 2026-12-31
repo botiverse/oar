@@ -8,7 +8,7 @@ import { runExecutable, type ExecutableRunner } from "../../shared/executable/ru
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { withPrivateTempDir } from "../../shared/private-temp.js";
 
-import { inlineContent, promptContent, validateOpenCodePrompts } from "./inline-prompt-config.js";
+import { inlineContent, promptContent, validateOpenCodePrompts, withInlineContent } from "./inline-prompt-config.js";
 
 export interface OpenCodePromptConfig {
   readonly options: SessionOptions;
@@ -107,7 +107,7 @@ export async function preparePromptOptions(
   const instructions = await instructionsFile(options.appendSystemPrompt);
   try {
     const content = promptContent(options, group, agents, instructions.path);
-    const merged = { ...options, env: { ...options.env, OPENCODE_CONFIG_CONTENT: content } };
+    const merged = withInlineContent(options, content);
     if (inlineContent(options) !== undefined) { await verify(merged, instructions.path); }
     return { options: merged, cleanup: instructions.cleanup };
   } catch (error) {

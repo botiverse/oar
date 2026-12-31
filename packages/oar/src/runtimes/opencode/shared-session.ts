@@ -10,10 +10,12 @@ import type { AcpProcess } from "../../shared/acp/process.js";
 import { sharedAcpSession } from "../../shared/acp/shared-session.js";
 import type { AcpUnattributed } from "../../shared/acp/routing.js";
 import { checkMcpServerNames } from "../../shared/mcp-servers.js";
+import { refuseSessionOptions } from "../../shared/session-options.js";
 import { asRecord } from "../../shared/json.js";
 import { withSessionCredentials } from "../../shared/session-credentials.js";
 import { opencodeChildAttribution } from "./attribution.js";
-import { opencodeSession, opencodeV2AcpProfile } from "./session.js";
+import { opencodeApprovalRefusals } from "./options.js";
+import { opencodeSession, opencodeV2AcpProfile, opencodeV2RefusedSessionOptions } from "./session.js";
 import { openCodeDiagnosticSummary } from "./sharing-diagnostics.js";
 import { isOpenCodeSharedVersion } from "./sharing-admission.js";
 
@@ -63,6 +65,16 @@ function launchRefusal(command: string, options: SessionOptions): string | null 
   return null;
 }
 
+function isolatedOnlyRefusal(options: SessionOptions): { readonly option: "approvals" | "systemPrompt" | "appendSystemPrompt"; readonly reason: string } | null {
+  if (options.approvals !== undefined) {
+    return { option: "approvals", reason: "OpenCode approval rules require an isolated process" };
+  }
+  const prompt = options.systemPrompt !== undefined ? "systemPrompt" : (options.appendSystemPrompt !== undefined ? "appendSystemPrompt" : null);
+  return prompt === null
+    ? null
+    : { option: prompt, reason: "OpenCode shared placement serves several sessions from one process, which cannot carry one session's prompt configuration" };
+}
+
 export function createOpenCodeSharedSession(diagnostic: (entry: AcpUnattributed) => void = openCodeDiagnosticSummary()): StartSession {
   const open = sharedAcpSession(opencodeV2AcpProfile, {
     processCwd: processHome,
@@ -76,16 +88,15 @@ export function createOpenCodeSharedSession(diagnostic: (entry: AcpUnattributed)
     cleanup: closeAcpSession, diagnostic,
   });
   return withSessionCredentials(async (installation, options, _credentials, context) => {
-    opencodeV2AcpProfile.validateOptions?.(options);
-    if (options.approvals !== undefined) { throw new UnsupportedOptionError("approvals", "OpenCode approval rules require an isolated process"); }
+    refuseSessionOptions({ ...opencodeV2RefusedSessionOptions, ...opencodeApprovalRefusals(installation) }, options);
     checkMcpServerNames(options.mcpServers ?? []);
     if (installation.via !== "executable") { throw new Error("opencode requires an executable installation"); }
-    // Session prompts travel in the process's own OPENCODE_CONFIG_CONTENT, which a shared process cannot carry per session.
-    const prompt = options.systemPrompt !== undefined ? "systemPrompt" : (options.appendSystemPrompt !== undefined ? "appendSystemPrompt" : null);
-    const refusal = prompt === null ? launchRefusal(installation.command, options) : "OpenCode shared placement serves several sessions from one process, which cannot carry one session's prompt configuration";
+    // Session prompts and approval rules travel in the process's own OPENCODE_CONFIG_CONTENT, which a shared process cannot carry per session.
+    const isolatedOnly = isolatedOnlyRefusal(options);
+    const refusal = isolatedOnly?.reason ?? launchRefusal(installation.command, options);
     if (refusal !== null) {
       if (context.requested === "auto") { const session = await opencodeSession(installation, options, { ...context, placement: "isolated" }); return session; }
-      throw new UnsupportedOptionError(prompt ?? "placement", refusal);
+      throw new UnsupportedOptionError(isolatedOnly?.option ?? "placement", refusal);
     }
     // Reject unreadable directories before acquiring or spawning a pooled process.
     // Reservation re-reads the identity after acquisition, then checks and claims atomically.

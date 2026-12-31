@@ -8,17 +8,33 @@ import { asRecord } from "../../packages/oar/src/shared/json.js";
 import { scriptedRuntime } from "../../packages/oar/src/testing/index.js";
 
 // The v2 prompt path: overlay, read-back and file cleanup around a stand-in ACP open.
-const { opening, profiles } = vi.hoisted(() => { const opened: AcpSessionProfile[] = []; return { opening: vi.fn<StartSession>(), profiles: opened }; });
+const { opening, profiles, runExecutable } = vi.hoisted(() => {
+  const opened: AcpSessionProfile[] = [];
+  return {
+    opening: vi.fn<StartSession>(),
+    profiles: opened,
+    runExecutable: vi.fn(async () => ({
+      ok: true,
+      stdout: JSON.stringify([{ id: "build", mode: "primary" }, { id: "explore", mode: "subagent" }]),
+      stderr: "",
+      exitCode: 0,
+    })),
+  };
+});
 vi.mock("../../packages/oar/src/shared/acp/session.js", () => ({ acpSession: (profile: AcpSessionProfile) => { profiles.push(profile); return opening; } }));
-vi.mock("../../packages/oar/src/shared/executable/run.js", () => ({
-  // oxlint-disable-next-line typescript/promise-function-async -- a resolved `debug agents --standalone` stand-in.
-  runExecutable: () => Promise.resolve({ ok: true, stdout: JSON.stringify([{ id: "build", mode: "primary" }, { id: "explore", mode: "subagent" }]), stderr: "", exitCode: 0 }),
-}));
+vi.mock("../../packages/oar/src/shared/executable/run.js", () => ({ runExecutable }));
 const installation = { kind: "available", via: "executable", command: "not-spawned", version: "opencode v2.3.2" } as const;
 const sessions: Session[] = [];
 afterEach(async () => {
   await Promise.all(sessions.splice(0).map(async (session) => session.dispose()));
   opening.mockReset();
+  runExecutable.mockClear();
+  runExecutable.mockImplementation(async () => ({
+    ok: true,
+    stdout: JSON.stringify([{ id: "build", mode: "primary" }, { id: "explore", mode: "subagent" }]),
+    stderr: "",
+    exitCode: 0,
+  }));
   profiles.splice(0);
 });
 
@@ -91,4 +107,18 @@ test("without prompt options the v2 open takes the session options unchanged", a
   const options = { cwd: process.cwd(), env: { OPENCODE_CONFIG_CONTENT: "existing" } };
   sessions.push(await opencodeSession(installation, options));
   expect(opening.mock.calls[0]?.[1]).toBe(options);
+});
+
+test("approvals-only v2 opens skip prompt preparation even with hidden agents and inline config", async () => {
+  opening.mockResolvedValue(await native());
+  const allow = { action: "*", resource: "*", effect: "allow" }, ask = { ...allow, effect: "ask" };
+  const responses: unknown[] = [[{ id: "build", mode: "primary", hidden: true, permissions: [allow] }], [{ id: "build", mode: "primary", hidden: true, permissions: [allow, ask, ask] }], { data: [] }];
+  runExecutable.mockImplementation(async () => ({ ok: true, stdout: JSON.stringify(responses.shift()), stderr: "", exitCode: 0 }));
+  sessions.push(await opencodeSession(installation, {
+    cwd: process.cwd(), approvals: "host", env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ agents: { build: { hidden: true } } }) },
+  }));
+  expect(runExecutable).toHaveBeenCalledTimes(3);
+  const options = opening.mock.calls[0]?.[1];
+  assert.ok(options !== undefined);
+  expect(overlay(options)).toEqual({ agents: { build: { hidden: true, permissions: [ask, ask] } } });
 });
