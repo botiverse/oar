@@ -12,6 +12,7 @@ import { agentTreeModule, alive, captureProcess, eventually, gone, reportedProce
 // oar#1523: a host killed outright runs no cleanup. On POSIX each line process
 // has a guardian (host-exit-guard.ts) that ends the runtime and its tree then.
 const processModule = new URL("../packages/oar/src/shared/executable/process.ts", import.meta.url).href;
+const closeModule = new URL("../packages/oar/src/shared/executable/close.ts", import.meta.url).href;
 const sessionModule = new URL("../packages/oar/src/shared/acp/session.ts", import.meta.url).href;
 const fakeAcpAgent = new URL("fixtures/fake-acp-agent.mjs", import.meta.url).pathname;
 const lateChildTool = new URL("fixtures/late-child-tool.mjs", import.meta.url).pathname;
@@ -118,6 +119,36 @@ describe.skipIf(process.platform === "win32")("a host killed outright, after its
 
 });
 
+describe.skipIf(process.platform === "win32")("a host killed while it closes a runtime", () => {
+  // The runtime leaves by itself on EOF. The host dies the moment that exit is known to it, before its own cleanup
+  // (which reads the process table first) has ended the tool. Its end() only closes the descriptor, as Bun's does: the
+  // runtime then reads EOF from the guardian, which has recorded the tree by then.
+  test.each([{ detachTool: false }, { detachTool: true }])("the tool a runtime left behind is ended too (%o)", async ({ detachTool }) => {
+    await withTreeProbe({ ignoreSigterm: false, detachTool }, async (probe) => {
+      const other = bystander();
+      try {
+        const host = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+          import { existsSync } from "node:fs";
+          import { setTimeout as delay } from "node:timers/promises";
+          import { spawnLineProcess } from ${JSON.stringify(processModule)};
+          import { closeLineProcess } from ${JSON.stringify(closeModule)};
+          const child = spawnLineProcess(process.execPath, ["--import", ${JSON.stringify(agentTreeModule)}, "-e", ${JSON.stringify(exitsOnEof)}], { killTree: true });
+          while (!existsSync(${JSON.stringify(probe.env.OAR_FIXTURE_PIDS)})) { await delay(20); }
+          child.stdin._final = (done) => { done(); };
+          void closeLineProcess(child);
+          setInterval(() => { try { process.kill(child.pid, 0); } catch { process.kill(process.pid, "SIGKILL"); } }, 1);`],
+        { env: { ...process.env, ...probe.env, OAR_KILL_GRACE_MS: "5000" }, stdio: ["ignore", "ignore", "inherit"] });
+        await once(host, "exit");
+        expect(host.signalCode).toBe("SIGKILL");
+        const tree = await probe.tree();
+        expect(alive(tree.agent), "the runtime should have left by itself").toBe(false);
+        expect(await gone(tree.grandchild, 10_000), "tool survived its host").toBe(true);
+        expect(alive(other.identity), "an unrelated process was ended").toBe(true);
+      } finally { other.stop(); }
+    });
+  }, 30_000);
+});
+
 describe.skipIf(process.platform === "win32")("a guardian that must not act", () => {
   test("a guarded pid that is not the host's own child is never signalled", async () => {
     const other = bystander();
@@ -154,6 +185,27 @@ describe.skipIf(process.platform === "win32")("a guardian that must not act", ()
       } finally { other.stop(); }
     });
   }, 30_000);
+});
+
+describe.skipIf(process.platform === "win32")("ending a guarded runtime's stdin", () => {
+  test.each([
+    { name: "end() shuts the socket down (Node)", closesOnly: false },
+    { name: "end() only closes the host's descriptor (Bun)", closesOnly: true },
+  // oxlint-disable-next-line eslint/max-statements -- One runtime, its guardian, its stdin ended one of two ways.
+  ])("the runtime reads EOF when $name", async ({ closesOnly }) => {
+    const child = spawn(process.execPath, ["-e", exitsOnEof], { stdio: ["pipe", "ignore", "ignore"] });
+    if (closesOnly) { Reflect.set(child.stdin, "_final", (done: () => void) => { done(); }); }
+    let release: (() => void) | undefined = undefined;
+    try {
+      await once(child, "spawn");
+      release = guardHostExit(child);
+      child.stdin.end();
+      expect(await eventually(() => child.exitCode === 0, 8000), "the runtime never read EOF").toBe(true);
+    } finally {
+      release?.();
+      child.kill("SIGKILL");
+    }
+  }, 15_000);
 });
 
 function setStreamBlocking(stream: object, blocking: boolean): void {
