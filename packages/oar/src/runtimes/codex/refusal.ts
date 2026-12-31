@@ -2,7 +2,6 @@ import { RuntimeFailureError } from "../../contracts/runtime-failure-error.js";
 import type { FailureClass, ResponseBody } from "../../contracts/session.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
 import { semverAtLeast } from "../../shared/semver.js";
-import { versionAtLeast } from "../../shared/update.js";
 import { CODEX_EPHEMERAL_SINCE } from "./options.js";
 
 /*
@@ -37,7 +36,7 @@ export const CODEX_FORK_THROUGH_SINCE = "0.143.0";
 
 /** Why this codex cannot fork through a turn, or null when it can (see CODEX_FORK_THROUGH_SINCE). */
 export function codexForkThroughRefusal(version: string | null, through: string | undefined): RuntimeFailureError | null {
-  if (through === undefined || (version !== null && versionAtLeast(version, CODEX_FORK_THROUGH_SINCE))) { return null; }
+  if (through === undefined || semverAtLeast(version ?? undefined, CODEX_FORK_THROUGH_SINCE)) { return null; }
   return outdated(version, "has no thread/fork lastTurnId, which OAR needs to fork through a turn (SessionOptions.fork.through)", CODEX_FORK_THROUGH_SINCE, { method: "thread/fork" });
 }
 
