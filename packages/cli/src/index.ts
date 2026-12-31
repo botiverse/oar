@@ -46,8 +46,8 @@ const program = new Command()
     "  oar account usage             plan, usage windows and resets for each runtime",
     "  oar run codex \"fix the test\"  run one turn and show its progress",
     "",
-    "Docs:      https://github.com/botiverse/oar#readme",
-    "Runtimes:  https://github.com/botiverse/oar/tree/main/docs/runtimes",
+    "Docs:      https://github.com/oarstack/oar#readme",
+    "Runtimes:  https://github.com/oarstack/oar/tree/main/docs/runtimes",
     "Library:   npm install @botiverse/oar",
   ].join("\n"));
 

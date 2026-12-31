@@ -20,7 +20,7 @@ test("bundled suggestedVersions matches packages/oar/assets/suggested-versions.j
   expect(Object.isFrozen(suggestedVersions.runtimes)).toBe(true);
   expect(Object.isFrozen(suggestedVersions.runtimes.codex)).toBe(true);
   expect(SUGGESTED_VERSIONS_URL).toBe(
-    "https://raw.githubusercontent.com/botiverse/oar/main/packages/oar/assets/suggested-versions.json",
+    "https://raw.githubusercontent.com/oarstack/oar/main/packages/oar/assets/suggested-versions.json",
   );
 });
 

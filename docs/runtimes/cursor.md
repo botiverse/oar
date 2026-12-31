@@ -23,7 +23,7 @@ optional peer dependency (`Anysphere Inc.`, proprietary, subject to Cursor's
 The pin matches CI and does not promise support for older SDKs. The SDK also
 requires a Zod peer (`^3.25.0 || ^4.0.0`); this workspace resolves 4.4.3.
 
-- **1.5.3:** the [frozen candidate jobs](https://github.com/botiverse/oar/actions/runs/46592680562)
+- **1.5.3:** the [frozen candidate jobs](https://github.com/oarstack/oar/actions/runs/46592680562)
   passed on Linux, macOS and Windows. On December 1, Linux x64 with
   `gpt-5.4-nano`, the [tool-denial probe](../../experiments/cursor-disallowed-tools.ts)
   executed shell, MCP echo and read in the unrestricted session. Both the
@@ -846,7 +846,7 @@ Staging a selection for that send would leave the host without confirmation
 before delivering the input. OAR also leaves the model argument out of
 ordinary sends so `LocalAgent.sendImpl` can fall back to the agent's existing
 selection when the model catalog is temporarily unavailable
-([SDK review](https://github.com/botiverse/oar/issues/1242#issuecomment-7829743909)).
+([SDK review](https://github.com/oarstack/oar/issues/1242#issuecomment-7829743909)).
 
 **Instructions (unsupported):** the SDK types a `systemPrompt`, but a local
 agent's run fails with `unknown option '--system-prompt'` (probed), and there
@@ -1113,7 +1113,7 @@ passed again on 1.2.0, 2026-10-28, with other network access blocked).
 and fails if the SDK writes `auth.json` outside the store it is given. On a real login, on
 2026-10-06 and 2026-10-07, on a fresh Linux test machine with `@cursor/sdk`
 1.0.36, the four manual checklist steps of
-[#146](https://github.com/botiverse/oar/pull/146) (commit `d6ece22`) passed:
+[#146](https://github.com/oarstack/oar/pull/146) (commit `d6ece22`) passed:
 the status read (logged out, no `auth.json`); a cancel while it polled
 (`login cancelled`) and the deadline (`timed_out`), neither writing
 `auth.json` nor leaving a process behind; and a login whose URL was opened on
@@ -1155,7 +1155,7 @@ temporary homes
 2026-10-07, 1.0.36): a logout over a previous login removed `auth.json` and
 read logged out, a second one was `logged_out` too, `CURSOR_API_KEY` was
 left as it was, nothing was printed and no request was made. The real-login
-checklist of [#192](https://github.com/botiverse/oar/issues/192) is not run
+checklist of [#192](https://github.com/oarstack/oar/issues/192) is not run
 yet. [Logout](../../packages/oar/src/runtimes/cursor/logout.ts).
 
 ## Verification and open gaps

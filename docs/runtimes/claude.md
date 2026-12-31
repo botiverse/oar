@@ -167,7 +167,7 @@ startup options again and restores neither old control handles nor historical
 OAR records. [Adapter](../../packages/oar/src/runtimes/claude/session.ts),
 [kernel](../../packages/oar/src/shared/session-kernel.ts).
 
-**Session name (mapped, [#368](https://github.com/botiverse/oar/issues/368)).**
+**Session name (mapped, [#368](https://github.com/oarstack/oar/issues/368)).**
 `SessionOptions.name` launches a new session with `--name`, which claude
 reports as a `session_title_changed` frame and keeps in the transcript. A
 resume does not pass it: `--name` there replaces the name the session has,
@@ -995,7 +995,7 @@ session records. [Scripted-provider check](../../sea-trial/vendor/claude-model-r
 
 ### Token totals
 
-claude reports two figures on each `result` ([#282](https://github.com/botiverse/oar/issues/282)).
+claude reports two figures on each `result` ([#282](https://github.com/oarstack/oar/issues/282)).
 Its schema (2.1.289) calls `usage` "MAIN AGENT LOOP ONLY", which "excludes
 Task subagent, sidechain, and auxiliary model calls, and is per-turn in
 streaming-input sessions. Prefer modelUsage for token/cost accounting", and
@@ -1067,7 +1067,7 @@ configuration or `launchArgs`. Native configuration still applies by default.
 `userConfiguration: "exclude"` sets the controls described
 in [user configuration](#user-configuration).
 
-**Effective tool readback ([#253](https://github.com/botiverse/oar/issues/253)).**
+**Effective tool readback ([#253](https://github.com/oarstack/oar/issues/253)).**
 Claude's root `system/init` carries its own `tools` list for the turn: the
 built-in tool names and any MCP names as `mcp__<server>__<tool>`
 ([recorded init with a host MCP tool](../../tests/replay/fixtures/claude-tool-input-stream.raw.jsonl)).
@@ -1093,7 +1093,7 @@ operations already allowed by the mode or native rules can proceed.
 Native safety checks still apply: on Windows, 2.1.312 refused an
 `acceptEdits` write through an 8.3 short-path alias as requiring manual
 approval, and `none` converted that request into a local denial ([observed
-tool result](https://github.com/botiverse/oar/actions/runs/40713945389/job/122906405704)).
+tool result](https://github.com/oarstack/oar/actions/runs/40713945389/job/122906405704)).
 
 `--permission-prompt-tool` in `launchArgs` is refused before launch: OAR owns
 the flag for [user questions](#user-questions) and host approvals. A host-supplied
@@ -1453,7 +1453,7 @@ its start time matches the one read, so a reused pid is spared
 running Bash commands and background tasks itself before it exits; the
 descendant kill is what ends them when claude cannot (stuck, or stopped) and
 only the SIGKILL ends it, as in the abort fallback that left a command
-running in [oar#210](https://github.com/botiverse/oar/issues/210)
+running in [oar#210](https://github.com/oarstack/oar/issues/210)
 ([vendor test](../../sea-trial/vendor/stuck-runtime-tools.vendor.test.ts)).
 OAR also remembers identities before sending a user interrupt, so a native
 cancel can end a shell without hiding its already observed tool from later
@@ -1515,7 +1515,7 @@ see the [lifetime limits](../spec/record-stream.md#the-rules). A recognized
 npm or pnpm `claude.cmd` shim never goes through `cmd.exe`: OAR reads it and
 starts the `claude.exe` it wraps directly, so host text in a flag such as
 `--append-system-prompt` is not parsed by a shell (claude 2.1.301 on the
-Windows runner, [#410](https://github.com/botiverse/oar/pull/410),
+Windows runner, [#410](https://github.com/oarstack/oar/pull/410),
 [shim reader](../../packages/oar/src/shared/executable/windows-shim.ts)). Any
 other `.cmd` launcher starts as before.
 
@@ -1678,7 +1678,7 @@ claude is `unsupported` / `version_unsupported`. Verified against a fake CLI
 that prints the 2.1.288 strings
 ([tests](../../tests/login/claude-login.test.ts)), and on a real login with
 claude 2.1.289 on a fresh Linux test machine (2026-10-05, all five steps of
-the manual checklist of [#94](https://github.com/botiverse/oar/pull/94)
+the manual checklist of [#94](https://github.com/oarstack/oar/pull/94)
 passed at commit `f7e6428`); for claude: the status read, a login with the code pasted back, and a cancel
 at the paste prompt (`login cancelled`, exit 130, no process left over, the
 previous login unchanged).
@@ -1715,7 +1715,7 @@ refused a managed Console login that `auth login` selected automatically.
 [Sign-in controls](../../experiments/claude-login-browser/README.md#observed-2026-11-21).
 
 **Many claude processes on one machine share one login, and can lose it
-([#402](https://github.com/botiverse/oar/issues/402)).** Every claude process
+([#402](https://github.com/oarstack/oar/issues/402)).** Every claude process
 started without an environment credential reads the subscription login from
 `~/.claude/.credentials.json` (the macOS Keychain), and the first one that
 finds the access token expired refreshes it. The refresh token is single-use:
@@ -1868,7 +1868,7 @@ either variable. The deadline is 60 s. `auth logout` arrived in 2.1.41 with
 `auth login` and `auth status` [doc changelog], so an older claude is
 `unsupported` / `version_unsupported`. Verified against the fake CLI
 ([tests](../../tests/login/claude-logout.test.ts)); the real-login checklist
-of [#192](https://github.com/botiverse/oar/issues/192) is not run yet.
+of [#192](https://github.com/oarstack/oar/issues/192) is not run yet.
 [Logout](../../packages/oar/src/runtimes/claude/logout.ts).
 
 ## Harness fact matrix
@@ -2139,7 +2139,7 @@ Evidence and verification limits: [tool-denial audit](../../experiments/disallow
 
 ## Launch arguments
 
-`SessionOptions.launchArgs` go on claude's command line after OAR's own flags and before `--add-dir`, `--mcp-config` and `--disallowed-tools`. Each takes several values until the next argument that starts with `-`, so a bare host value (one that is neither a flag nor a flag's value) after them would be read as theirs. OAR refuses at open (`UnsupportedOptionError` on `launchArgs`) a flag it manages itself, whose use would break the session or be silently overridden: `--continue`/`-c` and `--session-id` (claude exits next to OAR's own session id), `--resume`/`-r` (use `SessionOptions.resume`), `--fork-session` (use `SessionOptions.fork`, which passes it with the id OAR assigns so `Session.id` reports the fork's; with a fork also `--resume-session-at`, use `fork.through`), `--permission-prompt-tool` (OAR sets it for `SessionOptions.userQuestions` or `approvals`), `--print`/`-p`, `--input-format`, `--output-format`, `--include-partial-messages`/`--no-include-partial-messages`, `--replay-user-messages`/`--no-replay-user-messages`, `--model` (use `SessionOptions.model`), `--effort` (use `SessionOptions.effort`), `--system-prompt`/`--system-prompt-file` (use `SessionOptions.systemPrompt`), `--append-system-prompt`/`--append-system-prompt-file` (use `SessionOptions.appendSystemPrompt`), `--name`/`-n` (use `SessionOptions.name`), `--json-schema` (use `SessionOptions.outputSchema`), and `--` (OAR appends flags after host `launchArgs`), in `--flag=value` form and for short flags in attached form such as `-pfoo` or `-rabc` ([#336](https://github.com/botiverse/oar/issues/336), [launch-args.ts](../../packages/oar/src/runtimes/claude/launch-args.ts)). Each argument is normalized on its flag prefix, so a flag's value that happens to look like one of these is refused too; pass such text through the matching `SessionOptions` field instead. `--no-session-persistence` is allowed, but claude then keeps no transcript, so resuming the session later fails with `SessionNotFoundError`. A host `--settings` is also refused whenever OAR supplies its own [settings argument](#service-tiers). Other arguments pass unchecked: an unknown flag makes claude exit at once, so a fresh session without a readback can open with the exit as its first record; resume and settings readbacks reject at open if it exits before answering. Never recorded; give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
+`SessionOptions.launchArgs` go on claude's command line after OAR's own flags and before `--add-dir`, `--mcp-config` and `--disallowed-tools`. Each takes several values until the next argument that starts with `-`, so a bare host value (one that is neither a flag nor a flag's value) after them would be read as theirs. OAR refuses at open (`UnsupportedOptionError` on `launchArgs`) a flag it manages itself, whose use would break the session or be silently overridden: `--continue`/`-c` and `--session-id` (claude exits next to OAR's own session id), `--resume`/`-r` (use `SessionOptions.resume`), `--fork-session` (use `SessionOptions.fork`, which passes it with the id OAR assigns so `Session.id` reports the fork's; with a fork also `--resume-session-at`, use `fork.through`), `--permission-prompt-tool` (OAR sets it for `SessionOptions.userQuestions` or `approvals`), `--print`/`-p`, `--input-format`, `--output-format`, `--include-partial-messages`/`--no-include-partial-messages`, `--replay-user-messages`/`--no-replay-user-messages`, `--model` (use `SessionOptions.model`), `--effort` (use `SessionOptions.effort`), `--system-prompt`/`--system-prompt-file` (use `SessionOptions.systemPrompt`), `--append-system-prompt`/`--append-system-prompt-file` (use `SessionOptions.appendSystemPrompt`), `--name`/`-n` (use `SessionOptions.name`), `--json-schema` (use `SessionOptions.outputSchema`), and `--` (OAR appends flags after host `launchArgs`), in `--flag=value` form and for short flags in attached form such as `-pfoo` or `-rabc` ([#336](https://github.com/oarstack/oar/issues/336), [launch-args.ts](../../packages/oar/src/runtimes/claude/launch-args.ts)). Each argument is normalized on its flag prefix, so a flag's value that happens to look like one of these is refused too; pass such text through the matching `SessionOptions` field instead. `--no-session-persistence` is allowed, but claude then keeps no transcript, so resuming the session later fails with `SessionNotFoundError`. A host `--settings` is also refused whenever OAR supplies its own [settings argument](#service-tiers). Other arguments pass unchecked: an unknown flag makes claude exit at once, so a fresh session without a readback can open with the exit as its first record; resume and settings readbacks reject at open if it exits before answering. Never recorded; give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
 
 `--permission-mode` (`default`, `dontAsk`, `acceptEdits` or `plan`) replaces
 OAR's default bypass and adds `--permission-prompts none` (except with
@@ -2231,7 +2231,7 @@ The Agent SDK is a library that starts the Claude Code binary and speaks the
 same stream-json control protocol this adapter speaks; OAR drives the binary
 directly and does not depend on the SDK. In common host scenarios OAR aims to
 be no worse than the SDK
-([comparison with 0.3.296, #342](https://github.com/botiverse/oar/issues/342)).
+([comparison with 0.3.296, #342](https://github.com/oarstack/oar/issues/342)).
 Where an SDK option has a counterpart:
 
 | Agent SDK | OAR |
@@ -2251,7 +2251,7 @@ Where an SDK option has a counterpart:
 | `options.disallowedTools` | `SessionOptions.disallowedTools` |
 | `options.tools` | `launchArgs: ["--tools", "Read,Grep"]` |
 | `options.mcpServers` (stdio, http) | `SessionOptions.mcpServers` |
-| `createSdkMcpServer` (in-process tools) | `serveMcpTools({ name, tools })`: an http MCP server in the host process, attached as an `mcpServers` entry ([host-served tools](../spec/runtime-matrix.md#host-served-tools)); claude's in-process SDK channel is not used ([#341](https://github.com/botiverse/oar/issues/341)) |
+| `createSdkMcpServer` (in-process tools) | `serveMcpTools({ name, tools })`: an http MCP server in the host process, attached as an `mcpServers` entry ([host-served tools](../spec/runtime-matrix.md#host-served-tools)); claude's in-process SDK channel is not used ([#341](https://github.com/oarstack/oar/issues/341)) |
 | `systemPrompt` string, or preset with `append` | `SessionOptions.systemPrompt`, `SessionOptions.appendSystemPrompt` |
 | `outputFormat` with a JSON schema | `SessionOptions.outputSchema`; the value in `TurnOutcome.structuredOutput` |
 | `options.agents` | `launchArgs: ["--agents", json]` |
@@ -2261,9 +2261,9 @@ Where an SDK option has a counterpart:
 | `permissionMode` | `launchArgs: ["--permission-mode", "dontAsk"]` (also default, acceptEdits, plan) for noninteractive local denial, or `SessionOptions.approvals` (`"host"` / `"decline"`, `>= 2.1.274`); must be repeated on resume |
 | `canUseTool` | `SessionOptions.approvals: "host"` (`Session.answerApproval`, or `"decline"`, `>= 2.1.274`) for tool approvals; `SessionOptions.userQuestions: "host"` (`Session.answerQuestion`, `>= 2.1.274`) for `AskUserQuestion` |
 | hooks callbacks | no OAR callback API; native configured hooks remain native |
-| `listSessions` | `experimentalClaudeListSessions` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
-| `getSessionMessages` | `experimentalClaudeReadSession` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
-| stream-json `control_request` subtypes / SDK control methods | `experimentalClaudeNative(session).request(subtype, request?, options?)` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/botiverse/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
+| `listSessions` | `experimentalClaudeListSessions` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/oarstack/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
+| `getSessionMessages` | `experimentalClaudeReadSession` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/oarstack/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
+| stream-json `control_request` subtypes / SDK control methods | `experimentalClaudeNative(session).request(subtype, request?, options?)` on `@botiverse/oar/runtimes/claude` ([#631](https://github.com/oarstack/oar/issues/631); [design](../design/decisions.md#claude-driver-native-session-store-and-native-control-2026-12-26)) |
 | `result.usage`, `modelUsage` | `session.usage()`, `contextBreakdown()`; `contextUsage()` from the last call's assistant `usage` |
 | `result.total_cost_usd` | not reported (list-price estimate) |
 | `q.accountInfo()` | `claudeRuntime.authStatus()`, `accountUsage()`, `login()` |

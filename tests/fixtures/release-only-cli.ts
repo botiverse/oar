@@ -20,7 +20,7 @@ function ref(): void {
 function pulls(): void {
   const release = { title: "chore: release v0.80.2", merged_at: scenario.unmerged === true ? null : "2026-10-31T07:00:00Z",
     merge_commit_sha: scenario.wrongCommit === true ? "d".repeat(40) : commit,
-    base: { ref: "main", repo: { full_name: "botiverse/oar" } }, body: notes() };
+    base: { ref: "main", repo: { full_name: "oarstack/oar" } }, body: notes() };
   const unrelated = { ...release, title: "unrelated main change", body: "Wrong notes" };
   if (scenario.nonReleasePr === true) { emit([[unrelated]]); return; }
   emit([scenario.ambiguous === true ? [release, release] : [unrelated, release]]);

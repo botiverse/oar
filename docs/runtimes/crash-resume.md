@@ -91,7 +91,7 @@ starts by itself carries `origin` (here `task-notification`, with
 `command_lifecycle` entry naming its `inputId`. The same race exists without a
 crash whenever a background task ends as the host prompts.
 
-OAR attributes these turns ([issue #308](https://github.com/botiverse/oar/issues/308)):
+OAR attributes these turns ([issue #308](https://github.com/oarstack/oar/issues/308)):
 Claude's `queued` projects as `input_queued`, and `started` as `turn_active`
 carrying the input id
 ([input-lifecycle.ts](../../packages/oar/src/shared/stream-json/input-lifecycle.ts)).
@@ -99,7 +99,7 @@ carrying the input id
 for its own turn. Lower-level wait helpers can opt in with an input id. Every
 native result remains `turn_ended`; without native queue evidence the
 first-result behavior remains. The original
-observation belongs to [issue #55](https://github.com/botiverse/oar/issues/55),
+observation belongs to [issue #55](https://github.com/oarstack/oar/issues/55),
 and the [Claude page](claude.md#prompt-steering-queueing-and-abort) describes the mapping.
 
 ## Evidence

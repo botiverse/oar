@@ -549,7 +549,7 @@ is measured in [crash and resume](crash-resume.md) (SDK 0.99.2).
 [Adapter](../../packages/oar/src/runtimes/pi/session.ts),
 [kernel](../../packages/oar/src/shared/session-kernel.ts).
 
-**Session name (mapped, [#368](https://github.com/botiverse/oar/issues/368)).**
+**Session name (mapped, [#368](https://github.com/oarstack/oar/issues/368)).**
 `SessionOptions.name` is pi's session name: a `session_info` entry, written
 on the session manager as pi's own `--name` writes it, so no extension sees
 a rename event; pi's session list reports it. A new session gets it once the
@@ -749,7 +749,7 @@ Two extension-admission races remain. In SDK, a queued command that calls
 `sendUserMessage("EXT")` and returns handled before EXT begins streaming can
 release the next held input first; with a slow EXT input hook, that input can
 win the native slot and EXT can be lost with an `extension_error` frame
-(before [#640](https://github.com/botiverse/oar/pull/640), OAR's SDK-mode
+(before [#640](https://github.com/oarstack/oar/pull/640), OAR's SDK-mode
 queue draining happened to keep A → EXT → C here). The
 settlement-action barrier above does not cover this detached command launch.
 RPC has no prompt-promise barrier: either the held input is refused after EXT
@@ -1051,7 +1051,7 @@ ordinary path text remains visible.
 
 ### Tools, permissions, extensions, and environment
 
-**Effective tool readback ([#253](https://github.com/botiverse/oar/issues/253)).**
+**Effective tool readback ([#253](https://github.com/oarstack/oar/issues/253)).**
 The Pi SDK session reports its active tools (`AgentSession.getActiveToolNames()`)
 on the `pi/session_opened` frame as a `tools` event, even when no model is open;
 extensions that change the active set with `pi.setActiveTools(...)` are
@@ -1233,7 +1233,7 @@ differently in the two places, `undici` above all: pi-coding-agent pins
 that depends on another `undici` gets a second pi-ai copy for its own imports. The bundle
 then carries two copies, the hand-over lands on the one no session uses, and
 every OAuth turn fails with "Cannot find module" again
-([#386](https://github.com/botiverse/oar/issues/386): a daemon on `undici` 7
+([#386](https://github.com/oarstack/oar/issues/386): a daemon on `undici` 7
 bundled two `pi-ai@1.1.0` variants). OAR cannot reach pi-coding-agent's copy
 itself: pi-coding-agent exports only `.` and `./rpc-entry`, and a request to
 export its own setup was closed without action (earendil-works/pi#10458,

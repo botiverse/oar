@@ -15,9 +15,9 @@ private directories and mutable state are never shared between cases.
 
 This removes fixture packaging from the installer test's deadline. Windows
 hit its former first `npm pack` 30-second bound twice in unrelated changes:
-[PR 906 job](https://github.com/botiverse/oar/actions/runs/44180789641/job/134384241542)
-and [PR 912 job](https://github.com/botiverse/oar/actions/runs/44201899849/job/134457853573).
-The exact slow operation remains unknown; [issue 915](https://github.com/botiverse/oar/issues/915)
+[PR 906 job](https://github.com/oarstack/oar/actions/runs/44180789641/job/134384241542)
+and [PR 912 job](https://github.com/oarstack/oar/actions/runs/44201899849/job/134457853573).
+The exact slow operation remains unknown; [issue 915](https://github.com/oarstack/oar/issues/915)
 tracks the evidence. No installer assertion or timeout is relaxed, and npm
 packaging speed is not part of the runtime installation contract.
 

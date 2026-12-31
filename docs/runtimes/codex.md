@@ -215,9 +215,9 @@ directory, not the host's
 ([vendor test](../../sea-trial/vendor/codex-session-name.vendor.test.ts)). A
 directory that does not exist fails the open (`Codex session directory does
 not exist`); OAR releases before
-[#627](https://github.com/botiverse/oar/pull/627) opened it on Codex 0.163.0.
+[#627](https://github.com/oarstack/oar/pull/627) opened it on Codex 0.163.0.
 
-**Session name (mapped, [#368](https://github.com/botiverse/oar/issues/368)).**
+**Session name (mapped, [#368](https://github.com/oarstack/oar/issues/368)).**
 `SessionOptions.name` is set with `thread/name/set` once the thread is open
 and the open's checks pass. On a resume it is set only when the
 `thread/resume` reply's `thread.name` is empty, so a name the user gave in
@@ -255,7 +255,7 @@ held entries through `turn/start` on turn completion or compaction release
 [vendor](../../sea-trial/vendor/codex-ephemeral.vendor.test.ts)).
 
 **Token totals after a resume (mapped,
-[#169](https://github.com/botiverse/oar/issues/169)).** codex's
+[#169](https://github.com/oarstack/oar/issues/169)).** codex's
 `tokenUsage.total` spans the thread's life, across processes. Right after
 the `thread/resume` reply codex re-reports it: one
 `thread/tokenUsage/updated { threadId, turnId: <the previous turn's id>,
@@ -928,7 +928,7 @@ or the root reports `subAgentActivity` (`interacted`) on its own thread too
 item stays on its frame and changes no task and no edge. Whether the item is
 about the reporter's own child is decided by the recorded `started`, else by
 the parent of its `agentPath`, else taken to be the reporter's
-([#65](https://github.com/botiverse/oar/pull/65)).
+([#65](https://github.com/oarstack/oar/pull/65)).
 
 On the wire, with `multi_agent` enabled ([env]; the item vocabulary differs
 by build):
@@ -1042,7 +1042,7 @@ ChatGPT account."}}`, class `invalid_request` (live-contract `bad-model`;
 [env] Codex 0.165.0 reports a provider `404 model_not_found` as the named
 `codexErrorInfo: "modelNotFound"` in both its `error` notification and failed
 `turn/completed`. OAR maps that explicit value to `model_unavailable`
-([#503](https://github.com/botiverse/oar/pull/503)). The HTTP status is
+([#503](https://github.com/oarstack/oar/pull/503)). The HTTP status is
 absent in the native report, so OAR leaves `status` absent. The older
 transport variant with `httpStatusCode: 404` still maps to the same class
 and retains its reported status. The
@@ -1591,7 +1591,7 @@ open. If discovery fails or times out, the open rejects with the native
 reason before a model request. Ordinary configured servers retain their native
 startup policy. Tool filters and approval settings still apply. The in-process
 server normally answers immediately. The first-turn echo was missing once in
-[Linux CI](https://github.com/botiverse/oar/actions/runs/44910411500) without an
+[Linux CI](https://github.com/oarstack/oar/actions/runs/44910411500) without an
 added delay. The held-list control above reproduced the omission and verified
 that the native required setting waits for discovery.
 
@@ -1872,7 +1872,7 @@ not parse codex's credential file to fill it in. Verified against a fake
 app-server that answers with the 0.160.0 shapes
 ([tests](../../tests/login/codex-login.test.ts)), and on a real login with
 codex 0.160.0 on a fresh Linux machine (2026-10-05, all five steps of the
-manual checklist of [#94](https://github.com/botiverse/oar/pull/94) passed at
+manual checklist of [#94](https://github.com/oarstack/oar/pull/94) passed at
 commit `f7e6428`); for codex: the status read, a login with the device code,
 and a cancel while the code was shown (`login cancelled`, exit 130, no process left over, the previous login
 unchanged). [Login](../../packages/oar/src/runtimes/codex/login.ts).
@@ -1907,7 +1907,7 @@ take `logged_out` to mean codex can no longer run. The deadline is 60 s. `codex 
 0.15.0 ([openai/codex#1932](https://github.com/openai/codex/pull/1932)), so
 an older codex is `unsupported` / `version_unsupported`. Verified against the
 fake CLI ([tests](../../tests/login/codex-logout.test.ts)); the real-login
-checklist of [#192](https://github.com/botiverse/oar/issues/192) is not run
+checklist of [#192](https://github.com/oarstack/oar/issues/192) is not run
 yet. [Logout](../../packages/oar/src/runtimes/codex/logout.ts).
 
 ## Harness fact matrix
@@ -2365,7 +2365,7 @@ Open gaps:
 [upstream-policy]: https://github.com/openai/codex/blob/2151d3a5/codex-rs/rollout/src/policy.rs
 [upstream-item]: https://github.com/openai/codex/blob/2151d3a5/codex-rs/app-server-protocol/src/protocol/v2/item.rs
 [upstream-thread-rs]: https://github.com/openai/codex/blob/2151d3a5/codex-rs/app-server-protocol/src/protocol/v2/thread.rs
-[faye-probe]: https://github.com/botiverse/oar/pull/17
+[faye-probe]: https://github.com/oarstack/oar/pull/17
 
 ## Disallowed tools
 
@@ -2449,7 +2449,7 @@ gain the setting when the thread is resumed.
 OAR keeps one `codex app-server` process per session, so it can steer and
 queue during a turn, keep a session after an interrupt, and starts turns
 faster (about 100 to 170 ms against 270 to 410 ms in the
-[0.162.1 comparison, #342](https://github.com/botiverse/oar/issues/342)).
+[0.162.1 comparison, #342](https://github.com/oarstack/oar/issues/342)).
 Where an SDK option has a counterpart:
 
 | codex SDK | OAR |
@@ -2466,9 +2466,9 @@ Where an SDK option has a counterpart:
 | `networkAccessEnabled`, `webSearchMode`, `config`, `configOverrides` | `launchArgs: ["-c", "key=value"]` |
 | `outputSchema` (per turn) | `SessionOptions.outputSchema` (every OAR turn; codex returns text) |
 | `codexPathOverride` | `OAR_CODEX_BIN` |
-| `baseUrl`, `apiKey` | a custom provider in `config.toml` or `-c`; a session-scoped key is [#344](https://github.com/botiverse/oar/issues/344) |
+| `baseUrl`, `apiKey` | a custom provider in `config.toml` or `-c`; a session-scoped key is [#344](https://github.com/oarstack/oar/issues/344) |
 | `env` (replaces the environment) | `SessionOptions.env` (merged; `null` removes a variable) |
-| `Usage` | `session.usage()`; the SDK's `reasoning_output_tokens` is `reasoning` ([context](#models-instructions-and-context), [#345](https://github.com/botiverse/oar/issues/345)) |
+| `Usage` | `session.usage()`; the SDK's `reasoning_output_tokens` is `reasoning` ([context](#models-instructions-and-context), [#345](https://github.com/oarstack/oar/issues/345)) |
 
 ## User configuration
 

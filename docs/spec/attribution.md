@@ -231,7 +231,7 @@ The protocol carries no usage `origin` or accounting-basis label
 ([decision](../design/decisions.md#a-usage-basis-label-2026-09-03)).
 
 **Token totals count from when this Session opened, on every runtime**
-([#169](https://github.com/botiverse/oar/issues/169)). A `usage` event's
+([#169](https://github.com/oarstack/oar/issues/169)). A `usage` event's
 `tokens` and `usage()` cover what this Session's own turns spent: a Session
 that resumed a native session never includes what earlier Sessions on it
 spent, so a host adds a conversation's Sessions up by summing their totals.
@@ -329,7 +329,7 @@ from the runtime's prompt cache) and `cacheWrite` (input written to it).
 `input` keeps its meaning, all input with cache reads and writes included,
 so a host can tell a wake that read the cache from one that rewrote it
 without `input` changing under existing consumers
-([#161](https://github.com/botiverse/oar/issues/161)).
+([#161](https://github.com/oarstack/oar/issues/161)).
 
 - Each part is the runtime's own number, present only when the runtime
   reports it; the two are independent. A reported 0 is 0; an unreported part

@@ -216,7 +216,7 @@ version:
    probe](../../experiments/kimi-kap-wire/README.md) and [early fork
    probe](../../experiments/kimi-kap-wire/patched/README.md) predate the
    adapter's KAP threshold. The early fork could still advertise a cleared
-   tool. On [2.7.2-botiverse.1](https://github.com/botiverse/oar/pull/1137),
+   tool. On [2.7.2-botiverse.1](https://github.com/oarstack/oar/pull/1137),
    the first prompt reached a delayed HTTP tool and, in a separate control,
    a stdio tool. The provider saw
    no removed tools after a cold resume without servers or an explicit clear.
@@ -819,7 +819,7 @@ catalog. Same-name replacements use the new configuration. This can send
 the model toward removed tools while hiding newly supplied tools
 ([November 17 evidence and source](../../experiments/kimi-mcp-resume/2026-11-17.md)).
 Tracked in [upstream #5036](https://github.com/MoonshotAI/kimi-code/issues/5036)
-and [OAR #899](https://github.com/botiverse/oar/issues/899), which remains open.
+and [OAR #899](https://github.com/oarstack/oar/issues/899), which remains open.
 CI tests 2.11.0 for both scripted-provider behavior and login. Its MCP controls
 assert the observed version boundary: from 2.5.0 removed names stay advertised
 and fail when called; same-name replacements execute against their new

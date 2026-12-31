@@ -2,7 +2,7 @@ name: release
 
 # Publish both packages to npm, or recover a missing GitHub release:
 # - workflow_dispatch with a version (`stamp workflow run release.yml
-#   --repo botiverse/oar -f version=X.Y.Z`): releases the head of main once
+#   --repo oarstack/oar -f version=X.Y.Z`): releases the head of main once
 #   its CI run succeeded, then the `release` job creates the `vX.Y.Z` tag and
 #   the GitHub release, whose notes are the body of the pull request that
 #   produced the commit. A tag pushed with GITHUB_TOKEN starts no workflow,

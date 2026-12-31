@@ -7,7 +7,7 @@ unreadable version returns `kind: "unsupported", code: "version_unsupported"`,
 with `requiredVersion`, the executable `command`, and `installedVersion` when
 reported. For example, 1.0.22 is found but unsupported, and 1.1.78 is available.
 This prevents an old CLI from being advertised as usable before it refuses the
-mandatory `get_settings` readback ([reported failure](https://github.com/botiverse/oar/issues/900)).
+mandatory `get_settings` readback ([reported failure](https://github.com/oarstack/oar/issues/900)).
 
 OAR uses Qoder's native bidirectional JSON-line SDK protocol, with one
 owned process per open session. From 1.1.81, OAR uses `--sdk` and the official
@@ -25,7 +25,7 @@ uses an existing login for catalog reads and opens, without a model prompt.
 
 Latest check, **1.1.89** (Linux x64, 2026-11-13): cache and live catalogs and
 init confirm the selected `efficient` model through the ModelProvider mapping
-([PR #624](https://github.com/botiverse/oar/pull/624)), and OAR opens. The
+([PR #624](https://github.com/oarstack/oar/pull/624)), and OAR opens. The
 permission replay still returns HTTP 500 before any permission request and
 the full replay suite fails, so CI stays on 1.1.81
 ([latest check](../../experiments/runtime-version-checks/2026-11-13.md#qoder-1189);
@@ -264,10 +264,10 @@ completed. Both paths ended successfully through the public OAR interface.
 The request-capture controls also confirmed the injected text in the next
 model request. This verifies the native loop with a local response reader,
 not a successful remote-provider call. The same two OAR steering cases passed
-on [Windows](https://github.com/botiverse/oar/actions/runs/40053017848/job/120749644261)
-and [macOS](https://github.com/botiverse/oar/actions/runs/40053017848/job/120749644019)
+on [Windows](https://github.com/oarstack/oar/actions/runs/40053017848/job/120749644261)
+and [macOS](https://github.com/oarstack/oar/actions/runs/40053017848/job/120749644019)
 at `b239c35`, alongside all six existing native Qoder cases and the shared
-behavior suite. An [earlier Windows run](https://github.com/botiverse/oar/actions/runs/40050232565/job/120741056271)
+behavior suite. An [earlier Windows run](https://github.com/oarstack/oar/actions/runs/40050232565/job/120741056271)
 passed both steering cases but failed an older effort test after native
 completion and exit, while fixture cleanup still counted against the
 whole-test deadline (its exact remaining cost was not measured); cleanup now
@@ -399,10 +399,10 @@ opening or resuming a conversation.
 | macOS | Two CI rounds, fourteen controls | 7.3 to 11.3 seconds |
 | Windows | Two CI rounds, fourteen controls | 7.6 to 24.7 seconds |
 
-The [first round](https://github.com/botiverse/oar/actions/runs/40044039964/attempts/1),
-[second Windows round](https://github.com/botiverse/oar/actions/runs/40044039964/attempts/2),
-[second macOS round](https://github.com/botiverse/oar/actions/runs/40044039964/attempts/3)
-and [second Linux round](https://github.com/botiverse/oar/actions/runs/40044039964/attempts/4)
+The [first round](https://github.com/oarstack/oar/actions/runs/40044039964/attempts/1),
+[second Windows round](https://github.com/oarstack/oar/actions/runs/40044039964/attempts/2),
+[second macOS round](https://github.com/oarstack/oar/actions/runs/40044039964/attempts/3)
+and [second Linux round](https://github.com/oarstack/oar/actions/runs/40044039964/attempts/4)
 retain the measurements. The controls completed, including reused HOMEs;
 copying only the binary cache did not remove the per-open initialization cost.
 These small samples are not a latency guarantee. Earlier 30-second failures
@@ -428,47 +428,47 @@ observations, whose causes are not established:
 
 - Unbounded (1.1.78, 19 cases on `windows-latest`; not every case creates a
   session, and the simultaneous process count was not recorded): the
-  [first run](https://github.com/botiverse/oar/actions/runs/40003398891/job/120585055716)
+  [first run](https://github.com/oarstack/oar/actions/runs/40003398891/job/120585055716)
   exceeded the 15,000 ms native `--help` probe deadline; an
-  [unchanged rerun](https://github.com/botiverse/oar/actions/runs/40003398891/job/120596276045)
+  [unchanged rerun](https://github.com/oarstack/oar/actions/runs/40003398891/job/120596276045)
   completed installation discovery but session opens exceeded the 30,000 ms
   `initialize` deadline. A later
-  [Linux run](https://github.com/botiverse/oar/actions/runs/40012665488/job/120616724600)
+  [Linux run](https://github.com/oarstack/oar/actions/runs/40012665488/job/120616724600)
   also exceeded the help deadline during unbounded startup, despite an earlier
   Linux pass, so this is not established as Windows-specific.
 - Two concurrent cases, controlled sequence (one cold initialization, five
   serial native cases, then the behavior suite):
-  [Windows](https://github.com/botiverse/oar/actions/runs/40011070963/job/120611286021)
+  [Windows](https://github.com/oarstack/oar/actions/runs/40011070963/job/120611286021)
   initialize answered 9.427 seconds after the request (13.713 seconds including
   discovery and startup), the serial cases took 126.89 seconds in total, and
   all applicable behavior cases passed with original assertions and deadlines;
-  [Linux](https://github.com/botiverse/oar/actions/runs/40014865655/job/120624217871)
+  [Linux](https://github.com/oarstack/oar/actions/runs/40014865655/job/120624217871)
   passed with initialize at 6.979 seconds (9.957 seconds including discovery
   and startup).
 - An earlier two-case Windows run completed the shared behavior suite, but
   one native effort test reached its 45-second test deadline
-  ([job](https://github.com/botiverse/oar/actions/runs/40012665488/job/120616724464))
+  ([job](https://github.com/oarstack/oar/actions/runs/40012665488/job/120616724464))
   after a successful native result and process exit; the phase consuming the
   remaining time is not established. On the same revision, macOS exceeded the
   old `--help` installation deadline
-  ([job](https://github.com/botiverse/oar/actions/runs/40012665488/job/120616724355)).
+  ([job](https://github.com/oarstack/oar/actions/runs/40012665488/job/120616724355)).
   The single `--version` installation query removes the extra help call; it is
   not evidence that every observed CI timeout is solved.
 - With the single-version query, a
-  [Windows run](https://github.com/botiverse/oar/actions/runs/40021337004/job/120646366145)
+  [Windows run](https://github.com/oarstack/oar/actions/runs/40021337004/job/120646366145)
   still failed three behavior cases at the 30-second initialize deadline,
   without startup stderr or native logs. The replay fixture now retains native
   startup logs in CI artifacts and Qoder CI forwards child stderr, using only
   isolated, unauthenticated replay homes, with no retry, deadline increase or
   further concurrency reduction.
-- A [macOS run](https://github.com/botiverse/oar/actions/runs/40023877345/job/120655031487)
+- A [macOS run](https://github.com/oarstack/oar/actions/runs/40023877345/job/120655031487)
   passed the single installation query, then timed out in concurrent
   `--version` queries after 15 seconds, before any session initialized. The
   two-case limit also applies on macOS; the probe deadline is unchanged. This
   does not establish the cause or show that every cold start will fit.
 - Windows at concurrency two still exceeded the former 30-second
   initialization bound, including an unchanged rerun of PR #473. Native
-  startup logs from [PR #475](https://github.com/botiverse/oar/actions/runs/40040828083)
+  startup logs from [PR #475](https://github.com/oarstack/oar/actions/runs/40040828083)
   repeatedly spent 10 to 15 seconds in `framework.init_builtin_plugins.initialize`;
   two failed processes had not finished that stage. The suite HOME was already
   in use, so this does not establish a first-use extraction cost. The delay
@@ -506,13 +506,13 @@ and HOME deletion in a separate test-finished hook with a 90-second deadline.
 Native controls, session disposal, behavior assertions and their existing
 test deadlines stay inside the test body. Cleanup still runs on test failure;
 a cleanup rejection or timeout fails CI. An
-[instrumented Windows run](https://github.com/botiverse/oar/actions/runs/40047127596/job/120731316729)
+[instrumented Windows run](https://github.com/oarstack/oar/actions/runs/40047127596/job/120731316729)
 measured log copying at about 12 to 34 milliseconds but deletion of
 initialized fixture HOMEs at 21 to 43 seconds after native exit. Before the
 hook, resume tests reached the whole-test 90-second limit after native turns
 completed and processes exited normally (once in round 1, while round 2
 passed, and after all three native turns in a
-[later failure](https://github.com/botiverse/oar/actions/runs/40048891234/job/120736835381)
+[later failure](https://github.com/oarstack/oar/actions/runs/40048891234/job/120736835381)
 without cleanup timers, which cannot identify the exact operation); the
 initialize measurements do not explain that remaining time. A
 missing-session message in such a job belongs to the expected negative resume

@@ -16,7 +16,7 @@ keep the idea in the [roadmap](roadmap.md) or an experiment.
 
 **Considered:** deep-cloning or recursively `Object.freeze`-locking every
 `RawEvent` (including `FrameBody.native`) per `rawEvents` observer and on every
-`records()` / cursor replay read ([#1875](https://github.com/botiverse/oar/issues/1875)),
+`records()` / cursor replay read ([#1875](https://github.com/oarstack/oar/issues/1875)),
 so one synchronous consumer mutating a delivered record in place cannot affect
 later observers or retained evidence.
 
@@ -25,7 +25,7 @@ control inputs, incremental fold state, and point-in-time query answers
 (`Session.status()`, `Session.usage()`, `Session.graph()`, `manualCompaction`,
 and `processSessionLifecycle`), while `RawEvent` types are `readonly` and
 [records are shared, read-only snapshots](../spec/record-stream.md#records-are-shared-read-only-snapshots).
-Production daemon heap measurements ([#1685](https://github.com/botiverse/oar/issues/1685))
+Production daemon heap measurements ([#1685](https://github.com/oarstack/oar/issues/1685))
 show long-lived sessions producing ~180,000 frames per day (>1.08M records per
 session) with multiple synchronous internal and host `rawEvents` observers
 attached simultaneously; unconditional `O(observers * payload_bytes)` cloning
@@ -43,7 +43,7 @@ opts into the cost.
 (`{ total: number, scope: "native_session", estimated: true }`) projected from
 Devin's `usage_update._meta["cognition.ai/totalAcuCost"]` and user-invoked
 `/session-stats` `_meta["cognition.ai/sessionStats"]` request dimensions
-([#1830](https://github.com/botiverse/oar/pull/1830)), folding root reports by
+([#1830](https://github.com/oarstack/oar/pull/1830)), folding root reports by
 their maximum observed value and omitting `acu` from unscoped `usageOf(records)`
 on multi-session streams.
 
@@ -65,7 +65,7 @@ vendor-specific commercial billing estimates:
   `cognition.ai/totalAcuCost` and `cognition.ai/sessionStats` without loss.
 - **A persisted native-session lifetime counter conflicts with since-open usage accounting.**
   Under [Usage: one constraint](../spec/attribution.md#usage-one-constraint) and
-  [#169](https://github.com/botiverse/oar/issues/169), cumulative totals on
+  [#169](https://github.com/oarstack/oar/issues/169), cumulative totals on
   `Session.usage()` count strictly from when this `Session` opened so a host can
   persist one `SessionUsage` per open and sum across resumes. When a runtime
   exposes a native-session lifetime counter without a verified pre-turn baseline
@@ -108,7 +108,7 @@ Vibe (`>= 3.2.9`, from successful tool completions carrying
 `_meta.tool_name === "agents.spawn"`, `_meta.effect_kind === "subagent"`, and a
 nonempty `_meta.child_session_id`, invoked through `run_typescript`) even though
 neither ACP stream emits a child completion or cancellation event
-([#1800](https://github.com/botiverse/oar/pull/1800)).
+([#1800](https://github.com/oarstack/oar/pull/1800)).
 
 **Refused:** OAR's task projection (`contracts/tasks.ts`, `observe/tasks.ts`)
 models observed task lifecycles rather than one-sided launch announcements:
@@ -150,8 +150,8 @@ tool closure or turn boundaries.
 listing stored sessions and reading a stored conversation, plus reaching
 live stream-json control methods OAR does not wrap. Codex and OpenCode
 already expose native readers from their runtime entries
-([#1633](https://github.com/botiverse/oar/pull/1633),
-[#1645](https://github.com/botiverse/oar/pull/1645)); Claude has no persisted
+([#1633](https://github.com/oarstack/oar/pull/1633),
+[#1645](https://github.com/oarstack/oar/pull/1645)); Claude has no persisted
 session list or read subcommand in `claude --help`, and
 `claude agents --json` only reports active/background processes. The
 maintained implementation found for this is the Agent SDK's local reader
@@ -285,7 +285,7 @@ MiniMax Code (`>= 0.8.8`) by selecting ACP `permissionMode: "default"`
 (`_meta["minimax-code/scope"] === "process"`) while rejecting `allow_once` and
 native `allow-once` in `Session.answerApproval` because `allow-once` grants
 subsequent writes under the same directory
-([#1776](https://github.com/botiverse/oar/pull/1776)).
+([#1776](https://github.com/oarstack/oar/pull/1776)).
 
 **Refused:** in `@minimax-ai/code` 0.9.2 packaged source (`run-acp-command`,
 `ApprovalService.settleReply`, and `PermissionRuleStore`), every
@@ -339,8 +339,8 @@ both with `approvals: "host"` and with `approvals` omitted.
 (`runtimeId`, `cwd`, `sessionId`, `streamId`, `cursor`, `model`, `effort`,
 `graph`, `capabilities`, `lastObserved`, and `next: { kind: "resume" | "reject" }`)
 together with a pure `validateContinuationHandoff(artifact, context)` helper to
-`@botiverse/oar` ([#1698](https://github.com/botiverse/oar/issues/1698),
-[#1700](https://github.com/botiverse/oar/pull/1700)) so a worker can validate a
+`@botiverse/oar` ([#1698](https://github.com/oarstack/oar/issues/1698),
+[#1700](https://github.com/oarstack/oar/pull/1700)) so a worker can validate a
 handoff before calling `runtime.session(installation, { resume })`.
 
 **Refused:** a public continuation schema sits on OAR's foundation boundary
@@ -390,7 +390,7 @@ host policy verdicts (`resume` versus `reject`).
 refused dropping whole records until measurements showed that elided record
 shells still exhausted memory under a real `retainedBytes` limit. A heap
 snapshot of a Raft Computer daemon running OAR on Node 24 for 7.4 days with
-`retainedBytes` set to 4 MiB per session ([#1685](https://github.com/botiverse/oar/issues/1685))
+`retainedBytes` set to 4 MiB per session ([#1685](https://github.com/oarstack/oar/issues/1685))
 measured 661 MB of an 802 MB heap held in `kernel.records` across eight
 sessions (1.29M records), with one 6.3-day session holding 1,087,143 records
 (550 MB, growing by roughly 180k frames or 87 MB per day) because each elided
@@ -426,7 +426,7 @@ summary records on the stream.
 **Considered:** adding an optional `fromText?: true` marker to `FailedTurn`
 when `shared/acp/failure.ts` infers a non-`unknown` `FailureClass` through the
 `classifyFailure` prose fallback after the runtime's `AcpFailureReader` returns
-`null` ([#1669](https://github.com/botiverse/oar/pull/1669)), so a host can
+`null` ([#1669](https://github.com/oarstack/oar/pull/1669)), so a host can
 distinguish a vendor-coded error (such as OpenCode `provider.rate-limit`) from
 one matched on error wording alone before switching models.
 
@@ -517,7 +517,7 @@ user-space toolchain bootstrap on Alpine without system `npm`).
 **Considered:** passing `bottega serve`'s `turn_ended.reason` through the shared
 `classifyFailure` prose fallback so strings such as `"the agent hit an error:
 inference error: 429"` report `failure: "rate_limited"` instead of `"unknown"`
-([#1577](https://github.com/botiverse/oar/issues/1577)).
+([#1577](https://github.com/oarstack/oar/issues/1577)).
 
 **Refused:** `bottega serve` (`@botiverse/bottega` 0.3.0-0.3.11) slices
 `turn_ended.reason` from a human display note formatted as `(the agent hit an
@@ -546,7 +546,7 @@ retry contract for `held` sessions.
 
 **Considered:** a workspace provider that mounts a writable tree when a
 session opens and publishes or discards it on disposal
-([#1485](https://github.com/botiverse/oar/issues/1485)).
+([#1485](https://github.com/oarstack/oar/issues/1485)).
 
 **Decision:** the host owns the tree. For a runtime that works in a local
 directory, the host prepares it before opening the session and supplies
@@ -602,7 +602,7 @@ unwanted major upgrade or causes frequent user confusion.
 ## Bounded orientation without readiness policy (2026-11-16)
 
 **Considered:** removing both `orient()` and `usability()`. They were added
-in [#477](https://github.com/botiverse/oar/pull/477) to compose reader calls,
+in [#477](https://github.com/oarstack/oar/pull/477) to compose reader calls,
 deadlines, cost depths and a readiness verdict for hosts. Raft and Ferry
 read and cache individual surfaces at different cadences, so an aggregate
 was not needed by those hosts.
@@ -615,8 +615,8 @@ keeps the function, its snapshot types and the
 available for hosts that own their scheduling and caching.
 
 **Removed:** `usability()` and its readiness types, and the `oar orient` CLI
-command ([#819](https://github.com/botiverse/oar/pull/819), re-rejected in
-[#1818](https://github.com/botiverse/oar/pull/1818)). Airwing can derive
+command ([#819](https://github.com/oarstack/oar/pull/819), re-rejected in
+[#1818](https://github.com/oarstack/oar/pull/1818)). Airwing can derive
 readiness policy itself; a boolean verdict is not another native fact. Hosts
 decide which observations are required, how fresh they must be, and how to
 select or suspend a runtime. On a terminal, `@botiverse/oar-cli` exposes
@@ -649,8 +649,8 @@ to rerun instead of read.
 
 **Accepted:** PR and main CI install every native CLI at an exact
 version from `.github/runtime-versions.json`
-([#887](https://github.com/botiverse/oar/pull/887),
-[#890](https://github.com/botiverse/oar/pull/890)) and fail if the
+([#887](https://github.com/oarstack/oar/pull/887),
+[#890](https://github.com/oarstack/oar/pull/890)) and fail if the
 installed CLI reports another version. A version is meant to enter that
 file only through a reviewed bump PR whose exact head passed the supported
 matrix. Minimum, replay and historical pins never move automatically. SDK
@@ -919,7 +919,7 @@ runtime-specific compaction options supported by equivalent native evidence.
 ## Accepting deferred resume prompts (2026-11-02)
 
 **Reversed:** the Claude prompt and Codex append refusals introduced in
-[#469](https://github.com/botiverse/oar/pull/469). Their evidence observed the
+[#469](https://github.com/oarstack/oar/pull/469). Their evidence observed the
 first resumed request, not the next compaction. Claude retains a saved prompt
 snapshot until compaction; Codex retains the saved developer message until
 compaction. Current open options govern subsequent requests. Refusing those
@@ -1472,7 +1472,7 @@ drafted machine capability reporting and reduction helpers (`toMachineReport`
 and `effectiveForm` in
 [config forms](../spec/config-form.md#machine-capability-reporting), plus
 `acceptMachineReport` and `storedValueOutcome` proposed in
-[#1819](https://github.com/botiverse/oar/pull/1819)) stay unbuilt and
+[#1819](https://github.com/oarstack/oar/pull/1819)) stay unbuilt and
 unexported from `@botiverse/oar/forms` until an end-to-end daemon emitter and
 live host consumer migrate additional runtime forms and demonstrate that
 multiple hosts share the exact wire report, connection-epoch freshness rules,
@@ -1488,7 +1488,7 @@ existence alone is not evidence that it belongs in the API.
 **Decided:** keep the synchronous
 [`codexInstalledExecutableCandidates`](../runtimes/codex.md#process-ownership-installation-and-account-usage)
 entry and make `desktopBuildExecutables` internal. The host that requested
-[the subpath](https://github.com/botiverse/oar/pull/743) confirmed it uses
+[the subpath](https://github.com/oarstack/oar/pull/743) confirmed it uses
 the complete list and the optional fourth argument for tests. The December
 consumer survey found no direct use of the folder reader in the checked
 hosts. Dynamic loading and unobserved consumers limit that evidence.

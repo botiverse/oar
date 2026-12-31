@@ -85,7 +85,7 @@ images: true }`. The session has `steer`; no task stop.
 
 ## Reuse and design
 
-Per [#1661](https://github.com/botiverse/oar/issues/1661), the adapter is
+Per [#1661](https://github.com/oarstack/oar/issues/1661), the adapter is
 authored as clean first-party Apache-2.0 code with zero vendored third-party
 source files and zero added npm dependencies:
 
