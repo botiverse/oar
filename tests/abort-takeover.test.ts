@@ -111,3 +111,26 @@ test("a late codex refusal retains error details but redacts MCP credentials ins
   fake.end(null);
   await session.dispose();
 });
+
+// oxlint-disable-next-line eslint/max-statements -- Keep the refused interrupt and following result together.
+test("a refused interrupt keeps the next result's own outcome", async () => {
+  vi.useFakeTimers();
+  const fake = fakeLineProcess();
+  spawnLineProcess.mockReturnValue(fake);
+  const session = await claudeSession({ kind: "available", via: "executable", command: "claude", version: "test" }, { cwd: "/work" });
+  const prompt = await session.prompt("hold");
+  const ended = awaitTurnEnd(session, prompt.seq);
+  const abort = session.abort();
+  await vi.advanceTimersByTimeAsync(0);
+  fake.emit(`${JSON.stringify({ type: "control_response", response: { subtype: "error", request_id: "interrupt-1", error: "interrupt refused" } })}\n`);
+  const result = await abort;
+  expect(result.response.body).toMatchObject({ kind: "rejected", code: "runtime_refused" });
+  expect(session.status().value.kind).toBe("running");
+  fake.emit(`${JSON.stringify({ type: "result", subtype: "success", is_error: false })}\n`);
+  expect(await ended).toMatchInlineSnapshot(`
+    {
+      "kind": "completed",
+    }
+  `);
+  await session.dispose();
+});
