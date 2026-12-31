@@ -47,9 +47,16 @@ The design answer is to make death observable in the record stream itself:
   ([hard problem 8](hard-problems.md#the-session-and-event-model)). What
   each runtime tells its model about that call after a resume is measured in
   [crash and resume](../runtimes/crash-resume.md).
-- **Replay is final.** Combined with the cursor, an observer who reconnects
-  and replays the retained stream reaches the same alive/dead/why conclusion
-  as one who watched live. (grok's leader mode stumbled toward this property; oar makes it a
+- **Replay is final under the default unbounded retention.** Combined with the
+  cursor, an observer who reconnects and replays the retained stream reaches
+  the same alive/dead/why conclusion as one who watched live. With
+  `retainedRecords`, eviction can drop the accepted stop evidence before the
+  terminal response: `Session.status()` stays exact because the kernel folds
+  incrementally, while an external fold over the retained tail alone may lose
+  the last turn outcome. Hosts that need replay-exact liveness beyond the
+  window keep the records or a checkpoint
+  ([bounding retained records](../spec/record-stream.md#bounding-retained-records)).
+  (grok's leader mode stumbled toward this property; oar makes it a
   guarantee.)
 - **Per-agent, not per-process.** Agent attribution in the stream makes the
   liveness answer addressable per agent in the tree, not just per OS
@@ -59,10 +66,12 @@ The design answer is to make death observable in the record stream itself:
 
 oar cannot force a runtime to explain a hang. When the runtime is silent, we
 report what is observable: how long the running turn has been silent and
-the last record it produced (`observeStalls`), and the recorded exit or
-release when there is one. The rest is unknown, and OAR does not
-synthesize a heartbeat. A fake "healthy" is worse than an honest "silent
-for N minutes; the last record was a tool result".
+the kind of the last folded record (`observeStalls` reports `lastRecordKind`,
+for example `frame:tool_call_started`; a host that needs the record itself
+keeps the records), and the recorded exit or release when there is one. The
+rest is unknown, and OAR does not synthesize a heartbeat. A fake "healthy" is
+worse than an honest "silent for N minutes; the last folded record was a tool
+result".
 
 ## Liveness in the agent loop
 

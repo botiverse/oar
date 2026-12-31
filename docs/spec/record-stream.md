@@ -805,6 +805,17 @@ Further rules:
   Per-runtime sources, and the cut the ACP adapters apply to long text
   parts, are in [runtime-matrix.md](runtime-matrix.md#tool-outcomes).
 
+### Records are shared, read-only snapshots
+
+`rawEvents` observers and `records()` receive the retained record objects
+themselves, not per-consumer copies; their nested `native`, `events`, tool
+content and other payloads are shared too. Treat every delivered record as
+read-only and copy any structure before changing it. Mutating a record in one
+synchronous observer changes what later observers and later `records()` or
+cursor replay see, and can corrupt retained evidence. OAR isolates
+adapter-owned wire state from observer mutation, not consumers from each
+other. A host that needs a private mutable copy clones it first.
+
 ## Record contracts
 
 ```ts

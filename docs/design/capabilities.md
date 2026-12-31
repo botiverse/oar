@@ -22,10 +22,14 @@ optional member and its presence is the capability. `Runtime.accountUsage`,
 `providers`, `dictation` and `sideQuestion` work this way, and so do the optional `Session` members
 (`steer`, `withdraw`, `stopTask`, `compact`, `resources`,
 `contextBreakdown`, `goal`, `answerQuestion`, `answerApproval`, `configure`, `lastModelRequest`, `nativeSessionFile`). A session that cannot steer has no `steer`;
-one whose queue OAR does not hold has no `withdraw`; one OAR has no memory
-reader for has no `resources`. A session without structured native goal
-controls has no `goal`; enabling that native feature is an explicit session
-choice. Each member's comment in `contracts/` says where it is absent.
+one whose held input OAR has no verified path to remove has no `withdraw`
+(persistent Codex threads are the present example: the queue is the runtime's
+own; a native inbox or cancellation API can supply it just as a held queue
+does, and `capabilities.queue.durable` only says whether the queue survives a
+process); one OAR has no memory reader for has no `resources`. A session
+without structured native goal controls has no `goal`; enabling that native
+feature is an explicit session choice. Each member's comment in `contracts/`
+says where it is absent.
 TypeScript makes every caller handle the absence, and the check works the
 same for a runtime chosen at run time: it reads the member, not a name.
 

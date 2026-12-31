@@ -35,7 +35,10 @@ flowchart TB
 - **Control** is explicit. Every action has a typed acceptance result and a
   known landing point; a rejection leaves the input with its caller.
 - **Record** is the evidence boundary. One ordered stream preserves native
-  payloads, attribution, and control obligations.
+  payloads, attribution, and control obligations. Delivered records and their
+  nested payloads are shared between observers and retained replay; consumers
+  treat them as read-only and copy before mutating
+  ([shared records](../spec/record-stream.md#records-are-shared-read-only-snapshots)).
 - **Project** is disposable read-model code. The default read model is the
   flat `Event` stream (`Session.events()`), a projection over the record
   stream that hides record kinds and native frames without removing them:
@@ -138,21 +141,27 @@ maps; that is evidence-backed follow-up, never permission to infer support.
 
 ## Placement
 
-A session and the process that runs it are separate layers. An agent that
-executes code on the user's machine runs in a runtime process apart from the
-host: only a process boundary gives a stop that does not depend on the agent's
+A session and the process that runs it are separate layers. Process placement
+is a declared runtime choice, not a universal default. A runtime that runs in
+a separate process gives a stop that does not depend on the agent's
 cooperation, fault and memory isolation from the host, and a dependency tree
-apart from the host's. CLI runtimes have this natively. Where a runtime's
-primary interface is an in-process SDK, OAR drives the vendor's own
-out-of-process interface as an explicit placement (Pi's RPC mode); it does not
-build its own process wrapper around an SDK. In-process remains an explicit
-choice for what only it provides: host functions injected as tools, browser
-hosts, and engines whose storage the host owns (pi-durable). Whether sessions
-share a runtime process is a further choice, below. The Session members do
-not change with placement; what differs is declared like any other capability
-difference. A host shipped as a single executable supplies the command that
-starts the runtime process, and OAR checks that the started runtime is the
-version it pins.
+apart from the host's; CLI runtimes have this natively. Where a runtime's
+primary interface is an in-process SDK, OAR supports the vendor's own
+out-of-process interface as an explicit placement and does not build its own
+process wrapper around an SDK, but the default can still be in-process: the
+shipped Pi SDK runtime and Cursor's default SDK mode run in the host process
+(declared `execution: "in_process"`), while Pi's RPC mode and Cursor's
+`execution: "subprocess"` mode are the out-of-process alternatives. In an
+in-process mode a stop depends on the agent's cooperation, an SDK crash is the
+host's crash, and its tools inherit the host process; in-process remains
+necessary for what only it provides (host functions injected as tools, browser
+hosts, and engines whose storage the host owns, such as pi-durable). A host
+that needs process guarantees chooses a runtime or mode declared `process`.
+Whether sessions share a runtime process is a further choice, below. The
+Session members do not change with placement; what differs is declared like
+any other capability difference. A host shipped as a single executable
+supplies the command that starts the runtime process, and OAR checks that the
+started runtime is the version it pins.
 
 ### Lifetime of a host-owned worker
 

@@ -265,7 +265,7 @@ copy of the history.
 | Factory Droid (`>= 1.12.1`) | Both modes require `autonomyMode: "normal"` and `autonomyLevel: "off"` on open and resume. `"host"` holds `droid.request_permission` for the entire group of tool uses. `allow_once` selects `proceed_once`, `reject` and `cancel` select `cancel`, and `option` selects an exact, unique native value. Only an explicit native selection can grant standing permission. `"decline"` cancels or answers a protocol error if cancellation is unavailable or ambiguous. [Factory approvals](../runtimes/factory.md#host-approvals) and [vendor tests](../../sea-trial/vendor/factory-approvals.vendor.test.ts). |
 | Community oi (`>= 0.1.22`) | Both modes omit `--yolo` and confirm process-local `ask` on open and resume, preserving `read-only`. `"host"` holds ACP permission requests. `"decline"` rejects once or cancels. Existing native rules can allow or deny a tool before it requests permission. [oi approvals](../runtimes/oi.md#host-approvals) and [vendor tests](../../sea-trial/vendor/oi-approvals.vendor.test.ts). |
 | Community Mistral Vibe (`>= 3.2.9`) | Both modes disable automatic approval and the global tool bypass in the child environment. On open and load, OAR checks that `auto-approve` is unavailable and confirms `ask` after model and effort changes. `"host"` holds ACP requests. `"decline"` rejects once or cancels. Native tool rules can apply before a callback. [Vibe approvals](../runtimes/vibe.md#host-approvals) and [vendor tests](../../sea-trial/vendor/vibe-approvals.vendor.test.ts). |
-| All other runtimes, and older or unreported versions | Refused at open (`refusedSessionOptions.approvals`) until a non-bypass request path and its lifecycle are verified in a vendor regression. |
+| All other runtimes, and older or unreported versions | Refused at open (the installation's `refusedSessionOptions.approvals`) until a non-bypass request path and its lifecycle are verified in a vendor regression. |
 
 ## User questions
 
@@ -283,7 +283,7 @@ recorded. Evidence: [probe](../../experiments/user-questions-2026-11-25.md),
 | Claude (`>= 2.1.274`) | Single choice, several choices and free text. Adds `--permission-prompt-tool stdio` and disallows `EnterPlanMode` and `ExitPlanMode`; every `can_use_tool` that is not `AskUserQuestion` is denied. Combines with `--permission-mode` `default`, `acceptEdits` or `plan` (omitting both bypass and `--permission-prompts none`). With `approvals: "decline"`, OAR selects `default` so questions remain routable while non-question approvals are denied. A standalone `--permission-mode dontAsk` or any `--permission-prompts` value in `launchArgs` is refused. |
 | Codex (`>= 0.107.0`) | Single choice and free text; several selected options are rejected `unsupported`. Sets `features.default_mode_request_user_input=true`, which Codex marks under development. |
 | Muse Code | Enables MSP `userInputDialogs`. The host answers or cancels a dialog by its request ID through [the question handler](../../packages/oar/src/runtimes/muse/user-questions.ts). |
-| All other runtimes, and older or unreported versions | Refused at open (`refusedSessionOptions.userQuestions`). |
+| All other runtimes, and older or unreported versions | Refused at open (the installation's `refusedSessionOptions.userQuestions`). |
 
 ## Session controls
 
@@ -323,13 +323,15 @@ setter: Claude stream-json `>= 2.1.284`, Codex `>= 0.133.0`, Kimi KAP and Kimi's
 fallback when the opening response reports the `model` `configOptions` selector
 (`effort` checks the active or switched model's `thinking` selector on Kimi ACP),
 Grok ACP when its opening response reports an effective model, Antigravity ACP
-when its opening response reports a `model` selector and native model read-back, and Pi SDK/RPC
+when its opening response reports a `model` selector and native model read-back, Pi SDK/RPC,
+and community Oh My Pi (omp)
 ([Claude mapping](../runtimes/claude.md#models-instructions-and-context),
 [Codex mapping](../runtimes/codex.md#live-configuration),
 [Kimi mapping](../runtimes/kimi.md#models-instructions-and-context),
 [Grok mapping](../runtimes/grok.md#models-and-instructions),
 [Antigravity mapping](../runtimes/antigravity.md#between-turn-live-configuration),
 [Pi mapping](../runtimes/pi.md#models-instructions-and-context),
+[omp mapping](../runtimes/omp.md#live-configuration),
 [contract](configure.md)). It is absent on older or unreported Claude or Codex versions,
 on Kimi ACP sessions without a `model` selector, on Grok sessions without an
 effective model, and on Antigravity sessions missing either opening requirement.
@@ -352,7 +354,8 @@ changed by a later setting.
 | Grok ACP | opening response reports an effective model | `session/set_model` / `session/set_config_option`, confirmed by response or `config_option_update` | `unsupported` |
 | Antigravity ACP | opening response has the `model` selector and native model read-back | `session/set_config_option` for `model` / `thought_level`, confirmed by response and `config_option_update` | `unsupported` |
 | Pi SDK/RPC | supported SDK and RPC transports | `setModel` / `setThinkingLevel` or `set_model` / `set_thinking_level`, confirmed by native state | explicit `off` |
-| Cursor and all other runtimes | no verified idle session-level setter | member absent, so hosts use open-time options and resume at a turn boundary | unavailable |
+| Community Oh My Pi (omp, RPC) | community omp adapter | `set_model` / `set_thinking_level`, confirmed by `get_state` read-back | explicit `off`, refused where the model always thinks |
+| Cursor (and any runtime not listed above) | no verified idle session-level setter | member absent, so hosts use open-time options and resume at a turn boundary | unavailable |
 
 For ACP runtimes with `steer` (Grok, Devin, Antigravity, OpenCode v1 and v2), OAR
 rechecks the original active turn after startup waits and at SDK dispatch.
@@ -1257,9 +1260,25 @@ session that quietly runs without it. A host may simply try and fall back
 on that error, and tells it from a failed login or a network error without
 reading the message.
 
-`Runtime.refusedSessionOptions` declares, before any session opens, the
-`SessionOptions` a runtime refuses when given (`env`, `mcpServers`, `disallowedTools`, `launchArgs`, `additionalDirectories`: a
-non-empty one; `userConfiguration`: any exclusion; `partialUserConfiguration`: a proper nonempty subset; `effortFallback`: `"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`, `endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`: `"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`; `userQuestions`: `"host"`; `approvals`: `"host"` or `"decline"`; `modelRequests`: `"latest"`; `maxTokens`: any positive integer; `resumeCwdPageTimeoutMs`, `openReadbackTimeoutMs`: any supplied value), each with that reason. The adapter checks the same map, so
+`Runtime.refusedSessionOptions` declares the static, every-version refusals,
+before any session opens: the `SessionOptions` a runtime refuses when given
+(the union includes `env`, `mcpServers`, `disallowedTools`, `launchArgs`,
+`additionalDirectories`: a non-empty one; `userConfiguration`: any exclusion;
+`partialUserConfiguration`: a proper nonempty subset; `effortFallback`:
+`"lower"` or `"any"`; `serviceTierFallback`: `"default"`; `ephemeral`, `goals`,
+`endTurnProcessesOnAbort`: `true`; `fork`: any value; `nativeMemoryDefault`:
+`"off"`; `sessionLogUpload`: `"off"`; `nativePermissions`: `"inherit"`;
+`userQuestions`: `"host"`; `approvals`: `"host"` or `"decline"`;
+`modelRequests`: `"latest"`; `maxTokens`: any positive integer;
+`resumeCwdPageTimeoutMs`, `openReadbackTimeoutMs`: any supplied value), each
+with that reason. Refusals that depend on the installed version are not in
+that static map: the `installedSessionCapabilities(runtime, installation).refusedSessionOptions`
+answer is complete for that installation, combining
+the static map with version-gated refusals such as `approvals` and
+`modelRequests` below Claude 2.1.274, `userQuestions` below its supported
+floor, or `ephemeral` on Codex before 0.169.0; the opened session's
+`sessionCapabilities` reports the same complete set. A host deciding before
+open reads the installation answer. The adapter checks the same map, so
 the declaration and the refusal cannot drift
 (`tests/refused-session-options.test.ts`). A host leaves a declared option
 out instead of naming runtimes. `outputSchema` is considered given even
