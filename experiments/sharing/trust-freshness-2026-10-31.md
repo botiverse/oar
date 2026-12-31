@@ -16,7 +16,7 @@ user-configuration refresh controls pass on Linux.
 
 ## Reviewed three-platform run
 
-[Run 41149607090](https://github.com/botiverse/oar/actions/runs/41149607090)
+[Run 41149607090](https://github.com/oarstack/oar/actions/runs/41149607090)
 used main `41cb8254441bd0ef666d3e753fbba4b9683bb07c`, with six runtimes on
 Linux x64, macOS arm64 and Windows x64. All 18 observations are retained in
 [selected platform evidence](selected-directory-platforms-2026-10-31.json).
@@ -179,7 +179,7 @@ directory controls, while `resources_only=true` still excludes them.
 Rebuild the 18 selected platform observations without editing the manifest:
 
 ```sh
-gh run download 41149607090 --repo botiverse/oar --dir /tmp/oar-directory-platforms
+gh run download 41149607090 --repo oarstack/oar --dir /tmp/oar-directory-platforms
 python3 experiments/sharing/select-directory-evidence.py \
   experiments/sharing/directory-platforms-2026-10-31.manifest.json \
   /tmp/selected-platforms.json --input-root /tmp/oar-directory-platforms

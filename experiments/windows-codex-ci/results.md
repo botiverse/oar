@@ -5,7 +5,7 @@ worker count as a remedy for the intermittent Windows failures. All nine first
 samples are retained: default and two-worker groups passed all three jobs;
 the single-worker group had two passes and one timeout. Nothing was rerun.
 
-[Run 42237872904, attempt 1](https://github.com/botiverse/oar/actions/runs/42237872904)
+[Run 42237872904, attempt 1](https://github.com/oarstack/oar/actions/runs/42237872904)
 used commit `9728c56988d524a061e0731dce7a8642c0a88ee6` on November 6, 2026.
 [Selected machine-readable evidence](results.json) includes job and artifact
 identities, archive digests, cohort hashes, phase distributions, resource
@@ -26,15 +26,15 @@ not the entire job or installation. CPU and phase medians are per runner.
 
 | Group / replica | Result | Vendor seconds | Median CPU % | Fixture preparation median ms | Directory removal maximum ms |
 | --- | --- | ---: | ---: | ---: | ---: |
-| [default / 1](https://github.com/botiverse/oar/actions/runs/42237872904/job/127960166047) | success | 344.888 | 92.38 | 2739.78 | 14302.33 |
-| [default / 2](https://github.com/botiverse/oar/actions/runs/42237872904/job/127960166170) | success | 265.150 | 80.07 | 2515.23 | 15455.72 |
-| [default / 3](https://github.com/botiverse/oar/actions/runs/42237872904/job/127960165431) | success | 308.735 | 86.76 | 2585.72 | 16192.45 |
-| [2 / 1](https://github.com/botiverse/oar/actions/runs/42237872904/job/127960165812) | success | 301.488 | 60.12 | 1683.93 | 3025.96 |
-| [2 / 2](https://github.com/botiverse/oar/actions/runs/42237872904/job/127960165877) | success | 272.881 | 58.01 | 1608.60 | 8480.84 |
-| [2 / 3](https://github.com/botiverse/oar/actions/runs/42237872904/job/127960165960) | success | 336.060 | 59.50 | 1936.98 | 19159.47 |
-| [1 / 1](https://github.com/botiverse/oar/actions/runs/42237872904/job/127960165985) | failure | 611.553 | 32.99 | 1249.39 | 91471.87 |
-| [1 / 2](https://github.com/botiverse/oar/actions/runs/42237872904/job/127960165996) | success | 617.532 | 40.63 | 1548.00 | 8379.56 |
-| [1 / 3](https://github.com/botiverse/oar/actions/runs/42237872904/job/127960165943) | success | 612.992 | 41.26 | 1555.48 | 8461.77 |
+| [default / 1](https://github.com/oarstack/oar/actions/runs/42237872904/job/127960166047) | success | 344.888 | 92.38 | 2739.78 | 14302.33 |
+| [default / 2](https://github.com/oarstack/oar/actions/runs/42237872904/job/127960166170) | success | 265.150 | 80.07 | 2515.23 | 15455.72 |
+| [default / 3](https://github.com/oarstack/oar/actions/runs/42237872904/job/127960165431) | success | 308.735 | 86.76 | 2585.72 | 16192.45 |
+| [2 / 1](https://github.com/oarstack/oar/actions/runs/42237872904/job/127960165812) | success | 301.488 | 60.12 | 1683.93 | 3025.96 |
+| [2 / 2](https://github.com/oarstack/oar/actions/runs/42237872904/job/127960165877) | success | 272.881 | 58.01 | 1608.60 | 8480.84 |
+| [2 / 3](https://github.com/oarstack/oar/actions/runs/42237872904/job/127960165960) | success | 336.060 | 59.50 | 1936.98 | 19159.47 |
+| [1 / 1](https://github.com/oarstack/oar/actions/runs/42237872904/job/127960165985) | failure | 611.553 | 32.99 | 1249.39 | 91471.87 |
+| [1 / 2](https://github.com/oarstack/oar/actions/runs/42237872904/job/127960165996) | success | 617.532 | 40.63 | 1548.00 | 8379.56 |
+| [1 / 3](https://github.com/oarstack/oar/actions/runs/42237872904/job/127960165943) | success | 612.992 | 41.26 | 1555.48 | 8461.77 |
 
 The group medians were **308.735 seconds (default), 301.488 (two workers), and
 612.992 (one worker)**. Default and two-worker durations overlap. Three samples
@@ -98,7 +98,7 @@ explained by this cleanup sample.
 
 ## Later ordinary CI observation, outside the nine samples
 
-PR #670's [Windows Codex job](https://github.com/botiverse/oar/actions/runs/42239998607/job/127967452325)
+PR #670's [Windows Codex job](https://github.com/oarstack/oar/actions/runs/42239998607/job/127967452325)
 subsequently timed out in both `codex-messages` variants (60 seconds each),
 with 69 other checks passing. This is attempt 1 at `65452bd8`, a separate run
 from the fixed comparison above. [Selected trace evidence](later-ci-evidence.json)
@@ -143,8 +143,8 @@ restored before that first save completed:
 
 | Main run | Restore attempt UTC | Restore | Install seconds | Post-job save seconds | Save completed UTC |
 | --- | --- | --- | ---: | ---: | --- |
-| [42236050383](https://github.com/botiverse/oar/actions/runs/42236050383/job/127953811391) | 14:41:56 | Miss, 1 second | 807 | 24 | 14:59:23 |
-| [42237027174](https://github.com/botiverse/oar/actions/runs/42237027174/job/127957197678) | 14:47:45 | Miss, under 1 second | 582 | 4 | 15:00:27 |
+| [42236050383](https://github.com/oarstack/oar/actions/runs/42236050383/job/127953811391) | 14:41:56 | Miss, 1 second | 807 | 24 | 14:59:23 |
+| [42237027174](https://github.com/oarstack/oar/actions/runs/42237027174/job/127957197678) | 14:47:45 | Miss, under 1 second | 582 | 4 | 15:00:27 |
 
 Both runs saved a roughly 163.5 MB DSH cache on main. The restore plus install
 plus save totals were about 832 and 586 seconds, respectively; neither was a

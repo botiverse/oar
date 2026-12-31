@@ -49,7 +49,7 @@ each also self-expires after 450 seconds. The normal probe children outlive the
 
 ## Initial observations
 
-[Run 41065624954](https://github.com/botiverse/oar/actions/runs/41065624954),
+[Run 41065624954](https://github.com/oarstack/oar/actions/runs/41065624954),
 commit `2b1cf24350c4bc556751459be6212739f778713e`, completed all 36 unloaded
 samples on Windows x64 with Node 24.22.1. Selected values and every individual
 elapsed time are retained in [idle-41065624954.json](idle-41065624954.json).
@@ -73,7 +73,7 @@ for the earlier CI failures. The loaded phase is a separate follow-up.
 
 ## Cold first commands and CPU load
 
-[Run 41067396304](https://github.com/botiverse/oar/actions/runs/41067396304),
+[Run 41067396304](https://github.com/oarstack/oar/actions/runs/41067396304),
 commit `0c9926fea8bb7458f84e07908d6e487c90665359`, completed on another Windows
 x64 VM with Node 24.22.1. The observer completed successfully while retaining
 one failed native sample among 42. All timings and the worker CPU counters are

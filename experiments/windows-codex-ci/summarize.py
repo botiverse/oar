@@ -77,7 +77,7 @@ def digest(path):
     return {"file": path.relative_to(root).as_posix(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
 print(json.dumps({
-    "runUrl": "https://github.com/botiverse/oar/actions/runs/42237872904", "attempt": 1,
+    "runUrl": "https://github.com/oarstack/oar/actions/runs/42237872904", "attempt": 1,
     "runnerCount": len(results), "missingSlots": sorted(expected - counts.keys()),
     "duplicateSlots": [slot for slot, count in counts.items() if count > 1],
     "unexpectedSlots": sorted(counts.keys() - expected), "cohort": cohort,

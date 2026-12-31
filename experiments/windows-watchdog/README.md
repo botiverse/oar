@@ -7,7 +7,7 @@ test deadline. No reporter, monitor or product behavior changes.
 
 ## Windows failure
 
-[Main CI job 128225418789](https://github.com/botiverse/oar/actions/runs/42315029165/job/128225418789),
+[Main CI job 128225418789](https://github.com/oarstack/oar/actions/runs/42315029165/job/128225418789),
 attempt 1 at `418a69e9`, failed the named two-second deadline assertion. The
 preserved diagnostics show the following sequence on 2026-11-06 (UTC):
 
@@ -71,7 +71,7 @@ termination and worker-checkpoint assertions remain.
 
 ## Windows validation
 
-PR #686's [Windows check](https://github.com/botiverse/oar/actions/runs/42318542225/job/128237161457)
+PR #686's [Windows check](https://github.com/oarstack/oar/actions/runs/42318542225/job/128237161457)
 passed all five diagnostic tests. Its retained blocked-worker trace records
 `case_start` at 00:32:09.314 UTC on November 7, followed by `worker_blocking`
 at 00:32:09.323. The sampler reported the named two-second `case_timeout`

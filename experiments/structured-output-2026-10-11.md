@@ -1,6 +1,6 @@
 # Structured output: native channels and boundaries
 
-For [issue #337](https://github.com/botiverse/oar/issues/337), OAR exposes a
+For [issue #337](https://github.com/oarstack/oar/issues/337), OAR exposes a
 session-level `outputSchema` and preserves a native structured result on a
 completed `TurnOutcome.structuredOutput`. It does not parse final text or
 validate output itself. This makes an application's result available without

@@ -1,6 +1,6 @@
 # Session service tiers: 2026-10-08
 
-Issue [249](https://github.com/botiverse/oar/issues/249) gives hosts a native
+Issue [249](https://github.com/oarstack/oar/issues/249) gives hosts a native
 speed-tier selector without silently changing their choice. Discovery owns
 the per-model menu, session opening applies and checks the option, and record
 projections expose the runtime's answer. The host owns labels and the choice

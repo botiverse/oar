@@ -188,35 +188,35 @@
         {
           "run": 50028881837,
           "attempt": 1,
-          "url": "https://github.com/botiverse/oar/actions/runs/50028881837",
+          "url": "https://github.com/oarstack/oar/actions/runs/50028881837",
           "conclusion": "failure",
           "sourceCommit": "95ed1a15caba1a78edebf98573e2baea20263453"
         },
         {
           "run": 50027234774,
           "attempt": 1,
-          "url": "https://github.com/botiverse/oar/actions/runs/50027234774",
+          "url": "https://github.com/oarstack/oar/actions/runs/50027234774",
           "conclusion": "failure",
           "sourceCommit": "d737d7bb5a25570ff72ed62fd7a1ce2b810bde87"
         },
         {
           "run": 50023492303,
           "attempt": 1,
-          "url": "https://github.com/botiverse/oar/actions/runs/50023492303",
+          "url": "https://github.com/oarstack/oar/actions/runs/50023492303",
           "conclusion": "action_required",
           "sourceCommit": "9a5c533459321d815b1bc4adb124fab687467b3c"
         },
         {
           "run": 50022072184,
           "attempt": 1,
-          "url": "https://github.com/botiverse/oar/actions/runs/50022072184",
+          "url": "https://github.com/oarstack/oar/actions/runs/50022072184",
           "conclusion": "action_required",
           "sourceCommit": "082e6635fd3d326825866afa5090cf8d54d3852f"
         },
         {
           "run": 49986577132,
           "attempt": 1,
-          "url": "https://github.com/botiverse/oar/actions/runs/49986577132",
+          "url": "https://github.com/oarstack/oar/actions/runs/49986577132",
           "conclusion": "cancelled",
           "sourceCommit": "deac6a6faddcea2ec1d8812dc37603769044e698"
         }
@@ -262,9 +262,9 @@
         "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/50121832653/artifacts/17146374281"
+        "https://github.com/oarstack/oar/actions/runs/50121832653/artifacts/17146374281"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/50121832653/job/154545867698",
+      "job": "https://github.com/oarstack/oar/actions/runs/50121832653/job/154545867698",
       "retainedArtifactFiles": 18,
       "laterAttempts": [],
       "sourceCommit": "8da0312f16f90e1187c25727178d6eb9ec2a0530",
@@ -285,9 +285,9 @@
         "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/50121832653/artifacts/17147649974"
+        "https://github.com/oarstack/oar/actions/runs/50121832653/artifacts/17147649974"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/50121832653/job/154545867724",
+      "job": "https://github.com/oarstack/oar/actions/runs/50121832653/job/154545867724",
       "retainedArtifactFiles": 17,
       "laterAttempts": [],
       "sourceCommit": "8da0312f16f90e1187c25727178d6eb9ec2a0530",
@@ -308,7 +308,7 @@
         "Run pnpm run check"
       ],
       "artifacts": [],
-      "job": "https://github.com/botiverse/oar/actions/runs/50110040965/job/154504269114",
+      "job": "https://github.com/oarstack/oar/actions/runs/50110040965/job/154504269114",
       "retainedArtifactFiles": 0,
       "laterAttempts": [],
       "sourceCommit": "00ee70f2c3d1a4eec97d37e81c0089ac21b959ba",
@@ -324,7 +324,7 @@
         "Run pnpm run check"
       ],
       "artifacts": [],
-      "job": "https://github.com/botiverse/oar/actions/runs/50108578137/job/154499109476",
+      "job": "https://github.com/oarstack/oar/actions/runs/50108578137/job/154499109476",
       "retainedArtifactFiles": 0,
       "laterAttempts": [],
       "sourceCommit": "66ef4fbd5c847fccf8b5796e2a8fdd0406461c3d",
@@ -340,9 +340,9 @@
         "Windows unit tests (shard 1/2)"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/50083312794/artifacts/17129564095"
+        "https://github.com/oarstack/oar/actions/runs/50083312794/artifacts/17129564095"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/50083312794/job/154409816077",
+      "job": "https://github.com/oarstack/oar/actions/runs/50083312794/job/154409816077",
       "retainedArtifactFiles": 16,
       "laterAttempts": [],
       "sourceCommit": "9bd4e5273c6e7750344d492d1a61997088c94425",
@@ -360,9 +360,9 @@
         "Windows unit tests (shard 2/2)"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/50071371486/artifacts/17125945715"
+        "https://github.com/oarstack/oar/actions/runs/50071371486/artifacts/17125945715"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/50071371486/job/154367465704",
+      "job": "https://github.com/oarstack/oar/actions/runs/50071371486/job/154367465704",
       "retainedArtifactFiles": 33,
       "laterAttempts": [],
       "sourceCommit": "963f9e4fcad2acbdeba5884bcba15f576592b387",
@@ -380,7 +380,7 @@
         "Run pnpm run check"
       ],
       "artifacts": [],
-      "job": "https://github.com/botiverse/oar/actions/runs/50001235572/job/154127827396",
+      "job": "https://github.com/oarstack/oar/actions/runs/50001235572/job/154127827396",
       "retainedArtifactFiles": 0,
       "laterAttempts": [],
       "sourceCommit": "a114f147701313f95e77692574c59968db103cd1",
@@ -400,9 +400,9 @@
         "Windows unit tests (shard 2/2)"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/50001235572/artifacts/17091108546"
+        "https://github.com/oarstack/oar/actions/runs/50001235572/artifacts/17091108546"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/50001235572/job/154127827671",
+      "job": "https://github.com/oarstack/oar/actions/runs/50001235572/job/154127827671",
       "retainedArtifactFiles": 33,
       "laterAttempts": [],
       "sourceCommit": "a114f147701313f95e77692574c59968db103cd1",
@@ -421,9 +421,9 @@
         "Windows unit tests (shard 1/2)"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49979462876/artifacts/17083150835"
+        "https://github.com/oarstack/oar/actions/runs/49979462876/artifacts/17083150835"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49979462876/job/154056789660",
+      "job": "https://github.com/oarstack/oar/actions/runs/49979462876/job/154056789660",
       "retainedArtifactFiles": 16,
       "laterAttempts": [],
       "sourceCommit": "3123af7da38680af6fa7874a72cbec183bc919ef",
@@ -441,9 +441,9 @@
         "Run pnpm run sea-trial"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49943555711/artifacts/17067350279"
+        "https://github.com/oarstack/oar/actions/runs/49943555711/artifacts/17067350279"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49943555711/job/153937547954",
+      "job": "https://github.com/oarstack/oar/actions/runs/49943555711/job/153937547954",
       "retainedArtifactFiles": 9,
       "laterAttempts": [],
       "sourceCommit": "1880a98431aa7323bd5bf01f5ea8e217b714a2e8",
@@ -478,9 +478,9 @@
         "Run pnpm run sea-trial"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49942336048/artifacts/17065813281"
+        "https://github.com/oarstack/oar/actions/runs/49942336048/artifacts/17065813281"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49942336048/job/153933384847",
+      "job": "https://github.com/oarstack/oar/actions/runs/49942336048/job/153933384847",
       "retainedArtifactFiles": 9,
       "laterAttempts": [],
       "sourceCommit": "1d55f55b4ce8ccc861a35ab90a0e787455eec2b1",
@@ -515,15 +515,15 @@
         "Windows unit tests (shard 1/2)"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49908459669/artifacts/17051585283"
+        "https://github.com/oarstack/oar/actions/runs/49908459669/artifacts/17051585283"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49908459669/job/153814724359",
+      "job": "https://github.com/oarstack/oar/actions/runs/49908459669/job/153814724359",
       "retainedArtifactFiles": 16,
       "laterAttempts": [
         {
           "attempt": 2,
           "outcome": "cancelled",
-          "job": "https://github.com/botiverse/oar/actions/runs/49908459669/job/153821107500"
+          "job": "https://github.com/oarstack/oar/actions/runs/49908459669/job/153821107500"
         }
       ],
       "sourceCommit": "bcaab614f5fbf217cf2eaad7fae423fb2a6208fd",
@@ -541,9 +541,9 @@
         "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/50117213074/artifacts/17146387304"
+        "https://github.com/oarstack/oar/actions/runs/50117213074/artifacts/17146387304"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/50117213074/job/154529519863",
+      "job": "https://github.com/oarstack/oar/actions/runs/50117213074/job/154529519863",
       "retainedArtifactFiles": 14,
       "laterAttempts": [],
       "sourceCommit": "6854d98b643087bc62369ccb7648c07f8a1a3244",
@@ -568,9 +568,9 @@
         "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/50071371607/artifacts/17125202087"
+        "https://github.com/oarstack/oar/actions/runs/50071371607/artifacts/17125202087"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/50071371607/job/154367464582",
+      "job": "https://github.com/oarstack/oar/actions/runs/50071371607/job/154367464582",
       "retainedArtifactFiles": 16,
       "laterAttempts": [],
       "sourceCommit": "963f9e4fcad2acbdeba5884bcba15f576592b387",
@@ -633,9 +633,9 @@
         "Run pnpm run sea-trial"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/50067064823/artifacts/17123101392"
+        "https://github.com/oarstack/oar/actions/runs/50067064823/artifacts/17123101392"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/50067064823/job/154352472742",
+      "job": "https://github.com/oarstack/oar/actions/runs/50067064823/job/154352472742",
       "retainedArtifactFiles": 2,
       "laterAttempts": [],
       "sourceCommit": "9846bd97c11e6618a1c334c08daa01905b21f93e",
@@ -655,9 +655,9 @@
         "Run pnpm run sea-trial"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/50041325402/artifacts/17107839206"
+        "https://github.com/oarstack/oar/actions/runs/50041325402/artifacts/17107839206"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/50041325402/job/154263948972",
+      "job": "https://github.com/oarstack/oar/actions/runs/50041325402/job/154263948972",
       "retainedArtifactFiles": 2,
       "laterAttempts": [],
       "sourceCommit": "28d07e06e66418c9edda92e248bee94c56073b52",
@@ -677,9 +677,9 @@
         "Run pnpm run sea-trial"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/50030975637/artifacts/17103904087"
+        "https://github.com/oarstack/oar/actions/runs/50030975637/artifacts/17103904087"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/50030975637/job/154228328435",
+      "job": "https://github.com/oarstack/oar/actions/runs/50030975637/job/154228328435",
       "retainedArtifactFiles": 2,
       "laterAttempts": [],
       "sourceCommit": "60cb1168a3203d369857d3b8127bee98c2d6141f",
@@ -699,9 +699,9 @@
         "Run pnpm run sea-trial"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49986577157/artifacts/17084969259"
+        "https://github.com/oarstack/oar/actions/runs/49986577157/artifacts/17084969259"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49986577157/job/154079965442",
+      "job": "https://github.com/oarstack/oar/actions/runs/49986577157/job/154079965442",
       "retainedArtifactFiles": 2,
       "laterAttempts": [],
       "sourceCommit": "deac6a6faddcea2ec1d8812dc37603769044e698",
@@ -721,9 +721,9 @@
         "Run pnpm run sea-trial"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49986525627/artifacts/17084647857"
+        "https://github.com/oarstack/oar/actions/runs/49986525627/artifacts/17084647857"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49986525627/job/154079793973",
+      "job": "https://github.com/oarstack/oar/actions/runs/49986525627/job/154079793973",
       "retainedArtifactFiles": 2,
       "laterAttempts": [],
       "sourceCommit": "c9aaef83a46e301b510cff3bb2514d036b416348",
@@ -743,9 +743,9 @@
         "Run pnpm run sea-trial"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49910430764/artifacts/17048744443"
+        "https://github.com/oarstack/oar/actions/runs/49910430764/artifacts/17048744443"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49910430764/job/153821836506",
+      "job": "https://github.com/oarstack/oar/actions/runs/49910430764/job/153821836506",
       "retainedArtifactFiles": 2,
       "laterAttempts": [],
       "sourceCommit": "9d308ae2e2835e88855f8994fe63196dad9d0a6e",
@@ -765,9 +765,9 @@
         "SDK types and unit contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17089115193"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17089115193"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005100",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005100",
       "retainedArtifactFiles": 55,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -785,9 +785,9 @@
         "Cursor offline native skill parity"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17087118338"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17087118338"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005139",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005139",
       "retainedArtifactFiles": 49,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -806,9 +806,9 @@
         "Pi vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17088385922"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17088385922"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005146",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005146",
       "retainedArtifactFiles": 89,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -826,9 +826,9 @@
         "Cursor offline native skill parity"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17088695052"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17088695052"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005151",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005151",
       "retainedArtifactFiles": 49,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -847,9 +847,9 @@
         "Pi vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17088275680"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17088275680"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005159",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005159",
       "retainedArtifactFiles": 80,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -867,9 +867,9 @@
         "Pi vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17087169033"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17087169033"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005160",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005160",
       "retainedArtifactFiles": 80,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -887,9 +887,9 @@
         "Pi vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17087013242"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17087013242"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005182",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005182",
       "retainedArtifactFiles": 31,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -907,9 +907,9 @@
         "Windows Pi RPC vendor native extensions"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17088220259"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17088220259"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005191",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005191",
       "retainedArtifactFiles": 184,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -927,9 +927,9 @@
         "Pi vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17087588198"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17087588198"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005202",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005202",
       "retainedArtifactFiles": 31,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -947,9 +947,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17087587632"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17087587632"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005576",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005576",
       "retainedArtifactFiles": 17,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -967,9 +967,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17087723730"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17087723730"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005597",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005597",
       "retainedArtifactFiles": 34,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -989,9 +989,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17086894165"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17086894165"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005636",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005636",
       "retainedArtifactFiles": 35,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1011,9 +1011,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17087672401"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17087672401"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005717",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005717",
       "retainedArtifactFiles": 34,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1033,9 +1033,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17088577074"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17088577074"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005722",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005722",
       "retainedArtifactFiles": 16,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1053,9 +1053,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17088045635"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17088045635"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005811",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005811",
       "retainedArtifactFiles": 16,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1080,9 +1080,9 @@
         "Kimi login and reused workspace"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17086853466"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17086853466"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005873",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005873",
       "retainedArtifactFiles": 10,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1106,9 +1106,9 @@
         "Native ACP vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17088306863"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17088306863"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005883",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005883",
       "retainedArtifactFiles": 22,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1130,9 +1130,9 @@
         "Native ACP vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17087607413"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17087607413"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005895",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005895",
       "retainedArtifactFiles": 24,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1153,9 +1153,9 @@
         "Native ACP vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17087257545"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17087257545"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005898",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005898",
       "retainedArtifactFiles": 22,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1177,9 +1177,9 @@
         "Kimi login and reused workspace"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17089425215"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17089425215"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005901",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005901",
       "retainedArtifactFiles": 9,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1200,9 +1200,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17088916010"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17088916010"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005925",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005925",
       "retainedArtifactFiles": 16,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1227,9 +1227,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17087658495"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17087658495"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005933",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005933",
       "retainedArtifactFiles": 16,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1247,9 +1247,9 @@
         "Kimi fresh workspace skills"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17086813720"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17086813720"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005935",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005935",
       "retainedArtifactFiles": 3,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1268,9 +1268,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17088180292"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17088180292"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005944",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005944",
       "retainedArtifactFiles": 15,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1294,9 +1294,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17089255150"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17089255150"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005952",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005952",
       "retainedArtifactFiles": 15,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1319,9 +1319,9 @@
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17088210419"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17088210419"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005954",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005954",
       "retainedArtifactFiles": 17,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1346,9 +1346,9 @@
         "Kimi login and reused workspace"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/49992361615/artifacts/17086704439"
+        "https://github.com/oarstack/oar/actions/runs/49992361615/artifacts/17086704439"
       ],
-      "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099006067",
+      "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099006067",
       "retainedArtifactFiles": 9,
       "laterAttempts": [],
       "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
@@ -1412,20 +1412,20 @@
     "aliases": [
       {
         "file": "tests/opencode/opencode-skills.test.ts",
-        "pr": "https://github.com/botiverse/oar/actions/runs/50074453492/job/154378288363",
-        "main": "https://github.com/botiverse/oar/actions/runs/50076318486/job/154384873430",
+        "pr": "https://github.com/oarstack/oar/actions/runs/50074453492/job/154378288363",
+        "main": "https://github.com/oarstack/oar/actions/runs/50076318486/job/154384873430",
         "distinctAliases": true
       },
       {
         "file": "tests/acp/same-directory.test.ts",
-        "pr": "https://github.com/botiverse/oar/actions/runs/50074453492/job/154378288384",
-        "main": "https://github.com/botiverse/oar/actions/runs/50076318486/job/154384873451",
+        "pr": "https://github.com/oarstack/oar/actions/runs/50074453492/job/154378288384",
+        "main": "https://github.com/oarstack/oar/actions/runs/50076318486/job/154384873451",
         "distinctAliases": true
       }
     ],
     "termination": {
       "firstFailureMs": 41052,
-      "pr": "https://github.com/botiverse/oar/actions/runs/50088956362/job/154429660278",
+      "pr": "https://github.com/oarstack/oar/actions/runs/50088956362/job/154429660278",
       "prTimingsMs": {
         "normal": 1022,
         "unreturned": 10801,
@@ -1434,13 +1434,13 @@
       },
       "main": [
         {
-          "job": "https://github.com/botiverse/oar/actions/runs/50090788154/job/154436101487",
+          "job": "https://github.com/oarstack/oar/actions/runs/50090788154/job/154436101487",
           "suitePassed": 4,
           "suiteMs": 24195,
           "jobOutcome": "cancelled"
         },
         {
-          "job": "https://github.com/botiverse/oar/actions/runs/50110022413/job/154504200041",
+          "job": "https://github.com/oarstack/oar/actions/runs/50110022413/job/154504200041",
           "suitePassed": 4,
           "suiteMs": 24841,
           "jobOutcome": "success"
@@ -1458,35 +1458,35 @@
       },
       "betweenOpenFailures": [
         {
-          "job": "https://github.com/botiverse/oar/actions/runs/49986634080/job/154080143295",
+          "job": "https://github.com/oarstack/oar/actions/runs/49986634080/job/154080143295",
           "sharedPassed": 16,
           "vendorPassed": 15
         },
         {
-          "job": "https://github.com/botiverse/oar/actions/runs/50000840321/job/154126479583",
+          "job": "https://github.com/oarstack/oar/actions/runs/50000840321/job/154126479583",
           "sharedPassed": 16,
           "vendorPassed": 15
         },
         {
-          "job": "https://github.com/botiverse/oar/actions/runs/50008799527/job/154152866289",
+          "job": "https://github.com/oarstack/oar/actions/runs/50008799527/job/154152866289",
           "sharedPassed": 16,
           "vendorPassed": 15
         },
         {
-          "job": "https://github.com/botiverse/oar/actions/runs/50026520514/job/154213072064",
+          "job": "https://github.com/oarstack/oar/actions/runs/50026520514/job/154213072064",
           "sharedPassed": 16,
           "vendorPassed": 15
         }
       ]
     },
     "cursorSubprocess": {
-      "job": "https://github.com/botiverse/oar/actions/runs/50110692957/job/154506533788",
+      "job": "https://github.com/oarstack/oar/actions/runs/50110692957/job/154506533788",
       "testSdk": "simulated",
       "passed": 13
     }
   },
   "scheduledFreeze": {
-    "url": "https://github.com/botiverse/oar/actions/runs/49992361615",
+    "url": "https://github.com/oarstack/oar/actions/runs/49992361615",
     "sourceCommit": "6314e413a4e02583eb1a41eba23781251489fbe4",
     "generatedAt": "2026-12-17T06:29:32.177Z",
     "manifestSha256": "37b59cd7c4d8c3bf05d317021dcf93c5ad8913b56c1a09a1e267c5febbfc089e",
@@ -1662,33 +1662,33 @@
     },
     "piUltraPromptAndCancel": [
       {
-        "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005182",
+        "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005182",
         "platform": "ubuntu-latest",
         "result": "passed"
       },
       {
-        "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005191",
+        "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005191",
         "platform": "windows-latest",
         "result": "skipped"
       },
       {
-        "job": "https://github.com/botiverse/oar/actions/runs/49992361615/job/154099005202",
+        "job": "https://github.com/oarstack/oar/actions/runs/49992361615/job/154099005202",
         "platform": "macos-latest",
         "result": "passed"
       }
     ]
   },
   "platformMatrix": {
-    "url": "https://github.com/botiverse/oar/actions/runs/49967032193",
+    "url": "https://github.com/oarstack/oar/actions/runs/49967032193",
     "sourceCommit": "f7285bd1a6b946144a879bbce8b1e0ede0260c05",
     "passed": 7,
     "failed": 0,
     "macOS": {
-      "startupCleanup": "https://github.com/botiverse/oar/actions/runs/49967032193/job/154015864834",
+      "startupCleanup": "https://github.com/oarstack/oar/actions/runs/49967032193/job/154015864834",
       "passed": 10,
       "elapsedMs": 3777,
       "beforeStartupFix": true,
-      "userQuestions": "https://github.com/botiverse/oar/actions/runs/49967032193/job/154015865302",
+      "userQuestions": "https://github.com/oarstack/oar/actions/runs/49967032193/job/154015865302",
       "userQuestionsPassed": 5
     }
   },

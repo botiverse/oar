@@ -8,11 +8,11 @@ jobs. A runner infrastructure fault remains a hypothesis, not a finding.
 
 | Run and job | Observation | Remaining uncertainty |
 | --- | --- | --- |
-| [main after #465, Pi RPC](https://github.com/botiverse/oar/actions/runs/40324749088/job/121578460726) | Lost runner communication; no failed step, retained log or Windows Pi RPC artifact. | Resource exhaustion, process cleanup and external failure remain unseparated. |
-| [main after #477, Pi RPC](https://github.com/botiverse/oar/actions/runs/40332163567/job/121604100950) | The same runner-loss annotation; again no retained log or artifact. | Repeated in this backend, but the cause is unknown. |
-| [#488 first Pi RPC job](https://github.com/botiverse/oar/actions/runs/40333444058/job/121608579249) | Lost runner communication; an unchanged rerun passed 19 shared cases and 78 native tests. | One passing rerun does not rule out a resource or cleanup problem. |
-| [main after #493, Pi RPC](https://github.com/botiverse/oar/actions/runs/40359896785/job/121702185703) | Lost runner communication with the sampler installed; shared behavior passed, vendor tests were the last active step. No retained log or Windows Pi RPC artifact. | No terminal resource sample could be recovered, so the fourth loss still has no identified cause. |
-| [main after #465, Qoder](https://github.com/botiverse/oar/actions/runs/40324749088/job/121578460583) | Two native tests reached the existing 60-second initialize deadline; six passed. | Startup failed before behavioral assertions, without runner loss. |
+| [main after #465, Pi RPC](https://github.com/oarstack/oar/actions/runs/40324749088/job/121578460726) | Lost runner communication; no failed step, retained log or Windows Pi RPC artifact. | Resource exhaustion, process cleanup and external failure remain unseparated. |
+| [main after #477, Pi RPC](https://github.com/oarstack/oar/actions/runs/40332163567/job/121604100950) | The same runner-loss annotation; again no retained log or artifact. | Repeated in this backend, but the cause is unknown. |
+| [#488 first Pi RPC job](https://github.com/oarstack/oar/actions/runs/40333444058/job/121608579249) | Lost runner communication; an unchanged rerun passed 19 shared cases and 78 native tests. | One passing rerun does not rule out a resource or cleanup problem. |
+| [main after #493, Pi RPC](https://github.com/oarstack/oar/actions/runs/40359896785/job/121702185703) | Lost runner communication with the sampler installed; shared behavior passed, vendor tests were the last active step. No retained log or Windows Pi RPC artifact. | No terminal resource sample could be recovered, so the fourth loss still has no identified cause. |
+| [main after #465, Qoder](https://github.com/oarstack/oar/actions/runs/40324749088/job/121578460583) | Two native tests reached the existing 60-second initialize deadline; six passed. | Startup failed before behavioral assertions, without runner loss. |
 
 The Qoder failures were `next-priority steer preserves input identity at tool`
 and `startup idle, consecutive prompts and current-open usage survive resume`.
@@ -94,11 +94,11 @@ upper bounds.
 
 | Main job | Stage | Samples | Minimum free GiB | Peak Node count | Peak Node working set / private GiB |
 | --- | --- | ---: | ---: | ---: | ---: |
-| [d9806e5](https://github.com/botiverse/oar/actions/runs/40356234924/job/121689342469) | Shared behavior | 7 | 11.866 | 18 | 1.918 / 2.143 |
+| [d9806e5](https://github.com/oarstack/oar/actions/runs/40356234924/job/121689342469) | Shared behavior | 7 | 11.866 | 18 | 1.918 / 2.143 |
 | d9806e5 | Vendor | 30 | 12.043 | 10 | 1.109 / 1.362 |
-| [e786679](https://github.com/botiverse/oar/actions/runs/40356722686/job/121691058554) | Shared behavior | 7 | 11.854 | 18 | 1.890 / 2.049 |
+| [e786679](https://github.com/oarstack/oar/actions/runs/40356722686/job/121691058554) | Shared behavior | 7 | 11.854 | 18 | 1.890 / 2.049 |
 | e786679 | Vendor | 30 | 12.090 | 9 | 1.075 / 1.297 |
-| [4339a32](https://github.com/botiverse/oar/actions/runs/40363303349/job/121714186400) | Shared behavior | 7 | 11.614 | 18 | 2.011 / 2.245 |
+| [4339a32](https://github.com/oarstack/oar/actions/runs/40363303349/job/121714186400) | Shared behavior | 7 | 11.614 | 18 | 2.011 / 2.245 |
 | 4339a32 | Vendor | 23 | 12.225 | 9 | 0.939 / 1.283 |
 
 Node memory columns are the maximum, over the samples, of the sum of that
@@ -115,8 +115,8 @@ are 12667000443, 12665868007 and 12668094072. Use only `kind: "sample"` rows
 for resource extrema and the `stage_exit` row for each command's exit code.
 
 Two earlier successful Pi RPC jobs on PR #492
-([284ed50](https://github.com/botiverse/oar/actions/runs/40351279822/job/121671680600)
-and [3204ad8](https://github.com/botiverse/oar/actions/runs/40352938236/job/121677609367))
+([284ed50](https://github.com/oarstack/oar/actions/runs/40351279822/job/121671680600)
+and [3204ad8](https://github.com/oarstack/oar/actions/runs/40352938236/job/121677609367))
 also ended both stages at zero Node processes. Their lowest free memory was
 11.807 GiB and peak Node count was 18. They are supporting pre-merge samples,
 separate from the three main jobs above.

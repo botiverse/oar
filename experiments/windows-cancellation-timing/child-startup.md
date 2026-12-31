@@ -1,6 +1,6 @@
 # Windows shell and Pi child-process observations
 
-PR #953's [Windows job 134931195528](https://github.com/botiverse/oar/actions/runs/44341162528/job/134931195528)
+PR #953's [Windows job 134931195528](https://github.com/oarstack/oar/actions/runs/44341162528/job/134931195528)
 failed three unchanged controls. The hook test's legacy PowerShell expression
 returned status `null` instead of the expected 1. The first Pi bash environment
 case reached its 30-second test deadline; the second passed in about 14.6 seconds.
@@ -11,7 +11,7 @@ The original log cannot locate the delay. It omits the legacy PowerShell error
 and signal, the Pi tool's stages, and the native key resolver's spawn result.
 Pi gives the Windows key-command child 10 seconds and maps most failures to an
 absent value, losing the reason. A common child-startup delay is only a hypothesis.
-[#955](https://github.com/botiverse/oar/issues/955#issuecomment-6984444658)
+[#955](https://github.com/oarstack/oar/issues/955#issuecomment-6984444658)
 tracks the failures alongside the separate process-table observation delays.
 
 ## Retained observations

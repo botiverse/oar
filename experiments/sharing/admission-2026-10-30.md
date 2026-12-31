@@ -19,9 +19,9 @@ separate evidence cells; no newer version inherits an earlier result.
 
 | Run | Commit | Overall workflow result | Meaning |
 | --- | --- | --- | --- |
-| [40977768820](https://github.com/botiverse/oar/actions/runs/40977768820) | `70229b48a42e8688eb911d4985cf0bf3ce58d927` | Failed | Linux complete; Windows/macOS probe defects and setup failures left gaps. |
-| [40994376921](https://github.com/botiverse/oar/actions/runs/40994376921) | `189c9c712f0738b0b636df7a2f6fd76f7270f8d8` | Failed | All native observations passed; Windows Codex/Qoder resource probes failed. |
-| [41063229973](https://github.com/botiverse/oar/actions/runs/41063229973) | `2764bf58e37cf727ae6bd1a89d6484e1da3df9cd` | Failed | Windows resources only: Codex complete; Qoder isolated complete, shared query timed out. |
+| [40977768820](https://github.com/oarstack/oar/actions/runs/40977768820) | `70229b48a42e8688eb911d4985cf0bf3ce58d927` | Failed | Linux complete; Windows/macOS probe defects and setup failures left gaps. |
+| [40994376921](https://github.com/oarstack/oar/actions/runs/40994376921) | `189c9c712f0738b0b636df7a2f6fd76f7270f8d8` | Failed | All native observations passed; Windows Codex/Qoder resource probes failed. |
+| [41063229973](https://github.com/oarstack/oar/actions/runs/41063229973) | `2764bf58e37cf727ae6bd1a89d6484e1da3df9cd` | Failed | Windows resources only: Codex complete; Qoder isolated complete, shared query timed out. |
 
 Each matrix cell used a separate GitHub runner, Node 24, the pinned native
 executable and disposable configuration. Models were scripted local providers;
@@ -190,7 +190,7 @@ did not include the live probe host. That function catches PowerShell errors,
 its five-second deadline and JSON parsing errors into an empty map; the saved
 failure does not reveal which occurred. It does not prove high load caused it.
 
-The [follow-up probe](https://github.com/botiverse/oar/pull/546) enumerates processes before selecting PIDs, retains an
+The [follow-up probe](https://github.com/oarstack/oar/pull/546) enumerates processes before selecting PIDs, retains an
 empty-array result for exited PIDs, and still rejects real read errors. A
 missing host still fails the measurement. An additional CIM observation keeps
 status, signal, error code, elapsed time and structural counts, without raw

@@ -61,7 +61,7 @@ workflow.
 
 ## Three-platform confirmation
 
-[Run 41132390241](https://github.com/botiverse/oar/actions/runs/41132390241)
+[Run 41132390241](https://github.com/oarstack/oar/actions/runs/41132390241)
 ran the merged probe at `0a8c5e982235ee59de0cd494b02b99ed415fe375` with
 `same_directory_only=true`: six pinned runtimes on Linux x64, Windows x64
 and macOS arm64. All 18 installations completed; all 18 same-directory

@@ -22,7 +22,7 @@ OpenCode production `auto` is isolated and explicit `shared` is refused.
 Grok's [original admission report](admission-2026-10-30.md) records seven of
 seven observations on each platform in the second run, complete resources,
 lower shared memory and no higher shared CPU. Its same-directory/release
-checks passed in [run 41149607090](https://github.com/botiverse/oar/actions/runs/41149607090)
+checks passed in [run 41149607090](https://github.com/oarstack/oar/actions/runs/41149607090)
 and the latest run below. The latest external native trust grant and
 cross-directory controls closed the then-known configuration gap; child environment was not tested.
 
@@ -39,7 +39,7 @@ The [cold-start database race](../../docs/runtimes/opencode.md#startup-and-compa
 remains an independent known limitation across processes.
 
 OpenCode **2.2.5** has its own [complete three-platform report](opencode-2.2.5-2026-10-31.md)
-from [run 41221951609](https://github.com/botiverse/oar/actions/runs/41221951609),
+from [run 41221951609](https://github.com/oarstack/oar/actions/runs/41221951609),
 main `7c888bdd353cb996b4db96d3a593886677cfae08`. All seven native groups,
 cross-directory project discovery and user-configuration refresh complete on
 each platform. All 18 post-turn resource windows are exact, with lower shared
@@ -58,7 +58,7 @@ passing this run does not admit Codex.
 
 ## Earlier six-runtime three-platform observations
 
-[Run 41157633349](https://github.com/botiverse/oar/actions/runs/41157633349)
+[Run 41157633349](https://github.com/oarstack/oar/actions/runs/41157633349)
 used main `56e0fda10a2ccf9f316d4888a8a8eab974a1c99a`, six exact runtime
 versions on the three platforms above, with `same_directory_only=true`.
 All 18 artifacts were checked. This run repeats same-directory observations
@@ -96,24 +96,24 @@ remain failures in those files, including the expected non-admitted results.
 
 | Runtime and platform artifact | Artifact ID |
 | --- | --- |
-| antigravity-Linux-X64 | [13025213521](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025213521) |
-| antigravity-Windows-X64 | [13025233693](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025233693) |
-| antigravity-macOS-ARM64 | [13025638694](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025638694) |
-| codex-Linux-X64 | [13026091954](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13026091954) |
-| codex-Windows-X64 | [13025901621](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025901621) |
-| codex-macOS-ARM64 | [13026031924](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13026031924) |
-| grok-Linux-X64 | [13026211851](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13026211851) |
-| grok-Windows-X64 | [13025349160](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025349160) |
-| grok-macOS-ARM64 | [13025682209](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025682209) |
-| kimi-Linux-X64 | [13026152058](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13026152058) |
-| kimi-Windows-X64 | [13025872761](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025872761) |
-| kimi-macOS-ARM64 | [13025533186](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025533186) |
-| opencode-Linux-X64 | [13025721688](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025721688) |
-| opencode-Windows-X64 | [13026101312](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13026101312) |
-| opencode-macOS-ARM64 | [13025114350](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025114350) |
-| qoder-Linux-X64 | [13026006253](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13026006253) |
-| qoder-Windows-X64 | [13025781710](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025781710) |
-| qoder-macOS-ARM64 | [13025623993](https://github.com/botiverse/oar/actions/runs/41157633349/artifacts/13025623993) |
+| antigravity-Linux-X64 | [13025213521](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025213521) |
+| antigravity-Windows-X64 | [13025233693](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025233693) |
+| antigravity-macOS-ARM64 | [13025638694](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025638694) |
+| codex-Linux-X64 | [13026091954](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13026091954) |
+| codex-Windows-X64 | [13025901621](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025901621) |
+| codex-macOS-ARM64 | [13026031924](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13026031924) |
+| grok-Linux-X64 | [13026211851](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13026211851) |
+| grok-Windows-X64 | [13025349160](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025349160) |
+| grok-macOS-ARM64 | [13025682209](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025682209) |
+| kimi-Linux-X64 | [13026152058](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13026152058) |
+| kimi-Windows-X64 | [13025872761](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025872761) |
+| kimi-macOS-ARM64 | [13025533186](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025533186) |
+| opencode-Linux-X64 | [13025721688](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025721688) |
+| opencode-Windows-X64 | [13026101312](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13026101312) |
+| opencode-macOS-ARM64 | [13025114350](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025114350) |
+| qoder-Linux-X64 | [13026006253](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13026006253) |
+| qoder-Windows-X64 | [13025781710](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025781710) |
+| qoder-macOS-ARM64 | [13025623993](https://github.com/oarstack/oar/actions/runs/41157633349/artifacts/13025623993) |
 
 ## Implementation status
 

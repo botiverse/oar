@@ -29,8 +29,8 @@ submission, it will also be submitted by the agent and retain this disclosure.
 5. Repeat each sequence with B on a newly started ACP process, keeping the
    same hook edit. This is the fresh-process control.
 
-The [reproduction entry](https://github.com/botiverse/oar/blob/bafb98227f98cae0fad5051bedbb024386febc7e/experiments/sharing/same-directory.ts) and
-[scope controls](https://github.com/botiverse/oar/blob/bafb98227f98cae0fad5051bedbb024386febc7e/experiments/sharing/kimi-configuration.ts) preserve native calls, provider
+The [reproduction entry](https://github.com/oarstack/oar/blob/bafb98227f98cae0fad5051bedbb024386febc7e/experiments/sharing/same-directory.ts) and
+[scope controls](https://github.com/oarstack/oar/blob/bafb98227f98cae0fad5051bedbb024386febc7e/experiments/sharing/kimi-configuration.ts) preserve native calls, provider
 requests, hook events and timing. Run from this repository with the exact
 native binary:
 
@@ -70,4 +70,4 @@ reload mechanism exists or that the inspected implementation explains the
 observed build. Is there a supported ACP hook-refresh boundary, or should
 `session/new` re-read hook configuration before constructing its session?
 
-[Full report, source links and evidence limits](https://github.com/botiverse/oar/blob/bafb98227f98cae0fad5051bedbb024386febc7e/experiments/sharing/same-directory-2026-10-30.md#kimi-scope-and-native-refresh-audit).
+[Full report, source links and evidence limits](https://github.com/oarstack/oar/blob/bafb98227f98cae0fad5051bedbb024386febc7e/experiments/sharing/same-directory-2026-10-30.md#kimi-scope-and-native-refresh-audit).

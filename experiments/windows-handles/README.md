@@ -23,7 +23,7 @@ monitor. The permanent fault-injection regression exercises the monitor's
 actual termination helper in `tests/windows-termination.test.ts`.
 
 Use a disposable Windows runner with Node 24 and PowerShell, no dependency
-installation. The [investigation workflow at 09bd47d](https://github.com/botiverse/oar/blob/09bd47d95866799f91c3b443bc1c30e7370f5126/.github/workflows/ci.yml)
+installation. The [investigation workflow at 09bd47d](https://github.com/oarstack/oar/blob/09bd47d95866799f91c3b443bc1c30e7370f5126/.github/workflows/ci.yml)
 is the exact step arrangement used for these results. For each `inherited`
 and `file` case, run the wrapper in one workflow step, then the observer in
 the following step, using the same unique output directory:
@@ -60,7 +60,7 @@ processing.
 
 ## Windows observation, 2026-10-30
 
-[Run 41029707952](https://github.com/botiverse/oar/actions/runs/41029707952)
+[Run 41029707952](https://github.com/oarstack/oar/actions/runs/41029707952)
 used commit `eb598a0`, Windows runner 2.338.0, PowerShell 7.6.7, .NET
 10.0.13 and Node 24.22.1. The observation and artifact upload steps ran.
 
@@ -93,7 +93,7 @@ Windows CI cancellations.
 
 ## Separate root exit and stream closure
 
-[Run 41030609576](https://github.com/botiverse/oar/actions/runs/41030609576)
+[Run 41030609576](https://github.com/oarstack/oar/actions/runs/41030609576)
 at `09bd47d` passed all cases on the same component versions. Inherited
 handles delayed the next step by 5533 ms; file handles by 488 ms. Both
 children were still alive, then stopped through their dedicated stop files.

@@ -17,7 +17,7 @@ its actual MCP invocation and hook journal, and every resource window.
 It also fingerprints the full local raw files. Machine paths, process ids,
 thread ids, complete prompts and unused native frames are omitted.
 
-macOS and Windows ran in [workflow 43803690241](https://github.com/botiverse/oar/actions/runs/43803690241)
+macOS and Windows ran in [workflow 43803690241](https://github.com/oarstack/oar/actions/runs/43803690241)
 at `07e2e4efbb5a8d760f50130fa3bc420df1fc18ce`. Both jobs completed
 successfully; that alone does not establish admission because the resource
 probe also retains incomplete CPU windows. Full artifact SHA-256 values:
@@ -137,7 +137,7 @@ failures ([Linux](codex-0.169.0-linux-environment-selected.json),
 The first probe attempt serialized a tool content array as `[object Object]`
 and failed its own marker check. The retained failed sample is not a native
 counterexample. Serializing the content correctly produces the result above.
-The macOS/Windows follow-up is [run 43809745923](https://github.com/botiverse/oar/actions/runs/43809745923)
+The macOS/Windows follow-up is [run 43809745923](https://github.com/oarstack/oar/actions/runs/43809745923)
 at `eb6c55240b121d0acbd626753a01ddd82729b763`. Its macOS job succeeds; the
 Windows environment step succeeds after the resource step fails. Distinct per-thread environments
 and credential access are a separate investigation: identical launch

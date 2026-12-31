@@ -10,15 +10,15 @@ or runner liveness. No failed-run log or terminal resource sample was recovered.
 
 | Job | Date UTC | GitHub duration | Last active stage |
 | --- | --- | ---: | --- |
-| [main after #465](https://github.com/botiverse/oar/actions/runs/40324749088/job/121578460726) | 2026-10-26 | 47:00 | vendor |
-| [main after #477](https://github.com/botiverse/oar/actions/runs/40332163567/job/121604100950) | 2026-10-26 | 46:01 | vendor |
-| [#488 first attempt](https://github.com/botiverse/oar/actions/runs/40333444058/job/121608579249) | 2026-10-26 | 46:01 | vendor |
-| [main after #493](https://github.com/botiverse/oar/actions/runs/40359896785/job/121702185703) | 2026-10-26 | 47:01 | vendor |
-| [main release 0.75.0](https://github.com/botiverse/oar/actions/runs/40495932395/job/122161246118) | 2026-10-27 | 48:01 | vendor |
-| [#502 old head](https://github.com/botiverse/oar/actions/runs/40649785255/job/122686910944) | 2026-10-28 | 46:00 | vendor |
-| [#505 old head](https://github.com/botiverse/oar/actions/runs/40649988326/job/122687558582) | 2026-10-28 | 47:01 | vendor |
-| [#513 old head](https://github.com/botiverse/oar/actions/runs/40712178996/job/122900087726) | 2026-10-28 | 46:00 | shared behavior |
-| [#514 first attempt](https://github.com/botiverse/oar/actions/runs/40798866545/job/123201861941) | 2026-10-29 | 47:01 | vendor |
+| [main after #465](https://github.com/oarstack/oar/actions/runs/40324749088/job/121578460726) | 2026-10-26 | 47:00 | vendor |
+| [main after #477](https://github.com/oarstack/oar/actions/runs/40332163567/job/121604100950) | 2026-10-26 | 46:01 | vendor |
+| [#488 first attempt](https://github.com/oarstack/oar/actions/runs/40333444058/job/121608579249) | 2026-10-26 | 46:01 | vendor |
+| [main after #493](https://github.com/oarstack/oar/actions/runs/40359896785/job/121702185703) | 2026-10-26 | 47:01 | vendor |
+| [main release 0.75.0](https://github.com/oarstack/oar/actions/runs/40495932395/job/122161246118) | 2026-10-27 | 48:01 | vendor |
+| [#502 old head](https://github.com/oarstack/oar/actions/runs/40649785255/job/122686910944) | 2026-10-28 | 46:00 | vendor |
+| [#505 old head](https://github.com/oarstack/oar/actions/runs/40649988326/job/122687558582) | 2026-10-28 | 47:01 | vendor |
+| [#513 old head](https://github.com/oarstack/oar/actions/runs/40712178996/job/122900087726) | 2026-10-28 | 46:00 | shared behavior |
+| [#514 first attempt](https://github.com/oarstack/oar/actions/runs/40798866545/job/123201861941) | 2026-10-29 | 47:01 | vendor |
 
 The previous [resource report](windows-ci-2026-10-26.md) retains the source
 annotations and sampled successful-run findings. In the eight vendor losses,
@@ -36,15 +36,15 @@ estimate of the runner-loss rate. Versions and workloads changed over time.
 
 | Job | GitHub duration | Shared behavior | Vendor |
 | --- | ---: | ---: | ---: |
-| [121634384018](https://github.com/botiverse/oar/actions/runs/40333444058/job/121634384018) | 3:37 | 0:30 | 2:30 |
-| [121671680600](https://github.com/botiverse/oar/actions/runs/40351279822/job/121671680600) | 3:40 | 0:29 | 2:32 |
-| [121677609367](https://github.com/botiverse/oar/actions/runs/40352938236/job/121677609367) | 3:34 | 0:28 | 2:29 |
-| [121689342469](https://github.com/botiverse/oar/actions/runs/40356234924/job/121689342469) | 3:24 | 0:27 | 2:19 |
-| [121691058554](https://github.com/botiverse/oar/actions/runs/40356722686/job/121691058554) | 3:31 | 0:27 | 2:24 |
-| [121714186400](https://github.com/botiverse/oar/actions/runs/40363303349/job/121714186400) | 2:45 | 0:24 | 1:47 |
-| [122181981360](https://github.com/botiverse/oar/actions/runs/40495932395/job/122181981360) | 2:33 | 0:23 | 1:41 |
-| [122911500525](https://github.com/botiverse/oar/actions/runs/40715378986/job/122911500525) | 4:02 | 0:27 | 2:39 |
-| [123217297319](https://github.com/botiverse/oar/actions/runs/40798866545/job/123217297319) | 3:44 | 0:26 | 2:39 |
+| [121634384018](https://github.com/oarstack/oar/actions/runs/40333444058/job/121634384018) | 3:37 | 0:30 | 2:30 |
+| [121671680600](https://github.com/oarstack/oar/actions/runs/40351279822/job/121671680600) | 3:40 | 0:29 | 2:32 |
+| [121677609367](https://github.com/oarstack/oar/actions/runs/40352938236/job/121677609367) | 3:34 | 0:28 | 2:29 |
+| [121689342469](https://github.com/oarstack/oar/actions/runs/40356234924/job/121689342469) | 3:24 | 0:27 | 2:19 |
+| [121691058554](https://github.com/oarstack/oar/actions/runs/40356722686/job/121691058554) | 3:31 | 0:27 | 2:24 |
+| [121714186400](https://github.com/oarstack/oar/actions/runs/40363303349/job/121714186400) | 2:45 | 0:24 | 1:47 |
+| [122181981360](https://github.com/oarstack/oar/actions/runs/40495932395/job/122181981360) | 2:33 | 0:23 | 1:41 |
+| [122911500525](https://github.com/oarstack/oar/actions/runs/40715378986/job/122911500525) | 4:02 | 0:27 | 2:39 |
+| [123217297319](https://github.com/oarstack/oar/actions/runs/40798866545/job/123217297319) | 3:44 | 0:26 | 2:39 |
 
 ## Interpretation and bounded experiment
 
