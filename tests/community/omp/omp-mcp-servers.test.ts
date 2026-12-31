@@ -45,7 +45,7 @@ test.skipIf(process.platform === "win32")("servers are mounted once with literal
       { mounted: "echo", config: { type: "stdio", command: "node", args: ["server.mjs", `\${HOME}`], env: { API_TOKEN: TOKEN, MODE: "!date" }, envPolicy: "literal" } },
       { mounted: "remote", config: { type: "http", url: "http://127.0.0.1:1/mcp", headers: { Authorization: `Bearer ${TOKEN}` }, headerPolicy: "origin-locked" } },
     ]);
-    expect(omp.logged()).toContainEqual({ omp: "mcp:\n  shared: false\n" });
+    expect(omp.logged()).toContainEqual({ settings: ["mcp:\n  shared: false\n"] });
     expect(JSON.stringify(omp.logged()[0])).not.toContain(TOKEN);
     expect(readFileSync(omp.flag("--extension"), "utf8")).not.toContain(TOKEN);
     expect(existsSync(directory)).toBe(true);

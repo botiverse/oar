@@ -75,6 +75,7 @@ native `steer`.
 | Model list | `get_model_picker` in a process of its own, launched as a session's would be with `--no-session`. |
 | Model and effort | `--model` and `--thinking`, read back from `get_state`. |
 | MCP servers | A small extension given with `--extension`, which hands the session's servers to omp's own MCP manager ([below](#session-mcp-servers)). |
+| Denied tools | `disallowedTools` as omp's own `tools.approval.<tool>: deny`, in a settings file given with `--config` ([below](#denied-tools)). |
 | Live configuration | `set_model` and `set_thinking_level` between turns, read back from `get_state`. |
 | Usage | Token usage from each assistant `message_end`; context usage from `get_session_stats` at the turn's end. |
 | Subagents | `capabilities.attribution: "opaque"`: omp's subagent events are off by default, so a subagent shows only as the parent's tool call. |
@@ -309,11 +310,28 @@ to answer. A dialog that still arrives (a user tool policy or restricted
 folder) is recorded as a `toApp` request and answered `cancelled`, so the
 tool is denied rather than the turn hanging.
 
+### Denied tools
+
+`disallowedTools` becomes omp's own policy `tools.approval.<tool>: deny`, in a
+private settings file given with `--config` for that launch. omp then refuses
+the tool in every approval mode, for a subagent and for a call from `eval`
+too (probed). The file ranks above the user's and the project's settings and is
+merged into them tool by tool, so their other policies stay and their files are
+not written.
+
+- **Names** are omp's own, matched exactly: `bash`, `write`, `task`, or
+  `mcp__<server>_<tool>` for one MCP tool. omp ignores a name it does not know
+  (`Bash`), and OAR does not check them. MCP tools are commands of `bash`, so
+  denying `bash` denies them all.
+- **What the model sees.** The tool is still listed; a call gets `Tool "bash"
+  is blocked by user policy.` as its error and nothing runs.
+- **Resume.** omp does not remember the list: give it again.
+
 ### Refused options
 
 Every option not verified here is refused before launch, with its reason in
-`options.ts`: `appendSystemPrompt`, `disallowedTools`, `launchArgs`,
-`outputSchema`, `serviceTier`, `effortFallback`, `userConfiguration`,
+`options.ts`: `appendSystemPrompt`, `launchArgs`, `outputSchema`,
+`serviceTier`, `effortFallback`, `userConfiguration`,
 `goals`, `fork`, `maxTokens`, `nativePermissions`, `userQuestions`,
 `approvals` and the rest of the list. omp has flags or commands for several
 of them (`fork`, `goal`); wiring each needs its own probe.
@@ -356,6 +374,11 @@ of them (`fork`, `goal`); wiring each needs its own probe.
   session and a resume, and gone from a resume without them; literal values;
   a clash with the user's server, two servers with one tool name, and a server
   that cannot start; no credential in the records or in `HOME`.
+- `OAR_TEST=omp-aimock` with
+  [`omp-denied-tools.vendor.test.ts`](../../sea-trial/vendor/omp-denied-tools.vendor.test.ts)
+  (19.8.15): a denied `bash` on a new session and a resume, from a subagent and
+  from `eval`, over a project that allows it and beside a user's own deny; one
+  tool of a session MCP server denied and another still running.
 - Pass 2: `oar run omp` with an isolated `HOME` and OpenCode Go key across
   two distinct models:
   - `opencode-go/deepseek-v4.1-flash`: shell tool turn (`--effort low`),
