@@ -4,7 +4,7 @@ import type { AgentStatus, QueryResult, RawEvent, RunningPhase, RuntimeEventBody
 import { exitTurnOutcome, releaseTurnOutcome, reduceTurnStop } from "./turn-stop.js";
 import { initialStatus, statusValue, type StatusState } from "./status-state.js";
 
-export { initialStatus, statusValue, type StatusState } from "./status-state.js";
+export { cloneStatusValue, initialStatus, statusValue, type StatusState } from "./status-state.js";
 export type { AgentStatus, RunningPhase } from "../contracts/session.js";
 /**
  * Replayable status = fold(records); `stallOf` adds time-qualified stall judgments.

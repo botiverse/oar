@@ -11,7 +11,7 @@ import type {
   SessionUsage,
   TurnOutcome,
 } from "../contracts/session.js";
-import { initialStatus, reduceStatus, statusValue, type StatusState } from "../observe/agent-status.js";
+import { cloneStatusValue, initialStatus, reduceStatus, statusValue, type StatusState } from "../observe/agent-status.js";
 import { initialConversation, type ConversationInput, type ConversationState } from "../observe/conversation.js";
 import { derivedFrom } from "../observe/graph.js";
 import { createEventProjection } from "../observe/events.js";
@@ -205,7 +205,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
         cachedStatus = { value: statusValue(statusState), seq: statusSeq };
         cachedStatusAt = statusSeq;
       }
-      return cachedStatus;
+      return { value: cloneStatusValue(cachedStatus.value), seq: cachedStatus.seq };
     },
     statusCheckpoint: () => ({ state: statusState, seq: statusSeq, lastRecordKind, terminalOutcomes, neverSentDropSeq }),
     model: () => ({ value: modelValue, seq: inSessionSeq }),
