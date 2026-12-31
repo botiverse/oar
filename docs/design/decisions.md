@@ -12,6 +12,31 @@ and contract member, (4) the cheapest regression test and resource cost, and
 (5) a sea-trial case for every new `must` or `never`. If any answer is missing,
 keep the idea in the [roadmap](roadmap.md) or an experiment.
 
+## Shared read-only record delivery without per-observer cloning (2026-12-31)
+
+**Considered:** deep-cloning or recursively `Object.freeze`-locking every
+`RawEvent` (including `FrameBody.native`) per `rawEvents` observer and on every
+`records()` / cursor replay read ([#1875](https://github.com/botiverse/oar/issues/1875)),
+so one synchronous consumer mutating a delivered record in place cannot affect
+later observers or retained evidence.
+
+**Refused:** `SessionKernel` already isolates OAR's own adapter wire state,
+control inputs, incremental fold state, and point-in-time query answers
+(`Session.status()`, `Session.usage()`, `Session.graph()`, `manualCompaction`,
+and `processSessionLifecycle`), while `RawEvent` types are `readonly` and
+[records are shared, read-only snapshots](../spec/record-stream.md#records-are-shared-read-only-snapshots).
+Production daemon heap measurements ([#1685](https://github.com/botiverse/oar/issues/1685))
+show long-lived sessions producing ~180,000 frames per day (>1.08M records per
+session) with multiple synchronous internal and host `rawEvents` observers
+attached simultaneously; unconditional `O(observers * payload_bytes)` cloning
+or recursive `Object.freeze` traversal of arbitrary vendor `native` payloads on
+every streaming text or tool delta imposes an ongoing CPU and allocation tax on
+every well-behaved consumer to defend co-resident callbacks in the same V8
+isolate from mutating each other's `readonly` objects. Revisit an opt-in
+diagnostic freeze mode only if a multi-plugin host architecture cannot enforce
+read-only discipline across untrusted in-process subscribers and explicitly
+opts into the cost.
+
 ## No vendor cost or billing-unit estimates on SessionUsage (2026-12-29)
 
 **Considered:** adding `UsageReport.acu` and `SessionUsage.acu`

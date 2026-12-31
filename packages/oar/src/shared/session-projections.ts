@@ -13,7 +13,7 @@ import type {
 } from "../contracts/session.js";
 import { cloneStatusValue, initialStatus, reduceStatus, statusValue, type StatusState } from "../observe/agent-status.js";
 import { initialConversation, type ConversationInput, type ConversationState } from "../observe/conversation.js";
-import { derivedFrom } from "../observe/graph.js";
+import { derivedFrom, withSessionRecord } from "../observe/graph.js";
 import { createEventProjection } from "../observe/events.js";
 import { findCarriedInput, invalidCarriedInput } from "../observe/input-carries.js";
 import { exitTurnOutcome, releaseTurnOutcome } from "../observe/turn-stop.js";
@@ -39,7 +39,7 @@ export interface SessionProjections extends RetainedInputHead {
   serviceTier(): QueryResult<string | null>;
   tools(): QueryResult<readonly string[] | null>;
   contextUsage(): QueryResult<ContextUsage | null>;
-  usage(graph: SessionGraph): QueryResult<SessionUsage>;
+  usage(graph?: SessionGraph): QueryResult<SessionUsage>;
   carriesRefusal(body: RequestBody, targetSessionId: string, agentPath: readonly string[]): ResponseBody | null;
   retainedInputs(): ReadonlyMap<string, ConversationInput>;
   openToolCallIds(): readonly string[];
@@ -111,6 +111,8 @@ export function createSessionProjections(sessionId: string): SessionProjections 
   const usageBySession = new Map<string, SessionTokens>();
   const lastSeqBySession = new Map<string, number>();
   const linkSeqByEdge = new Map<string, EdgeLinkSeq>();
+  const nodeIds = new Set([sessionId]);
+  let projectedGraph: SessionGraph = { nodes: [{ id: sessionId }], edges: [] };
   let usageVersion = 0;
   let cachedUsageVersion = -1;
   let cachedUsageGraph: SessionGraph | null = null;
@@ -183,6 +185,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
       }
 
       lastSeqBySession.set(record.sessionId, record.seq);
+      projectedGraph = withSessionRecord(projectedGraph, record, nodeIds);
       usageVersion += 1;
       if (record.kind === "frame") {
         for (const event of record.body.events) {
@@ -213,7 +216,7 @@ export function createSessionProjections(sessionId: string): SessionProjections 
     serviceTier: () => ({ value: serviceTierValue, seq: inSessionSeq }),
     tools: () => ({ value: toolsValue === null ? null : [...toolsValue], seq: inSessionSeq }),
     contextUsage: () => ({ value: contextUsageValue === null ? null : { ...contextUsageValue }, seq: inSessionSeq }),
-    usage(graph) {
+    usage(graph = projectedGraph) {
       if (cachedUsageVersion === usageVersion && cachedUsageGraph === graph) {
         return { value: cloneSessionUsage(cachedUsage.value), seq: cachedUsage.seq };
       }

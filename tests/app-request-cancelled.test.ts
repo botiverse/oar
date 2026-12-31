@@ -73,6 +73,9 @@ test("appRequestText reads each runtime's field, and never guesses", () => {
   expect({
     claudeApproval: appRequestText("can_use_tool", { type: "control_request", request: { subtype: "can_use_tool", tool_name: "Bash", input: {} } }),
     codexElicitation: appRequestText("mcpServer/elicitation/request", { serverName: "docs", threadId: "t", message: "Sign in?" }),
+    codexUserVerification: appRequestText("mcpServer/elicitation/request", { serverName: "apps", threadId: "t", mode: "openai/userVerification", title: "Verify device", description: "Touch ID required", challenge: "abc" }),
+    codexUserVerificationDesc: appRequestText("mcpServer/elicitation/request", { serverName: "apps", threadId: "t", mode: "openai/userVerification", title: " ", description: "Touch ID required", challenge: "abc" }),
+    codexUserVerificationBlank: appRequestText("mcpServer/elicitation/request", { serverName: "apps", threadId: "t", mode: "openai/userVerification", title: " ", description: " \t " }),
     codexQuestions: appRequestText("item/tool/requestUserInput", { questions: [{ id: "a", header: "Plan", question: "Ship now?" }, { id: "b", header: "Scope", question: "Tests too?" }] }),
     codexCommand: appRequestText("item/commandExecution/requestApproval", { command: "rm -rf build" }),
     codexCommandReason: appRequestText("item/commandExecution/requestApproval", { command: "  ", reason: "needs network" }),
@@ -89,6 +92,9 @@ test("appRequestText reads each runtime's field, and never guesses", () => {
   }).toEqual({
     claudeApproval: "Bash",
     codexElicitation: "Sign in?",
+    codexUserVerification: "Verify device",
+    codexUserVerificationDesc: "Touch ID required",
+    codexUserVerificationBlank: undefined,
     codexQuestions: "Ship now?\nTests too?",
     codexCommand: "rm -rf build",
     codexCommandReason: "needs network",

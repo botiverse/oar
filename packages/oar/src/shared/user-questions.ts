@@ -99,7 +99,30 @@ function answerProblem(prompt: UserQuestionPrompt, answer: UserQuestionAnswer): 
 
 export function createUserQuestions(kernel: SessionKernel): UserQuestions {
   const pending = new Map<string, Pending>();
+  const open = new Set<string>();
   const resolved = new Set<string>();
+  const disposeIds = new Set<string>();
+  let terminated = kernel.unreachable()?.code === "runtime_exited" || kernel.unreachable()?.code === "session_released";
+  let stop: (() => void) | undefined = undefined;
+  if (!terminated) {
+    stop = kernel.rawEvents((record) => {
+      if (record.sessionId !== kernel.sessionId || record.agentPath.length > 0) { return; }
+      if (record.kind === "request" && record.direction === "toRuntime" && record.body.kind === "dispose") {
+        disposeIds.add(record.id);
+        pending.clear();
+      } else if (record.kind === "response") {
+        if (record.body.kind === "exited" || record.body.kind === "released" || (record.body.kind === "accepted" && disposeIds.has(record.requestId))) {
+          terminated = true;
+          pending.clear();
+          open.clear();
+          disposeIds.clear();
+          stop?.();
+        } else {
+          disposeIds.delete(record.requestId);
+        }
+      }
+    });
+  }
   const decide = (requestId: string, answer: UserQuestionAnswer, held: Pending | undefined, unknown: boolean): AnswerQuestionOutcome => {
     const refuse = (code: AnswerQuestionRejectionCode, reason: string): AnswerQuestionOutcome => ({ kind: "rejected", requestId, code, reason });
     const unreachable = kernel.unreachable();
@@ -110,7 +133,7 @@ export function createUserQuestions(kernel: SessionKernel): UserQuestions {
     if (unknown) {
       return refuse("unknown_request", "no question with this request id waits for an answer");
     }
-    if (held === undefined || pending.get(requestId) !== held) {
+    if (held === undefined || !open.has(requestId) || pending.get(requestId) !== held) {
       return refuse("already_resolved", "the question was already answered or withdrawn");
     }
     const problem = answerProblem(held.prompt, answer);
@@ -119,6 +142,7 @@ export function createUserQuestions(kernel: SessionKernel): UserQuestions {
       const reply = held.reply(answer);
       reply.send();
       pending.delete(requestId);
+      open.delete(requestId);
       resolved.add(requestId);
       const response = kernel.respond(requestId, { kind: "answered", native: reply.recorded }, held.at);
       return { kind: "answered", requestId, seq: response.seq, response };
@@ -127,15 +151,29 @@ export function createUserQuestions(kernel: SessionKernel): UserQuestions {
     }
   };
   return {
-    hold: (requestId, prompt, reply, at) => { resolved.delete(requestId); pending.set(requestId, { prompt, reply, ...(at === undefined ? {} : { at }) }); },
+    hold: (requestId, prompt, reply, at) => {
+      if (terminated) {
+        pending.delete(requestId);
+        return;
+      }
+      resolved.delete(requestId);
+      open.add(requestId);
+      if (kernel.unreachable() === null) {
+        pending.set(requestId, { prompt, reply, ...(at === undefined ? {} : { at }) });
+      } else {
+        pending.delete(requestId);
+      }
+    },
     withdraw: (requestId) => {
-      const open = pending.delete(requestId);
-      if (open) { resolved.add(requestId); }
-      return open;
+      pending.delete(requestId);
+      const wasOpen = open.delete(requestId);
+      if (wasOpen) { resolved.add(requestId); }
+      return wasOpen;
     },
     clear: () => {
-      const ids = [...pending.keys()];
+      const ids = [...open];
       pending.clear();
+      open.clear();
       for (const id of ids) { resolved.add(id); }
       return ids;
     },
@@ -145,7 +183,7 @@ export function createUserQuestions(kernel: SessionKernel): UserQuestions {
         return { kind: "rejected", requestId, code: "unsupported", reason: "Invalid user question answer" };
       }
       const held = pending.get(requestId);
-      const unknown = held === undefined && !resolved.has(requestId);
+      const unknown = held === undefined && !open.has(requestId) && !resolved.has(requestId);
       await Promise.resolve();
       return decide(requestId, submitted, held, unknown);
     },

@@ -146,12 +146,13 @@ is a declared runtime choice, not a universal default. A runtime that runs in
 a separate process gives a stop that does not depend on the agent's
 cooperation, fault and memory isolation from the host, and a dependency tree
 apart from the host's; CLI runtimes have this natively. Where a runtime's
-primary interface is an in-process SDK, OAR supports the vendor's own
-out-of-process interface as an explicit placement and does not build its own
-process wrapper around an SDK, but the default can still be in-process: the
-shipped Pi SDK runtime and Cursor's default SDK mode run in the host process
-(declared `execution: "in_process"`), while Pi's RPC mode and Cursor's
-`execution: "subprocess"` mode are the out-of-process alternatives. In an
+primary interface is an in-process SDK, OAR prefers the vendor's own
+out-of-process interface when one exists and otherwise keeps process placement
+explicit: the shipped Pi SDK runtime and Cursor's default SDK mode run in the
+host process (declared `execution: "in_process"`), while Pi's vendor RPC mode
+and Cursor's `execution: "subprocess"` mode (which runs `@cursor/sdk` in a
+session-owned Node child process because Cursor ships only an in-process SDK)
+are the out-of-process alternatives. In an
 in-process mode a stop depends on the agent's cooperation, an SDK crash is the
 host's crash, and its tools inherit the host process; in-process remains
 necessary for what only it provides (host functions injected as tools, browser

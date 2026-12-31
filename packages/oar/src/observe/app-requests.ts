@@ -98,8 +98,9 @@ function questionTexts(body: JsonRecord | null): string | undefined {
  * Type → where its words are, in the recorded body (the `toApp` request's
  * native body; claude's is the whole `control_request` frame, the ask in its
  * `request`). Sources: claude 2.1.292 (`elicitation` carries `message`,
- * `can_use_tool` carries `tool_name`); codex 0.160.1 `generate-json-schema`
- * (`McpServerElicitationRequestParams.message`,
+ * `can_use_tool` carries `tool_name`); codex 0.160.1 and 0.180.0
+ * `generate-json-schema` (`McpServerElicitationRequestParams` `message` or
+ * `title` / `description` on `openai/userVerification`,
  * `ToolRequestUserInputParams.questions[].question`,
  * `CommandExecutionRequestApprovalParams.command`); ACP SDK 1.4.0
  * (`CreateElicitationRequest.message`, `RequestPermissionRequest.toolCall.title`).
@@ -107,7 +108,7 @@ function questionTexts(body: JsonRecord | null): string | undefined {
 const TEXTS: ReadonlyMap<string, Texts> = new Map<string, Texts>([
   ["elicitation", (body) => asRecord(body.request)?.message],
   ["can_use_tool", (body) => asRecord(body.request)?.tool_name],
-  ["mcpServer/elicitation/request", (body) => body.message],
+  ["mcpServer/elicitation/request", (body) => text(body.message) ?? text(body.title) ?? body.description],
   ["item/tool/requestUserInput", (body) => questionTexts(body)],
   ["item/commandExecution/requestApproval", (body) => text(body.command) ?? body.reason],
   ["item/fileChange/requestApproval", (body) => text(body.reason) ?? body.grantRoot],
