@@ -17,9 +17,9 @@ echo and userecho; session/new supplied a replacement echo. Expected:
 the session echo tool is usable after session/new returns, and the
 differently named user server remains available through call_mcp_tool.
 
-Failure: [OAR main run 43346560094, macOS check](https://github.com/botiverse/oar/actions/runs/43346560094/job/131627220977).
+Failure: [OAR main run 43346560094, macOS check](https://github.com/oarstack/oar/actions/runs/43346560094/job/131627220977).
 The installer and worker logs both identify **1.5.0**. The [previous macOS
-run](https://github.com/botiverse/oar/actions/runs/43344246157/job/131619609986)
+run](https://github.com/oarstack/oar/actions/runs/43344246157/job/131619609986)
 passed with the same version and identical repository file tree.
 Linux and Windows passed in the failing main run.
 

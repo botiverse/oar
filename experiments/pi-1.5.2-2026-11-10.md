@@ -56,7 +56,7 @@ Pi AI's source version constant matches the installed coding SDK remains.
 The separate clean-install failure was also reproduced unchanged: after the
 Durable host installation, the host had Pi AI 1.5.0, while coding SDK 1.5.2
 resolved a nested Pi AI 1.5.2. The bare OAR host had passed the same instance
-check. [PR #715](https://github.com/botiverse/oar/pull/715) handles that test's
+check. [PR #715](https://github.com/oarstack/oar/pull/715) handles that test's
 host-version selection; this report does not claim its fix or weaken its
 instance assertions.
 

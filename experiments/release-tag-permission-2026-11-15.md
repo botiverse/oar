@@ -13,14 +13,14 @@ investigation did not create tags, publish packages or run an API write probe.
 
 | Time | Evidence | Observation |
 | --- | --- | --- |
-| 12:09:37 | [Release commit cc162cd5](https://github.com/botiverse/oar/commit/cc162cd565395add80b46215d1ba9f6f862e56ab) | PR #801 sets both package versions to 0.108.1. It includes the earlier workflow change #798. |
-| 12:10:16 | [Original release run 43712468685](https://github.com/botiverse/oar/actions/runs/43712468685) | Dispatched from main at cc162cd5; its CI gate waits for that exact commit. |
-| 12:24:40 | [PR #802 merge ed69f351](https://github.com/botiverse/oar/commit/ed69f351eeb57c2a2e004a81b87ffe6a5af2b095) | Main gains five lines in `.github/workflows/acp-windows.yml`. This commit is after the release target and is not in v0.108.1. |
-| 12:48:43 | [Publish job 132806825471](https://github.com/botiverse/oar/actions/runs/43712468685/job/132806825471) | The original publish job succeeds. |
-| 12:48:52 | [Release job 132816746639](https://github.com/botiverse/oar/actions/runs/43712468685/job/132816746639) | GitHub rejects the tag push, naming `.github/workflows/acp-windows.yml` and missing `workflows` permission. |
-| 12:52:38 | [Tag-push run 43716066744](https://github.com/botiverse/oar/actions/runs/43716066744) | After Cindy pushes the tag through Stamp, this run checks out cc162cd5. The publish command runs again and reports no new packages; the run succeeds. |
-| 12:57:07 | [Recovery from the tag, run 43716430118](https://github.com/botiverse/oar/actions/runs/43716430118) | The `release_only` job refuses because recovery must be dispatched from main. |
-| 12:58:01 | [Recovery from main, run 43716487334](https://github.com/botiverse/oar/actions/runs/43716487334) | Only `release_only` runs. It verifies the existing tag and npm versions and creates [v0.108.1](https://github.com/botiverse/oar/releases/tag/v0.108.1). |
+| 12:09:37 | [Release commit cc162cd5](https://github.com/oarstack/oar/commit/cc162cd565395add80b46215d1ba9f6f862e56ab) | PR #801 sets both package versions to 0.108.1. It includes the earlier workflow change #798. |
+| 12:10:16 | [Original release run 43712468685](https://github.com/oarstack/oar/actions/runs/43712468685) | Dispatched from main at cc162cd5; its CI gate waits for that exact commit. |
+| 12:24:40 | [PR #802 merge ed69f351](https://github.com/oarstack/oar/commit/ed69f351eeb57c2a2e004a81b87ffe6a5af2b095) | Main gains five lines in `.github/workflows/acp-windows.yml`. This commit is after the release target and is not in v0.108.1. |
+| 12:48:43 | [Publish job 132806825471](https://github.com/oarstack/oar/actions/runs/43712468685/job/132806825471) | The original publish job succeeds. |
+| 12:48:52 | [Release job 132816746639](https://github.com/oarstack/oar/actions/runs/43712468685/job/132816746639) | GitHub rejects the tag push, naming `.github/workflows/acp-windows.yml` and missing `workflows` permission. |
+| 12:52:38 | [Tag-push run 43716066744](https://github.com/oarstack/oar/actions/runs/43716066744) | After Cindy pushes the tag through Stamp, this run checks out cc162cd5. The publish command runs again and reports no new packages; the run succeeds. |
+| 12:57:07 | [Recovery from the tag, run 43716430118](https://github.com/oarstack/oar/actions/runs/43716430118) | The `release_only` job refuses because recovery must be dispatched from main. |
+| 12:58:01 | [Recovery from main, run 43716487334](https://github.com/oarstack/oar/actions/runs/43716487334) | Only `release_only` runs. It verifies the existing tag and npm versions and creates [v0.108.1](https://github.com/oarstack/oar/releases/tag/v0.108.1). |
 
 The remote `refs/tags/v0.108.1` is a lightweight tag pointing to
 `cc162cd565395add80b46215d1ba9f6f862e56ab`. Recovery supports both lightweight

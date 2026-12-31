@@ -3,7 +3,7 @@
 Codex 0.169.0 accepts distinct `thread/start.config.mcp_servers.scope.env`
 values for threads in one app-server. The two native stdio MCP children got
 their own values, with separate process instances. This corrects the scope
-of the earlier [`env_vars` observation](https://github.com/botiverse/oar/pull/828):
+of the earlier [`env_vars` observation](https://github.com/oarstack/oar/pull/828):
 it did not test explicit MCP `env`.
 This experiment changes no production adapter, credential policy or sharing
 admission. It uses Linux x64, a local scripted model provider and synthetic

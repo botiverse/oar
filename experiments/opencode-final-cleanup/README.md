@@ -8,7 +8,7 @@ and clarifies the existing `exited` boundary. No product shutdown code changes.
 
 ## Original CI observation
 
-[Run 41186300592, job 124493806298](https://github.com/botiverse/oar/actions/runs/41186300592/job/124493806298)
+[Run 41186300592, job 124493806298](https://github.com/oarstack/oar/actions/runs/41186300592/job/124493806298)
 ran main `1be57a5cbc0979bbdc12be6dc08255b69cf877a9` on Linux x64 with
 OpenCode 2.2.3. The auto lifecycle case failed during fixture reclamation;
 the isolated control passed. Artifact `opencode-sharing-ubuntu-latest`,

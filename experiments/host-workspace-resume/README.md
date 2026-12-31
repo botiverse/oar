@@ -2,7 +2,7 @@
 
 Demonstrates the host-owned workspace lifecycle decided in
 [`docs/design/decisions.md`](../../docs/design/decisions.md#host-managed-workspaces-2026-12-13)
-([#1485](https://github.com/botiverse/oar/issues/1485)): resuming a native
+([#1485](https://github.com/oarstack/oar/issues/1485)): resuming a native
 conversation after a real unmount and remount at the same absolute `cwd`,
 without adding a workspace provider interface to OAR.
 

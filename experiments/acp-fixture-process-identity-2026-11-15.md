@@ -8,10 +8,10 @@ admission and process cleanup are unchanged.
 
 ## Observed failure and evidence limit
 
-The [main CI run after PR #803](https://github.com/botiverse/oar/actions/runs/43718466982)
+The [main CI run after PR #803](https://github.com/oarstack/oar/actions/runs/43718466982)
 at `8d9cee43df52f577677879fce2c2186642ba5a4c` finished with 40 successful jobs
 and one failed Windows check. Its
-[failed job](https://github.com/botiverse/oar/actions/runs/43718466982/job/132825020958)
+[failed job](https://github.com/oarstack/oar/actions/runs/43718466982/job/132825020958)
 reported one initialize-only process group instead of two in
 `tests/opencode/shared-session.test.ts`, for stale native version `2.2.4`.
 The preceding placement, launch-count, refusal and process-closed assertions

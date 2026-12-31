@@ -125,7 +125,7 @@
     "codingSdk": "1.5.2",
     "codingSdkPiAi": "1.5.2",
     "durableAliasPiAi": "1.4.0",
-    "fixTrackedSeparately": "https://github.com/botiverse/oar/pull/715"
+    "fixTrackedSeparately": "https://github.com/oarstack/oar/pull/715"
   },
   "limitations": [
     "Linux x64 only for Pi 1.5.2.",

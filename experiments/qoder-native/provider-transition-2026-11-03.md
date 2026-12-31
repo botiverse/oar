@@ -115,7 +115,7 @@ in the selected JSON identify the exact npm bundles inspected.
 ## November 5 follow-up
 
 Cindy approved separating the release blocker from the model mapping.
-[PR #623](https://github.com/botiverse/oar/pull/623) pins required CI to 1.1.81,
+[PR #623](https://github.com/oarstack/oar/pull/623) pins required CI to 1.1.81,
 without changing assertions or deadlines. It is an explicit exception to the
 0.87.0 release freeze and precedes release PR #616. Unpin only when native replay
 works again, or an officially supported local provider passes all native cases.
@@ -137,7 +137,7 @@ control produced `system/init.model: Qwen3.8-Flash`. This establishes catalog/in
 identity for that account, not execution or replay compatibility. No account
 identity or credential is included here.
 
-The model mapping subsequently landed in [PR #624](https://github.com/botiverse/oar/pull/624).
+The model mapping subsequently landed in [PR #624](https://github.com/oarstack/oar/pull/624).
 The [implementation evidence](model-provider-2026-11-05.md) records the additional
 uniqueness constraint and native wire assertions. This resolves model confirmation,
 not the separate replay failure. No upstream report has been published as part of

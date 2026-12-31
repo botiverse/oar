@@ -9,7 +9,7 @@ turn's processes have ended.
 This is the native probe requested in OAR task #168. No OAR product code or
 public API changed. Cindy owns the subsequent design decision.
 
-Follow-up: [PR #633](https://github.com/botiverse/oar/pull/633) added OAR's
+Follow-up: [PR #633](https://github.com/oarstack/oar/pull/633) added OAR's
 opt-in process-table cleanup, with the scope and snapshot limits described in
 the [Codex runtime page](../../docs/runtimes/codex.md#ending-a-turns-processes-on-abort).
 That implementation does not change the native results below.

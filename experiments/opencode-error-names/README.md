@@ -7,7 +7,7 @@ to the pull request's CI; this report makes no local cross-platform claim.
 
 ## Mapping and evidence
 
-[Ancienttwo's PR #710](https://github.com/botiverse/oar/pull/710) adds a
+[Ancienttwo's PR #710](https://github.com/oarstack/oar/pull/710) adds a
 reader for JSON-RPC -32603 `data.errorName`. Its two commits are carried
 with their original author. Only six names override the existing message
 classifier. Missing, unknown and non-string names return `null` from the

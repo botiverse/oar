@@ -12,7 +12,7 @@
         "head_sha": "929bd86e3e252b19fb597e2af566bde8da41fd1b",
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/42320021880/job/128242044355"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/42320021880/job/128242044355"
       },
       {
         "id": 128242044576,
@@ -21,7 +21,7 @@
         "head_sha": "929bd86e3e252b19fb597e2af566bde8da41fd1b",
         "name": "acp-windows (windows-latest, grok-aimock)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/42320021880/job/128242044576"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/42320021880/job/128242044576"
       },
       {
         "id": 128242044668,
@@ -30,7 +30,7 @@
         "head_sha": "929bd86e3e252b19fb597e2af566bde8da41fd1b",
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/42320021880/job/128242044668"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/42320021880/job/128242044668"
       }
     ]
   },
@@ -42,7 +42,7 @@
       "head_sha": "927f739d06b7bb760a81fcb2bb2c8541ec94a8d8",
       "name": "acp-windows (windows-latest, opencode-aimock)",
       "conclusion": "success",
-      "html_url": "https://github.com/botiverse/oar/actions/runs/42311306143/job/128213127757"
+      "html_url": "https://github.com/oarstack/oar/actions/runs/42311306143/job/128213127757"
     },
     "jobLogSha256": "a280a08a5d33ada13f09d45e3b044ad34e7898793c882f864c98c1b74446420d",
     "artifact": {
@@ -226,7 +226,7 @@
   "grokUnexplainedFailure": {
     "runId": 42315029120,
     "jobId": 128225418265,
-    "url": "https://github.com/botiverse/oar/actions/runs/42315029120/job/128225418265",
+    "url": "https://github.com/oarstack/oar/actions/runs/42315029120/job/128225418265",
     "jobLogSha256": "6437d7cba07674c47328deeffed3df935b7cc5a9fb9613cc185509be2353e6eb",
     "artifact": {
       "id": 13550895187,

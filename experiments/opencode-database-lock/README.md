@@ -6,7 +6,7 @@ pragma, but still needs the startup gate for concurrent schema creation.
 
 Measured on Linux x64, 2026-11-17, unmodified OpenCode 1.19.5 and Node
 24.19.0. No login, model prompt or provider request. This investigates
-[OAR issue 876](https://github.com/botiverse/oar/issues/876).
+[OAR issue 876](https://github.com/oarstack/oar/issues/876).
 
 ## Native cause and scope
 
@@ -37,7 +37,7 @@ does not claim that production writes this table, or prove that the earlier
 CI failures hit this precise pragma.
 
 The Linux release failure was
-[run 44143001746, job 134250660948](https://github.com/botiverse/oar/actions/runs/44143001746/job/134250660948).
+[run 44143001746, job 134250660948](https://github.com/oarstack/oar/actions/runs/44143001746/job/134250660948).
 Its serial preparation reported ready after 1985 ms. A later image-case
 open failed after 975 ms, overlapping another open, with `database is locked`.
 The original attempt artifact is ID 14356070361, created at 18:01 UTC;

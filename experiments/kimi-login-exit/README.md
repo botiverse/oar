@@ -7,10 +7,10 @@ after saving credentials and provisioning the model, so it can terminate that
 observer before the callback runs.
 
 The missing callback caused the Windows assertion in
-[issue #869](https://github.com/botiverse/oar/issues/869), first in
-[job 133855969877](https://github.com/botiverse/oar/actions/runs/44028958607/job/133855969877)
+[issue #869](https://github.com/oarstack/oar/issues/869), first in
+[job 133855969877](https://github.com/oarstack/oar/actions/runs/44028958607/job/133855969877)
 and again on main in
-[run 44035678076](https://github.com/botiverse/oar/actions/runs/44035678076).
+[run 44035678076](https://github.com/oarstack/oar/actions/runs/44035678076).
 Those records did not independently check the helper PID. They establish a
 missing callback, not whether the historical Windows helper survived. The
 Linux control below reproduces a false failure of the old assertion.

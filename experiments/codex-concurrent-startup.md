@@ -98,7 +98,7 @@ The controls isolate a concurrent first-initialization failure, not the exact
 SQLite operation or lock. They do not cover mature user homes, database
 upgrades, independent host processes, Windows, or npm-wrapper teardown.
 
-[OAR issue 57](https://github.com/botiverse/oar/issues/57#issuecomment-5951444951)
+[OAR issue 57](https://github.com/oarstack/oar/issues/57#issuecomment-5951444951)
 contains two Windows CI failures with the same native error. Both failed
 vendor cases already used a separate home per test and neither calls account
 usage, inventory or model listing alongside session startup. Their warmup

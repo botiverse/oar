@@ -27,7 +27,7 @@ from the native listing's long spelling. PR #683 fixed the shared comparison
 with `realpathSync.native`; the raw fixture input and refusal assertions stayed.
 
 The subsequent
-[Windows OpenCode job](https://github.com/botiverse/oar/actions/runs/42311306143/job/128213127757)
+[Windows OpenCode job](https://github.com/oarstack/oar/actions/runs/42311306143/job/128213127757)
 passed all ten native cases, including attach/resume. Eight vendor first
 snapshots took 235 to 288 ms from `initialized` to `tracking`, followed by
 1.307 to 1.869 seconds to the agent stream. The shared behavior fixture's
@@ -37,9 +37,9 @@ identity and each vendor timeline, without paths or native session IDs.
 Recompute them with [native-snapshot-timeline.py](native-snapshot-timeline.py).
 
 At main `929bd86e`, all
-[39 required checks](https://github.com/botiverse/oar/actions/runs/42320021832)
-and [three Windows ACP jobs](https://github.com/botiverse/oar/actions/runs/42320021880)
-passed. Its [OpenCode job](https://github.com/botiverse/oar/actions/runs/42320021880/job/128242044355)
+[39 required checks](https://github.com/oarstack/oar/actions/runs/42320021832)
+and [three Windows ACP jobs](https://github.com/oarstack/oar/actions/runs/42320021880)
+passed. Its [OpenCode job](https://github.com/oarstack/oar/actions/runs/42320021880/job/128242044355)
 again passed the ten vendor cases, with no slow or failed
 `opencode-vendor-cwd` cleanup record. These verify the smaller fixtures and
 directory fix; they do not establish a remedy for every historical timeout
@@ -59,7 +59,7 @@ controls. No new evidence identifies a premature matcher decision or a
 native omission. The original run lacked the provider evidence needed to distinguish them.
 
 On November 7 Grok failed two shared cases at initialization in
-[main job 128225418265](https://github.com/botiverse/oar/actions/runs/42315029120/job/128225418265),
+[main job 128225418265](https://github.com/oarstack/oar/actions/runs/42315029120/job/128225418265),
 then passed all seven later controls. The OAR path took 5.703 seconds on its
 first launch and 328 ms on reuse; the observed Node path took 8.236 seconds
 and 343 ms. Those controls used different processes after the suite and do

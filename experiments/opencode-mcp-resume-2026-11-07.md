@@ -44,7 +44,7 @@ was closed with a claim that 2.2.4 and later were fixed. Our measured
 boundary is narrower: 2.2.5 failed the previous control and 2.2.6 passes
 these repeated controls; we did not test 2.2.4. This recheck supports closing
 the OAR follow-up for the observed path without adding an adapter workaround.
-[OAR #371](https://github.com/botiverse/oar/issues/371) was already closed
+[OAR #371](https://github.com/oarstack/oar/issues/371) was already closed
 on October 23; the new result is added there without reopening it.
 
 ## Reproduce and retained evidence

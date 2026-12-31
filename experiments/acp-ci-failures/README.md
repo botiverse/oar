@@ -19,12 +19,12 @@ logs are now retained before fixture cleanup.
 
 Three earlier Windows checks (#668, #672 and #674) stopped the first npm
 installation at 180 seconds without retaining npm's own logs. Their cause
-remains unknown. [PR #676](https://github.com/botiverse/oar/pull/676) retains
+remains unknown. [PR #676](https://github.com/oarstack/oar/pull/676) retains
 phase records and bounded npm debug/timing logs before deleting the isolated
 HOME. Its first Windows check succeeded, but the install took 169.340 seconds,
 leaving only 10.660 seconds before the test's limit.
 
-In [job 128087646583](https://github.com/botiverse/oar/actions/runs/42274624041/job/128087646583),
+In [job 128087646583](https://github.com/oarstack/oar/actions/runs/42274624041/job/128087646583),
 CodeBuddy 2.181.0 installed with npm 11.19.1. The selected
 [sample](codebuddy-windows-selected.json) retains source hashes, artifact
 digest and timings without local paths. npm measured `reify:unpack` at
@@ -61,7 +61,7 @@ artifact. Keep raw logs local; they include temporary paths.
 
 ## Antigravity: the scripted provider's decision was not archived
 
-In [main run 42267287565, attempt 1](https://github.com/botiverse/oar/actions/runs/42267287565/job/128062392077),
+In [main run 42267287565, attempt 1](https://github.com/oarstack/oar/actions/runs/42267287565/job/128062392077),
 macOS Antigravity CLI 1.5.0 completed the MCP name-clash turn after calling
 only `mcp_echo_echo` with `call_clash-own`. Its next text was the fixture's
 literal `echoed`, and the turn completed 67 ms after the prompt. The expected
@@ -127,7 +127,7 @@ tests, with a fresh Grok HOME for each launch:
 | Direct native executable, ordinary or overlapped pipes | 18 / 18 | 1.438 to 2.153 s |
 
 The explicit Node launcher in
-[job 127805131378](https://github.com/botiverse/oar/actions/runs/42191724685/job/127805131378)
+[job 127805131378](https://github.com/oarstack/oar/actions/runs/42191724685/job/127805131378)
 itself timed out at 15,005 ms with no stdout or stderr. Thus the startup
 failure can also occur without an OAR session adapter. This does not
 establish what consumed the time, and the later direct-native successes
@@ -161,9 +161,9 @@ traces have no tool call or turn end; another has its first call after
 a tool call and turn end in their artifact.
 
 Some timed-out turns do finish late. In jobs
-[128016937122](https://github.com/botiverse/oar/actions/runs/42254208340/job/128016937122),
-[127957195864](https://github.com/botiverse/oar/actions/runs/42237026967/job/127957195864)
-and [127743111470](https://github.com/botiverse/oar/actions/runs/42172429723/job/127743111470),
+[128016937122](https://github.com/oarstack/oar/actions/runs/42254208340/job/128016937122),
+[127957195864](https://github.com/oarstack/oar/actions/runs/42237026967/job/127957195864)
+and [127743111470](https://github.com/oarstack/oar/actions/runs/42172429723/job/127743111470),
 the name-clash first call arrived 288.546, 192.037 and 177.098 seconds after
 the accepted prompt; completion arrived at 291.911, 193.684 and 180.400
 seconds. Case limits include setup before the prompt too. The original

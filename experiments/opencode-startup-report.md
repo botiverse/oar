@@ -20,7 +20,7 @@ the reviewed merge commit.
 
 ## Reproduction
 
-[Standalone reproducer](https://github.com/botiverse/oar/blob/91568b9b91807569a3644c792f8ff685331e50cf/experiments/opencode-startup.ts)
+[Standalone reproducer](https://github.com/oarstack/oar/blob/91568b9b91807569a3644c792f8ff685331e50cf/experiments/opencode-startup.ts)
 uses only Node built-ins. Save it locally, install `tsx` if needed, then:
 
 ```sh

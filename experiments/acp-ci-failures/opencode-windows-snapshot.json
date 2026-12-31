@@ -10,7 +10,7 @@
       "run": 42295250108,
       "job": 128158677273,
       "artifact": 13542416372,
-      "url": "https://github.com/botiverse/oar/actions/runs/42295250108/job/128158677273",
+      "url": "https://github.com/oarstack/oar/actions/runs/42295250108/job/128158677273",
       "fixtures": [
         {
           "sourceSha256": "e79cf07d30a7e650bf9c3a1432559466d745e660495aa34d04d8111eb584fea4",
@@ -187,7 +187,7 @@
       "run": 42295313820,
       "job": 128158903001,
       "artifact": 13542600603,
-      "url": "https://github.com/botiverse/oar/actions/runs/42295313820/job/128158903001",
+      "url": "https://github.com/oarstack/oar/actions/runs/42295313820/job/128158903001",
       "fixtures": [
         {
           "sourceSha256": "042000043c1cc05336c39720a91209396530260cf8000ecbec8718c1bbfd4d4f",

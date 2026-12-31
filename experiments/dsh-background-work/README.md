@@ -2,7 +2,7 @@
 
 ## Root completion is not session completion
 
-Issue [#667](https://github.com/botiverse/oar/issues/667) asks whether a DSH host
+Issue [#667](https://github.com/oarstack/oar/issues/667) asks whether a DSH host
 can release its application context when the root turn ends. It cannot infer
 that from root status alone. A child or shell command can remain active, then
 cause a new root turn which calls another tool without any new host prompt.
@@ -107,9 +107,9 @@ DSH 0.2.1-rc.5 pin and local providers:
 
 | Platform | Vendor tests passed | Behavior cases passed | Background-shell regression |
 |---|---:|---:|---|
-| [Linux](https://github.com/botiverse/oar/actions/runs/42236627645/job/127955817203) | 23 | 18 | Passed |
-| [macOS](https://github.com/botiverse/oar/actions/runs/42236627645/job/127955817259) | 23 | 18 | Passed |
-| [Windows](https://github.com/botiverse/oar/actions/runs/42236627645/job/127955817391) | 22 | 18 | Passed |
+| [Linux](https://github.com/oarstack/oar/actions/runs/42236627645/job/127955817203) | 23 | 18 | Passed |
+| [macOS](https://github.com/oarstack/oar/actions/runs/42236627645/job/127955817259) | 23 | 18 | Passed |
+| [Windows](https://github.com/oarstack/oar/actions/runs/42236627645/job/127955817391) | 22 | 18 | Passed |
 
 Every platform skipped the unsupported account-usage behavior case. Windows
 also skipped the existing POSIX-only mid-turn process-kill vendor case; it ran

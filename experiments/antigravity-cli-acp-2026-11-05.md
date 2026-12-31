@@ -284,7 +284,7 @@ of that same installer passed. The first three-platform CI exposed the effort
 race above, a macOS `/private`
 path alias, and a Windows fixture missing `USERPROFILE`. Directory comparison
 uses filesystem canonicalization for aliases. A subsequent Windows run
-[reported](https://github.com/botiverse/oar/actions/runs/41983739833/job/127099535734)
+[reported](https://github.com/oarstack/oar/actions/runs/41983739833/job/127099535734)
 native saved cwd `/D:/a/oar/oar` against requested
 `D:\a\oar\oar`, refusing all four prompted-session resumes. The shared
 comparison now strips that URI-style drive prefix only on Windows. Unit
@@ -292,7 +292,7 @@ controls cover drive mismatch, different directories, UNC paths, literal
 percent characters and unchanged POSIX paths; native vendor cases continue
 to require successful resume. The isolated fixture sets both
 HOME and USERPROFILE, matching the CLI's native home lookup. Linux controls
-pass. The previous revision's [macOS check](https://github.com/botiverse/oar/actions/runs/41983739833/job/127099535596)
+pass. The previous revision's [macOS check](https://github.com/oarstack/oar/actions/runs/41983739833/job/127099535596)
 passed, including native resume. The Windows drive-prefix correction still
 requires the new native CI run. The manual
 sharing-evidence workflow uses the same installer and

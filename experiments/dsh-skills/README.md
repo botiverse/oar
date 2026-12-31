@@ -17,7 +17,7 @@ fixture on Linux had no bundled entries. Windows CI at head `8e08da22`
 also discovered the native `diagnose-windows-sandbox-acl` skill, so the test
 now requires the five fixtures and compares the entire same-platform native
 catalog with OAR instead of fixing the catalog size at five. The failed run
-was [44014501905, job 133809062396](https://github.com/botiverse/oar/actions/runs/44014501905/job/133809062396).
+was [44014501905, job 133809062396](https://github.com/oarstack/oar/actions/runs/44014501905/job/133809062396).
 
 Native `source` distinguishes these roots. OAR preserves it and maps
 `project-dsh`/`project-agents` to project, `user-dsh`/`user-agents` to user,

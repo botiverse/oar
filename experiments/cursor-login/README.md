@@ -91,7 +91,7 @@ while the file save itself runs (a local write; the
 ## Observed
 
 2026-10-06, `@cursor/sdk` 1.0.35, Linux x64, Node 24, OAR at the cursor login
-change ([#146](https://github.com/botiverse/oar/pull/146)): the guard check
+change ([#146](https://github.com/oarstack/oar/pull/146)): the guard check
 and 9/9 scenarios passed, with no connection but the mock's. What OAR's login
 assumes held on the real code: the SDK polls until the page is opened and
 stops on the signal; it mints even after a cancel (the held
@@ -104,11 +104,11 @@ written`. The key's name is `Cursor SDK login (<hostname>)`, and its
 back.
 
 2026-10-06, `@cursor/sdk` 1.0.36, same machine, with OAR's peer moved to
-1.0.36 ([#152](https://github.com/botiverse/oar/pull/152)): the guard check
+1.0.36 ([#152](https://github.com/oarstack/oar/pull/152)): the guard check
 and 9/9 scenarios passed again, with the same order and messages.
 
 2026-10-07, `@cursor/sdk` 1.0.36, Linux x64, Node 24, with OAR's cursor
-`logout` ([#192](https://github.com/botiverse/oar/issues/192)), run inside an
+`logout` ([#192](https://github.com/oarstack/oar/issues/192)), run inside an
 empty network namespace with only loopback up and a temporary `HOME`: the
 guard check and 11/11 scenarios passed. `Cursor.auth.logout()` removed
 `auth.json` and made no request, a second call over the missing file

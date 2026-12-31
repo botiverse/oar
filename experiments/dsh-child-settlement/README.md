@@ -4,7 +4,7 @@ Native DSH 0.2.1-rc.5 on Linux, 2026-11-06, with an isolated home and a local
 scripted provider. No account or real model inference was used.
 
 The Windows DSH job on PR #661
-([run 42191012453](https://github.com/botiverse/oar/actions/runs/42191012453/job/127802737713))
+([run 42191012453](https://github.com/oarstack/oar/actions/runs/42191012453/job/127802737713))
 passed child completion, text and catalog-edge assertions, then found one
 root turn ending where the fixture expected two. That run did not retain
 this case's records, so its exact ordering is unconfirmed.

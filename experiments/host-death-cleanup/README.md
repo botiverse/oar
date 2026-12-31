@@ -4,7 +4,7 @@
 ordinary shell-launched descendants can also survive. The original Windows
 rows below cover a Node agent spawning a Node child directly.
 
-[#1523](https://github.com/botiverse/oar/issues/1523): a host that dies without running any cleanup
+[#1523](https://github.com/oarstack/oar/issues/1523): a host that dies without running any cleanup
 (SIGKILL, a crash, the OOM killer) never calls `dispose()`, and the Node `exit` hook does not run.
 
 ## Setup
