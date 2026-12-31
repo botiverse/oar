@@ -17,7 +17,9 @@ import { killGraceMs } from "./process-signals.js";
  * end() still reaches the runtime as EOF at once. A dead host only closes its
  * descriptors, and the guardian's duplicate keeps the runtime's stdin open: a
  * runtime that would exit on EOF is still alive, with its tree still
- * attached, when the guardian looks at it.
+ * attached, when the guardian looks at it. Where end() only closes the
+ * descriptor (Bun), that duplicate would hide the EOF too: a line "closing"
+ * has the guardian let go of it.
  *
  * At launch the guardian reads the runtime's start time from the runtime's
  * own row, and only while its parent is the host: a pid whose parent is the
@@ -47,7 +49,12 @@ root_start=$(LC_ALL=C TZ=UTC ps -p "$root" -o ppid=,lstart= 2>/dev/null | awk -v
 [ -n "$root_start" ] || exit 0
 host_group=$(LC_ALL=C ps -p "$host" -o pgid= 2>/dev/null | tr -d ' ')
 [ -n "$host_group" ] || exit 0
-if IFS= read -r line && [ "$line" = release ]; then exit 0; fi
+while IFS= read -r line; do
+  case "$line" in
+    release) exit 0 ;;
+    closing) exec 3>&- ;; # the host ended the runtime's stdin: this duplicate must not keep it open
+  esac
+done
 table() { LC_ALL=C TZ=UTC ps -A -o pid=,ppid=,pgid=,lstart= 2>/dev/null; }
 # Table rows are "pid ppid pgid start...", recorded rows "S pid start...". Prints "K pid" for each process to
 # end and "G pgid" for each group to end: the root if it is still the same process, every recorded process
@@ -104,6 +111,9 @@ export function guardHostExit(child: ChildProcess, platform: NodeJS.Platform = p
   const toGuardian: Writable & { unref?: () => void } | null = guardian.stdin;
   toGuardian?.on("error", () => {});
   toGuardian?.unref?.();
+  // Node's end() shuts the socket pair down, so the runtime reads EOF whoever holds a duplicate. Bun's only closes
+  // the host's descriptor: without this the runtime never reads EOF, and is killed after the whole grace period.
+  child.stdin.once("finish", () => { toGuardian?.write("closing\n"); });
   let released = false;
   return () => {
     if (released) { return; }

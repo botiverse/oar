@@ -156,6 +156,27 @@ describe.skipIf(process.platform === "win32")("a guardian that must not act", ()
   }, 30_000);
 });
 
+describe.skipIf(process.platform === "win32")("ending a guarded runtime's stdin", () => {
+  test.each([
+    { name: "end() shuts the socket down (Node)", closesOnly: false },
+    { name: "end() only closes the host's descriptor (Bun)", closesOnly: true },
+  // oxlint-disable-next-line eslint/max-statements -- One runtime, its guardian, its stdin ended one of two ways.
+  ])("the runtime reads EOF when $name", async ({ closesOnly }) => {
+    const child = spawn(process.execPath, ["-e", exitsOnEof], { stdio: ["pipe", "ignore", "ignore"] });
+    if (closesOnly) { Reflect.set(child.stdin, "_final", (done: () => void) => { done(); }); }
+    let release: (() => void) | undefined = undefined;
+    try {
+      await once(child, "spawn");
+      release = guardHostExit(child);
+      child.stdin.end();
+      expect(await eventually(() => child.exitCode === 0, 8000), "the runtime never read EOF").toBe(true);
+    } finally {
+      release?.();
+      child.kill("SIGKILL");
+    }
+  }, 15_000);
+});
+
 function setStreamBlocking(stream: object, blocking: boolean): void {
   const handle: unknown = Reflect.get(stream, "_handle");
   if (typeof handle !== "object" || handle === null) { return; }
