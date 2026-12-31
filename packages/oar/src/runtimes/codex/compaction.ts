@@ -38,19 +38,36 @@ export function codexCompaction(client: Pick<AppServerClient, "request">, thread
   };
 }
 
+function forgetWaitingInput(waiting: Map<string, string>, inputId: string): void {
+  for (const [id, queuedInputId] of waiting) {
+    if (queuedInputId === inputId) { waiting.delete(id); }
+  }
+}
+
 /** A submitted queue entry can start before compact reaches the server, even while no turn is active yet. */
 export function codexCompactionBusy(kernel: SessionKernel, active: () => boolean): () => boolean {
   const waiting = new Map<string, string>();
+  const withdrawing = new Map<string, string>();
   let activeGoal = false;
   kernel.rawEvents((record) => {
     if (record.sessionId !== kernel.sessionId || record.agentPath.length > 0) { return; }
-    if (record.kind === "request" && record.body.kind === "queue") { waiting.set(record.id, record.body.inputId ?? record.id); }
-    if (record.kind === "response" && record.body.kind === "rejected") { waiting.delete(record.requestId); }
+    if (record.kind === "request") {
+      if (record.body.kind === "queue") { waiting.set(record.id, record.body.inputId ?? record.id); }
+      if (record.body.kind === "withdraw") { withdrawing.set(record.id, record.body.inputId); }
+    }
+    if (record.kind === "response") {
+      if (record.body.kind === "rejected") { waiting.delete(record.requestId); }
+      const withdrawn = withdrawing.get(record.requestId);
+      if (withdrawn !== undefined) {
+        withdrawing.delete(record.requestId);
+        if (record.body.kind === "accepted") { forgetWaitingInput(waiting, withdrawn); }
+      }
+    }
     if (record.kind === "frame") {
       for (const event of record.body.events) {
         if (event.kind === "goal_changed") { activeGoal = event.goal?.status === "active"; }
-        if (event.kind !== "user_message" || event.inputId === undefined) { continue; }
-        for (const [id, inputId] of waiting) { if (inputId === event.inputId) { waiting.delete(id); } }
+        if ((event.kind !== "user_message" && event.kind !== "input_dropped") || event.inputId === undefined) { continue; }
+        forgetWaitingInput(waiting, event.inputId);
       }
     }
   });

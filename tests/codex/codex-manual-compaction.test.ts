@@ -89,3 +89,25 @@ test("an observed active goal prevents compact until native goal status changes"
   f.kernel.respond("", { kind: "exited", code: 0 });
   expect(await waiting).toMatchObject({ kind: "unconfirmed", code: "runtime_exited" });
 });
+
+test("a withdrawn or dropped queued input no longer reserves compact", async () => {
+  const withdrawn = setup();
+  const queued = withdrawn.kernel.request("toRuntime", { kind: "queue", input: "held", inputId: "input" });
+  withdrawn.kernel.respond(queued.id, { kind: "accepted" });
+  expect(await withdrawn.compact()).toMatchObject({ kind: "rejected", code: "busy" });
+  const withdrawnRequest = withdrawn.kernel.request("toRuntime", { kind: "withdraw", inputId: "input" });
+  withdrawn.kernel.respond(withdrawnRequest.id, { kind: "accepted" });
+  const first = withdrawn.compact();
+  expect(withdrawn.call).toHaveBeenCalledOnce();
+  withdrawn.kernel.respond("", { kind: "exited", code: 0 });
+  expect(await first).toMatchObject({ kind: "unconfirmed", code: "runtime_exited" });
+
+  const dropped = setup();
+  const held = dropped.kernel.request("toRuntime", { kind: "queue", input: "held", inputId: "input-2" });
+  dropped.kernel.respond(held.id, { kind: "accepted" });
+  dropped.kernel.frame({ type: "codex/held_refused", native: {}, events: [{ kind: "input_dropped", inputId: "input-2", reason: "runtime_refused" }] });
+  const second = dropped.compact();
+  expect(dropped.call).toHaveBeenCalledOnce();
+  dropped.kernel.respond("", { kind: "exited", code: 0 });
+  expect(await second).toMatchObject({ kind: "unconfirmed", code: "runtime_exited" });
+});
