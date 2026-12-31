@@ -61,7 +61,7 @@ provider's echoed authentication header across live delivery and replay.
 | User turn and `result` | The `prompt` request records intent. After native `command_lifecycle queued`, its turn starts at the matching `started`; otherwise the request remains the fallback start. The root `result` frame emits any `service_tier` and `usage` event (the root's tokens from the main loop's `usage`, the session total from `modelUsage` ([tokens](#token-totals)), and the context the root's latest model call sent ([context](#models-instructions-and-context))) before ending the turn with `turn_ended` (`aborted` while OAR's own interrupt is outstanding, `failed` on `is_error`, else `completed`; a model refusal is `model_refused`; a subscription limit is `quota` with any reported reset, [below](#usage-limits)). |
 | Subagent messages (`parent_tool_use_id`) | `agentPath = [...parentPath, taskCallId]` ([details](#observation-children-and-history)); `capabilities.attribution` is `attributed`. |
 | `tool_use` / `tool_result` blocks | A streamed `content_block_start` gives `tool_call_started` (`callId`, `tool`, no input); `input_json_delta.partial_json` gives append-only `tool_call_input_delta`; the completed `tool_use` gives `tool_call_input` with the whole input. Without a partial opening, the completed block gives one `tool_call_started` carrying its input. `tool_call_ended` (`callId`, `content`, `result`): `is_error: true` is `failed`; `false` or an absent field is `ok` ([evidence](#tool-call-outcome-reporting)). |
-| `control_request` / `control_response` | OAR's interrupt is an `abort` request record whose id is the `control_request` id; claude's `control_response` becomes its `accepted`/`rejected` response. Native calls through `experimentalClaudeNative` are `native` request records whose id is the `control_request` id; their matching `control_response` is the response record (never a frame), while a timed-out or duplicate reply may remain a frame. A `control_request` from claude is recorded as a Frame plus a `toApp` request (`app_request` with the request subtype as `type`). For unattended MCP `elicitation` requests, OAR automatically sends `{ action: "decline" }` (matching Claude's Agent SDK default when no handler is configured) and records the `answered` response (`app_answered`), preventing hangs. With `approvals: "host"`, `can_use_tool` remains pending until `Session.answerApproval`; with `approvals: "decline"`, it is denied. Other unexpected subtypes remain recorded and unanswered. A `control_cancel_request` (claude withdrawing an unanswered request it sent) reads as `app_request_cancelled`. |
+| `control_request` / `control_response` | OAR's interrupt is an `abort` request record whose id is the `control_request` id; claude's `control_response` becomes its `accepted`/`rejected` response. Native calls through `experimentalClaudeNative` are `native` request records whose id is the `control_request` id; their matching `control_response` is the response record (never a frame), while a timed-out or duplicate reply may remain a frame. A `control_request` from claude is recorded as a Frame plus a `toApp` request (`app_request` with the request subtype as `type`). For unattended [MCP `elicitation` requests](#mcp-elicitation), OAR automatically sends `{ action: "decline" }` (matching Claude's Agent SDK default when no handler is configured) and records the `answered` response (`app_answered`), preventing hangs. With `approvals: "host"`, `can_use_tool` remains pending until `Session.answerApproval`; with `approvals: "decline"`, it is denied. Other unexpected subtypes remain recorded and unanswered. A `control_cancel_request` (claude withdrawing an unanswered request it sent) reads as `app_request_cancelled`. |
 | `system/task_*` | `task_started`, `task_updated`, `task_ended` events for commands, subagents, workflow runs and backgrounded MCP calls (claude moves a main-conversation MCP call past two minutes to the background). A changed `task_progress.description` emits `task_updated`; repeated descriptions do not. `background_tasks_changed` and nested `workflow_progress` stay native. |
 | `command_lifecycle` | Read by `command_uuid` only for inputs OAR wrote as prompts (a `prompt`, a `queue()` written while idle, a held queue message a turn end drains), never for a steer. `queued` gives `input_queued { inputId }`, which only arms the pending input and changes no status; `started` gives `turn_active { inputId }`. `cancelled` before that input has `started` gives `input_dropped { inputId, reason: "turn_interrupted" }`. A replayed user message or `completed` before this write has received either `queued` or `started` proves an ignored duplicate input id and gives `input_dropped` with `reason: "runtime_refused"`, `failure: "invalid_request"` and a diagnostic `message`. Other `completed` frames, steer lifecycle frames, and `cancelled` after `started` remain native-only ([attribution](#prompt-steering-queueing-and-abort)). |
 | `system/init` | The reported model, effective tool names (`tools`) and service tier; additionally `turn_active` without input identity when a root turn starts on its own, including while a host prompt is still natively queued. A repeated init in an active turn gives no second start. |
@@ -1246,6 +1246,18 @@ result is `partial` when the context list reports fewer `includedSkills` than
 `totalSkills`. One process answers both queries.
 [Probe](../../experiments/claude-skill-catalog-2026-11-18.md).
 
+### MCP elicitation
+
+Register `experimentalClaudeNative(session)?.setMcpElicitationHandler(handler)`
+from `@botiverse/oar/runtimes/claude` before prompting to handle MCP forms and
+URL requests. The [handler example and result contract](codex.md#mcp-elicitation)
+apply to both runtimes. Claude's `can_use_tool` approval remains separate.
+Without a handler, or after setting it to `null`, future elicitations decline
+automatically. A `control_cancel_request` or the end of the root turn aborts
+the signal for a pending request. OAR drops late answers and omits submitted
+fields from the recorded `control_response`.
+[Real CLI test](../../sea-trial/vendor/mcp-elicitation.vendor.test.ts).
+
 ### Session MCP servers
 
 Claude Code 2.1.326 on Linux opened while a served HTTP catalog was still
@@ -1982,7 +1994,7 @@ former only.
    denied immediately.
    Reapply the mode and options on resume. Tool blocks map as in the
    [mapping](#high-level-mapping-to-oar); a `control_request` from claude is a
-   `toApp` request. OAR automatically declines MCP `elicitation` requests with
+   `toApp` request. OAR automatically declines unattended MCP `elicitation` requests with
    `{ action: "decline" }` (recorded as `answered` / `app_answered`), holds
    non-question `can_use_tool` requests for `Session.answerApproval` under
    `approvals: "host"` or denies them under `approvals: "decline"` and

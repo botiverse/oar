@@ -25,15 +25,16 @@ import { prepareCodexOpenParams } from "./open-config.js";
 import { missingDirectoryError, nameThread, openThread, rpcControl, updateThreadEffort, type RpcControlPlan } from "./rpc-control.js";
 import { codexControlRefusal, codexVersion } from "./refusal.js";
 import { semverAtLeast } from "../../shared/semver.js";
-import { codexServerRequests } from "./runtime-requests.js";
+import { codexServerRequests, codexRequestsWithdrawn } from "./runtime-requests.js";
 import { snapshotSessionConfiguration } from "../../shared/configure-request.js";
 import { CODEX_CONFIGURE_SINCE, configureAlreadyConfirmed, configureConfirmation, configureCurrent, configureRequest } from "./configure.js";
 import { projectionsForKernel } from "../../shared/session-projections.js";
-import { codexApprovalTurnClosed, codexApprovalWithdrawn, createCodexApprovals } from "./approvals.js";
+import { createCodexApprovals } from "./approvals.js";
 import { createUserQuestions } from "../../shared/user-questions.js";
-import { CODEX_QUESTION_CONFIG, codexQuestionWithdrawn, codexUserQuestionRefusal, createCodexSecretQuestions } from "./user-questions.js";
+import { CODEX_QUESTION_CONFIG, codexUserQuestionRefusal, createCodexSecretQuestions } from "./user-questions.js";
 import { codexTurnProcesses, refuseSharedTurnProcesses } from "./turn-processes.js";
 import { createCodexRealtime, registerCodexRealtimeSession } from "./realtime.js";
+import { McpElicitations } from "../../shared/mcp-elicitation.js";
 import { registerCodexNativeSession } from "./native-session.js";
 /* App-server v2: RPC replies answer controls synchronously before later notifications. Model/effort read-back: open.ts.
  * Reachability: recorded exit/dispose. Native mappings: docs/runtimes/codex.md. */
@@ -87,6 +88,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       queuePausedAfterInterrupt: false,
       projection: initialCodexProjection(threadId, openMethod),
     };
+    const elicitations = new McpElicitations(credentials.redactValue);
     const questions = options.userQuestions === "host" ? createUserQuestions(kernel) : undefined;
     const approvals = options.approvals === "host" ? createCodexApprovals(kernel) : undefined;
     const secretQuestions = options.userQuestions === "host" ? createCodexSecretQuestions(credentials.add) : undefined;
@@ -140,11 +142,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       const scrubbedParams = secretQuestions === undefined ? params : secretQuestions.scrubNotification(method, params);
       const { state: nextProjection, commands } = foldCodexNotification(state.projection, method, scrubbedParams);
       state.projection = nextProjection;
-      const withdrawn = [
-        ...codexQuestionWithdrawn(questions, method, scrubbedParams),
-        ...codexApprovalWithdrawn(approvals, method, scrubbedParams),
-        ...codexApprovalTurnClosed(approvals, method, scrubbedParams),
-      ];
+      const withdrawn = codexRequestsWithdrawn(method, scrubbedParams, kernel.sessionId, elicitations, approvals, questions);
       const links = newSessionLinks(kernel, commands.flatMap((command) => command.kind === "link" ? [command.edge] : []));
       for (const command of commands) {
         switch (command.kind) {
@@ -164,12 +162,13 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       if (isRoot && method === "thread/settings/updated") { settingsWaiter?.(params); }
       if (isRoot && method.startsWith("thread/realtime/")) { realtime.observe(method, scrubbedParams); }
     };
-    const onServerRequest = codexServerRequests(kernel, client, questions, secretQuestions, approvals, credentials.redactValue);
+    const onServerRequest = codexServerRequests(kernel, client, questions, secretQuestions, approvals, credentials.redactValue, elicitations);
     // Registering flushes held frames in wire order around the open mark.
     client.handle({ onNotification, onServerRequest });
     client.onExit((code, reason) => {
       ephemeralQueue?.clear();
       approvals?.clear();
+      elicitations.clear();
       abortFallback.clear(); secretQuestions?.clear(); turnProcesses.exited(); realtime.exited(reason);
       // The exit is an outcome only oar observes: it answers our dispose when we caused it, and stands alone on crash.
       kernel.processExited(code, reason);
@@ -373,6 +372,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
         await kernel.dispose(async () => {
           ephemeralQueue?.clear();
           approvals?.clear();
+          elicitations.clear();
           const realtimeActive = realtime.active();
           realtime.exited("session disposed");
           // Idle app-server exits on stdin EOF; active turns or realtime calls stop immediately so codex releases sqlite locks.
@@ -383,7 +383,7 @@ export const codexSession: StartSession = withSessionCredentials(async (installa
       },
     });
     registerCodexRealtimeSession(session, realtime.handle);
-    registerCodexNativeSession(session, kernel, client);
+    registerCodexNativeSession(session, kernel, client, elicitations);
     return session;
   } catch (error) {
     // No Session can dispose a failed open; wait for its process before rejecting.

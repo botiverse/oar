@@ -14,7 +14,7 @@ export function streamJsonAppRequest(
   id: string,
   type: string,
   message: JsonRecord,
-  profile: Pick<StreamJsonSessionProfile<never>, "appRequestResponse" | "questionReply">,
+  profile: Pick<StreamJsonSessionProfile<never>, "appRequestResponse" | "questionReply" | "elicitations">,
   questions?: UserQuestions,
   approvals?: StreamJsonApprovalHandler,
   at?: RecordAt,
@@ -26,6 +26,24 @@ export function streamJsonAppRequest(
   if (typeof message.request_id === "string") {
     questions?.withdraw(id);
     approvals?.withdraw(id);
+    profile.elicitations?.withdraw(id);
+    if (type === "elicitation" && request !== null && profile.elicitations !== undefined) {
+      const body = {
+        ...request,
+        mode: request.mode === undefined ? "form" : request.mode,
+        serverName: request.mcp_server_name,
+        requestedSchema: request.requested_schema,
+      };
+      const response = (value: JsonRecord): JsonRecord => ({ type: "control_response", response: { subtype: "success", request_id: id, response: value } });
+      const held = profile.elicitations.hold(kernel, id, body, at ?? {}, (result, recorded) => {
+        child.write(`${JSON.stringify(response(result))}\n`);
+        return response(recorded);
+      });
+      if (held) {
+        kernel.request("toApp", { kind: "native", type, native: message }, { id, ...at });
+        return;
+      }
+    }
   }
   const prompt = questions === undefined || questionReply === undefined || request === null || typeof message.request_id !== "string" ? null : userQuestionOf(type, message);
   const heldApproval = prompt === null && typeof message.request_id === "string" && request !== null && approvals?.hold(type, id, request, at) === true;

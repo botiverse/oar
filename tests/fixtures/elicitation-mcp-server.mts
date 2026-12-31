@@ -47,9 +47,12 @@ function elicitationParams(mode: string, index: number): JsonRecord {
   };
 }
 
-function extractAction(message: JsonRecord): string {
+function describeAnswer(message: JsonRecord, mode: string): string {
   const result = asRecord(message.result);
   if (typeof result?.action === "string") {
+    if (mode === "form" && result.action === "accept") {
+      return `accept name=${String(asRecord(result.content)?.name)}`;
+    }
     return result.action;
   }
   const error = asRecord(message.error);
@@ -131,11 +134,11 @@ function handleResponse(message: JsonRecord): void {
   }
   pending.delete(id);
   clearTimeout(entry.timer);
-  const action = extractAction(message);
+  const answer = describeAnswer(message, entry.mode);
   send({
     jsonrpc: "2.0",
     id: entry.toolCallId,
-    result: { content: [{ type: "text", text: `elicit:${entry.mode} action=${action}` }] },
+    result: { content: [{ type: "text", text: `elicit:${entry.mode} action=${answer}` }] },
   });
 }
 

@@ -1,7 +1,5 @@
 import type { UserQuestionAnswer, UserQuestionPrompt } from "../../contracts/user-questions.js";
-import type { RuntimeEventBody } from "../../contracts/session.js";
 import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
-import type { UserQuestions } from "../../shared/user-questions.js";
 import { semverAtLeast } from "../../shared/semver.js";
 import type { RefusedSessionOptions } from "../../contracts/runtime.js";
 
@@ -29,14 +27,6 @@ export function codexQuestionReply(prompt: UserQuestionPrompt, answer: UserQuest
     const words = [...given.selected ?? [], ...(given.text === undefined || given.text === "" ? [] : [`user_note: ${given.text}`])];
     return [id, { answers: secret ? words.map(() => REDACTED) : words }];
   })) } };
-}
-
-/** `serverRequest/resolved` for a question nobody answered. Every other request is answered as it arrives, so it withdraws nothing. */
-export function codexQuestionWithdrawn(questions: UserQuestions | undefined, method: string, params: JsonRecord): readonly RuntimeEventBody[] {
-  if (method !== "serverRequest/resolved" || questions === undefined) { return []; }
-  if (typeof params.requestId !== "string" && typeof params.requestId !== "number") { return []; }
-  const requestId = String(params.requestId);
-  return questions.withdraw(requestId) ? [{ kind: "app_request_cancelled", requestId }] : [];
 }
 
 /** Scrubbing state for secret `item/tool/requestUserInput` answers echoed in `rawResponseItem/completed`. */

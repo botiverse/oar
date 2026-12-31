@@ -1,4 +1,5 @@
 import type { UserQuestionAnswer } from "../../contracts/user-questions.js";
+import type { McpElicitations } from "../mcp-elicitation.js";
 import type { SessionKernel } from "../session-kernel.js";
 import type { CompactionOperation } from "../manual-compaction.js";
 import type { RuntimeEventBody, TurnOutcome, SessionCapabilities, Session, FrameBody, RequestRecord, ResponseBody, SessionConfiguration } from "../../contracts/session.js";
@@ -103,6 +104,8 @@ export interface StreamJsonSessionProfile<S extends StreamJsonProjectionState> {
   readonly questionReply?: (requestId: string, request: JsonRecord, answer: UserQuestionAnswer) => JsonRecord;
   /** Host approval handling for a verified stream-json permission channel. */
   readonly createApprovals?: StreamJsonApprovalFactory;
+  /** Session-local handling for MCP elicitation control requests. */
+  readonly elicitations?: McpElicitations;
   /** A native reply to a runtime control_request, already in the runtime's own wire shape; null leaves the request unanswered. */
   readonly appRequestResponse?: (type: string, requestId: string, request: JsonRecord) => JsonRecord | null;
   /** Runtime-specific between-turn model / effort controls, confirmed by the runtime's own read-back. */

@@ -106,6 +106,7 @@ export {
   type CodexThreadItemListOutcome,
   type CodexThreadItemListPage,
 } from "./thread-items.js";
+export type { McpElicitation, McpElicitationHandler, McpElicitationResult } from "../../shared/mcp-elicitation.js";
 export {
   experimentalCodexNative,
   type CodexNativeSession,
