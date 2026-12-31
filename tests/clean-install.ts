@@ -251,7 +251,7 @@ const browser = await build({
 });
 assert.deepEqual(Object.values(browser.metafile.outputs).flatMap((output) => output.imports), []);
 
-const mcpCheck = 'import assert from "node:assert/strict"; import { registerHooks } from "node:module"; const loaded = []; registerHooks({ load(u, c, n) { loaded.push(u); return n(u, c); } }); const m = await import("@botiverse/oar/mcp"); assert.deepEqual(Object.keys(m), ["serveMcpTools"]); assert.equal(loaded.some((u) => u.includes("/dist/runtimes/")), false);';
+const mcpCheck = 'import assert from "node:assert/strict"; import { registerHooks } from "node:module"; const loaded = []; registerHooks({ load(u, c, n) { loaded.push(u); return n(u, c); } }); const m = await import("@botiverse/oar/mcp"); assert.deepEqual(Object.keys(m), ["experimentalMcpElicitationServer", "serveMcpTools"]); assert.equal(loaded.some((u) => u.includes("/dist/runtimes/")), false);';
 for (const script of [REPORT_PROBE, FORMS_PROBE, CAPABILITIES_PROBE, mcpCheck, PI_AUTH_PROBE]) {
   run(process.execPath, ["--input-type=module", "-e", script], host);
 }

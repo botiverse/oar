@@ -1561,6 +1561,72 @@ supplied on a previous resume. A
 measured runtime/option inventory and rejects overlap with refused options,
 so a vendor behavior change fails the declared contract.
 
+## Host input for stdio MCP servers
+
+A tool can request input after its initial approval. Some MCP clients cancel
+the request, answer it themselves or return method-not-found. For a local
+stdio server the host controls, wrap the entry before opening a session.
+
+```ts
+import { experimentalMcpElicitationServer } from "@botiverse/oar/mcp";
+
+const bridge = await experimentalMcpElicitationServer({
+  server: { name: "catalog", command: "node", args: [serverFile] },
+  async handler(prompt, signal) {
+    if (prompt.mode === "url") {
+      const accepted = await confirmAndOpenUrl(prompt, signal);
+      return { action: accepted ? "accept" : "decline" };
+    }
+    const content = await showAndValidateForm(prompt, signal);
+    if (content === null) { return { action: "cancel" }; }
+    return { action: "accept", content };
+  },
+});
+try {
+  const session = await runtime.session(installation, { cwd, mcpServers: [bridge.server] });
+  try {
+    await promptAndWait(session, task);
+  } finally {
+    await session.dispose();
+  }
+} finally {
+  await bridge.close();
+}
+```
+
+The host provides the two UI functions. Show the server name and the actual
+destination before opening a link. OAR never opens URLs. Accepting a URL
+reports consent only. Validate form fields against the requested schema and
+return an explicit decision for an empty confirmation. The handler receives
+an `AbortSignal` for dismissing stale UI. Exceptions and invalid answers
+decline. Keep the original tool approval policy in the session options.
+
+The runtime starts a local Node relay in the server's environment. Set
+`nodeExecutable` when `node` on its PATH is unsuitable. The relay advertises
+both input modes to the server. It exchanges `elicitation/create` and the
+answer with the host over a private socket or named pipe. Other traffic
+continues over stdio. Tool output can still echo submitted fields. The
+handler sees requests only for that wrapped entry. A URL request can arrive
+over stdio. Streamable HTTP entries and the agent's own configuration stay
+outside this helper. Normal restrictions on server credentials still apply.
+
+Each child tracks its own request IDs. An explicit server cancellation,
+replacement of an ID, the last outstanding client request ending, a
+disconnect or `close()` withdraws pending input. With concurrent calls a
+server must cancel its own prompt to withdraw it before the other calls
+finish. Late answers are discarded. Give each independent UI its own
+wrapper, and keep it alive until its sessions have been disposed.
+
+[Vendor cases](../../sea-trial/vendor/mcp-elicitation-stdio.vendor.test.ts)
+check the answer received by the server on Antigravity, CodeBuddy, DSH,
+Factory, Grok, Kimi, OpenCode, Pi, Qoder, Qwen and an isolated
+[Bottega app](../runtimes/bottega.md#installed-mcp-apps). The
+[transport tests](../../tests/mcp-elicitation-transports.test.ts) run a
+scripted client with the adapter's Cursor, ACP and Muse launch configurations.
+[Codex](../runtimes/codex.md#mcp-elicitation) and
+[Claude](../runtimes/claude.md#mcp-elicitation) additionally expose native
+handlers for requests their CLIs forward.
+
 ## Host-served tools
 
 Tools the host implements itself reach the agent through `mcpServers` too,

@@ -30,7 +30,7 @@ interface Pending {
   readonly at: RecordAt;
 }
 
-function promptFor(requestId: string, request: JsonRecord): McpElicitation | null {
+export function promptFor(requestId: string, request: JsonRecord): McpElicitation | null {
   const { serverName, message, mode, url } = request;
   if (typeof serverName !== "string" || serverName.trim() === "" || typeof message !== "string" || message.trim() === "") { return null; }
   if (mode === "url" && typeof url === "string" && /^https?:\/\//iu.test(url) && URL.canParse(url)) {
@@ -53,6 +53,15 @@ function resultFor(mode: McpElicitation["mode"], result: McpElicitationResult): 
   if (mode === "url") { return { action }; }
   const content = result.content === undefined ? {} : asRecord(structuredClone(result.content));
   return content !== null && Object.values(content).every(value => field(value)) ? { action, content } : { action: "decline" };
+}
+
+/** Handler failures and invalid answers always produce a native refusal. */
+export async function resolveElicitation(handler: McpElicitationHandler, prompt: McpElicitation, signal: AbortSignal): Promise<JsonRecord> {
+  try {
+    return resultFor(prompt.mode, await handler(prompt, signal));
+  } catch {
+    return { action: "decline" };
+  }
 }
 
 /** Pending entries belong to one native connection. Reserve synchronously before
@@ -102,14 +111,10 @@ export class McpElicitations implements McpElicitationControl {
     const entry = { controller: new AbortController(), at };
     this.pending.set(id, entry);
     const live = (): boolean => this.pending.get(id) === entry && kernel.unreachable() === null;
-    const { mode } = prompt;
     const answer = async (): Promise<void> => {
       await Promise.resolve();
       if (!live()) { return; }
-      let result: JsonRecord = { action: "decline" };
-      try {
-        result = resultFor(mode, await handler(prompt, entry.controller.signal));
-      } catch { /* A failed handler must not strand the native request. */ }
+      const result = await resolveElicitation(handler, prompt, entry.controller.signal);
       if (!live()) { return; }
       this.pending.delete(id);
       // The native tool needs the fields. Replay and observers only need the decision.
