@@ -1371,7 +1371,13 @@ marked `_meta.codex_approval_kind: "mcp_tool_call"` with a server and tool name.
 `_meta.tool_params`. A host can select `accept`, `decline` or `cancel` by ID,
 or use `allow_once`, `reject` or `cancel` respectively. Acceptance sends
 `{ action: "accept", content: {} }` with no persistence metadata. Other
-forms and URL requests still receive an immediate `decline`. Verified on
+forms (`form`, `openai/form`, `openaiForm`), `url` requests, and
+`openai/userVerification` device-attestation requests (which upstream restricts
+to first-party host-owned App connectors and requires a hardware P-256 ECDSA
+biometric `UserVerificationProof` over `challenge` to accept) receive an
+immediate `decline` and are never routed to `Session.answerApproval`;
+`appRequestText` reads `message` when present and falls back to `title` or
+`description` for `openai/userVerification` records. Verified on
 Codex 0.175.0 and 0.180.0 with a [local MCP tool](../../sea-trial/vendor/codex-mcp-approvals.vendor.test.ts).
 
 With `"host"`, `Session.answerApproval(requestId, decision)` maps to Codex's
@@ -2631,6 +2637,7 @@ message "Reconnecting... n/5".
 | unknown model | `modelNotFound` (0.165.0); 0.160.1 sent `{httpConnectionFailed: {httpStatusCode: 404}}` | 1 on 0.165.0 | `model_unavailable`; status only when native reports it |
 | rate limited | `{responseTooManyFailedAttempts: {httpStatusCode: 429}}` | no notification | `rate_limited` (the status) |
 | usage limit, plan usage limit | `usageLimitExceeded` ("Quota exceeded. Check your plan and billing details."; "You've hit your usage limit.") | no | `quota` |
+| API / gateway spend cap (`api_key_spend_limit_exceeded`, `project_spend_limit_exceeded`, `organization_spend_limit_exceeded`, `spend_limit_reached`) | `apiKeySpendLimitExceeded`, `projectSpendLimitExceeded`, `organizationSpendLimitExceeded`, `gatewaySpendLimitExceeded` (0.179.0+ source and 0.180.0 schema) | no | `quota` (no `resetsAt`) |
 | billing (both codes) | `usageLimitExceeded` ("Quota exceeded...") | no | `quota` |
 | server error | `internalServerError` | 5 (`httpStatusCode: null`) | `provider` |
 | overloaded | `serverOverloaded` | no | `overloaded` |

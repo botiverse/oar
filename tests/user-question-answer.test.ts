@@ -214,3 +214,53 @@ test("stream-json user questions hold before publishing and isolate observed nat
   expect(written).toHaveLength(1);
   expect(written[0]).toContain("\"Continue?\"");
 });
+
+test.each(["exited", "released"] as const)("createUserQuestions releases unanswered holders and stops tracking after %s", async (terminal) => {
+  const kernel = createSessionKernel(`uq-${terminal}`);
+  const questions = createUserQuestions(kernel);
+  let replied = false;
+  questions.hold("q-1", samplePrompt, () => { replied = true; return { send: () => {}, recorded: {} }; });
+  if (terminal === "exited") {
+    kernel.processExited(0);
+  } else {
+    kernel.respond("", { kind: "released", reason: "dispose", nativeTurnMayContinue: true, workStartedAfterCleanupMayContinue: true });
+  }
+  expect(questions.withdraw("q-1")).toBe(false);
+  expect(questions.clear()).toEqual([]);
+  questions.hold("q-late", samplePrompt, () => { replied = true; return { send: () => {}, recorded: {} }; });
+  expect(questions.withdraw("q-late")).toBe(false);
+  expect(questions.clear()).toEqual([]);
+  const outcome = await questions.answer("q-1", { kind: "declined" });
+  expect(outcome).toMatchObject({ kind: "rejected", requestId: "q-1", code: terminal === "exited" ? "runtime_exited" : "disposed" });
+  expect(replied).toBe(false);
+});
+
+test("createUserQuestions drops answer closures on dispose while preserving open IDs for buffered cancellations until exit", async () => {
+  const kernel = createSessionKernel("uq-disposing");
+  const questions = createUserQuestions(kernel);
+  let calls = 0;
+  questions.hold("q-1", samplePrompt, () => { calls += 1; return { send: () => {}, recorded: {} }; });
+  questions.hold("q-2", samplePrompt, () => { calls += 1; return { send: () => {}, recorded: {} }; });
+  const inFlight = questions.answer("q-1", { kind: "declined" });
+
+  const release = Promise.withResolvers<void>();
+  const disposing = kernel.dispose(async () => {
+    await release.promise;
+  });
+
+  expect(await inFlight).toMatchObject({ kind: "rejected", requestId: "q-1", code: "disposed" });
+  expect(calls).toBe(0);
+  // Buffered native resolution or turn-close frames arriving before exit still withdraw unanswered questions.
+  expect(questions.withdraw("q-1")).toBe(true);
+  expect(questions.withdraw("q-1")).toBe(false);
+  questions.hold("q-buffered", samplePrompt, () => { calls += 1; return { send: () => {}, recorded: {} }; });
+  expect(await questions.answer("q-buffered", { kind: "declined" })).toMatchObject({ kind: "rejected", requestId: "q-buffered", code: "disposed" });
+  expect(questions.clear()).toEqual(["q-2", "q-buffered"]);
+
+  questions.hold("q-until-exit", samplePrompt, () => { calls += 1; return { send: () => {}, recorded: {} }; });
+  kernel.processExited(0);
+  release.resolve();
+  await disposing;
+  expect(questions.clear()).toEqual([]);
+  expect(calls).toBe(0);
+});

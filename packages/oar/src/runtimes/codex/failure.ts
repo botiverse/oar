@@ -9,7 +9,11 @@ import { utcInstantFromDate } from "../../shared/instant.js";
  * transport variant carrying the HTTP status. `other` (an HTTP 400 codex does
  * not name, including upstream `CoreCodexErrorInfo::InvalidPrompt`) carries
  * the provider's JSON body as its message, read for its code. A usage limit
- * and an exhausted credit balance share `usageLimitExceeded` (`quota`).
+ * and an exhausted credit balance share `usageLimitExceeded` (`quota`);
+ * configured API and gateway spend caps (`apiKeySpendLimitExceeded`,
+ * `projectSpendLimitExceeded`, `organizationSpendLimitExceeded`,
+ * `gatewaySpendLimitExceeded`) carry no reset metadata upstream and also map
+ * to `quota`.
  * Safety-policy refusals (`cyberPolicy`, `bioPolicy`,
  * `misalignmentPolicyViolation`) map to `model_refused` without surfacing
  * `turn.error.misalignment` details. Unmapped schema variants (`badRequest`,
@@ -21,6 +25,10 @@ const NAMED: Readonly<Partial<Record<string, Classified["failure"]>>> = {
   unauthorized: "auth", // [schema] 0.167.0 generated protocol (experiments/codex-projection/README.md)
   modelNotFound: "model_unavailable", // [env] 0.165.0 (failure-classes.vendor.test.ts)
   usageLimitExceeded: "quota", // [env] 0.160.1 (failure-classes.vendor.test.ts)
+  apiKeySpendLimitExceeded: "quota", // [src] openai/codex main cfbdbdcc4a63 + [schema] 0.180.0
+  projectSpendLimitExceeded: "quota", // [src] openai/codex main cfbdbdcc4a63 + [schema] 0.180.0
+  organizationSpendLimitExceeded: "quota", // [src] openai/codex main cfbdbdcc4a63 + [schema] 0.180.0
+  gatewaySpendLimitExceeded: "quota", // [src] openai/codex main cfbdbdcc4a63 + [schema] 0.180.0
   rateLimitExceeded: "rate_limited", // [env] 0.160.1 (failure-classes.vendor.test.ts)
   serverOverloaded: "overloaded", // [env] 0.160.1 (failure-classes.vendor.test.ts)
   internalServerError: "provider", // [env] 0.160.1 (failure-classes.vendor.test.ts)

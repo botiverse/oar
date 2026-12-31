@@ -174,7 +174,7 @@ export function sealSession(adapterSession: AdapterSession): Session {
     effort: () => kernelProjections === undefined ? effortOf(adapterSession.records(), adapterSession.id) : kernelProjections.effort(),
     serviceTier: () => kernelProjections === undefined ? serviceTierOf(adapterSession.records(), adapterSession.id) : kernelProjections.serviceTier(),
     tools: () => kernelProjections === undefined ? toolsOf(adapterSession.records(), adapterSession.id) : kernelProjections.tools(),
-    usage: () => kernelProjections === undefined ? usageOf(adapterSession.records(), adapterSession.id, adapterSession.graph()) : kernelProjections.usage(adapterSession.graph()),
+    usage: () => kernelProjections === undefined ? usageOf(adapterSession.records(), adapterSession.id, adapterSession.graph()) : kernelProjections.usage(),
     contextUsage: () => kernelProjections === undefined ? contextUsageOf(adapterSession.records(), adapterSession.id) : kernelProjections.contextUsage(),
     // Called on every delivery decision and turn end: folding from seq 0 each
     // time made a long session's status O(records) per call (#208).

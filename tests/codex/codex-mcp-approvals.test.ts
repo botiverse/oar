@@ -71,7 +71,9 @@ test("ordinary forms, URL elicitations and incomplete confirmations never wait f
   const { session, replies, child } = await open("host");
   try {
     const others = [
-      { _meta: {} }, { mode: "url" }, { serverName: "" }, { _meta: { codex_approval_kind: "mcp_tool_call" } },
+      { _meta: {} }, { mode: "url" }, { mode: "openai/form" }, { mode: "openaiForm" },
+      { mode: "openai/userVerification", message: undefined, title: "Verify device", description: "Touch ID required", challenge: "abc" },
+      { serverName: "" }, { _meta: { codex_approval_kind: "mcp_tool_call" } },
       { requestedSchema: { type: "object", properties: { token: { type: "string" } } } },
       { requestedSchema: { ...params.requestedSchema, required: ["token"] } },
     ];
