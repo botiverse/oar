@@ -137,7 +137,8 @@ New sessions call `thread/start { cwd, runtimeWorkspaceRoots?, model?,
 serviceTier?, approvalPolicy?: "never", experimentalRawEvents: true,
 baseInstructions?, developerInstructions?, config?: { model_reasoning_effort?,
 mcp_servers? } }` (`approvalPolicy` is omitted when `SessionOptions.nativePermissions` is `"inherit"`). OAR requires a thread id in the reply,
-and a model and effort readback matching any explicit request, before
+refuses a reported model that differs from an explicit model request, and
+requires an effort readback matching an explicit effort request, before
 constructing its Session. Any failure before the Session is returned kills
 the app-server and awaits its exit before rejecting: initialization, tool
 filter preflight, thread start/resume, missing thread id, settings readback
@@ -1022,6 +1023,10 @@ readback, available at open), and a readback differing from an explicit
 request fails the open with
 [`ModelConfirmationError`](../spec/runtime-matrix.md#model-confirmation-failures)
 (`codex <method> kept model <readback> although <requested> was requested`).
+An answer that carries no model string opens when a model was requested;
+`Session.model()` stays null, as the
+[shared policy](../spec/runtime-matrix.md#model-confirmation-failures)
+records for Codex (a missing readback is not refused).
 Its `requested` and `reported` fields retain those values; no
 `catalogSelectorIds` is added because this check does not enumerate models.
 An unknown model opens: `thread/start` reads the
