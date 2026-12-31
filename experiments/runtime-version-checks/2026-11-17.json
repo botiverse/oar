@@ -195,7 +195,7 @@
         "failedSteps": [
           "Run pnpm run sea-trial"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44143001746/job/134250660948",
+        "url": "https://github.com/oarstack/oar/actions/runs/44143001746/job/134250660948",
         "observation": "OpenCode 1.19.5 Linux image open exited 1 with database is locked. PR 905 later adds per-data-directory startup coordination; the exact historical SQLite operation remains unobserved.",
         "log": {
           "file": "runtime-2026-11-17-job-134250660948.log",
@@ -213,7 +213,7 @@
         "failedSteps": [
           "Pi RPC vendor - native Pi extensions, projects and errors"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44123788080/job/134182136033",
+        "url": "https://github.com/oarstack/oar/actions/runs/44123788080/job/134182136033",
         "observation": "Windows Pi /spawnwait input_handled waitFor returned false. Issue 897 remains open; PR 898 adds persistent spawnwait observations.",
         "log": {
           "file": "runtime-2026-11-17-job-134182136033.log",
@@ -231,7 +231,7 @@
         "failedSteps": [
           "Install pinned agy CLI for native ACP regressions"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44117638926/job/134159984574",
+        "url": "https://github.com/oarstack/oar/actions/runs/44117638926/job/134159984574",
         "observation": "Windows agy installer download terminated with UND_ERR_SOCKET after the peer closed the connection, before native tests.",
         "log": {
           "file": "runtime-2026-11-17-job-134159984574.log",
@@ -249,7 +249,7 @@
         "failedSteps": [
           "Run pnpm run check"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44117093333/job/134158026216",
+        "url": "https://github.com/oarstack/oar/actions/runs/44117093333/job/134158026216",
         "observation": "Windows watchdog outer 35-second control expected exit 124 but observed null. Issue 894 retains the late sampler checkpoint; cause remains open.",
         "log": {
           "file": "runtime-2026-11-17-job-134158026216.log",
@@ -267,7 +267,7 @@
         "failedSteps": [
           "CodeBuddy npm installer in an isolated HOME and global prefix"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44109873156/job/134132233014",
+        "url": "https://github.com/oarstack/oar/actions/runs/44109873156/job/134132233014",
         "observation": "Windows CodeBuddy installation exceeded 180 seconds during npm fetches; no native test result.",
         "log": {
           "file": "runtime-2026-11-17-job-134132233014.log",
@@ -285,7 +285,7 @@
         "failedSteps": [
           "Run pnpm run check"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44105619514/job/134117047861",
+        "url": "https://github.com/oarstack/oar/actions/runs/44105619514/job/134117047861",
         "observation": "Windows cleanup timer control observed 999.9204 ms against a >=1000 assertion. PR 891 subsequently corrects the timer boundary.",
         "log": {
           "file": "runtime-2026-11-17-job-134117047861.log",
@@ -303,7 +303,7 @@
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44105619514/job/134117047891",
+        "url": "https://github.com/oarstack/oar/actions/runs/44105619514/job/134117047891",
         "observation": "macOS Antigravity 1.5.0 same-name MCP echo returned an empty list where two results were expected. Issue 871 remains open.",
         "log": {
           "file": "runtime-2026-11-17-job-134117047891.log",
@@ -321,7 +321,7 @@
         "failedSteps": [
           "Run npm install -g @qwen-code/qwen-code"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44081240259/job/134032080502",
+        "url": "https://github.com/oarstack/oar/actions/runs/44081240259/job/134032080502",
         "observation": "Qwen 0.28.0 candidate npm tarball returned HTTP 404 during installation; no native behavior result.",
         "log": {
           "file": "runtime-2026-11-17-job-134032080502.log",
@@ -339,7 +339,7 @@
         "failedSteps": [
           "Run npm install -g @qwen-code/qwen-code"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44081240259/job/134032080735",
+        "url": "https://github.com/oarstack/oar/actions/runs/44081240259/job/134032080735",
         "observation": "Qwen 0.28.0 candidate npm tarball returned HTTP 404 during installation; no native behavior result.",
         "log": {
           "file": "runtime-2026-11-17-job-134032080735.log",
@@ -357,7 +357,7 @@
         "failedSteps": [
           "Run npm install -g @qwen-code/qwen-code"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44080912462/job/134030951698",
+        "url": "https://github.com/oarstack/oar/actions/runs/44080912462/job/134030951698",
         "observation": "Qwen 0.28.0 candidate npm tarball returned HTTP 404 during installation; no native behavior result.",
         "log": {
           "file": "runtime-2026-11-17-job-134030951698.log",
@@ -375,7 +375,7 @@
         "failedSteps": [
           "Run npm install -g @qwen-code/qwen-code"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44080912462/job/134030952561",
+        "url": "https://github.com/oarstack/oar/actions/runs/44080912462/job/134030952561",
         "observation": "Qwen 0.28.0 candidate npm tarball returned HTTP 404 during installation; no native behavior result.",
         "log": {
           "file": "runtime-2026-11-17-job-134030952561.log",
@@ -393,7 +393,7 @@
         "failedSteps": [
           "Run actions/upload-artifact@v4"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44070175170/job/133994084903",
+        "url": "https://github.com/oarstack/oar/actions/runs/44070175170/job/133994084903",
         "observation": "macOS Pi Durable tests passed, then artifact upload failed with ENOTFOUND for the blob host. The job remains failed.",
         "log": {
           "file": "runtime-2026-11-17-job-133994084903.log",
@@ -411,7 +411,7 @@
         "failedSteps": [
           "Run pnpm run check"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44070175170/job/133994085024",
+        "url": "https://github.com/oarstack/oar/actions/runs/44070175170/job/133994085024",
         "observation": "Windows background cancellation second process query took 1026.86 ms against 1000 ms; assertion expected successful capture. PR 885 subsequently retains race timing without weakening termination.",
         "log": {
           "file": "runtime-2026-11-17-job-133994085024.log",
@@ -429,7 +429,7 @@
         "failedSteps": [
           "Run pnpm run check"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44062053299/job/133966157975",
+        "url": "https://github.com/oarstack/oar/actions/runs/44062053299/job/133966157975",
         "observation": "Windows orphan second pre-cancellation capture timed out at 1000.51 ms. This does not establish slower process termination.",
         "log": {
           "file": "runtime-2026-11-17-job-133966157975.log",
@@ -447,7 +447,7 @@
         "failedSteps": [
           "Run pnpm run sea-trial"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44049721116/job/133924186302",
+        "url": "https://github.com/oarstack/oar/actions/runs/44049721116/job/133924186302",
         "observation": "macOS OpenCode 1.19.5 dispose-recorded open exited 1 with database is locked; issue 876, later startup mitigation PR 905.",
         "log": {
           "file": "runtime-2026-11-17-job-133924186302.log",
@@ -465,7 +465,7 @@
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts sea-trial/vendor/kimi-skills.vendor.test.ts sea-trial/vendor/kimi-expired-usage.vendor.test.ts"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44040349792/job/133893137935",
+        "url": "https://github.com/oarstack/oar/actions/runs/44040349792/job/133893137935",
         "observation": "Windows Kimi synthetic browser-login test did not observe the browser process at line 36. This assertion alone does not establish authentication failure.",
         "log": {
           "file": "runtime-2026-11-17-job-133893137935.log",
@@ -483,7 +483,7 @@
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts sea-trial/vendor/kimi-skills.vendor.test.ts sea-trial/vendor/kimi-expired-usage.vendor.test.ts"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44035678076/job/133877857874",
+        "url": "https://github.com/oarstack/oar/actions/runs/44035678076/job/133877857874",
         "observation": "Windows Kimi synthetic browser-login test did not observe the browser process at line 36. This assertion alone does not establish authentication failure.",
         "log": {
           "file": "runtime-2026-11-17-job-133877857874.log",
@@ -501,7 +501,7 @@
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44028958607/job/133855969733",
+        "url": "https://github.com/oarstack/oar/actions/runs/44028958607/job/133855969733",
         "observation": "macOS Antigravity same-name MCP echo returned an empty list where two results were expected; issue 871.",
         "log": {
           "file": "runtime-2026-11-17-job-133855969733.log",
@@ -519,7 +519,7 @@
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts sea-trial/vendor/kimi-skills.vendor.test.ts sea-trial/vendor/kimi-expired-usage.vendor.test.ts"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44028958607/job/133855969877",
+        "url": "https://github.com/oarstack/oar/actions/runs/44028958607/job/133855969877",
         "observation": "Windows Kimi synthetic browser-login test did not observe the browser process at line 36. This assertion alone does not establish authentication failure.",
         "log": {
           "file": "runtime-2026-11-17-job-133855969877.log",
@@ -537,7 +537,7 @@
         "failedSteps": [
           "Run pnpm run check"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44016881551/job/133816822735",
+        "url": "https://github.com/oarstack/oar/actions/runs/44016881551/job/133816822735",
         "observation": "macOS Codex synthetic app-server initialize-rejection cleanup test exceeded its 30-second test timeout; stalled phase unobserved.",
         "log": {
           "file": "runtime-2026-11-17-job-133816822735.log",
@@ -555,7 +555,7 @@
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44014501905/job/133809062396",
+        "url": "https://github.com/oarstack/oar/actions/runs/44014501905/job/133809062396",
         "observation": "Windows DSH skill catalog contains diagnose-windows-sandbox-acl beyond the five expected fixture entries; two count assertions failed.",
         "log": {
           "file": "runtime-2026-11-17-job-133809062396.log",
@@ -573,7 +573,7 @@
         "failedSteps": [
           "Pi RPC vendor - RPC protocol, files, readers and bundled host"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44001569277/job/133766669196",
+        "url": "https://github.com/oarstack/oar/actions/runs/44001569277/job/133766669196",
         "observation": "Windows Pi RPC explicit-host-command reader test did not observe child exit at line 86. Completed assertion failure, not a full-job hang.",
         "log": {
           "file": "runtime-2026-11-17-job-133766669196.log",
@@ -591,7 +591,7 @@
         "failedSteps": [
           "Cursor SDK skill loader parity (offline)"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44001569277/job/133766669278",
+        "url": "https://github.com/oarstack/oar/actions/runs/44001569277/job/133766669278",
         "observation": "Earlier Cursor copied-SDK observer could not resolve @bufbuild/protobuf. PR 881 later fixes dependency resolution for the copied SDK.",
         "log": {
           "file": "runtime-2026-11-17-job-133766669278.log",
@@ -609,7 +609,7 @@
         "failedSteps": [
           "Cursor SDK skill loader parity (offline)"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/43998995413/job/133758056224",
+        "url": "https://github.com/oarstack/oar/actions/runs/43998995413/job/133758056224",
         "observation": "Earlier Cursor copied-SDK observer could not resolve @bufbuild/protobuf. PR 881 later fixes dependency resolution for the copied SDK.",
         "log": {
           "file": "runtime-2026-11-17-job-133758056224.log",
@@ -627,7 +627,7 @@
         "failedSteps": [
           "Run pnpm run sea-trial"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/43951959021/job/133596492187",
+        "url": "https://github.com/oarstack/oar/actions/runs/43951959021/job/133596492187",
         "observation": "macOS OpenCode resume case expected a loud rejection. The printed assertion does not expose the underlying cause.",
         "log": {
           "file": "runtime-2026-11-17-job-133596492187.log",
@@ -645,7 +645,7 @@
         "failedSteps": [
           "Run pnpm run check"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/43951626796/job/133595311933",
+        "url": "https://github.com/oarstack/oar/actions/runs/43951626796/job/133595311933",
         "observation": "Windows orphan first pre-cancellation capture timed out at 999.47 ms; retained native query timing is analyzed separately in the cancellation report.",
         "log": {
           "file": "runtime-2026-11-17-job-133595311933.log",
@@ -663,7 +663,7 @@
         "failedSteps": [
           "Run pnpm run sea-trial"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44063900087/job/133972499742",
+        "url": "https://github.com/oarstack/oar/actions/runs/44063900087/job/133972499742",
         "observation": "Windows ACP OpenCode cursor replay exited 1 with disk I/O error. Distinct signature from database is locked.",
         "log": {
           "file": "runtime-2026-11-17-job-133972499742.log",
@@ -681,7 +681,7 @@
         "failedSteps": [
           "Kimi login and reused workspace"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199018",
+        "url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199018",
         "observation": "Kimi 2.6.3 reused-workspace open returned a different session ID; issue 899, all three platforms.",
         "log": {
           "file": "runtime-2026-11-17-job-134193199018.log",
@@ -699,7 +699,7 @@
         "failedSteps": [
           "Kimi login and reused workspace"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199075",
+        "url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199075",
         "observation": "Kimi 2.6.3 reused-workspace open returned a different session ID; issue 899, all three platforms.",
         "log": {
           "file": "runtime-2026-11-17-job-134193199075.log",
@@ -717,7 +717,7 @@
         "failedSteps": [
           "Native ACP vendor contracts"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199091",
+        "url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199091",
         "observation": "Kimi 2.6.3 MCP-free resume still offered both previous stdio and HTTP tools; issue 899, all three platforms.",
         "log": {
           "file": "runtime-2026-11-17-job-134193199091.log",
@@ -735,7 +735,7 @@
         "failedSteps": [
           "Native ACP vendor contracts"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199105",
+        "url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199105",
         "observation": "Kimi 2.6.3 MCP-free resume still offered both previous stdio and HTTP tools; issue 899, all three platforms.",
         "log": {
           "file": "runtime-2026-11-17-job-134193199105.log",
@@ -753,7 +753,7 @@
         "failedSteps": [
           "Kimi login and reused workspace"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193200020",
+        "url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193200020",
         "observation": "Kimi 2.6.3 reused-workspace open returned a different session ID; issue 899, all three platforms.",
         "log": {
           "file": "runtime-2026-11-17-job-134193200020.log",
@@ -771,7 +771,7 @@
         "failedSteps": [
           "Native ACP vendor contracts"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193207987",
+        "url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193207987",
         "observation": "Kimi 2.6.3 MCP-free resume still offered both previous stdio and HTTP tools; issue 899, all three platforms.",
         "log": {
           "file": "runtime-2026-11-17-job-134193207987.log",
@@ -789,7 +789,7 @@
         "failedSteps": [
           "Download, install and verify the frozen candidate"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742555",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742555",
         "observation": "First candidate workflow Windows record failed baseline identity due to CRLF-sensitive hashing. Workflow correction PR 893 precedes the second run.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742555.log",
@@ -807,7 +807,7 @@
         "failedSteps": [
           "Download, install and verify the frozen candidate"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742656",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742656",
         "observation": "First candidate workflow Windows record failed baseline identity due to CRLF-sensitive hashing. Workflow correction PR 893 precedes the second run.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742656.log",
@@ -825,7 +825,7 @@
         "failedSteps": [
           "Download, install and verify the frozen candidate"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742657",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742657",
         "observation": "First candidate workflow Windows record failed baseline identity due to CRLF-sensitive hashing. Workflow correction PR 893 precedes the second run.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742657.log",
@@ -843,7 +843,7 @@
         "failedSteps": [
           "Download, install and verify the frozen candidate"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742681",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742681",
         "observation": "First candidate workflow Windows record failed baseline identity due to CRLF-sensitive hashing. Workflow correction PR 893 precedes the second run.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742681.log",
@@ -861,7 +861,7 @@
         "failedSteps": [
           "Native ACP vendor contracts"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742729",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742729",
         "observation": "Kimi 2.6.2 MCP-free resume retained previous tools on Linux/macOS; separate version evidence in issue 899.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742729.log",
@@ -879,7 +879,7 @@
         "failedSteps": [
           "Download, install and verify the frozen candidate"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742797",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742797",
         "observation": "First candidate workflow Windows record failed baseline identity due to CRLF-sensitive hashing. Workflow correction PR 893 precedes the second run.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742797.log",
@@ -897,7 +897,7 @@
         "failedSteps": [
           "OpenCode cleanup and skills"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742822",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742822",
         "observation": "First candidate workflow installed OpenCode 2.3.0 but cleanup test expected 2.2.7. Candidate version injection corrected in PR 893.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742822.log",
@@ -915,7 +915,7 @@
         "failedSteps": [
           "Native ACP vendor contracts"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742875",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742875",
         "observation": "Kimi 2.6.2 MCP-free resume retained previous tools on Linux/macOS; separate version evidence in issue 899.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742875.log",
@@ -933,7 +933,7 @@
         "failedSteps": [
           "Kimi login and reused workspace"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742915",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742915",
         "observation": "Kimi 2.6.2 helper had both missing built OAR dist and reused-workspace ID mismatch. PR 893 fixes setup; the native session observation remains separate.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742915.log",
@@ -951,7 +951,7 @@
         "failedSteps": [
           "Kimi login and reused workspace"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742963",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742963",
         "observation": "Kimi 2.6.2 helper had both missing built OAR dist and reused-workspace ID mismatch. PR 893 fixes setup; the native session observation remains separate.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742963.log",
@@ -969,7 +969,7 @@
         "failedSteps": [
           "Download, install and verify the frozen candidate"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143742974",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143742974",
         "observation": "First candidate workflow Windows record failed baseline identity due to CRLF-sensitive hashing. Workflow correction PR 893 precedes the second run.",
         "log": {
           "file": "runtime-2026-11-17-job-134143742974.log",
@@ -987,7 +987,7 @@
         "failedSteps": [
           "Download, install and verify the frozen candidate"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143743055",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143743055",
         "observation": "First candidate workflow Windows record failed baseline identity due to CRLF-sensitive hashing. Workflow correction PR 893 precedes the second run.",
         "log": {
           "file": "runtime-2026-11-17-job-134143743055.log",
@@ -1005,7 +1005,7 @@
         "failedSteps": [
           "OpenCode cleanup and skills"
         ],
-        "url": "https://github.com/botiverse/oar/actions/runs/44113058818/job/134143743577",
+        "url": "https://github.com/oarstack/oar/actions/runs/44113058818/job/134143743577",
         "observation": "First candidate workflow installed OpenCode 2.3.0 but cleanup test expected 2.2.7. Candidate version injection corrected in PR 893.",
         "log": {
           "file": "runtime-2026-11-17-job-134143743577.log",
@@ -1104,205 +1104,205 @@
         "id": 134193043140,
         "name": "published-host",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193043140"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193043140"
       },
       {
         "id": 134193043530,
         "name": "codebuddy-installer (ubuntu-latest)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193043530"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193043530"
       },
       {
         "id": 134193043674,
         "name": "discover",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193043674"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193043674"
       },
       {
         "id": 134193044131,
         "name": "codebuddy-installer (macos-latest)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193044131"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193044131"
       },
       {
         "id": 134193044167,
         "name": "codebuddy-installer (windows-latest)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193044167"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193044167"
       },
       {
         "id": 134193198940,
         "name": "native (codebuddy-aimock, ubuntu-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193198940"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193198940"
       },
       {
         "id": 134193199018,
         "name": "native (kimi-login, windows-latest, kimi-login)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199018"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199018"
       },
       {
         "id": 134193199059,
         "name": "native (grok-aimock, macos-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199059"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199059"
       },
       {
         "id": 134193199062,
         "name": "native (grok-aimock, ubuntu-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199062"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199062"
       },
       {
         "id": 134193199068,
         "name": "native (factory-aimock, macos-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199068"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199068"
       },
       {
         "id": 134193199075,
         "name": "native (kimi-login, ubuntu-latest, kimi-login)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199075"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199075"
       },
       {
         "id": 134193199091,
         "name": "native (kimi-aimock, windows-latest, acp)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199091"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199091"
       },
       {
         "id": 134193199102,
         "name": "native (opencode-cleanup, ubuntu-latest, opencode-cleanup)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199102"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199102"
       },
       {
         "id": 134193199104,
         "name": "native (codebuddy-aimock, macos-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199104"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199104"
       },
       {
         "id": 134193199105,
         "name": "native (kimi-aimock, ubuntu-latest, acp)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199105"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199105"
       },
       {
         "id": 134193199125,
         "name": "native (kimi-skills, macos-latest, kimi-skills)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199125"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199125"
       },
       {
         "id": 134193199127,
         "name": "native (kimi-skills, ubuntu-latest, kimi-skills)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199127"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199127"
       },
       {
         "id": 134193199217,
         "name": "native (grok-aimock, windows-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199217"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199217"
       },
       {
         "id": 134193199280,
         "name": "native (antigravity-aimock, ubuntu-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199280"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199280"
       },
       {
         "id": 134193199309,
         "name": "native (opencode-aimock, ubuntu-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199309"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199309"
       },
       {
         "id": 134193199362,
         "name": "native (antigravity-aimock, windows-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199362"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199362"
       },
       {
         "id": 134193199607,
         "name": "native (opencode-cleanup, windows-latest, opencode-cleanup)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199607"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199607"
       },
       {
         "id": 134193199715,
         "name": "native (factory-aimock, ubuntu-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199715"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199715"
       },
       {
         "id": 134193199857,
         "name": "native (qwen-aimock, ubuntu-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199857"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199857"
       },
       {
         "id": 134193199914,
         "name": "native (opencode-aimock, windows-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193199914"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193199914"
       },
       {
         "id": 134193200020,
         "name": "native (kimi-login, macos-latest, kimi-login)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193200020"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193200020"
       },
       {
         "id": 134193201286,
         "name": "native (opencode-aimock, macos-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193201286"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193201286"
       },
       {
         "id": 134193201338,
         "name": "native (opencode-cleanup, macos-latest, opencode-cleanup)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193201338"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193201338"
       },
       {
         "id": 134193201891,
         "name": "native (qwen-aimock, macos-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193201891"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193201891"
       },
       {
         "id": 134193202074,
         "name": "native (kimi-skills, windows-latest, kimi-skills)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193202074"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193202074"
       },
       {
         "id": 134193203209,
         "name": "native (qwen-aimock, windows-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193203209"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193203209"
       },
       {
         "id": 134193203267,
         "name": "native (antigravity-aimock, macos-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193203267"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193203267"
       },
       {
         "id": 134193204061,
         "name": "sdk",
         "conclusion": "skipped",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193204061"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193204061"
       },
       {
         "id": 134193207987,
         "name": "native (kimi-aimock, macos-latest, acp)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44126892829/job/134193207987"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44126892829/job/134193207987"
       }
     ]
   },

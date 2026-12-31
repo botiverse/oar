@@ -727,7 +727,7 @@
         "headSha": "24410bcdfb5eaceb927d37c19a4dce9e1021df60",
         "job": 132899491476,
         "name": "check (windows-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43742813613/job/132899491476",
+        "url": "https://github.com/oarstack/oar/actions/runs/43742813613/job/132899491476",
         "logSha256": "90eeb5ee050893c12f64a318ff9c6a2ff5610f0e2a2f00eb3a98f60addfe1ddb",
         "observation": "Watchdog fixture did not enter intended block; reporter arrived at939ms after900ms readiness; same-head attempt2 passed."
       },
@@ -737,7 +737,7 @@
         "headSha": "8d9cee43df52f577677879fce2c2186642ba5a4c",
         "job": 132825020958,
         "name": "check (windows-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43718466982/job/132825020958",
+        "url": "https://github.com/oarstack/oar/actions/runs/43718466982/job/132825020958",
         "logSha256": "8bfa4b274a1bcf6eb32742842e168efe893800d28840234bf7c317c0919175f3",
         "observation": "OpenCode fixture expected two initialization groups, got one; PR806 separately records controlled PID-reuse counterexample."
       },
@@ -747,7 +747,7 @@
         "headSha": "7cacea74e7c36f18a2bdb730ac64741b58f641ac",
         "job": 132742437827,
         "name": "check (windows-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43691334857/job/132742437827",
+        "url": "https://github.com/oarstack/oar/actions/runs/43691334857/job/132742437827",
         "logSha256": "71b8ef54e845930540591272dc48215beca24161d1ee4a54e9d97d0bb4ede854",
         "observation": "Kimi browser-allowed native login succeeded and observed expected launch; no completion-code entry in execution snapshot at assertion. Same-head attempt2 passed; cause unknown."
       },
@@ -757,7 +757,7 @@
         "headSha": "85976501b0ba43690291a7aba51d3bbfeae4cc7c",
         "job": 132722699199,
         "name": "check (windows-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43684728405/job/132722699199",
+        "url": "https://github.com/oarstack/oar/actions/runs/43684728405/job/132722699199",
         "logSha256": "544d1fac2e473dd25ab38edaaa20ef83a3c36d8f3a661e6fb9e7d4daf7b733f0",
         "observation": "Six Factory account-usage assertions failed on earlier contribution head."
       },
@@ -767,7 +767,7 @@
         "headSha": "945c6959338628d8837a21a69fcc1cc85e887907",
         "job": 132757387631,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43696273726/job/132757387631",
+        "url": "https://github.com/oarstack/oar/actions/runs/43696273726/job/132757387631",
         "logSha256": "acaa1898371291a889eab6e579824820dab1f46f78f413de30bae83d42800e7a",
         "observation": "Grok ACP initialize timed out after15000ms."
       },
@@ -777,7 +777,7 @@
         "headSha": "6dfd108b7ec707a718a72d3788ba1ffe84824c8c",
         "job": 132741156296,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43690903962/job/132741156296",
+        "url": "https://github.com/oarstack/oar/actions/runs/43690903962/job/132741156296",
         "logSha256": "dfb25cfe94ffe4db73742291225cdc087e8224a024ca9791d94d3d07ae7f0480",
         "observation": "Grok ACP initialize timed out after15000ms."
       },
@@ -787,7 +787,7 @@
         "headSha": "b09ff5fd87c80fa14f5402e736b1df4762e69d5d",
         "job": 132739805824,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43690455097/job/132739805824",
+        "url": "https://github.com/oarstack/oar/actions/runs/43690455097/job/132739805824",
         "logSha256": "64593bc4240bb452f5c5c213972111431d2f64e89c4d5b9ed9ae552a6455f0d2",
         "observation": "Grok ACP initialize timed out after15000ms."
       },
@@ -797,7 +797,7 @@
         "headSha": "a11f5847366ed167d7836f230721309e1387ae40",
         "job": 132738375331,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43689974509/job/132738375331",
+        "url": "https://github.com/oarstack/oar/actions/runs/43689974509/job/132738375331",
         "logSha256": "43f03abe7c7073b0e10f2ccc9ba662c28fb71fa1d120618fe7345c59a2756e9b",
         "observation": "Grok ACP initialize timed out after15000ms. Descendant cleanup also unverified after5001ms capture."
       },
@@ -807,7 +807,7 @@
         "headSha": "176923eb013a6325c9bedec7b52276a83387b0a1",
         "job": 132726033121,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43685846860/job/132726033121",
+        "url": "https://github.com/oarstack/oar/actions/runs/43685846860/job/132726033121",
         "logSha256": "64a744f7845fdf3c66068449ba51103d3e2146e896213f05288421906479b62c",
         "observation": "Grok ACP initialize timed out after15000ms."
       }
@@ -815,7 +815,7 @@
     "main": {
       "run": 43727109546,
       "headSha": "e9e1df1f3d623fd02d51516be7b23fafc415ce67",
-      "url": "https://github.com/botiverse/oar/actions/runs/43727109546",
+      "url": "https://github.com/oarstack/oar/actions/runs/43727109546",
       "jobs": 41,
       "conclusions": {
         "success": 41

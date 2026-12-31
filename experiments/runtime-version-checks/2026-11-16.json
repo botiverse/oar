@@ -179,7 +179,7 @@
         "headSha": "7b78f96c2b5d0eaf73bdb187dc6dd291e2b64e3c",
         "job": 133024294722,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43783016232/job/133024294722",
+        "url": "https://github.com/oarstack/oar/actions/runs/43783016232/job/133024294722",
         "failedSteps": [
           "Observe Grok vendor processes"
         ],
@@ -194,7 +194,7 @@
         "headSha": "c0e831ed8dc420a615ae6fa7eebf3be2b0112476",
         "job": 133051720106,
         "name": "check (windows-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43791812617/job/133051720106",
+        "url": "https://github.com/oarstack/oar/actions/runs/43791812617/job/133051720106",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -209,7 +209,7 @@
         "headSha": "011dff10c146513db6e3d2be51e0d78f6ed13910",
         "job": 133091324154,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43804272585/job/133091324154",
+        "url": "https://github.com/oarstack/oar/actions/runs/43804272585/job/133091324154",
         "failedSteps": [
           "Observe Grok vendor processes"
         ],
@@ -224,7 +224,7 @@
         "headSha": "3347d49248ad18cdefa096ea2060f1dcb125a480",
         "job": 133092840440,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43804751705/job/133092840440",
+        "url": "https://github.com/oarstack/oar/actions/runs/43804751705/job/133092840440",
         "failedSteps": [
           "Observe Grok behavior processes"
         ],
@@ -239,7 +239,7 @@
         "headSha": "cd280de395fa07ddf99c56ccf9eefc7a55275df6",
         "job": 133094172985,
         "name": "check (windows-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43805173014/job/133094172985",
+        "url": "https://github.com/oarstack/oar/actions/runs/43805173014/job/133094172985",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts"
         ],
@@ -254,7 +254,7 @@
         "headSha": "cd280de395fa07ddf99c56ccf9eefc7a55275df6",
         "job": 133094173002,
         "name": "check (macos-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43805173014/job/133094173002",
+        "url": "https://github.com/oarstack/oar/actions/runs/43805173014/job/133094173002",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts"
         ],
@@ -269,7 +269,7 @@
         "headSha": "cd280de395fa07ddf99c56ccf9eefc7a55275df6",
         "job": 133094173024,
         "name": "check (ubuntu-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43805173014/job/133094173024",
+        "url": "https://github.com/oarstack/oar/actions/runs/43805173014/job/133094173024",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts"
         ],
@@ -284,7 +284,7 @@
         "headSha": "178d7ae36e1401f5ad48ed4d4bc22e0f342bc5d7",
         "job": 133095581596,
         "name": "check (macos-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43805614801/job/133095581596",
+        "url": "https://github.com/oarstack/oar/actions/runs/43805614801/job/133095581596",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts"
         ],
@@ -299,7 +299,7 @@
         "headSha": "178d7ae36e1401f5ad48ed4d4bc22e0f342bc5d7",
         "job": 133095581639,
         "name": "check (windows-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43805614801/job/133095581639",
+        "url": "https://github.com/oarstack/oar/actions/runs/43805614801/job/133095581639",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts"
         ],
@@ -314,7 +314,7 @@
         "headSha": "178d7ae36e1401f5ad48ed4d4bc22e0f342bc5d7",
         "job": 133095581726,
         "name": "check (ubuntu-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43805614801/job/133095581726",
+        "url": "https://github.com/oarstack/oar/actions/runs/43805614801/job/133095581726",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts"
         ],
@@ -329,7 +329,7 @@
         "headSha": "2a98d63d1c9c5c4eef03aaab02b47fa4ebeb4d9a",
         "job": 133105235131,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43808686003/job/133105235131",
+        "url": "https://github.com/oarstack/oar/actions/runs/43808686003/job/133105235131",
         "failedSteps": [
           "Observe Grok behavior processes"
         ],
@@ -344,7 +344,7 @@
         "headSha": "af9294245c644fd63ed9daee82887c37c88003ed",
         "job": 133125063374,
         "name": "acp-windows (windows-latest, opencode-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43815043688/job/133125063374",
+        "url": "https://github.com/oarstack/oar/actions/runs/43815043688/job/133125063374",
         "failedSteps": [
           "Run pnpm run sea-trial"
         ],
@@ -359,7 +359,7 @@
         "headSha": "1980788a5da6f093ea69ddb3622728471186aba9",
         "job": 133172874699,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43830031226/job/133172874699",
+        "url": "https://github.com/oarstack/oar/actions/runs/43830031226/job/133172874699",
         "failedSteps": [
           "Observe Grok behavior processes"
         ],
@@ -374,7 +374,7 @@
         "headSha": "33fe91f63c9e63cf59ac31717a8697b602d6941b",
         "job": 133246897712,
         "name": "check (macos-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43852078148/job/133246897712",
+        "url": "https://github.com/oarstack/oar/actions/runs/43852078148/job/133246897712",
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
@@ -389,7 +389,7 @@
         "headSha": "26fca4d36a80a161d81fae6073cb925d607fe876",
         "job": 133280586819,
         "name": "acp-behavior (macos-latest, codebuddy-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43861908842/job/133280586819",
+        "url": "https://github.com/oarstack/oar/actions/runs/43861908842/job/133280586819",
         "failedSteps": [],
         "observation": "Job log unavailable; retained job has no failed test step. Separate runner investigation retained Illegal byte sequence annotation; cancelled superseded retry is not a pass.",
         "logAvailable": false,
@@ -406,7 +406,7 @@
         "headSha": "f7ffc7e8a35924fce43917c64f3170f2c7927443",
         "job": 133280815996,
         "name": "acp-windows (windows-latest, opencode-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43861980067/job/133280815996",
+        "url": "https://github.com/oarstack/oar/actions/runs/43861980067/job/133280815996",
         "failedSteps": [
           "Run pnpm run sea-trial"
         ],
@@ -421,7 +421,7 @@
         "headSha": "f7ffc7e8a35924fce43917c64f3170f2c7927443",
         "job": 133280816452,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43861980067/job/133280816452",
+        "url": "https://github.com/oarstack/oar/actions/runs/43861980067/job/133280816452",
         "failedSteps": [
           "Observe Grok behavior processes"
         ],
@@ -436,7 +436,7 @@
         "headSha": "a96dbc1badc4d07fdabd6a0bd006cf7295bfa2a6",
         "job": 133348163782,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43881471357/job/133348163782",
+        "url": "https://github.com/oarstack/oar/actions/runs/43881471357/job/133348163782",
         "failedSteps": [
           "Observe Grok vendor processes"
         ],
@@ -451,7 +451,7 @@
         "headSha": "91ea7b94780a2200fb28c3abcf12d46ee5de5661",
         "job": 133407423215,
         "name": "check (macos-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43898209540/job/133407423215",
+        "url": "https://github.com/oarstack/oar/actions/runs/43898209540/job/133407423215",
         "failedSteps": [
           "Run actions/upload-artifact@v4"
         ],
@@ -466,7 +466,7 @@
         "headSha": "5d746b25dd4c7287cb567989c16950a2bb9c8a06",
         "job": 133443218834,
         "name": "check (macos-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43908361885/job/133443218834",
+        "url": "https://github.com/oarstack/oar/actions/runs/43908361885/job/133443218834",
         "failedSteps": [
           "Native isolated OpenCode tool cleanup"
         ],
@@ -481,7 +481,7 @@
         "headSha": "5d746b25dd4c7287cb567989c16950a2bb9c8a06",
         "job": 133443218959,
         "name": "acp-behavior (macos-latest, opencode-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43908361885/job/133443218959",
+        "url": "https://github.com/oarstack/oar/actions/runs/43908361885/job/133443218959",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
         ],
@@ -496,7 +496,7 @@
         "headSha": "5d746b25dd4c7287cb567989c16950a2bb9c8a06",
         "job": 133443219205,
         "name": "check (windows-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43908361885/job/133443219205",
+        "url": "https://github.com/oarstack/oar/actions/runs/43908361885/job/133443219205",
         "failedSteps": [
           "Native isolated OpenCode tool cleanup"
         ],
@@ -511,7 +511,7 @@
         "headSha": "9158106024be694e861b706ed7a7604ff045ee01",
         "job": 133463853544,
         "name": "pi-rpc-windows (vendor)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43914201359/job/133463853544",
+        "url": "https://github.com/oarstack/oar/actions/runs/43914201359/job/133463853544",
         "failedSteps": [
           "Pi RPC vendor - RPC protocol, files, readers and bundled host"
         ],
@@ -526,7 +526,7 @@
         "headSha": "9158106024be694e861b706ed7a7604ff045ee01",
         "job": 133463853622,
         "name": "pi-rpc-minimum",
-        "url": "https://github.com/botiverse/oar/actions/runs/43914201359/job/133463853622",
+        "url": "https://github.com/oarstack/oar/actions/runs/43914201359/job/133463853622",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor"
         ],
@@ -541,7 +541,7 @@
         "headSha": "9158106024be694e861b706ed7a7604ff045ee01",
         "job": 133463853624,
         "name": "behavior (macos-latest, pi-rpc-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43914201359/job/133463853624",
+        "url": "https://github.com/oarstack/oar/actions/runs/43914201359/job/133463853624",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor"
         ],
@@ -556,7 +556,7 @@
         "headSha": "9158106024be694e861b706ed7a7604ff045ee01",
         "job": 133463854449,
         "name": "behavior (ubuntu-latest, pi-rpc-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43914201359/job/133463854449",
+        "url": "https://github.com/oarstack/oar/actions/runs/43914201359/job/133463854449",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor"
         ],
@@ -571,7 +571,7 @@
         "headSha": "8e7db6503054dfbbb054b4b13efb03e6de41e743",
         "job": 133475268125,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43917435777/job/133475268125",
+        "url": "https://github.com/oarstack/oar/actions/runs/43917435777/job/133475268125",
         "failedSteps": [
           "Measure Grok ACP launch paths"
         ],
@@ -586,7 +586,7 @@
         "headSha": "8e7db6503054dfbbb054b4b13efb03e6de41e743",
         "job": 133475269500,
         "name": "check (windows-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43917435816/job/133475269500",
+        "url": "https://github.com/oarstack/oar/actions/runs/43917435816/job/133475269500",
         "failedSteps": [
           "CodeBuddy npm installer in an isolated HOME and global prefix"
         ],
@@ -601,7 +601,7 @@
         "headSha": "2a99e94b925a4a2eb208c844702eb2994aa269cd",
         "job": 133480522808,
         "name": "check (macos-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43918901565/job/133480522808",
+        "url": "https://github.com/oarstack/oar/actions/runs/43918901565/job/133480522808",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -616,7 +616,7 @@
         "headSha": "761878f624799e85a3243e27903f8fe272f4d8ad",
         "job": 133505225893,
         "name": "check (windows-latest)",
-        "url": "https://github.com/botiverse/oar/actions/runs/43925919826/job/133505225893",
+        "url": "https://github.com/oarstack/oar/actions/runs/43925919826/job/133505225893",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -628,7 +628,7 @@
     "main": {
       "run": 43921090226,
       "headSha": "c007c3d6a9c32f7dcc7655d971c417fe00e85d9e",
-      "url": "https://github.com/botiverse/oar/actions/runs/43921090226",
+      "url": "https://github.com/oarstack/oar/actions/runs/43921090226",
       "jobs": 41,
       "conclusions": {
         "success": 27,

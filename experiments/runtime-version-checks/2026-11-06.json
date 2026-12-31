@@ -1240,7 +1240,7 @@
         "run": 42258039923,
         "attempt": 1,
         "job": 128030354615,
-        "url": "https://github.com/botiverse/oar/actions/runs/42258039923/job/128030354615",
+        "url": "https://github.com/oarstack/oar/actions/runs/42258039923/job/128030354615",
         "conclusion": "success",
         "startedAt": "2026-11-06T17:03:16Z",
         "completedAt": "2026-11-06T17:08:05Z",
@@ -1250,7 +1250,7 @@
         "run": 42255472765,
         "attempt": 1,
         "job": 128021386297,
-        "url": "https://github.com/botiverse/oar/actions/runs/42255472765/job/128021386297",
+        "url": "https://github.com/oarstack/oar/actions/runs/42255472765/job/128021386297",
         "conclusion": "success",
         "startedAt": "2026-11-06T16:46:26Z",
         "completedAt": "2026-11-06T16:52:08Z",
@@ -1260,7 +1260,7 @@
         "run": 42254208416,
         "attempt": 1,
         "job": 128016938362,
-        "url": "https://github.com/botiverse/oar/actions/runs/42254208416/job/128016938362",
+        "url": "https://github.com/oarstack/oar/actions/runs/42254208416/job/128016938362",
         "conclusion": "success",
         "startedAt": "2026-11-06T16:38:05Z",
         "completedAt": "2026-11-06T16:44:04Z",
@@ -1270,7 +1270,7 @@
         "run": 42251075958,
         "attempt": 1,
         "job": 128006006866,
-        "url": "https://github.com/botiverse/oar/actions/runs/42251075958/job/128006006866",
+        "url": "https://github.com/oarstack/oar/actions/runs/42251075958/job/128006006866",
         "conclusion": "success",
         "startedAt": "2026-11-06T16:18:09Z",
         "completedAt": "2026-11-06T16:23:53Z",
@@ -1280,7 +1280,7 @@
         "run": 42249205883,
         "attempt": 1,
         "job": 127999433539,
-        "url": "https://github.com/botiverse/oar/actions/runs/42249205883/job/127999433539",
+        "url": "https://github.com/oarstack/oar/actions/runs/42249205883/job/127999433539",
         "conclusion": "success",
         "startedAt": "2026-11-06T16:06:17Z",
         "completedAt": "2026-11-06T16:10:47Z",
@@ -1290,7 +1290,7 @@
         "run": 42247486997,
         "attempt": 1,
         "job": 127993410380,
-        "url": "https://github.com/botiverse/oar/actions/runs/42247486997/job/127993410380",
+        "url": "https://github.com/oarstack/oar/actions/runs/42247486997/job/127993410380",
         "conclusion": "success",
         "startedAt": "2026-11-06T15:55:12Z",
         "completedAt": "2026-11-06T16:00:05Z",
@@ -1300,7 +1300,7 @@
         "run": 42244960241,
         "attempt": 1,
         "job": 127984653047,
-        "url": "https://github.com/botiverse/oar/actions/runs/42244960241/job/127984653047",
+        "url": "https://github.com/oarstack/oar/actions/runs/42244960241/job/127984653047",
         "conclusion": "success",
         "startedAt": "2026-11-06T15:38:46Z",
         "completedAt": "2026-11-06T15:43:58Z",
@@ -1310,7 +1310,7 @@
         "run": 42244097238,
         "attempt": 1,
         "job": 127981662686,
-        "url": "https://github.com/botiverse/oar/actions/runs/42244097238/job/127981662686",
+        "url": "https://github.com/oarstack/oar/actions/runs/42244097238/job/127981662686",
         "conclusion": "success",
         "startedAt": "2026-11-06T15:33:14Z",
         "completedAt": "2026-11-06T15:37:16Z",
@@ -1320,7 +1320,7 @@
         "run": 42244097238,
         "attempt": 2,
         "job": 127996576093,
-        "url": "https://github.com/botiverse/oar/actions/runs/42244097238/job/127996576093",
+        "url": "https://github.com/oarstack/oar/actions/runs/42244097238/job/127996576093",
         "conclusion": "success",
         "startedAt": "2026-11-06T15:33:14Z",
         "completedAt": "2026-11-06T15:37:16Z",
@@ -1330,7 +1330,7 @@
         "run": 42243270062,
         "attempt": 1,
         "job": 127978795181,
-        "url": "https://github.com/botiverse/oar/actions/runs/42243270062/job/127978795181",
+        "url": "https://github.com/oarstack/oar/actions/runs/42243270062/job/127978795181",
         "conclusion": "success",
         "startedAt": "2026-11-06T15:27:55Z",
         "completedAt": "2026-11-06T15:33:32Z",
@@ -1340,7 +1340,7 @@
         "run": 42239998607,
         "attempt": 1,
         "job": 127967451834,
-        "url": "https://github.com/botiverse/oar/actions/runs/42239998607/job/127967451834",
+        "url": "https://github.com/oarstack/oar/actions/runs/42239998607/job/127967451834",
         "conclusion": "success",
         "startedAt": "2026-11-06T15:06:56Z",
         "completedAt": "2026-11-06T15:11:19Z",
@@ -1350,7 +1350,7 @@
         "run": 42239998607,
         "attempt": 2,
         "job": 127980622759,
-        "url": "https://github.com/botiverse/oar/actions/runs/42239998607/job/127980622759",
+        "url": "https://github.com/oarstack/oar/actions/runs/42239998607/job/127980622759",
         "conclusion": "success",
         "startedAt": "2026-11-06T15:06:56Z",
         "completedAt": "2026-11-06T15:11:19Z",
@@ -1360,7 +1360,7 @@
         "run": 42237027174,
         "attempt": 1,
         "job": 127957197612,
-        "url": "https://github.com/botiverse/oar/actions/runs/42237027174/job/127957197612",
+        "url": "https://github.com/oarstack/oar/actions/runs/42237027174/job/127957197612",
         "conclusion": "success",
         "startedAt": "2026-11-06T14:47:17Z",
         "completedAt": "2026-11-06T14:50:54Z",
@@ -1370,7 +1370,7 @@
         "run": 42236627645,
         "attempt": 1,
         "job": 127955816810,
-        "url": "https://github.com/botiverse/oar/actions/runs/42236627645/job/127955816810",
+        "url": "https://github.com/oarstack/oar/actions/runs/42236627645/job/127955816810",
         "conclusion": "success",
         "startedAt": "2026-11-06T14:44:39Z",
         "completedAt": "2026-11-06T14:49:45Z",
@@ -1380,7 +1380,7 @@
         "run": 42236050383,
         "attempt": 1,
         "job": 127953811520,
-        "url": "https://github.com/botiverse/oar/actions/runs/42236050383/job/127953811520",
+        "url": "https://github.com/oarstack/oar/actions/runs/42236050383/job/127953811520",
         "conclusion": "success",
         "startedAt": "2026-11-06T14:40:44Z",
         "completedAt": "2026-11-06T14:46:15Z",
@@ -1390,7 +1390,7 @@
         "run": 42232221115,
         "attempt": 1,
         "job": 127940692341,
-        "url": "https://github.com/botiverse/oar/actions/runs/42232221115/job/127940692341",
+        "url": "https://github.com/oarstack/oar/actions/runs/42232221115/job/127940692341",
         "conclusion": "success",
         "startedAt": "2026-11-06T14:15:01Z",
         "completedAt": "2026-11-06T14:19:47Z",
@@ -1400,7 +1400,7 @@
         "run": 42231767928,
         "attempt": 1,
         "job": 127939166589,
-        "url": "https://github.com/botiverse/oar/actions/runs/42231767928/job/127939166589",
+        "url": "https://github.com/oarstack/oar/actions/runs/42231767928/job/127939166589",
         "conclusion": "success",
         "startedAt": "2026-11-06T14:11:58Z",
         "completedAt": "2026-11-06T14:16:31Z",
@@ -1410,7 +1410,7 @@
         "run": 42231767928,
         "attempt": 2,
         "job": 127951079443,
-        "url": "https://github.com/botiverse/oar/actions/runs/42231767928/job/127951079443",
+        "url": "https://github.com/oarstack/oar/actions/runs/42231767928/job/127951079443",
         "conclusion": "success",
         "startedAt": "2026-11-06T14:11:58Z",
         "completedAt": "2026-11-06T14:16:31Z",
@@ -1420,7 +1420,7 @@
         "run": 42230493583,
         "attempt": 1,
         "job": 127934827306,
-        "url": "https://github.com/botiverse/oar/actions/runs/42230493583/job/127934827306",
+        "url": "https://github.com/oarstack/oar/actions/runs/42230493583/job/127934827306",
         "conclusion": "success",
         "startedAt": "2026-11-06T14:03:12Z",
         "completedAt": "2026-11-06T14:07:43Z",
@@ -1430,7 +1430,7 @@
         "run": 42219272509,
         "attempt": 1,
         "job": 127896958103,
-        "url": "https://github.com/botiverse/oar/actions/runs/42219272509/job/127896958103",
+        "url": "https://github.com/oarstack/oar/actions/runs/42219272509/job/127896958103",
         "conclusion": "success",
         "startedAt": "2026-11-06T12:38:57Z",
         "completedAt": "2026-11-06T12:43:02Z",
@@ -1440,7 +1440,7 @@
         "run": 42214939040,
         "attempt": 1,
         "job": 127882492989,
-        "url": "https://github.com/botiverse/oar/actions/runs/42214939040/job/127882492989",
+        "url": "https://github.com/oarstack/oar/actions/runs/42214939040/job/127882492989",
         "conclusion": "success",
         "startedAt": "2026-11-06T12:04:59Z",
         "completedAt": "2026-11-06T12:09:36Z",
@@ -1450,7 +1450,7 @@
         "run": 42210871353,
         "attempt": 1,
         "job": 127868894764,
-        "url": "https://github.com/botiverse/oar/actions/runs/42210871353/job/127868894764",
+        "url": "https://github.com/oarstack/oar/actions/runs/42210871353/job/127868894764",
         "conclusion": "success",
         "startedAt": "2026-11-06T11:31:25Z",
         "completedAt": "2026-11-06T11:35:45Z",
@@ -1460,7 +1460,7 @@
         "run": 42210762541,
         "attempt": 1,
         "job": 127868542604,
-        "url": "https://github.com/botiverse/oar/actions/runs/42210762541/job/127868542604",
+        "url": "https://github.com/oarstack/oar/actions/runs/42210762541/job/127868542604",
         "conclusion": "success",
         "startedAt": "2026-11-06T11:30:36Z",
         "completedAt": "2026-11-06T11:36:02Z",
@@ -1470,7 +1470,7 @@
         "run": 42208305182,
         "attempt": 1,
         "job": 127860366753,
-        "url": "https://github.com/botiverse/oar/actions/runs/42208305182/job/127860366753",
+        "url": "https://github.com/oarstack/oar/actions/runs/42208305182/job/127860366753",
         "conclusion": "success",
         "startedAt": "2026-11-06T11:10:58Z",
         "completedAt": "2026-11-06T11:15:24Z",
@@ -1480,7 +1480,7 @@
         "run": 42205301180,
         "attempt": 1,
         "job": 127850304997,
-        "url": "https://github.com/botiverse/oar/actions/runs/42205301180/job/127850304997",
+        "url": "https://github.com/oarstack/oar/actions/runs/42205301180/job/127850304997",
         "conclusion": "success",
         "startedAt": "2026-11-06T10:47:12Z",
         "completedAt": "2026-11-06T10:52:11Z",
@@ -1490,7 +1490,7 @@
         "run": 42205301180,
         "attempt": 2,
         "job": 127859042326,
-        "url": "https://github.com/botiverse/oar/actions/runs/42205301180/job/127859042326",
+        "url": "https://github.com/oarstack/oar/actions/runs/42205301180/job/127859042326",
         "conclusion": "success",
         "startedAt": "2026-11-06T10:47:12Z",
         "completedAt": "2026-11-06T10:52:11Z",
@@ -1500,7 +1500,7 @@
         "run": 42200588851,
         "attempt": 1,
         "job": 127834598321,
-        "url": "https://github.com/botiverse/oar/actions/runs/42200588851/job/127834598321",
+        "url": "https://github.com/oarstack/oar/actions/runs/42200588851/job/127834598321",
         "conclusion": "success",
         "startedAt": "2026-11-06T10:11:40Z",
         "completedAt": "2026-11-06T10:17:29Z",
@@ -1510,7 +1510,7 @@
         "run": 42200447239,
         "attempt": 1,
         "job": 127834124092,
-        "url": "https://github.com/botiverse/oar/actions/runs/42200447239/job/127834124092",
+        "url": "https://github.com/oarstack/oar/actions/runs/42200447239/job/127834124092",
         "conclusion": "success",
         "startedAt": "2026-11-06T10:09:25Z",
         "completedAt": "2026-11-06T10:13:47Z",
@@ -1520,7 +1520,7 @@
         "run": 42200297274,
         "attempt": 1,
         "job": 127833624321,
-        "url": "https://github.com/botiverse/oar/actions/runs/42200297274/job/127833624321",
+        "url": "https://github.com/oarstack/oar/actions/runs/42200297274/job/127833624321",
         "conclusion": "success",
         "startedAt": "2026-11-06T10:08:05Z",
         "completedAt": "2026-11-06T10:13:10Z",
@@ -1530,7 +1530,7 @@
         "run": 42195364067,
         "attempt": 1,
         "job": 127817175800,
-        "url": "https://github.com/botiverse/oar/actions/runs/42195364067/job/127817175800",
+        "url": "https://github.com/oarstack/oar/actions/runs/42195364067/job/127817175800",
         "conclusion": "success",
         "startedAt": "2026-11-06T09:28:58Z",
         "completedAt": "2026-11-06T09:33:52Z",
@@ -1540,7 +1540,7 @@
         "run": 42193482541,
         "attempt": 1,
         "job": 127810899561,
-        "url": "https://github.com/botiverse/oar/actions/runs/42193482541/job/127810899561",
+        "url": "https://github.com/oarstack/oar/actions/runs/42193482541/job/127810899561",
         "conclusion": "success",
         "startedAt": "2026-11-06T09:14:10Z",
         "completedAt": "2026-11-06T09:19:06Z",
@@ -1550,7 +1550,7 @@
         "run": 42193303767,
         "attempt": 1,
         "job": 127810313426,
-        "url": "https://github.com/botiverse/oar/actions/runs/42193303767/job/127810313426",
+        "url": "https://github.com/oarstack/oar/actions/runs/42193303767/job/127810313426",
         "conclusion": "success",
         "startedAt": "2026-11-06T09:12:46Z",
         "completedAt": "2026-11-06T09:16:59Z",
@@ -1560,7 +1560,7 @@
         "run": 42191724687,
         "attempt": 1,
         "job": 127805130547,
-        "url": "https://github.com/botiverse/oar/actions/runs/42191724687/job/127805130547",
+        "url": "https://github.com/oarstack/oar/actions/runs/42191724687/job/127805130547",
         "conclusion": "success",
         "startedAt": "2026-11-06T09:00:18Z",
         "completedAt": "2026-11-06T09:05:32Z",
@@ -1570,7 +1570,7 @@
         "run": 42191203262,
         "attempt": 1,
         "job": 127803374784,
-        "url": "https://github.com/botiverse/oar/actions/runs/42191203262/job/127803374784",
+        "url": "https://github.com/oarstack/oar/actions/runs/42191203262/job/127803374784",
         "conclusion": "success",
         "startedAt": "2026-11-06T08:55:52Z",
         "completedAt": "2026-11-06T09:00:24Z",
@@ -1580,7 +1580,7 @@
         "run": 42191012453,
         "attempt": 1,
         "job": 127802737245,
-        "url": "https://github.com/botiverse/oar/actions/runs/42191012453/job/127802737245",
+        "url": "https://github.com/oarstack/oar/actions/runs/42191012453/job/127802737245",
         "conclusion": "success",
         "startedAt": "2026-11-06T08:54:15Z",
         "completedAt": "2026-11-06T08:59:04Z",
@@ -1590,7 +1590,7 @@
         "run": 42191012453,
         "attempt": 2,
         "job": 127814474948,
-        "url": "https://github.com/botiverse/oar/actions/runs/42191012453/job/127814474948",
+        "url": "https://github.com/oarstack/oar/actions/runs/42191012453/job/127814474948",
         "conclusion": "success",
         "startedAt": "2026-11-06T08:54:15Z",
         "completedAt": "2026-11-06T08:59:04Z",
@@ -1600,7 +1600,7 @@
         "run": 42188288052,
         "attempt": 1,
         "job": 127793773070,
-        "url": "https://github.com/botiverse/oar/actions/runs/42188288052/job/127793773070",
+        "url": "https://github.com/oarstack/oar/actions/runs/42188288052/job/127793773070",
         "conclusion": "success",
         "startedAt": "2026-11-06T08:31:38Z",
         "completedAt": "2026-11-06T08:35:55Z",
@@ -1610,7 +1610,7 @@
         "run": 42188288052,
         "attempt": 2,
         "job": 127803515416,
-        "url": "https://github.com/botiverse/oar/actions/runs/42188288052/job/127803515416",
+        "url": "https://github.com/oarstack/oar/actions/runs/42188288052/job/127803515416",
         "conclusion": "success",
         "startedAt": "2026-11-06T08:31:38Z",
         "completedAt": "2026-11-06T08:35:55Z",
@@ -1620,7 +1620,7 @@
         "run": 42188192785,
         "attempt": 1,
         "job": 127793467683,
-        "url": "https://github.com/botiverse/oar/actions/runs/42188192785/job/127793467683",
+        "url": "https://github.com/oarstack/oar/actions/runs/42188192785/job/127793467683",
         "conclusion": "success",
         "startedAt": "2026-11-06T08:30:45Z",
         "completedAt": "2026-11-06T08:36:05Z",
@@ -1630,7 +1630,7 @@
         "run": 42185675729,
         "attempt": 1,
         "job": 127785308748,
-        "url": "https://github.com/botiverse/oar/actions/runs/42185675729/job/127785308748",
+        "url": "https://github.com/oarstack/oar/actions/runs/42185675729/job/127785308748",
         "conclusion": "success",
         "startedAt": "2026-11-06T08:09:37Z",
         "completedAt": "2026-11-06T08:15:03Z",
@@ -1640,7 +1640,7 @@
         "run": 42184013991,
         "attempt": 1,
         "job": 127779949457,
-        "url": "https://github.com/botiverse/oar/actions/runs/42184013991/job/127779949457",
+        "url": "https://github.com/oarstack/oar/actions/runs/42184013991/job/127779949457",
         "conclusion": "success",
         "startedAt": "2026-11-06T07:55:06Z",
         "completedAt": "2026-11-06T08:00:13Z",
@@ -1650,7 +1650,7 @@
         "run": 42180520439,
         "attempt": 1,
         "job": 127768806262,
-        "url": "https://github.com/botiverse/oar/actions/runs/42180520439/job/127768806262",
+        "url": "https://github.com/oarstack/oar/actions/runs/42180520439/job/127768806262",
         "conclusion": "success",
         "startedAt": "2026-11-06T07:23:14Z",
         "completedAt": "2026-11-06T07:27:50Z",
@@ -1660,7 +1660,7 @@
         "run": 42172429714,
         "attempt": 1,
         "job": 127743111880,
-        "url": "https://github.com/botiverse/oar/actions/runs/42172429714/job/127743111880",
+        "url": "https://github.com/oarstack/oar/actions/runs/42172429714/job/127743111880",
         "conclusion": "success",
         "startedAt": "2026-11-06T06:07:15Z",
         "completedAt": "2026-11-06T06:12:19Z",
@@ -1670,7 +1670,7 @@
         "run": 42170221405,
         "attempt": 1,
         "job": 127736046641,
-        "url": "https://github.com/botiverse/oar/actions/runs/42170221405/job/127736046641",
+        "url": "https://github.com/oarstack/oar/actions/runs/42170221405/job/127736046641",
         "conclusion": "success",
         "startedAt": "2026-11-06T05:45:25Z",
         "completedAt": "2026-11-06T05:50:33Z",
@@ -1680,7 +1680,7 @@
         "run": 42170096513,
         "attempt": 1,
         "job": 127735648926,
-        "url": "https://github.com/botiverse/oar/actions/runs/42170096513/job/127735648926",
+        "url": "https://github.com/oarstack/oar/actions/runs/42170096513/job/127735648926",
         "conclusion": "success",
         "startedAt": "2026-11-06T05:43:35Z",
         "completedAt": "2026-11-06T05:48:53Z",
@@ -1690,7 +1690,7 @@
         "run": 42166556674,
         "attempt": 1,
         "job": 127724276214,
-        "url": "https://github.com/botiverse/oar/actions/runs/42166556674/job/127724276214",
+        "url": "https://github.com/oarstack/oar/actions/runs/42166556674/job/127724276214",
         "conclusion": "success",
         "startedAt": "2026-11-06T05:07:56Z",
         "completedAt": "2026-11-06T05:12:17Z",
@@ -1700,7 +1700,7 @@
         "run": 42165991196,
         "attempt": 1,
         "job": 127722481104,
-        "url": "https://github.com/botiverse/oar/actions/runs/42165991196/job/127722481104",
+        "url": "https://github.com/oarstack/oar/actions/runs/42165991196/job/127722481104",
         "conclusion": "success",
         "startedAt": "2026-11-06T05:02:22Z",
         "completedAt": "2026-11-06T05:06:52Z",
@@ -1710,7 +1710,7 @@
         "run": 42164667483,
         "attempt": 1,
         "job": 127718225078,
-        "url": "https://github.com/botiverse/oar/actions/runs/42164667483/job/127718225078",
+        "url": "https://github.com/oarstack/oar/actions/runs/42164667483/job/127718225078",
         "conclusion": "success",
         "startedAt": "2026-11-06T04:48:34Z",
         "completedAt": "2026-11-06T04:54:00Z",
@@ -1720,7 +1720,7 @@
         "run": 42164632393,
         "attempt": 1,
         "job": 127718110874,
-        "url": "https://github.com/botiverse/oar/actions/runs/42164632393/job/127718110874",
+        "url": "https://github.com/oarstack/oar/actions/runs/42164632393/job/127718110874",
         "conclusion": "success",
         "startedAt": "2026-11-06T04:48:13Z",
         "completedAt": "2026-11-06T04:53:34Z",
@@ -1730,7 +1730,7 @@
         "run": 42161301640,
         "attempt": 1,
         "job": 127707367727,
-        "url": "https://github.com/botiverse/oar/actions/runs/42161301640/job/127707367727",
+        "url": "https://github.com/oarstack/oar/actions/runs/42161301640/job/127707367727",
         "conclusion": "success",
         "startedAt": "2026-11-06T04:14:24Z",
         "completedAt": "2026-11-06T04:19:35Z",
@@ -1740,7 +1740,7 @@
         "run": 42160878277,
         "attempt": 1,
         "job": 127705976658,
-        "url": "https://github.com/botiverse/oar/actions/runs/42160878277/job/127705976658",
+        "url": "https://github.com/oarstack/oar/actions/runs/42160878277/job/127705976658",
         "conclusion": "success",
         "startedAt": "2026-11-06T04:10:16Z",
         "completedAt": "2026-11-06T04:14:49Z",
@@ -1750,7 +1750,7 @@
         "run": 42158919897,
         "attempt": 1,
         "job": 127699626443,
-        "url": "https://github.com/botiverse/oar/actions/runs/42158919897/job/127699626443",
+        "url": "https://github.com/oarstack/oar/actions/runs/42158919897/job/127699626443",
         "conclusion": "success",
         "startedAt": "2026-11-06T03:50:24Z",
         "completedAt": "2026-11-06T03:55:43Z",
@@ -1760,7 +1760,7 @@
         "run": 42158919897,
         "attempt": 2,
         "job": 127706881597,
-        "url": "https://github.com/botiverse/oar/actions/runs/42158919897/job/127706881597",
+        "url": "https://github.com/oarstack/oar/actions/runs/42158919897/job/127706881597",
         "conclusion": "success",
         "startedAt": "2026-11-06T03:50:24Z",
         "completedAt": "2026-11-06T03:55:43Z",
@@ -1770,7 +1770,7 @@
         "run": 42158507892,
         "attempt": 1,
         "job": 127698284530,
-        "url": "https://github.com/botiverse/oar/actions/runs/42158507892/job/127698284530",
+        "url": "https://github.com/oarstack/oar/actions/runs/42158507892/job/127698284530",
         "conclusion": "cancelled",
         "startedAt": "2026-11-06T03:46:06Z",
         "completedAt": "2026-11-06T03:51:14Z",
@@ -1789,7 +1789,7 @@
         "run": 42157997617,
         "attempt": 1,
         "job": 127696640700,
-        "url": "https://github.com/botiverse/oar/actions/runs/42157997617/job/127696640700",
+        "url": "https://github.com/oarstack/oar/actions/runs/42157997617/job/127696640700",
         "conclusion": "success",
         "startedAt": "2026-11-06T03:40:52Z",
         "completedAt": "2026-11-06T03:44:27Z",
@@ -1799,7 +1799,7 @@
         "run": 42157997617,
         "attempt": 2,
         "job": 127704864740,
-        "url": "https://github.com/botiverse/oar/actions/runs/42157997617/job/127704864740",
+        "url": "https://github.com/oarstack/oar/actions/runs/42157997617/job/127704864740",
         "conclusion": "success",
         "startedAt": "2026-11-06T03:40:52Z",
         "completedAt": "2026-11-06T03:44:27Z",
@@ -1809,7 +1809,7 @@
         "run": 42157913951,
         "attempt": 1,
         "job": 127696376429,
-        "url": "https://github.com/botiverse/oar/actions/runs/42157913951/job/127696376429",
+        "url": "https://github.com/oarstack/oar/actions/runs/42157913951/job/127696376429",
         "conclusion": "success",
         "startedAt": "2026-11-06T03:40:01Z",
         "completedAt": "2026-11-06T03:45:30Z",
@@ -1819,7 +1819,7 @@
         "run": 42155678841,
         "attempt": 1,
         "job": 127689131710,
-        "url": "https://github.com/botiverse/oar/actions/runs/42155678841/job/127689131710",
+        "url": "https://github.com/oarstack/oar/actions/runs/42155678841/job/127689131710",
         "conclusion": "success",
         "startedAt": "2026-11-06T03:17:58Z",
         "completedAt": "2026-11-06T03:23:15Z",
@@ -1829,7 +1829,7 @@
         "run": 42155194362,
         "attempt": 1,
         "job": 127687566314,
-        "url": "https://github.com/botiverse/oar/actions/runs/42155194362/job/127687566314",
+        "url": "https://github.com/oarstack/oar/actions/runs/42155194362/job/127687566314",
         "conclusion": "success",
         "startedAt": "2026-11-06T03:13:23Z",
         "completedAt": "2026-11-06T03:18:02Z",
@@ -1839,7 +1839,7 @@
         "run": 42154182291,
         "attempt": 1,
         "job": 127684273658,
-        "url": "https://github.com/botiverse/oar/actions/runs/42154182291/job/127684273658",
+        "url": "https://github.com/oarstack/oar/actions/runs/42154182291/job/127684273658",
         "conclusion": "success",
         "startedAt": "2026-11-06T03:03:44Z",
         "completedAt": "2026-11-06T03:08:56Z",
@@ -1849,7 +1849,7 @@
         "run": 42152500747,
         "attempt": 1,
         "job": 127678804828,
-        "url": "https://github.com/botiverse/oar/actions/runs/42152500747/job/127678804828",
+        "url": "https://github.com/oarstack/oar/actions/runs/42152500747/job/127678804828",
         "conclusion": "success",
         "startedAt": "2026-11-06T02:47:06Z",
         "completedAt": "2026-11-06T02:50:53Z",
@@ -1859,7 +1859,7 @@
         "run": 42152096814,
         "attempt": 1,
         "job": 127677499264,
-        "url": "https://github.com/botiverse/oar/actions/runs/42152096814/job/127677499264",
+        "url": "https://github.com/oarstack/oar/actions/runs/42152096814/job/127677499264",
         "conclusion": "success",
         "startedAt": "2026-11-06T02:43:15Z",
         "completedAt": "2026-11-06T02:48:26Z",
@@ -1869,7 +1869,7 @@
         "run": 42111853787,
         "attempt": 1,
         "job": 127541153043,
-        "url": "https://github.com/botiverse/oar/actions/runs/42111853787/job/127541153043",
+        "url": "https://github.com/oarstack/oar/actions/runs/42111853787/job/127541153043",
         "conclusion": "success",
         "startedAt": "2026-11-05T21:21:16Z",
         "completedAt": "2026-11-05T21:26:44Z",
@@ -1879,7 +1879,7 @@
         "run": 42109029472,
         "attempt": 1,
         "job": 127531384582,
-        "url": "https://github.com/botiverse/oar/actions/runs/42109029472/job/127531384582",
+        "url": "https://github.com/oarstack/oar/actions/runs/42109029472/job/127531384582",
         "conclusion": "success",
         "startedAt": "2026-11-05T21:03:11Z",
         "completedAt": "2026-11-05T21:08:19Z",
@@ -1889,7 +1889,7 @@
         "run": 42106528282,
         "attempt": 1,
         "job": 127522689624,
-        "url": "https://github.com/botiverse/oar/actions/runs/42106528282/job/127522689624",
+        "url": "https://github.com/oarstack/oar/actions/runs/42106528282/job/127522689624",
         "conclusion": "success",
         "startedAt": "2026-11-05T20:46:46Z",
         "completedAt": "2026-11-05T20:52:08Z",
@@ -1899,7 +1899,7 @@
         "run": 42103355508,
         "attempt": 1,
         "job": 127511651678,
-        "url": "https://github.com/botiverse/oar/actions/runs/42103355508/job/127511651678",
+        "url": "https://github.com/oarstack/oar/actions/runs/42103355508/job/127511651678",
         "conclusion": "success",
         "startedAt": "2026-11-05T20:26:18Z",
         "completedAt": "2026-11-05T20:31:22Z",
@@ -1909,7 +1909,7 @@
         "run": 42103355508,
         "attempt": 2,
         "job": 127529127839,
-        "url": "https://github.com/botiverse/oar/actions/runs/42103355508/job/127529127839",
+        "url": "https://github.com/oarstack/oar/actions/runs/42103355508/job/127529127839",
         "conclusion": "success",
         "startedAt": "2026-11-05T20:26:18Z",
         "completedAt": "2026-11-05T20:31:22Z",
@@ -1919,7 +1919,7 @@
         "run": 42102748494,
         "attempt": 1,
         "job": 127509525247,
-        "url": "https://github.com/botiverse/oar/actions/runs/42102748494/job/127509525247",
+        "url": "https://github.com/oarstack/oar/actions/runs/42102748494/job/127509525247",
         "conclusion": "success",
         "startedAt": "2026-11-05T20:22:23Z",
         "completedAt": "2026-11-05T20:27:32Z",
@@ -1929,7 +1929,7 @@
         "run": 42100731676,
         "attempt": 1,
         "job": 127502502260,
-        "url": "https://github.com/botiverse/oar/actions/runs/42100731676/job/127502502260",
+        "url": "https://github.com/oarstack/oar/actions/runs/42100731676/job/127502502260",
         "conclusion": "success",
         "startedAt": "2026-11-05T20:09:36Z",
         "completedAt": "2026-11-05T20:14:30Z",
@@ -1939,7 +1939,7 @@
         "run": 42100057983,
         "attempt": 1,
         "job": 127500177647,
-        "url": "https://github.com/botiverse/oar/actions/runs/42100057983/job/127500177647",
+        "url": "https://github.com/oarstack/oar/actions/runs/42100057983/job/127500177647",
         "conclusion": "success",
         "startedAt": "2026-11-05T20:05:24Z",
         "completedAt": "2026-11-05T20:10:24Z",
@@ -1982,21 +1982,21 @@
             "id": 128030354403,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42258039930/job/128030354403",
+            "url": "https://github.com/oarstack/oar/actions/runs/42258039930/job/128030354403",
             "failedSteps": []
           },
           {
             "id": 128030354956,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42258039930/job/128030354956",
+            "url": "https://github.com/oarstack/oar/actions/runs/42258039930/job/128030354956",
             "failedSteps": []
           },
           {
             "id": 128030355235,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42258039930/job/128030355235",
+            "url": "https://github.com/oarstack/oar/actions/runs/42258039930/job/128030355235",
             "failedSteps": []
           }
         ]
@@ -2010,14 +2010,14 @@
             "id": 128016937062,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42254208340/job/128016937062",
+            "url": "https://github.com/oarstack/oar/actions/runs/42254208340/job/128016937062",
             "failedSteps": []
           },
           {
             "id": 128016937122,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42254208340/job/128016937122",
+            "url": "https://github.com/oarstack/oar/actions/runs/42254208340/job/128016937122",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2026,7 +2026,7 @@
             "id": 128016937394,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42254208340/job/128016937394",
+            "url": "https://github.com/oarstack/oar/actions/runs/42254208340/job/128016937394",
             "failedSteps": []
           }
         ]
@@ -2040,14 +2040,14 @@
             "id": 127999432234,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42249205875/job/127999432234",
+            "url": "https://github.com/oarstack/oar/actions/runs/42249205875/job/127999432234",
             "failedSteps": []
           },
           {
             "id": 127999432827,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42249205875/job/127999432827",
+            "url": "https://github.com/oarstack/oar/actions/runs/42249205875/job/127999432827",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2056,7 +2056,7 @@
             "id": 127999432874,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42249205875/job/127999432874",
+            "url": "https://github.com/oarstack/oar/actions/runs/42249205875/job/127999432874",
             "failedSteps": []
           }
         ]
@@ -2070,21 +2070,21 @@
             "id": 127984652504,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42244960220/job/127984652504",
+            "url": "https://github.com/oarstack/oar/actions/runs/42244960220/job/127984652504",
             "failedSteps": []
           },
           {
             "id": 127984652898,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42244960220/job/127984652898",
+            "url": "https://github.com/oarstack/oar/actions/runs/42244960220/job/127984652898",
             "failedSteps": []
           },
           {
             "id": 127984652995,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42244960220/job/127984652995",
+            "url": "https://github.com/oarstack/oar/actions/runs/42244960220/job/127984652995",
             "failedSteps": [
               "Run pnpm run sea-trial"
             ]
@@ -2100,21 +2100,21 @@
             "id": 127957195395,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42237026967/job/127957195395",
+            "url": "https://github.com/oarstack/oar/actions/runs/42237026967/job/127957195395",
             "failedSteps": []
           },
           {
             "id": 127957195671,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42237026967/job/127957195671",
+            "url": "https://github.com/oarstack/oar/actions/runs/42237026967/job/127957195671",
             "failedSteps": []
           },
           {
             "id": 127957195864,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42237026967/job/127957195864",
+            "url": "https://github.com/oarstack/oar/actions/runs/42237026967/job/127957195864",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2130,7 +2130,7 @@
             "id": 127953811273,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42236050414/job/127953811273",
+            "url": "https://github.com/oarstack/oar/actions/runs/42236050414/job/127953811273",
             "failedSteps": [
               "Run pnpm run sea-trial"
             ]
@@ -2139,14 +2139,14 @@
             "id": 127953811618,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42236050414/job/127953811618",
+            "url": "https://github.com/oarstack/oar/actions/runs/42236050414/job/127953811618",
             "failedSteps": []
           },
           {
             "id": 127953811828,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42236050414/job/127953811828",
+            "url": "https://github.com/oarstack/oar/actions/runs/42236050414/job/127953811828",
             "failedSteps": []
           }
         ]
@@ -2160,21 +2160,21 @@
             "id": 127896958970,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42219272750/job/127896958970",
+            "url": "https://github.com/oarstack/oar/actions/runs/42219272750/job/127896958970",
             "failedSteps": []
           },
           {
             "id": 127896959428,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42219272750/job/127896959428",
+            "url": "https://github.com/oarstack/oar/actions/runs/42219272750/job/127896959428",
             "failedSteps": []
           },
           {
             "id": 127896959509,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42219272750/job/127896959509",
+            "url": "https://github.com/oarstack/oar/actions/runs/42219272750/job/127896959509",
             "failedSteps": [
               "Run pnpm run sea-trial"
             ]
@@ -2190,21 +2190,21 @@
             "id": 127868894336,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42210871323/job/127868894336",
+            "url": "https://github.com/oarstack/oar/actions/runs/42210871323/job/127868894336",
             "failedSteps": []
           },
           {
             "id": 127868894528,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42210871323/job/127868894528",
+            "url": "https://github.com/oarstack/oar/actions/runs/42210871323/job/127868894528",
             "failedSteps": []
           },
           {
             "id": 127868894690,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42210871323/job/127868894690",
+            "url": "https://github.com/oarstack/oar/actions/runs/42210871323/job/127868894690",
             "failedSteps": []
           }
         ]
@@ -2218,21 +2218,21 @@
             "id": 127868544686,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42210762566/job/127868544686",
+            "url": "https://github.com/oarstack/oar/actions/runs/42210762566/job/127868544686",
             "failedSteps": []
           },
           {
             "id": 127868544723,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42210762566/job/127868544723",
+            "url": "https://github.com/oarstack/oar/actions/runs/42210762566/job/127868544723",
             "failedSteps": []
           },
           {
             "id": 127868544769,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42210762566/job/127868544769",
+            "url": "https://github.com/oarstack/oar/actions/runs/42210762566/job/127868544769",
             "failedSteps": []
           }
         ]
@@ -2246,21 +2246,21 @@
             "id": 127834598112,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42200588866/job/127834598112",
+            "url": "https://github.com/oarstack/oar/actions/runs/42200588866/job/127834598112",
             "failedSteps": []
           },
           {
             "id": 127834598496,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42200588866/job/127834598496",
+            "url": "https://github.com/oarstack/oar/actions/runs/42200588866/job/127834598496",
             "failedSteps": []
           },
           {
             "id": 127834598524,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42200588866/job/127834598524",
+            "url": "https://github.com/oarstack/oar/actions/runs/42200588866/job/127834598524",
             "failedSteps": []
           }
         ]
@@ -2274,21 +2274,21 @@
             "id": 127834123314,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42200447151/job/127834123314",
+            "url": "https://github.com/oarstack/oar/actions/runs/42200447151/job/127834123314",
             "failedSteps": []
           },
           {
             "id": 127834123721,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42200447151/job/127834123721",
+            "url": "https://github.com/oarstack/oar/actions/runs/42200447151/job/127834123721",
             "failedSteps": []
           },
           {
             "id": 127834123797,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42200447151/job/127834123797",
+            "url": "https://github.com/oarstack/oar/actions/runs/42200447151/job/127834123797",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2304,7 +2304,7 @@
             "id": 127833624230,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42200297285/job/127833624230",
+            "url": "https://github.com/oarstack/oar/actions/runs/42200297285/job/127833624230",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2313,14 +2313,14 @@
             "id": 127833624500,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42200297285/job/127833624500",
+            "url": "https://github.com/oarstack/oar/actions/runs/42200297285/job/127833624500",
             "failedSteps": []
           },
           {
             "id": 127833624665,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42200297285/job/127833624665",
+            "url": "https://github.com/oarstack/oar/actions/runs/42200297285/job/127833624665",
             "failedSteps": []
           }
         ]
@@ -2334,14 +2334,14 @@
             "id": 127805131086,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42191724685/job/127805131086",
+            "url": "https://github.com/oarstack/oar/actions/runs/42191724685/job/127805131086",
             "failedSteps": []
           },
           {
             "id": 127805131378,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42191724685/job/127805131378",
+            "url": "https://github.com/oarstack/oar/actions/runs/42191724685/job/127805131378",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2350,7 +2350,7 @@
             "id": 127805131444,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42191724685/job/127805131444",
+            "url": "https://github.com/oarstack/oar/actions/runs/42191724685/job/127805131444",
             "failedSteps": []
           }
         ]
@@ -2364,21 +2364,21 @@
             "id": 127793467048,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42188192798/job/127793467048",
+            "url": "https://github.com/oarstack/oar/actions/runs/42188192798/job/127793467048",
             "failedSteps": []
           },
           {
             "id": 127793467422,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42188192798/job/127793467422",
+            "url": "https://github.com/oarstack/oar/actions/runs/42188192798/job/127793467422",
             "failedSteps": []
           },
           {
             "id": 127793467682,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42188192798/job/127793467682",
+            "url": "https://github.com/oarstack/oar/actions/runs/42188192798/job/127793467682",
             "failedSteps": []
           }
         ]
@@ -2392,14 +2392,14 @@
             "id": 127779948702,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42184013848/job/127779948702",
+            "url": "https://github.com/oarstack/oar/actions/runs/42184013848/job/127779948702",
             "failedSteps": []
           },
           {
             "id": 127779949013,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42184013848/job/127779949013",
+            "url": "https://github.com/oarstack/oar/actions/runs/42184013848/job/127779949013",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2408,7 +2408,7 @@
             "id": 127779949096,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42184013848/job/127779949096",
+            "url": "https://github.com/oarstack/oar/actions/runs/42184013848/job/127779949096",
             "failedSteps": []
           }
         ]
@@ -2422,7 +2422,7 @@
             "id": 127743111470,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42172429723/job/127743111470",
+            "url": "https://github.com/oarstack/oar/actions/runs/42172429723/job/127743111470",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2431,7 +2431,7 @@
             "id": 127743111638,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42172429723/job/127743111638",
+            "url": "https://github.com/oarstack/oar/actions/runs/42172429723/job/127743111638",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2440,7 +2440,7 @@
             "id": 127743111664,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42172429723/job/127743111664",
+            "url": "https://github.com/oarstack/oar/actions/runs/42172429723/job/127743111664",
             "failedSteps": []
           }
         ]
@@ -2454,21 +2454,21 @@
             "id": 127735647760,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42170096598/job/127735647760",
+            "url": "https://github.com/oarstack/oar/actions/runs/42170096598/job/127735647760",
             "failedSteps": []
           },
           {
             "id": 127735647913,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42170096598/job/127735647913",
+            "url": "https://github.com/oarstack/oar/actions/runs/42170096598/job/127735647913",
             "failedSteps": []
           },
           {
             "id": 127735647989,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42170096598/job/127735647989",
+            "url": "https://github.com/oarstack/oar/actions/runs/42170096598/job/127735647989",
             "failedSteps": []
           }
         ]
@@ -2482,7 +2482,7 @@
             "id": 127718224771,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42164667512/job/127718224771",
+            "url": "https://github.com/oarstack/oar/actions/runs/42164667512/job/127718224771",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2491,14 +2491,14 @@
             "id": 127718225023,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42164667512/job/127718225023",
+            "url": "https://github.com/oarstack/oar/actions/runs/42164667512/job/127718225023",
             "failedSteps": []
           },
           {
             "id": 127718225127,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42164667512/job/127718225127",
+            "url": "https://github.com/oarstack/oar/actions/runs/42164667512/job/127718225127",
             "failedSteps": []
           }
         ]
@@ -2512,14 +2512,14 @@
             "id": 127718110482,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42164632397/job/127718110482",
+            "url": "https://github.com/oarstack/oar/actions/runs/42164632397/job/127718110482",
             "failedSteps": []
           },
           {
             "id": 127718110599,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42164632397/job/127718110599",
+            "url": "https://github.com/oarstack/oar/actions/runs/42164632397/job/127718110599",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2528,7 +2528,7 @@
             "id": 127718110803,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42164632397/job/127718110803",
+            "url": "https://github.com/oarstack/oar/actions/runs/42164632397/job/127718110803",
             "failedSteps": []
           }
         ]
@@ -2542,21 +2542,21 @@
             "id": 127705975949,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42160878295/job/127705975949",
+            "url": "https://github.com/oarstack/oar/actions/runs/42160878295/job/127705975949",
             "failedSteps": []
           },
           {
             "id": 127705976350,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42160878295/job/127705976350",
+            "url": "https://github.com/oarstack/oar/actions/runs/42160878295/job/127705976350",
             "failedSteps": []
           },
           {
             "id": 127705976571,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42160878295/job/127705976571",
+            "url": "https://github.com/oarstack/oar/actions/runs/42160878295/job/127705976571",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2572,14 +2572,14 @@
             "id": 127696376100,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42157913955/job/127696376100",
+            "url": "https://github.com/oarstack/oar/actions/runs/42157913955/job/127696376100",
             "failedSteps": []
           },
           {
             "id": 127696376406,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42157913955/job/127696376406",
+            "url": "https://github.com/oarstack/oar/actions/runs/42157913955/job/127696376406",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2588,7 +2588,7 @@
             "id": 127696376475,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42157913955/job/127696376475",
+            "url": "https://github.com/oarstack/oar/actions/runs/42157913955/job/127696376475",
             "failedSteps": []
           }
         ]
@@ -2602,21 +2602,21 @@
             "id": 127684273776,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42154182360/job/127684273776",
+            "url": "https://github.com/oarstack/oar/actions/runs/42154182360/job/127684273776",
             "failedSteps": []
           },
           {
             "id": 127684273823,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42154182360/job/127684273823",
+            "url": "https://github.com/oarstack/oar/actions/runs/42154182360/job/127684273823",
             "failedSteps": []
           },
           {
             "id": 127684273853,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42154182360/job/127684273853",
+            "url": "https://github.com/oarstack/oar/actions/runs/42154182360/job/127684273853",
             "failedSteps": []
           }
         ]
@@ -2630,14 +2630,14 @@
             "id": 127541152365,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42111853632/job/127541152365",
+            "url": "https://github.com/oarstack/oar/actions/runs/42111853632/job/127541152365",
             "failedSteps": []
           },
           {
             "id": 127541152809,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42111853632/job/127541152809",
+            "url": "https://github.com/oarstack/oar/actions/runs/42111853632/job/127541152809",
             "failedSteps": [
               "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
             ]
@@ -2646,7 +2646,7 @@
             "id": 127541152816,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "failure",
-            "url": "https://github.com/botiverse/oar/actions/runs/42111853632/job/127541152816",
+            "url": "https://github.com/oarstack/oar/actions/runs/42111853632/job/127541152816",
             "failedSteps": [
               "Run pnpm run sea-trial"
             ]
@@ -2662,21 +2662,21 @@
             "id": 127531381602,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42109029185/job/127531381602",
+            "url": "https://github.com/oarstack/oar/actions/runs/42109029185/job/127531381602",
             "failedSteps": []
           },
           {
             "id": 127531382094,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42109029185/job/127531382094",
+            "url": "https://github.com/oarstack/oar/actions/runs/42109029185/job/127531382094",
             "failedSteps": []
           },
           {
             "id": 127531382111,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42109029185/job/127531382111",
+            "url": "https://github.com/oarstack/oar/actions/runs/42109029185/job/127531382111",
             "failedSteps": []
           }
         ]
@@ -2690,21 +2690,21 @@
             "id": 127509524738,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42102748370/job/127509524738",
+            "url": "https://github.com/oarstack/oar/actions/runs/42102748370/job/127509524738",
             "failedSteps": []
           },
           {
             "id": 127509525009,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42102748370/job/127509525009",
+            "url": "https://github.com/oarstack/oar/actions/runs/42102748370/job/127509525009",
             "failedSteps": []
           },
           {
             "id": 127509525209,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42102748370/job/127509525209",
+            "url": "https://github.com/oarstack/oar/actions/runs/42102748370/job/127509525209",
             "failedSteps": []
           }
         ]
@@ -2718,21 +2718,21 @@
             "id": 127502499893,
             "name": "acp-windows (windows-latest, grok-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42100731488/job/127502499893",
+            "url": "https://github.com/oarstack/oar/actions/runs/42100731488/job/127502499893",
             "failedSteps": []
           },
           {
             "id": 127502500144,
             "name": "acp-windows (windows-latest, kimi-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42100731488/job/127502500144",
+            "url": "https://github.com/oarstack/oar/actions/runs/42100731488/job/127502500144",
             "failedSteps": []
           },
           {
             "id": 127502500169,
             "name": "acp-windows (windows-latest, opencode-aimock)",
             "conclusion": "success",
-            "url": "https://github.com/botiverse/oar/actions/runs/42100731488/job/127502500169",
+            "url": "https://github.com/oarstack/oar/actions/runs/42100731488/job/127502500169",
             "failedSteps": []
           }
         ]
@@ -2743,7 +2743,7 @@
     "pr": 674,
     "run": 42262179295,
     "job": 128044700159,
-    "url": "https://github.com/botiverse/oar/actions/runs/42262179295/job/128044700159",
+    "url": "https://github.com/oarstack/oar/actions/runs/42262179295/job/128044700159",
     "failureStep": "CodeBuddy npm installer in an isolated HOME and global prefix",
     "installerTimeoutMs": 180000,
     "installerOutput": "[oar: stopped the installer after 180000 ms]",
@@ -2752,7 +2752,7 @@
     "rerun": "only this Windows check; separate from daily observation",
     "rerunResult": {
       "job": 128052980715,
-      "url": "https://github.com/botiverse/oar/actions/runs/42262179295/job/128052980715",
+      "url": "https://github.com/oarstack/oar/actions/runs/42262179295/job/128052980715",
       "conclusion": "success",
       "unchangedOtherJobTimings": 38
     },

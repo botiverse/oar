@@ -614,7 +614,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43279863485/job/131397960479"
+        "url": "https://github.com/oarstack/oar/actions/runs/43279863485/job/131397960479"
       },
       {
         "runId": 43277356990,
@@ -624,7 +624,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43277356990/job/131389201350"
+        "url": "https://github.com/oarstack/oar/actions/runs/43277356990/job/131389201350"
       },
       {
         "runId": 43276988385,
@@ -634,7 +634,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43276988385/job/131387909468"
+        "url": "https://github.com/oarstack/oar/actions/runs/43276988385/job/131387909468"
       },
       {
         "runId": 43276376021,
@@ -644,7 +644,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43276376021/job/131385742634"
+        "url": "https://github.com/oarstack/oar/actions/runs/43276376021/job/131385742634"
       },
       {
         "runId": 43273557741,
@@ -654,7 +654,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43273557741/job/131375848379"
+        "url": "https://github.com/oarstack/oar/actions/runs/43273557741/job/131375848379"
       },
       {
         "runId": 43268903824,
@@ -664,7 +664,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43268903824/job/131359837140"
+        "url": "https://github.com/oarstack/oar/actions/runs/43268903824/job/131359837140"
       },
       {
         "runId": 43268472400,
@@ -674,7 +674,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43268472400/job/131358303984"
+        "url": "https://github.com/oarstack/oar/actions/runs/43268472400/job/131358303984"
       },
       {
         "runId": 43267803581,
@@ -684,7 +684,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43267803581/job/131355975514"
+        "url": "https://github.com/oarstack/oar/actions/runs/43267803581/job/131355975514"
       },
       {
         "runId": 43266767309,
@@ -694,7 +694,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43266767309/job/131352288446"
+        "url": "https://github.com/oarstack/oar/actions/runs/43266767309/job/131352288446"
       },
       {
         "runId": 43265455583,
@@ -704,7 +704,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43265455583/job/131347687625"
+        "url": "https://github.com/oarstack/oar/actions/runs/43265455583/job/131347687625"
       },
       {
         "runId": 43238371345,
@@ -714,7 +714,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43238371345/job/131251772711"
+        "url": "https://github.com/oarstack/oar/actions/runs/43238371345/job/131251772711"
       },
       {
         "runId": 43233564711,
@@ -724,7 +724,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43233564711/job/131234888498"
+        "url": "https://github.com/oarstack/oar/actions/runs/43233564711/job/131234888498"
       },
       {
         "runId": 43233063481,
@@ -734,7 +734,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43233063481/job/131233135535"
+        "url": "https://github.com/oarstack/oar/actions/runs/43233063481/job/131233135535"
       },
       {
         "runId": 43224191580,
@@ -744,7 +744,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43224191580/job/131203030552"
+        "url": "https://github.com/oarstack/oar/actions/runs/43224191580/job/131203030552"
       },
       {
         "runId": 43223642690,
@@ -754,7 +754,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43223642690/job/131201183862"
+        "url": "https://github.com/oarstack/oar/actions/runs/43223642690/job/131201183862"
       },
       {
         "runId": 43223477705,
@@ -764,7 +764,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43223477705/job/131200633227"
+        "url": "https://github.com/oarstack/oar/actions/runs/43223477705/job/131200633227"
       },
       {
         "runId": 43222793458,
@@ -774,7 +774,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43222793458/job/131198310563"
+        "url": "https://github.com/oarstack/oar/actions/runs/43222793458/job/131198310563"
       },
       {
         "runId": 43222716477,
@@ -784,7 +784,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43222716477/job/131198042242"
+        "url": "https://github.com/oarstack/oar/actions/runs/43222716477/job/131198042242"
       },
       {
         "runId": 43220008919,
@@ -794,7 +794,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43220008919/job/131188830493"
+        "url": "https://github.com/oarstack/oar/actions/runs/43220008919/job/131188830493"
       },
       {
         "runId": 43216586532,
@@ -804,7 +804,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43216586532/job/131177256149"
+        "url": "https://github.com/oarstack/oar/actions/runs/43216586532/job/131177256149"
       },
       {
         "runId": 43214377362,
@@ -814,7 +814,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43214377362/job/131169755942"
+        "url": "https://github.com/oarstack/oar/actions/runs/43214377362/job/131169755942"
       },
       {
         "runId": 43213883297,
@@ -824,7 +824,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43213883297/job/131168110817"
+        "url": "https://github.com/oarstack/oar/actions/runs/43213883297/job/131168110817"
       },
       {
         "runId": 43211789747,
@@ -834,7 +834,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43211789747/job/131160988028"
+        "url": "https://github.com/oarstack/oar/actions/runs/43211789747/job/131160988028"
       },
       {
         "runId": 43171206285,
@@ -844,7 +844,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43171206285/job/131024677601"
+        "url": "https://github.com/oarstack/oar/actions/runs/43171206285/job/131024677601"
       },
       {
         "runId": 43169095439,
@@ -854,7 +854,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43169095439/job/131017785114"
+        "url": "https://github.com/oarstack/oar/actions/runs/43169095439/job/131017785114"
       },
       {
         "runId": 43169078094,
@@ -864,7 +864,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43169078094/job/131017731006"
+        "url": "https://github.com/oarstack/oar/actions/runs/43169078094/job/131017731006"
       },
       {
         "runId": 43166685177,
@@ -874,7 +874,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43166685177/job/131010096346"
+        "url": "https://github.com/oarstack/oar/actions/runs/43166685177/job/131010096346"
       },
       {
         "runId": 43166685177,
@@ -884,7 +884,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43166685177/job/131015374615"
+        "url": "https://github.com/oarstack/oar/actions/runs/43166685177/job/131015374615"
       },
       {
         "runId": 43165370201,
@@ -894,7 +894,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43165370201/job/131005884962"
+        "url": "https://github.com/oarstack/oar/actions/runs/43165370201/job/131005884962"
       },
       {
         "runId": 43163698745,
@@ -904,7 +904,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43163698745/job/131000524916"
+        "url": "https://github.com/oarstack/oar/actions/runs/43163698745/job/131000524916"
       },
       {
         "runId": 43162565451,
@@ -914,7 +914,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43162565451/job/130996920137"
+        "url": "https://github.com/oarstack/oar/actions/runs/43162565451/job/130996920137"
       },
       {
         "runId": 43159381941,
@@ -924,7 +924,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43159381941/job/130986701652"
+        "url": "https://github.com/oarstack/oar/actions/runs/43159381941/job/130986701652"
       },
       {
         "runId": 43155351512,
@@ -934,7 +934,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43155351512/job/130973892832"
+        "url": "https://github.com/oarstack/oar/actions/runs/43155351512/job/130973892832"
       },
       {
         "runId": 43154946855,
@@ -944,7 +944,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43154946855/job/130972594853"
+        "url": "https://github.com/oarstack/oar/actions/runs/43154946855/job/130972594853"
       },
       {
         "runId": 43154287397,
@@ -954,7 +954,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43154287397/job/130970491114"
+        "url": "https://github.com/oarstack/oar/actions/runs/43154287397/job/130970491114"
       },
       {
         "runId": 43153486194,
@@ -964,7 +964,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43153486194/job/130967927226"
+        "url": "https://github.com/oarstack/oar/actions/runs/43153486194/job/130967927226"
       },
       {
         "runId": 43151836083,
@@ -974,7 +974,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43151836083/job/130962606043"
+        "url": "https://github.com/oarstack/oar/actions/runs/43151836083/job/130962606043"
       },
       {
         "runId": 43108792637,
@@ -984,7 +984,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43108792637/job/130819012063"
+        "url": "https://github.com/oarstack/oar/actions/runs/43108792637/job/130819012063"
       },
       {
         "runId": 43105003400,
@@ -994,7 +994,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43105003400/job/130805922213"
+        "url": "https://github.com/oarstack/oar/actions/runs/43105003400/job/130805922213"
       },
       {
         "runId": 43104931180,
@@ -1004,7 +1004,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43104931180/job/130805668189"
+        "url": "https://github.com/oarstack/oar/actions/runs/43104931180/job/130805668189"
       },
       {
         "runId": 43101618511,
@@ -1014,7 +1014,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43101618511/job/130794270446"
+        "url": "https://github.com/oarstack/oar/actions/runs/43101618511/job/130794270446"
       },
       {
         "runId": 43101545285,
@@ -1024,7 +1024,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43101545285/job/130794005624"
+        "url": "https://github.com/oarstack/oar/actions/runs/43101545285/job/130794005624"
       },
       {
         "runId": 43091861128,
@@ -1034,7 +1034,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43091861128/job/130770684578"
+        "url": "https://github.com/oarstack/oar/actions/runs/43091861128/job/130770684578"
       },
       {
         "runId": 43091759086,
@@ -1044,7 +1044,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43091759086/job/130770329826"
+        "url": "https://github.com/oarstack/oar/actions/runs/43091759086/job/130770329826"
       },
       {
         "runId": 43091759086,
@@ -1054,7 +1054,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43091759086/job/130789941125"
+        "url": "https://github.com/oarstack/oar/actions/runs/43091759086/job/130789941125"
       },
       {
         "runId": 43091640234,
@@ -1064,7 +1064,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43091640234/job/130769918830"
+        "url": "https://github.com/oarstack/oar/actions/runs/43091640234/job/130769918830"
       },
       {
         "runId": 43091640234,
@@ -1074,7 +1074,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43091640234/job/130789307938"
+        "url": "https://github.com/oarstack/oar/actions/runs/43091640234/job/130789307938"
       },
       {
         "runId": 43089892653,
@@ -1084,7 +1084,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43089892653/job/130763857334"
+        "url": "https://github.com/oarstack/oar/actions/runs/43089892653/job/130763857334"
       },
       {
         "runId": 43089731527,
@@ -1094,7 +1094,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43089731527/job/130763296143"
+        "url": "https://github.com/oarstack/oar/actions/runs/43089731527/job/130763296143"
       },
       {
         "runId": 43088504744,
@@ -1104,7 +1104,7 @@
         "name": "pi-rpc-windows (vendor)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43088504744/job/130759055598"
+        "url": "https://github.com/oarstack/oar/actions/runs/43088504744/job/130759055598"
       }
     ],
     "historicalFullHangCount": 2,
@@ -1130,7 +1130,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43238371330/job/131251771448"
+        "url": "https://github.com/oarstack/oar/actions/runs/43238371330/job/131251771448"
       },
       {
         "runId": 43238371330,
@@ -1140,7 +1140,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43238371330/job/131251771849"
+        "url": "https://github.com/oarstack/oar/actions/runs/43238371330/job/131251771849"
       },
       {
         "runId": 43238371330,
@@ -1150,7 +1150,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43238371330/job/131251772390"
+        "url": "https://github.com/oarstack/oar/actions/runs/43238371330/job/131251772390"
       },
       {
         "runId": 43233063657,
@@ -1160,7 +1160,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43233063657/job/131233137193"
+        "url": "https://github.com/oarstack/oar/actions/runs/43233063657/job/131233137193"
       },
       {
         "runId": 43233063657,
@@ -1170,7 +1170,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43233063657/job/131233137584"
+        "url": "https://github.com/oarstack/oar/actions/runs/43233063657/job/131233137584"
       },
       {
         "runId": 43233063657,
@@ -1180,7 +1180,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43233063657/job/131233137696"
+        "url": "https://github.com/oarstack/oar/actions/runs/43233063657/job/131233137696"
       },
       {
         "runId": 43222793865,
@@ -1190,7 +1190,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43222793865/job/131198310317"
+        "url": "https://github.com/oarstack/oar/actions/runs/43222793865/job/131198310317"
       },
       {
         "runId": 43222793865,
@@ -1200,7 +1200,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43222793865/job/131198310644"
+        "url": "https://github.com/oarstack/oar/actions/runs/43222793865/job/131198310644"
       },
       {
         "runId": 43222793865,
@@ -1210,7 +1210,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43222793865/job/131198310714"
+        "url": "https://github.com/oarstack/oar/actions/runs/43222793865/job/131198310714"
       },
       {
         "runId": 43214377232,
@@ -1220,7 +1220,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43214377232/job/131169754347"
+        "url": "https://github.com/oarstack/oar/actions/runs/43214377232/job/131169754347"
       },
       {
         "runId": 43214377232,
@@ -1230,7 +1230,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43214377232/job/131169754571"
+        "url": "https://github.com/oarstack/oar/actions/runs/43214377232/job/131169754571"
       },
       {
         "runId": 43214377232,
@@ -1240,7 +1240,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43214377232/job/131169754835",
+        "url": "https://github.com/oarstack/oar/actions/runs/43214377232/job/131169754835",
         "head_branch": "main",
         "event": "push",
         "display_title": "fix(process): prevent credential echoes in spawn validation errors (#…",
@@ -1260,7 +1260,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43171206160/job/131024675846"
+        "url": "https://github.com/oarstack/oar/actions/runs/43171206160/job/131024675846"
       },
       {
         "runId": 43171206160,
@@ -1270,7 +1270,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43171206160/job/131024676017"
+        "url": "https://github.com/oarstack/oar/actions/runs/43171206160/job/131024676017"
       },
       {
         "runId": 43171206160,
@@ -1280,7 +1280,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43171206160/job/131024676081"
+        "url": "https://github.com/oarstack/oar/actions/runs/43171206160/job/131024676081"
       },
       {
         "runId": 43169095447,
@@ -1290,7 +1290,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43169095447/job/131017784731"
+        "url": "https://github.com/oarstack/oar/actions/runs/43169095447/job/131017784731"
       },
       {
         "runId": 43169095447,
@@ -1300,7 +1300,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43169095447/job/131017784917"
+        "url": "https://github.com/oarstack/oar/actions/runs/43169095447/job/131017784917"
       },
       {
         "runId": 43169095447,
@@ -1310,7 +1310,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43169095447/job/131017784963"
+        "url": "https://github.com/oarstack/oar/actions/runs/43169095447/job/131017784963"
       },
       {
         "runId": 43165370218,
@@ -1320,7 +1320,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43165370218/job/131005884855"
+        "url": "https://github.com/oarstack/oar/actions/runs/43165370218/job/131005884855"
       },
       {
         "runId": 43165370218,
@@ -1330,7 +1330,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43165370218/job/131005885128"
+        "url": "https://github.com/oarstack/oar/actions/runs/43165370218/job/131005885128"
       },
       {
         "runId": 43165370218,
@@ -1340,7 +1340,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43165370218/job/131005885255"
+        "url": "https://github.com/oarstack/oar/actions/runs/43165370218/job/131005885255"
       },
       {
         "runId": 43159382092,
@@ -1350,7 +1350,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43159382092/job/130986701698"
+        "url": "https://github.com/oarstack/oar/actions/runs/43159382092/job/130986701698"
       },
       {
         "runId": 43159382092,
@@ -1360,7 +1360,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43159382092/job/130986702052"
+        "url": "https://github.com/oarstack/oar/actions/runs/43159382092/job/130986702052"
       },
       {
         "runId": 43159382092,
@@ -1370,7 +1370,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43159382092/job/130986702279"
+        "url": "https://github.com/oarstack/oar/actions/runs/43159382092/job/130986702279"
       },
       {
         "runId": 43108792795,
@@ -1380,7 +1380,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43108792795/job/130819012649",
+        "url": "https://github.com/oarstack/oar/actions/runs/43108792795/job/130819012649",
         "head_branch": "main",
         "event": "push",
         "display_title": "chore: release v0.101.0 (#744)",
@@ -1400,7 +1400,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43108792795/job/130819013013"
+        "url": "https://github.com/oarstack/oar/actions/runs/43108792795/job/130819013013"
       },
       {
         "runId": 43108792795,
@@ -1410,7 +1410,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43108792795/job/130819013028"
+        "url": "https://github.com/oarstack/oar/actions/runs/43108792795/job/130819013028"
       },
       {
         "runId": 43104931239,
@@ -1420,7 +1420,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43104931239/job/130805667844"
+        "url": "https://github.com/oarstack/oar/actions/runs/43104931239/job/130805667844"
       },
       {
         "runId": 43104931239,
@@ -1430,7 +1430,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43104931239/job/130805668255"
+        "url": "https://github.com/oarstack/oar/actions/runs/43104931239/job/130805668255"
       },
       {
         "runId": 43104931239,
@@ -1440,7 +1440,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43104931239/job/130805668286",
+        "url": "https://github.com/oarstack/oar/actions/runs/43104931239/job/130805668286",
         "head_branch": "main",
         "event": "push",
         "display_title": "feat(codex): export the installation candidates on their own subpath …",
@@ -1461,7 +1461,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43101545184/job/130793991607"
+        "url": "https://github.com/oarstack/oar/actions/runs/43101545184/job/130793991607"
       },
       {
         "runId": 43101545184,
@@ -1471,7 +1471,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43101545184/job/130794002561"
+        "url": "https://github.com/oarstack/oar/actions/runs/43101545184/job/130794002561"
       },
       {
         "runId": 43101545184,
@@ -1481,7 +1481,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43101545184/job/130794015616",
+        "url": "https://github.com/oarstack/oar/actions/runs/43101545184/job/130794015616",
         "head_branch": "main",
         "event": "push",
         "display_title": "feat(cursor): run the SDK in a Node child per session (execution: \"su…",
@@ -1505,7 +1505,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43091640222/job/130769918447"
+        "url": "https://github.com/oarstack/oar/actions/runs/43091640222/job/130769918447"
       },
       {
         "runId": 43091640222,
@@ -1515,7 +1515,7 @@
         "name": "acp-windows (windows-latest, kimi-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43091640222/job/130769918717"
+        "url": "https://github.com/oarstack/oar/actions/runs/43091640222/job/130769918717"
       },
       {
         "runId": 43091640222,
@@ -1525,7 +1525,7 @@
         "name": "acp-windows (windows-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "url": "https://github.com/botiverse/oar/actions/runs/43091640222/job/130769918882"
+        "url": "https://github.com/oarstack/oar/actions/runs/43091640222/job/130769918882"
       }
     ],
     "grokVersion": "1.0.70",
@@ -1538,7 +1538,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43214377232/job/131169754835",
+        "url": "https://github.com/oarstack/oar/actions/runs/43214377232/job/131169754835",
         "head_branch": "main",
         "event": "push",
         "display_title": "fix(process): prevent credential echoes in spawn validation errors (#…",
@@ -1558,7 +1558,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43108792795/job/130819012649",
+        "url": "https://github.com/oarstack/oar/actions/runs/43108792795/job/130819012649",
         "head_branch": "main",
         "event": "push",
         "display_title": "chore: release v0.101.0 (#744)",
@@ -1578,7 +1578,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43104931239/job/130805668286",
+        "url": "https://github.com/oarstack/oar/actions/runs/43104931239/job/130805668286",
         "head_branch": "main",
         "event": "push",
         "display_title": "feat(codex): export the installation candidates on their own subpath …",
@@ -1599,7 +1599,7 @@
         "name": "acp-windows (windows-latest, grok-aimock)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43101545184/job/130794015616",
+        "url": "https://github.com/oarstack/oar/actions/runs/43101545184/job/130794015616",
         "head_branch": "main",
         "event": "push",
         "display_title": "feat(cursor): run the SDK in a Node child per session (execution: \"su…",
@@ -1625,7 +1625,7 @@
         "name": "check (windows-latest)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43277356990/job/131389201593",
+        "url": "https://github.com/oarstack/oar/actions/runs/43277356990/job/131389201593",
         "head_branch": "cindy/antigravity-account-usage",
         "event": "pull_request",
         "display_title": "feat(antigravity): account usage from agy's own /usage answer",
@@ -1645,7 +1645,7 @@
         "name": "check (windows-latest)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43273557741/job/131375848535",
+        "url": "https://github.com/oarstack/oar/actions/runs/43273557741/job/131375848535",
         "head_branch": "cindy/antigravity-account-usage",
         "event": "pull_request",
         "display_title": "feat(antigravity): account usage from agy's own /usage answer",
@@ -1661,7 +1661,7 @@
         "name": "check (windows-latest)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43267803581/job/131355972818",
+        "url": "https://github.com/oarstack/oar/actions/runs/43267803581/job/131355972818",
         "head_branch": "cindy/antigravity-mcp-env-route",
         "event": "pull_request",
         "display_title": "fix(antigravity): refuse inputs agy would cut; document the MCP environment route",
@@ -1677,7 +1677,7 @@
         "name": "check (windows-latest)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43265455583/job/131347687956",
+        "url": "https://github.com/oarstack/oar/actions/runs/43265455583/job/131347687956",
         "head_branch": "cindy/antigravity-mcp-env-route",
         "event": "pull_request",
         "display_title": "fix(antigravity): refuse inputs agy would cut; document the MCP environment route",
@@ -1697,7 +1697,7 @@
         "name": "check (windows-latest)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43223642690/job/131201184218",
+        "url": "https://github.com/oarstack/oar/actions/runs/43223642690/job/131201184218",
         "head_branch": "cindy/usage-window-scope",
         "event": "pull_request",
         "display_title": "feat(account-usage): say what each usage window is tied to",
@@ -1717,7 +1717,7 @@
         "name": "check (windows-latest)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43222716477/job/131198042717",
+        "url": "https://github.com/oarstack/oar/actions/runs/43222716477/job/131198042717",
         "head_branch": "cindy/usage-window-scope",
         "event": "pull_request",
         "display_title": "feat(account-usage): say what each usage window is tied to",
@@ -1733,7 +1733,7 @@
         "name": "check (windows-latest)",
         "status": "completed",
         "conclusion": "failure",
-        "url": "https://github.com/botiverse/oar/actions/runs/43213883297/job/131168110821",
+        "url": "https://github.com/oarstack/oar/actions/runs/43213883297/job/131168110821",
         "head_branch": "cindy/claude-limit-resets",
         "event": "pull_request",
         "display_title": "feat(claude): limit resets through Claude Code's interactive UI",
@@ -2004,7 +2004,7 @@
     "mainCi": {
       "runId": 43238371345,
       "headSha": "fa3536a7cd1d531142550e9bf96c36c98bad0add",
-      "url": "https://github.com/botiverse/oar/actions/runs/43238371345",
+      "url": "https://github.com/oarstack/oar/actions/runs/43238371345",
       "conclusions": {
         "success": 39
       },
@@ -2018,7 +2018,7 @@
       "headSha": "658a7281dfa2ae87f19f8b39f6007e125ea39eec",
       "firstRunId": 43268472400,
       "failedJobId": 131358304047,
-      "firstFailureUrl": "https://github.com/botiverse/oar/actions/runs/43268472400/job/131358304047",
+      "firstFailureUrl": "https://github.com/oarstack/oar/actions/runs/43268472400/job/131358304047",
       "sourceLogSha256": "4f288260576490686efec6734bd27272b200ab5c2916b332a9b2a13e8f746fe2",
       "rerunId": 43268903824,
       "rerunKind": "Author-dispatched workflow on the same head, not an Otter-triggered retry",
@@ -2038,7 +2038,7 @@
         "name": "acp-behavior (ubuntu-latest, opencode-aimock)",
         "status": "completed",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/43268903824/job/131359837556"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/43268903824/job/131359837556"
       }
     },
     {
@@ -2046,7 +2046,7 @@
       "headSha": "4889830bea9eeb2e25c6380d925ba387800c4c9d",
       "firstRunId": 43277356990,
       "failedJobId": 131389201593,
-      "firstFailureUrl": "https://github.com/botiverse/oar/actions/runs/43277356990/job/131389201593",
+      "firstFailureUrl": "https://github.com/oarstack/oar/actions/runs/43277356990/job/131389201593",
       "sourceLogSha256": "f0ff215fd015af8807bae2ffbe6e498af4bcebf74b4f6e30e16996e0295d77cc",
       "rerunId": 43279863485,
       "rerunKind": "Author-dispatched workflow on the same head, not an Otter-triggered retry",
@@ -2066,7 +2066,7 @@
         "name": "check (windows-latest)",
         "status": "completed",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/43279863485/job/131397960841"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/43279863485/job/131397960841"
       }
     },
     {
@@ -2074,7 +2074,7 @@
       "headSha": "bc6d04a5e82849940d48629ce84ea3a9afc089d6",
       "runId": 43288137052,
       "jobId": 131426894393,
-      "url": "https://github.com/botiverse/oar/actions/runs/43288137052/job/131426894393",
+      "url": "https://github.com/oarstack/oar/actions/runs/43288137052/job/131426894393",
       "artifactId": 13976761177,
       "artifactFileCount": 22,
       "nativeVersion": "codex-cli 0.167.2",

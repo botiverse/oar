@@ -64,7 +64,7 @@
       "head": "a6747a663efb63ea030bbacf86e63de0582c1906",
       "attempt": 1,
       "name": "behavior (windows-latest, codex-aimock)",
-      "url": "https://github.com/botiverse/oar/actions/runs/45533650952/job/138934899227",
+      "url": "https://github.com/oarstack/oar/actions/runs/45533650952/job/138934899227",
       "failedSteps": [
         "Run pnpm vitest run sea-trial/vendor"
       ],
@@ -76,7 +76,7 @@
       "head": "22990a72e29971d22ccaf2bda3c041e381f46b55",
       "attempt": 1,
       "name": "behavior (windows-latest, codex-aimock)",
-      "url": "https://github.com/botiverse/oar/actions/runs/45536274065/job/138943655792",
+      "url": "https://github.com/oarstack/oar/actions/runs/45536274065/job/138943655792",
       "failedSteps": [
         "Run pnpm vitest run sea-trial/vendor"
       ],
@@ -88,7 +88,7 @@
       "head": "9e248594dee570edf102f5bc9c82733e732cd7ad",
       "attempt": 1,
       "name": "check-windows (2)",
-      "url": "https://github.com/botiverse/oar/actions/runs/45537091494/job/138946229538",
+      "url": "https://github.com/oarstack/oar/actions/runs/45537091494/job/138946229538",
       "failedSteps": [
         "Windows unit tests (shard 2/2)"
       ],
@@ -100,11 +100,11 @@
       "head": "e8cc6f6cd7a239f15a7d8b32edcee2322a37239e",
       "attempt": 1,
       "name": "check-windows (2)",
-      "url": "https://github.com/botiverse/oar/actions/runs/45542517575/job/138964188221",
+      "url": "https://github.com/oarstack/oar/actions/runs/45542517575/job/138964188221",
       "failedSteps": [
         "Windows unit tests (shard 2/2)"
       ],
-      "retry": "https://github.com/botiverse/oar/actions/runs/45542517575/job/138967182870",
+      "retry": "https://github.com/oarstack/oar/actions/runs/45542517575/job/138967182870",
       "diagnosis": "OpenCode provider-auth shared deadline returned at 2807.33 ms against a 2800 ms ceiling."
     },
     {
@@ -113,13 +113,13 @@
       "head": "87936eac9b534317e3a193ac5803670daedad779",
       "attempt": 1,
       "name": "acp-behavior (windows-latest, opencode-v2-aimock, opencode-aimock, opencode-cleanup)",
-      "url": "https://github.com/botiverse/oar/actions/runs/45554963524/job/139004784153",
+      "url": "https://github.com/oarstack/oar/actions/runs/45554963524/job/139004784153",
       "failedSteps": [
         "Run pnpm run sea-trial"
       ],
-      "retry": "https://github.com/botiverse/oar/actions/runs/45554963524/job/139007569240",
+      "retry": "https://github.com/oarstack/oar/actions/runs/45554963524/job/139007569240",
       "diagnosis": "Native configure database failed with disk I/O error 765 ms after session open. One closing peer at both observations. DB, WAL and SHM present at rejection. No extended error code or failing filename.",
-      "trace": "https://github.com/botiverse/oar/actions/runs/45554963524/artifacts/14996270230"
+      "trace": "https://github.com/oarstack/oar/actions/runs/45554963524/artifacts/14996270230"
     },
     {
       "workflow": "ci.yml",
@@ -127,11 +127,11 @@
       "head": "d29e9e605819a97c3f74d93ffbe79ac532104a5f",
       "attempt": 1,
       "name": "acp-behavior (ubuntu-latest, codebuddy-aimock)",
-      "url": "https://github.com/botiverse/oar/actions/runs/45614776587/job/139207326373",
+      "url": "https://github.com/oarstack/oar/actions/runs/45614776587/job/139207326373",
       "failedSteps": [
         "Run pnpm run sea-trial"
       ],
-      "retry": "https://github.com/botiverse/oar/actions/runs/45614776587/job/139211694741",
+      "retry": "https://github.com/oarstack/oar/actions/runs/45614776587/job/139211694741",
       "diagnosis": "CodeBuddy --help did not exit or close by the 15000 ms availability deadline."
     },
     {
@@ -140,17 +140,17 @@
       "head": "f281ab280ac40d6859a0d77aaeaabdf6c34cc5ff",
       "attempt": 1,
       "name": "check",
-      "url": "https://github.com/botiverse/oar/actions/runs/45633371852/job/139272231629",
+      "url": "https://github.com/oarstack/oar/actions/runs/45633371852/job/139272231629",
       "failedSteps": [
         "Run pnpm run check"
       ],
-      "retry": "https://github.com/botiverse/oar/actions/runs/45633371852/job/139277786920",
+      "retry": "https://github.com/oarstack/oar/actions/runs/45633371852/job/139277786920",
       "diagnosis": "Held-pipe ownership assertion expected reusedGone=false and observed true."
     }
   ],
   "frozen": {
     "generatedAt": "2026-11-25T06:33:22.400Z",
-    "source": "https://github.com/botiverse/oar/actions/runs/45561456524/artifacts/14998625599",
+    "source": "https://github.com/oarstack/oar/actions/runs/45561456524/artifacts/14998625599",
     "native": {
       "claude-aimock": "2.1.332",
       "codex-aimock": "0.172.0",
@@ -181,32 +181,32 @@
       {
         "name": "sdk (cursor, ubuntu-latest, cursor-skills, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45561456524/job/139025968652"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45561456524/job/139025968652"
       },
       {
         "name": "sdk (cursor, windows-latest, cursor-skills, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45561456524/job/139025968653"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45561456524/job/139025968653"
       },
       {
         "name": "sdk (cursor, macos-latest, cursor-skills, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45561456524/job/139025968752"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45561456524/job/139025968752"
       },
       {
         "name": "native (opencode-cleanup, windows-latest, opencode-cleanup)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45561456524/job/139025969349"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45561456524/job/139025969349"
       },
       {
         "name": "native (opencode-cleanup, ubuntu-latest, opencode-cleanup)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45561456524/job/139025969467"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45561456524/job/139025969467"
       },
       {
         "name": "native (opencode-cleanup, macos-latest, opencode-cleanup)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45561456524/job/139025969479"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45561456524/job/139025969479"
       }
     ]
   },

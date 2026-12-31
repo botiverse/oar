@@ -72,20 +72,20 @@
       "run": 45764827252,
       "attempt": 1,
       "name": "acp-behavior (windows-latest, opencode-v2-aimock, opencode-aimock, opencode-cleanup)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45764827252/job/139723163186",
+      "job": "https://github.com/oarstack/oar/actions/runs/45764827252/job/139723163186",
       "step": [
         "Run pnpm run sea-trial"
       ],
-      "retry": "https://github.com/botiverse/oar/actions/runs/45764827252/job/139725474435",
+      "retry": "https://github.com/oarstack/oar/actions/runs/45764827252/job/139725474435",
       "case": "session.capabilities-match-declaration",
-      "trace": "https://github.com/botiverse/oar/actions/runs/45764827252/artifacts/15090923705",
+      "trace": "https://github.com/oarstack/oar/actions/runs/45764827252/artifacts/15090923705",
       "observation": "OpenCode 2.2.7 reported a disk I/O error in configure database."
     },
     {
       "run": 45768939956,
       "attempt": 1,
       "name": "sdk (pi, ubuntu-latest, pi-aimock, all)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45768939956/job/139736701793",
+      "job": "https://github.com/oarstack/oar/actions/runs/45768939956/job/139736701793",
       "step": [
         "SDK types and unit contracts"
       ],
@@ -95,7 +95,7 @@
       "run": 45768939956,
       "attempt": 1,
       "name": "sdk (pi, macos-latest, pi-aimock, all)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45768939956/job/139736701807",
+      "job": "https://github.com/oarstack/oar/actions/runs/45768939956/job/139736701807",
       "step": [
         "SDK types and unit contracts"
       ],
@@ -105,7 +105,7 @@
       "run": 45768939956,
       "attempt": 1,
       "name": "sdk (pi, windows-latest, pi-aimock, all)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45768939956/job/139736701830",
+      "job": "https://github.com/oarstack/oar/actions/runs/45768939956/job/139736701830",
       "step": [
         "SDK types and unit contracts"
       ],
@@ -115,7 +115,7 @@
       "run": 45768939956,
       "attempt": 1,
       "name": "native (qwen-aimock, macos-latest, behavior)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45768939956/job/139736702242",
+      "job": "https://github.com/oarstack/oar/actions/runs/45768939956/job/139736702242",
       "step": [
         "Native vendor contracts"
       ],
@@ -125,7 +125,7 @@
       "run": 45768939956,
       "attempt": 1,
       "name": "native (qwen-aimock, windows-latest, behavior)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45768939956/job/139736702248",
+      "job": "https://github.com/oarstack/oar/actions/runs/45768939956/job/139736702248",
       "step": [
         "Native vendor contracts"
       ],
@@ -135,7 +135,7 @@
       "run": 45768939956,
       "attempt": 1,
       "name": "native (qwen-aimock, ubuntu-latest, behavior)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45768939956/job/139736702282",
+      "job": "https://github.com/oarstack/oar/actions/runs/45768939956/job/139736702282",
       "step": [
         "Native vendor contracts"
       ],
@@ -145,24 +145,24 @@
       "run": 45772251155,
       "attempt": 1,
       "name": "acp-behavior (windows-latest, opencode-v2-aimock, opencode-aimock, opencode-cleanup)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45772251155/job/139747485205",
+      "job": "https://github.com/oarstack/oar/actions/runs/45772251155/job/139747485205",
       "step": [
         "Run pnpm run sea-trial"
       ],
-      "retry": "https://github.com/botiverse/oar/actions/runs/45772251155/job/139749890071",
+      "retry": "https://github.com/oarstack/oar/actions/runs/45772251155/job/139749890071",
       "case": "session.effort-never-substituted",
-      "trace": "https://github.com/botiverse/oar/actions/runs/45772251155/artifacts/15094712155",
+      "trace": "https://github.com/oarstack/oar/actions/runs/45772251155/artifacts/15094712155",
       "observation": "OpenCode 2.2.7 reported a disk I/O error in configure database."
     },
     {
       "run": 45802545947,
       "attempt": 1,
       "name": "check-windows (2)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45802545947/job/139849228907",
+      "job": "https://github.com/oarstack/oar/actions/runs/45802545947/job/139849228907",
       "step": [
         "Windows unit tests (shard 2/2)"
       ],
-      "retry": "https://github.com/botiverse/oar/actions/runs/45802545947/job/139854747261",
+      "retry": "https://github.com/oarstack/oar/actions/runs/45802545947/job/139854747261",
       "observation": "Factory listModels deadline test found the fixture process still running after reclamation."
     }
   ],
@@ -173,7 +173,7 @@
   },
   "frozen": {
     "generatedAt": "2026-11-26T06:32:58.029Z",
-    "artifact": "https://github.com/botiverse/oar/actions/runs/45768939956/artifacts/15093590652",
+    "artifact": "https://github.com/oarstack/oar/actions/runs/45768939956/artifacts/15093590652",
     "native": {
       "claude-aimock": "2.1.332",
       "codex-aimock": "0.172.0",
@@ -203,17 +203,17 @@
     "antigravityJobs": [
       {
         "name": "native (antigravity-aimock, macos-latest, acp)",
-        "job": "https://github.com/botiverse/oar/actions/runs/45768939956/job/139736702347",
+        "job": "https://github.com/oarstack/oar/actions/runs/45768939956/job/139736702347",
         "conclusion": "success"
       },
       {
         "name": "native (antigravity-aimock, ubuntu-latest, acp)",
-        "job": "https://github.com/botiverse/oar/actions/runs/45768939956/job/139736702377",
+        "job": "https://github.com/oarstack/oar/actions/runs/45768939956/job/139736702377",
         "conclusion": "success"
       },
       {
         "name": "native (antigravity-aimock, windows-latest, acp)",
-        "job": "https://github.com/botiverse/oar/actions/runs/45768939956/job/139736702486",
+        "job": "https://github.com/oarstack/oar/actions/runs/45768939956/job/139736702486",
         "conclusion": "success"
       }
     ]
