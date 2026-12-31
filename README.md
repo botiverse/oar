@@ -222,6 +222,8 @@ host adds one with its own deployment and credentials, so they are not in
   </tr>
 </table>
 
+[Kiro CLI](docs/runtimes/kiro.md) is also available through `createKiroRuntime()` and `oar run kiro`.
+
 ## Library
 
 One API drives every runtime: swap `"claude"` for `"codex"`, `"grok"` or

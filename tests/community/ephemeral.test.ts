@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { createBubRuntime, createCybionRuntime, createDimRuntime, createFxRuntime, createMiniMaxCodeRuntime, createMorphRuntime, createOmpRuntime, createVibeRuntime } from "../../packages/oar/src/community/index.js";
+import { createBubRuntime, createCybionRuntime, createDimRuntime, createFxRuntime, createKiroRuntime, createMiniMaxCodeRuntime, createMorphRuntime, createOmpRuntime, createVibeRuntime } from "../../packages/oar/src/community/index.js";
 
 test.each([
   createBubRuntime(),
@@ -7,6 +7,7 @@ test.each([
   createDimRuntime(),
   createMiniMaxCodeRuntime(),
   createFxRuntime(),
+  createKiroRuntime(),
   createMorphRuntime(),
   createVibeRuntime(),
 ])("$id refuses ephemeral before opening", async (runtime) => {
