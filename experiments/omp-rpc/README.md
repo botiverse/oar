@@ -87,6 +87,10 @@ providers:
 | `--add-dir` (19.8.15, repeated) | The system message lists each directory beside the configured ones, a missing one too. The session header saves the list; `--resume` keeps it and adds what the flag names, on disk before `ready`. |
 | `set_model` (19.8.15) | `model_changed`, then the response with the model; no `model_changed` for the current model. The level is carried over where the new model has it (`configuredThinkingLevel`, `auto` too), else `get_state` has none. Unknown: `Model not found: <provider>/<id>`. A resume opens on it; `config.yml` is unchanged. |
 | `set_thinking_level` (19.8.15) | `success: true` for any string. A listed level reads back; `"bogus"` leaves `thinkingLevel` absent. |
+| MCP server in `--extension <dir>/.mcp.json` (19.8.15) | Attached for this process, but a server of the same name in the user's `mcp.json` ran instead with nothing reported. In one of three runs the first turn began before its tools were there. `env: "!printf ran"` runs the command. |
+| MCP hosting, default and `mcp.shared: false` (19.8.15) | By default a daemon runs the servers, outlives omp, and had the test credentials in `~/.omp/run/daemon/daemon.db-wal`. With `false` they were nowhere under `HOME`. |
+| `o2ctl mcp mount` over RPC `bash` (19.8.15) | `o2ctl: command not found`: only the model's own `bash` tool has it. The attempt is saved in the session file. |
+| `MCPManager.instance().mountServer()` from an extension's `session_start` (19.8.15) | Attached before `get_state` is answered, with values taken literally; the tools are in the first turn and after a compaction. `"std" is a configured MCP server` for the user's name; `spawnRaw /nonexistent/x: No such file or directory` for a missing command. A server that takes 4 s to start took 13.4 s. The session file gains no entry. |
 | RPC mode with no provider | Exits `1` before `ready`: `No default model selected. Use /login, …` on stderr; an unreadable `models.yml` is reported on the lines before it. |
 | Closing stdin | Exit `0` within about 70 ms when idle. |
 

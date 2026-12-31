@@ -28,7 +28,7 @@ export function createOmpRuntime(): OmpRuntime {
   return defineRedactedRuntime({
     id: "omp",
     // steer is omp's own RPC command; stopTask has no RPC target for OAR yet.
-    sessionCapabilities: () => ({ taskEventTypes: [], steer: true, stopTask: false, images: true, mcpTransports: [] }),
+    sessionCapabilities: () => ({ taskEventTypes: [], steer: true, stopTask: false, images: true, mcpTransports: ["stdio", "http"] }),
     manualCompaction: { kind: "supported", activeTurn: "reject" },
     resumedSessionOptions: { systemPrompt: { provided: "immediate", omitted: "default" } },
     brand: ompBrand,

@@ -82,7 +82,6 @@ test("the launch line is RPC mode, no title call, yolo for this process, then th
 test("unverified options and values omp cannot take are refused before omp starts", () => {
   assert.throws(() => { validateOmpOptions({ cwd: "/w", effort: "oar-no-such-effort" }); }, { name: "UnsupportedOptionError", option: "effort", message: /oar-no-such-effort/u });
   assert.throws(() => { validateOmpOptions({ cwd: "/w", nativePermissions: "inherit" }); }, { name: "UnsupportedOptionError", option: "nativePermissions" });
-  assert.throws(() => { validateOmpOptions({ cwd: "/w", mcpServers: [{ name: "echo", command: "echo" }] }); }, { name: "UnsupportedOptionError", option: "mcpServers" });
   assert.throws(() => { validateOmpOptions({ cwd: "/w", ephemeral: true, resume: "abc" }); }, { name: "UnsupportedOptionError", option: "ephemeral" });
   assert.throws(() => { validateOmpOptions({ cwd: "/w", effortFallback: "lower", effort: "low" }); }, { name: "UnsupportedOptionError", option: "effortFallback" });
   validateOmpOptions({ cwd: "/w", ephemeral: true, effort: "max", model: "aimock/aimock-model" });

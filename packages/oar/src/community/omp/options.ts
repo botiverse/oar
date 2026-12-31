@@ -10,8 +10,6 @@ export const ompRefusedSessionOptions: RefusedSessionOptions = {
   launchArgs: "OAR owns omp's RPC launch line (mode, model, thinking, permissions, persistence); passing more flags is not wired or verified",
   modelRequests: "This adapter has no verified capture of the root agent's provider request",
   appendSystemPrompt: "omp's --append-system-prompt takes the place of the user's own APPEND_SYSTEM.md; this adapter has no verified way to keep both",
-  mcpServers: "omp loads MCP servers from its own configuration; RPC has no per-session MCP channel this adapter has verified",
-  mcpServerCredentials: "omp loads MCP servers from its own configuration; RPC has no per-session MCP channel this adapter has verified",
   disallowedTools: "omp has --tools to choose built-in tools, which this adapter has not mapped to a per-tool denial or verified",
   outputSchema: "omp takes --output-schema only for headless print runs, not over RPC",
   serviceTier: "omp has --service-tier for OpenAI models, which this adapter has not wired or verified",
