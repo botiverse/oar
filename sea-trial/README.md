@@ -222,10 +222,14 @@ collected. Sampling failures are recorded separately; they do not mask test
 failures. The vendor job also enables `OAR_PI_RPC_DIAGNOSTICS` in its isolated aimock
 fixtures. `pi-rpc-progress.ts` persists case names and results from Vitest's
 parent process. The vendor job uses [`windows-pi-vendor.ps1`](windows-pi-vendor.ps1)
+and [`pi-rpc-vendor-groups.ts`](pi-rpc-vendor-groups.ts)
 to partition every vendor file into four sequential steps: RPC-specific,
-native Pi, MCP and remaining shared files. Each group uses a separate Vitest
-process with the existing worker settings. An ordinary failed group does not
-skip the rest. `-ListOnly` prints a group's files without running it.
+native Pi, MCP and remaining shared files. Each group sets
+`OAR_PI_RPC_VENDOR_GROUP` so `vitest.config.ts` selects its files directly
+without expanding file lists onto the Windows command line, and runs in a
+separate Vitest process with the existing worker settings. An ordinary failed
+group does not skip the rest. `-ListOnly` prints a group's files without
+running it.
 `windows-resources.ps1` retains the three-minute case ceiling and gives each
 group a five-minute command ceiling, inside a six-minute CI step and the
 existing 20-minute job. Existing shorter Vitest timeouts stay unchanged.
