@@ -1,0 +1,521 @@
+[
+  {
+    "name": "runtimes",
+    "description": "List the agent runtimes this server can start and whether each is installed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "run",
+    "description": "Start a subagent on another agent runtime (or resume one) and wait until its turn ends; returns its final text, outcome and sessionId. Subagents run with full permissions in their working directory.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "runtime": {
+          "type": "string",
+          "description": "Choose an available runtime from the runtimes tool. A row with spawnable: false explains why it cannot spawn. Cursor requires OAR_CURSOR_EXECUTION=subprocess on the server."
+        },
+        "task": {
+          "type": "string",
+          "description": "The task: everything the subagent needs, since it sees nothing of this conversation."
+        },
+        "name": {
+          "type": "string",
+          "description": "A short name to refer to it by."
+        },
+        "cwd": {
+          "type": "string",
+          "description": "Working directory; the server's by default."
+        },
+        "model": {
+          "type": "string",
+          "description": "Runtime-native model id."
+        },
+        "effort": {
+          "type": "string",
+          "description": "Runtime-native reasoning effort."
+        },
+        "serviceTier": {
+          "type": "string",
+          "description": "Runtime-native service tier from the model catalog."
+        },
+        "resume": {
+          "type": "string",
+          "description": "A sessionId from an earlier report, to continue that conversation."
+        }
+      },
+      "required": [
+        "runtime",
+        "task"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "description": "A turn report, a spawn refusal, or the subagent's info if it closed before reporting.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "runtime": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "log": {
+              "type": "string"
+            },
+            "turn": {
+              "type": "integer"
+            },
+            "outcome": {
+              "type": "object",
+              "anyOf": [
+                {
+                  "properties": {
+                    "kind": {
+                      "const": "completed"
+                    },
+                    "structuredOutput": {}
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                {
+                  "properties": {
+                    "kind": {
+                      "const": "aborted"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                {
+                  "properties": {
+                    "kind": {
+                      "const": "failed"
+                    },
+                    "failure": {
+                      "type": "string",
+                      "description": "OAR's failure classification."
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "number"
+                    },
+                    "credential": {
+                      "type": "string",
+                      "enum": [
+                        "missing",
+                        "rejected"
+                      ]
+                    },
+                    "resetsAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "failure",
+                    "reason"
+                  ]
+                }
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "endedAt": {
+              "type": "number",
+              "description": "Unix time in milliseconds."
+            }
+          },
+          "required": [
+            "id",
+            "runtime",
+            "sessionId",
+            "turn",
+            "outcome",
+            "text",
+            "endedAt"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "refused"
+            },
+            "code": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "code",
+            "reason"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "runtime": {
+              "type": "string"
+            },
+            "sessionId": {
+              "type": "string"
+            },
+            "log": {
+              "type": "string"
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "running",
+                "idle",
+                "closed"
+              ]
+            },
+            "turns": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "runtime",
+            "sessionId",
+            "state",
+            "turns"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "spawn",
+    "description": "Start a subagent and return at once with its id; read its result later with wait. Use for several tasks in parallel.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "runtime": {
+          "type": "string",
+          "description": "Choose an available runtime from the runtimes tool. A row with spawnable: false explains why it cannot spawn. Cursor requires OAR_CURSOR_EXECUTION=subprocess on the server."
+        },
+        "task": {
+          "type": "string",
+          "description": "The task: everything the subagent needs, since it sees nothing of this conversation."
+        },
+        "name": {
+          "type": "string",
+          "description": "A short name to refer to it by."
+        },
+        "cwd": {
+          "type": "string",
+          "description": "Working directory; the server's by default."
+        },
+        "model": {
+          "type": "string",
+          "description": "Runtime-native model id."
+        },
+        "effort": {
+          "type": "string",
+          "description": "Runtime-native reasoning effort."
+        },
+        "serviceTier": {
+          "type": "string",
+          "description": "Runtime-native service tier from the model catalog."
+        },
+        "resume": {
+          "type": "string",
+          "description": "A sessionId from an earlier report, to continue that conversation."
+        }
+      },
+      "required": [
+        "runtime",
+        "task"
+      ]
+    }
+  },
+  {
+    "name": "send",
+    "description": "Send a subagent a message. followup (default) starts a turn when it is idle and steers its running turn otherwise; steer and queue are explicit.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "followup",
+            "steer",
+            "queue"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "message"
+      ]
+    }
+  },
+  {
+    "name": "wait",
+    "description": "Take unread turn reports as { reports: [...] }, waiting until any selected subagent reports or timeout. Empty reports means none arrived. To gather all, call wait once per id in parallel; do not concurrently call unscoped wait, which could take those reports.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timeoutMs": {
+          "type": "number",
+          "description": "Default 30000, at most 600000."
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "reports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "runtime": {
+                "type": "string"
+              },
+              "sessionId": {
+                "type": "string"
+              },
+              "log": {
+                "type": "string"
+              },
+              "turn": {
+                "type": "integer"
+              },
+              "outcome": {
+                "type": "object",
+                "anyOf": [
+                  {
+                    "properties": {
+                      "kind": {
+                        "const": "completed"
+                      },
+                      "structuredOutput": {}
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "kind": {
+                        "const": "aborted"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "kind": {
+                        "const": "failed"
+                      },
+                      "failure": {
+                        "type": "string",
+                        "description": "OAR's failure classification."
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "number"
+                      },
+                      "credential": {
+                        "type": "string",
+                        "enum": [
+                          "missing",
+                          "rejected"
+                        ]
+                      },
+                      "resetsAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "failure",
+                      "reason"
+                    ]
+                  }
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "endedAt": {
+                "type": "number",
+                "description": "Unix time in milliseconds."
+              }
+            },
+            "required": [
+              "id",
+              "runtime",
+              "sessionId",
+              "turn",
+              "outcome",
+              "text",
+              "endedAt"
+            ]
+          }
+        }
+      },
+      "required": [
+        "reports"
+      ]
+    }
+  },
+  {
+    "name": "list",
+    "description": "List this server's subagents as { agents, unread }, with their state and turns ended. unread names the reports wait can take; list does not consume them.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "agents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "runtime": {
+                "type": "string"
+              },
+              "sessionId": {
+                "type": "string"
+              },
+              "log": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "idle",
+                  "closed"
+                ]
+              },
+              "turns": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "runtime",
+              "sessionId",
+              "state",
+              "turns"
+            ]
+          }
+        },
+        "unread": {
+          "type": "array",
+          "description": "Finished turns whose reports are still unread; call wait to take them.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "turn": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "turn"
+            ]
+          }
+        }
+      },
+      "required": [
+        "agents",
+        "unread"
+      ]
+    }
+  },
+  {
+    "name": "interrupt",
+    "description": "Interrupt a subagent's running turn; its report follows with the outcome.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "close",
+    "description": "Close a subagent and release its runtime process.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  }
+]

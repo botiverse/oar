@@ -1,0 +1,95 @@
+name: Rust SDK
+
+on:
+  pull_request:
+    paths:
+      - "packages/oar-rs/**"
+      - "packages/oar/assets/**"
+      - "experiments/opencode-child-background/**"
+      - "experiments/task-controls/evidence/**"
+      - "tests/fixtures/**"
+      - "tests/bottega/**"
+      - "tests/claude/limit-reset-fixtures/**"
+      - "tests/community/morph/**"
+      - "tests/muse/**"
+      - "tests/replay/fixtures/**"
+      - ".github/workflows/rust.yml"
+  push:
+    branches: [main]
+    paths:
+      - "packages/oar-rs/**"
+      - "packages/oar/assets/**"
+      - "experiments/opencode-child-background/**"
+      - "experiments/task-controls/evidence/**"
+      - "tests/fixtures/**"
+      - "tests/bottega/**"
+      - "tests/claude/limit-reset-fixtures/**"
+      - "tests/community/morph/**"
+      - "tests/muse/**"
+      - "tests/replay/fixtures/**"
+      - ".github/workflows/rust.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+defaults:
+  run:
+    working-directory: packages/oar-rs
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      # The integration suite drives local fixture executables written in JS.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: packages/oar-rs
+          cache-bin: false
+      - run: cargo +stable fmt --all --check
+      - run: cargo +stable clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo +stable test --locked --lib
+      - run: cargo +stable test --locked --all-features --all-targets
+      - run: cargo +stable test --locked --all-features --doc
+      - name: Verify the standalone crate
+        if: runner.os == 'Linux'
+        run: cargo +stable package --locked
+
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - run: cargo +1.88.0 check --locked --all-targets --all-features
+
+  licenses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          manifest-path: packages/oar-rs/Cargo.toml
+          arguments: --locked --all-features --config packages/oar-rs/deny.toml
+          command: check
+          command-arguments: licenses

@@ -1,0 +1,50 @@
+{
+  "grok": [
+    "_x.ai/session_notification",
+    "_x.ai/sessions/changed",
+    "_x.ai/session/prompt_complete",
+    "_x.ai/queue/changed",
+    "_x.ai/models/update",
+    "_x.ai/settings/update",
+    "_x.ai/announcements/update",
+    "_x.ai/mcp/servers_updated",
+    "_x.ai/mcp/init_progress",
+    "_x.ai/mcp/server_status",
+    "_x.ai/mcp_initialized",
+    "_x.ai/session/interjection",
+    "_x.ai/task_backgrounded",
+    "_x.ai/task_completed",
+    "_x.ai/session/update",
+    "_x.ai/session/usage"
+  ],
+  "codebuddy": [
+    "_codebuddy.ai/artifact",
+    "_codebuddy.ai/artifactBatch",
+    "_codebuddy.ai/checkpoint",
+    "_codebuddy.ai/command",
+    "_codebuddy.ai/authUrl",
+    "_codebuddy.ai/liteModelReset",
+    "_codebuddy.ai/file_history_snapshot",
+    "_codebuddy.ai/delegateToolsChanged",
+    "_codebuddy.ai/uiControl",
+    "_codebuddy.ai/modRender",
+    "_codebuddy.ai/modPress",
+    "_codebuddy.ai/fileDirectoryApproval/committed",
+    "_codebuddy.ai/modAuthoringChanged",
+    "_codebuddy.ai/modClientQuery",
+    "_codebuddy.ai/modClientQueryCancel",
+    "_codebuddy.ai/modViewEvent",
+    "_codebuddy.ai/modSlots",
+    "_codebuddy.ai/modRenderFold",
+    "_codebuddy.ai/modResidentInvalidate",
+    "_codebuddy.ai/modComponentsChanged",
+    "_codebuddy.ai/modClientReadyRequired",
+    "_codebuddy.ai/modCustomizationChanged"
+  ],
+  "devin": [
+    "_cognition.ai/compaction"
+  ],
+  "opencode": [
+    "opencode/session/child_update"
+  ]
+}

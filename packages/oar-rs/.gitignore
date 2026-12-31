@@ -1,0 +1,7 @@
+/.work/
+/target/
+/node_modules/
+.DS_Store
+
+# src/bin contains the Rust CLI sources, even on hosts ignoring bin/ globally.
+!/src/bin/

@@ -1,0 +1,188 @@
+{
+  "antigravity": {
+    "source": "https://antigravity.google/docs/cli",
+    "windows": "Google documents, in PowerShell: irm https://antigravity.google/cli/install.ps1 | iex",
+    "url": "https://antigravity.google/cli/install.sh",
+    "shell": "bash",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+  },
+  "bottega": {
+    "source": "https://www.npmjs.com/package/@botiverse/bottega",
+    "packageName": "@botiverse/bottega"
+  },
+  "claude": {
+    "source": "https://code.claude.com/docs/en/setup",
+    "windows": "Anthropic documents, in PowerShell: irm https://claude.ai/install.ps1 | iex",
+    "url": "https://claude.ai/install.sh",
+    "shell": "bash",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://claude.ai/install.sh | bash"
+  },
+  "codex": {
+    "source": "https://github.com/openai/codex#installing-and-running-codex-cli",
+    "windows": "OpenAI documents: powershell -ExecutionPolicy ByPass -c \"irm https://chatgpt.com/codex/install.ps1 | iex\"",
+    "url": "https://chatgpt.com/codex/install.sh",
+    "shell": "sh",
+    "args": [],
+    "env": {
+      "CODEX_NON_INTERACTIVE": "1"
+    },
+    "display": "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh"
+  },
+  "codebuddy": {
+    "source": "https://www.codebuddy.ai/docs/cli/installation",
+    "packageName": "@tencent-ai/codebuddy-code"
+  },
+  "devin": {
+    "source": "https://docs.devin.ai/cli",
+    "windows": "Cognition documents, in PowerShell: irm https://static.devin.ai/cli/setup.ps1 | iex",
+    "url": "https://cli.devin.ai/install.sh",
+    "shell": "bash",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://cli.devin.ai/install.sh | bash"
+  },
+  "dsh": {
+    "source": "https://www.npmjs.com/package/@deepseek-ai/dsh",
+    "packageName": "@deepseek-ai/dsh"
+  },
+  "factory": {
+    "source": "https://docs.factory.ai/cli/getting-started/quickstart",
+    "windows": "Factory documents, in PowerShell: irm https://app.factory.ai/cli/windows | iex",
+    "url": "https://app.factory.ai/cli",
+    "shell": "sh",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://app.factory.ai/cli | sh"
+  },
+  "grok": {
+    "source": "https://docs.x.ai/build/overview",
+    "windows": "xAI documents, in PowerShell: irm https://x.ai/cli/install.ps1 | iex",
+    "url": "https://x.ai/cli/install.sh",
+    "shell": "bash",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://x.ai/cli/install.sh | bash"
+  },
+  "kimi": {
+    "source": "https://github.com/MoonshotAI/kimi-code#install",
+    "windows": "Moonshot documents, in PowerShell: irm https://code.kimi.com/kimi-code/install.ps1 | iex",
+    "url": "https://code.kimi.com/kimi-code/install.sh",
+    "shell": "bash",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash"
+  },
+  "muse": {
+    "source": "https://dev.meta.ai/docs/muse-code",
+    "windows": "Meta documents, in PowerShell: irm https://dev.meta.ai/install.ps1 | iex",
+    "url": "https://dev.meta.ai/install.sh",
+    "shell": "bash",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://dev.meta.ai/install.sh | bash"
+  },
+  "opencode/v1": {
+    "source": "https://opencode.ai/docs/#install",
+    "windows": "OpenCode recommends WSL, or npm install -g opencode-ai, Scoop or Chocolatey",
+    "url": "https://opencode.ai/install",
+    "shell": "bash",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://opencode.ai/install | bash"
+  },
+  "opencode/v2": {
+    "source": "https://opencode.ai/v2/docs/",
+    "windows": "OpenCode documents no script for OpenCode 2 there; its packages (npm install -g @opencode/cli) are on https://opencode.ai/v2/docs/",
+    "url": "https://opencode.ai/v2/install",
+    "shell": "bash",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://opencode.ai/v2/install | bash"
+  },
+  "pi": {
+    "source": "https://github.com/earendil-works/pi#getting-started",
+    "packageName": "@earendil-works/pi-coding-agent",
+    "ignoreScripts": true
+  },
+  "qwen": {
+    "source": "https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/",
+    "windows": "Follow the official PowerShell installer at https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/",
+    "url": "https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh",
+    "shell": "bash",
+    "args": [
+      "-s",
+      "--",
+      "--method",
+      "standalone",
+      "--no-modify-path"
+    ],
+    "env": {},
+    "display": "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash -s -- --method standalone --no-modify-path"
+  },
+  "qoder": {
+    "source": "https://docs.qoder.com/cli/troubleshoot-install",
+    "windows": "Follow Qoder's official Windows installation instructions at https://docs.qoder.com/cli/troubleshoot-install",
+    "url": "https://qoder.com/install",
+    "shell": "bash",
+    "args": [
+      "-s",
+      "--",
+      "--skip-path"
+    ],
+    "env": {},
+    "display": "curl -fsSL https://qoder.com/install | bash -s -- --skip-path"
+  },
+  "bub": {
+    "source": "https://bub.build",
+    "windows": "Bub documents only its bash installer",
+    "url": "https://bub.build/install.sh",
+    "shell": "bash",
+    "args": [
+      "-s",
+      "--",
+      "--preset",
+      "acp"
+    ],
+    "env": {},
+    "display": "curl -fsSL https://bub.build/install.sh | bash -s -- --preset acp"
+  },
+  "dim": {
+    "source": "https://github.com/arcships/dim#install",
+    "packageName": "dimcode-alpha"
+  },
+  "fx": {
+    "source": "https://fx.sh/docs/getting-started/installation",
+    "windows": "there is no fx build to install: fx publishes macOS and Linux builds only",
+    "url": "https://fx.sh/setup.sh",
+    "shell": "bash",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://fx.sh/setup.sh | bash"
+  },
+  "minimax-code": {
+    "source": "https://agent.minimax.io/docs/cli/quick-start",
+    "packageName": "@minimax-ai/code"
+  },
+  "oi": {
+    "source": "https://github.com/egoist/oi/blob/main/docs/getting-started.md",
+    "windows": "egoist documents, in PowerShell: irm https://oi.egoist.dev/install.ps1 | iex",
+    "url": "https://oi.egoist.dev/install.sh",
+    "shell": "sh",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://oi.egoist.dev/install.sh | sh"
+  },
+  "vibe": {
+    "source": "https://mistral.ai/vibe",
+    "windows": "Mistral documents uv by hand on Windows: uv tool install --python 3.14 mistral-vibe; the installer script is macOS/Linux only",
+    "url": "https://mistral.ai/vibe/install.sh",
+    "shell": "bash",
+    "args": [],
+    "env": {},
+    "display": "curl -fsSL https://mistral.ai/vibe/install.sh | bash"
+  }
+}

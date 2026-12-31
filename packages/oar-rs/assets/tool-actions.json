@@ -1,0 +1,200 @@
+{
+  "tools": {
+    "claude": {
+      "Bash": "run_command",
+      "PowerShell": "run_command",
+      "Read": "read_file",
+      "Edit": "edit_file",
+      "Write": "edit_file",
+      "NotebookEdit": "edit_file",
+      "Grep": "search",
+      "Glob": "search",
+      "WebFetch": "fetch",
+      "WebSearch": "web",
+      "Agent": "subagent",
+      "Task": "subagent"
+    },
+    "codex": {
+      "commandExecution": "run_command",
+      "fileChange": "edit_file",
+      "webSearch": "web",
+      "mcpToolCall": "mcp",
+      "collabAgentToolCall": "subagent",
+      "sleep": "wait"
+    },
+    "pi": {
+      "bash": "run_command",
+      "read": "read_file",
+      "ls": "read_file",
+      "edit": "edit_file",
+      "write": "edit_file",
+      "grep": "search",
+      "find": "search"
+    },
+    "grok": {
+      "run_terminal_command": "run_command",
+      "search_replace": "edit_file",
+      "use_tool": "mcp",
+      "read_file": "read_file",
+      "grep": "search"
+    },
+    "kimi": {
+      "Bash": "run_command",
+      "Edit": "edit_file",
+      "Write": "edit_file",
+      "Read": "read_file",
+      "Grep": "search",
+      "Glob": "search",
+      "Agent": "subagent",
+      "FetchURL": "fetch",
+      "WebSearch": "web",
+      "WaitFor": "wait"
+    },
+    "qwen": {
+      "run_shell_command": "run_command",
+      "edit": "edit_file",
+      "read_file": "read_file",
+      "grep_search": "search"
+    },
+    "qoder": {
+      "Bash": "run_command",
+      "Edit": "edit_file",
+      "Read": "read_file",
+      "Grep": "search"
+    },
+    "codebuddy": {
+      "Bash": "run_command",
+      "Edit": "edit_file",
+      "Read": "read_file",
+      "Grep": "search"
+    },
+    "antigravity": {
+      "run_command": "run_command",
+      "edit_file": "edit_file",
+      "read_file": "read_file",
+      "call_mcp_tool": "mcp"
+    },
+    "dsh": {
+      "bash": "run_command",
+      "edit": "edit_file",
+      "read": "read_file",
+      "grep": "search"
+    },
+    "opencode": {
+      "bash": "run_command",
+      "shell": "run_command",
+      "subagent": "subagent",
+      "execute": "other",
+      "read": "read_file",
+      "write": "edit_file",
+      "edit": "edit_file",
+      "grep": "search",
+      "glob": "search"
+    },
+    "cursor": {
+      "shell": "run_command",
+      "read": "read_file",
+      "ls": "read_file",
+      "edit": "edit_file",
+      "write": "edit_file",
+      "delete": "edit_file",
+      "grep": "search",
+      "glob": "search",
+      "semSearch": "search",
+      "webSearch": "web",
+      "webFetch": "fetch",
+      "mcp": "mcp"
+    },
+    "factory": {
+      "Execute": "run_command",
+      "Read": "read_file",
+      "Create": "edit_file",
+      "Edit": "edit_file",
+      "Grep": "search",
+      "Glob": "search",
+      "Script": "other"
+    }
+  },
+  "labels": {
+    "mcp": {
+      "writing": "Preparing a tool call",
+      "running": "Using a tool",
+      "done": "Used a tool",
+      "failed": "Tool failed",
+      "singular": "Used a tool",
+      "plural": "Used {} tools"
+    },
+    "other": {
+      "writing": "Preparing",
+      "running": "Working",
+      "done": "Done",
+      "failed": "Failed",
+      "singular": "Used a tool",
+      "plural": "Used {} tools"
+    },
+    "run_command": {
+      "writing": "Preparing command",
+      "running": "Running command",
+      "done": "Ran command",
+      "failed": "Command failed",
+      "singular": "Ran a command",
+      "plural": "Ran {} commands"
+    },
+    "read_file": {
+      "writing": "Preparing file read",
+      "running": "Reading file",
+      "done": "Read file",
+      "failed": "Read failed",
+      "singular": "Read a file",
+      "plural": "Read {} files"
+    },
+    "edit_file": {
+      "writing": "Preparing file edit",
+      "running": "Editing file",
+      "done": "Edited file",
+      "failed": "Edit failed",
+      "singular": "Edited a file",
+      "plural": "Edited {} files"
+    },
+    "search": {
+      "writing": "Preparing search",
+      "running": "Searching",
+      "done": "Searched",
+      "failed": "Search failed",
+      "singular": "Searched",
+      "plural": "Searched {} times"
+    },
+    "fetch": {
+      "writing": "Preparing page fetch",
+      "running": "Fetching page",
+      "done": "Fetched page",
+      "failed": "Fetch failed",
+      "singular": "Fetched a page",
+      "plural": "Fetched {} pages"
+    },
+    "web": {
+      "writing": "Preparing web search",
+      "running": "Searching the web",
+      "done": "Searched the web",
+      "failed": "Web search failed",
+      "singular": "Searched the web",
+      "plural": "Searched the web {} times"
+    },
+    "subagent": {
+      "writing": "Preparing subagent",
+      "running": "Running subagent",
+      "done": "Ran subagent",
+      "failed": "Subagent failed",
+      "singular": "Ran a subagent",
+      "plural": "Ran {} subagents"
+    },
+    "wait": {
+      "writing": "Preparing to wait",
+      "running": "Waiting",
+      "done": "Waited",
+      "failed": "Wait failed",
+      "singular": "Waited",
+      "plural": "Waited {} times"
+    }
+  }
+}

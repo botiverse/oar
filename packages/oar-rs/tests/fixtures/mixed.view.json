@@ -1,0 +1,481 @@
+{
+  "view": {
+    "messages": [
+      {
+        "kind": "activity",
+        "id": "activity:test:r:0",
+        "sections": [
+          {
+            "sessionId": "r",
+            "agentPath": [],
+            "parts": [
+              {
+                "kind": "text",
+                "text": "prefix",
+                "messageId": "msg"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "input",
+        "id": "in:[\"r\",[],\"i\"]",
+        "input": {
+          "id": "[\"r\",[],\"i\"]",
+          "input": "hello",
+          "inputId": "i",
+          "attempts": [
+            {
+              "request": {
+                "sessionId": "r",
+                "agentPath": [],
+                "seq": 1,
+                "receivedAt": 5,
+                "kind": "request",
+                "direction": "toRuntime",
+                "id": "p",
+                "body": {
+                  "kind": "prompt",
+                  "input": "hello",
+                  "inputId": "i"
+                }
+              },
+              "streamId": "test",
+              "state": "accepted",
+              "response": {
+                "sessionId": "r",
+                "agentPath": [],
+                "seq": 2,
+                "receivedAt": 10,
+                "kind": "response",
+                "requestId": "p",
+                "body": {
+                  "kind": "accepted"
+                }
+              }
+            }
+          ],
+          "state": "accepted",
+          "observations": [
+            {
+              "kind": "user_message",
+              "input": "hello",
+              "inputId": "i",
+              "evidence": "conversation",
+              "sessionId": "r",
+              "agentPath": [],
+              "seq": 3,
+              "receivedAt": 15
+            }
+          ]
+        }
+      },
+      {
+        "kind": "turn",
+        "id": "turn:test:p",
+        "openedBy": "p",
+        "sections": [
+          {
+            "sessionId": "r",
+            "agentPath": [],
+            "parts": [
+              {
+                "kind": "text",
+                "text": "ab",
+                "messageId": "msg"
+              },
+              {
+                "kind": "tool",
+                "callId": "call",
+                "tool": "commandExecution",
+                "input": "echo ok",
+                "result": "ok",
+                "startedAt": 25,
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "ok"
+                  }
+                ],
+                "exitCode": null,
+                "endedAt": 60
+              }
+            ]
+          },
+          {
+            "sessionId": "sub",
+            "agentPath": [],
+            "parts": [
+              {
+                "kind": "text",
+                "text": "child",
+                "messageId": "msg"
+              },
+              {
+                "kind": "notice",
+                "notice": {
+                  "cause": "child_turn_ended",
+                  "outcome": {
+                    "kind": "completed"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "sessionId": "r",
+            "agentPath": [],
+            "parts": [
+              {
+                "kind": "app_request",
+                "requestId": "ask",
+                "type": "can_use_tool",
+                "answered": true,
+                "body": {
+                  "request": {
+                    "tool_name": "Read"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "input",
+        "id": "in:[\"r\",[],\"j\"]",
+        "input": {
+          "id": "[\"r\",[],\"j\"]",
+          "input": "Please check",
+          "inputId": "j",
+          "attempts": [
+            {
+              "request": {
+                "sessionId": "r",
+                "agentPath": [],
+                "seq": 6,
+                "receivedAt": 30,
+                "kind": "request",
+                "direction": "toRuntime",
+                "id": "s",
+                "body": {
+                  "kind": "steer",
+                  "inputId": "j",
+                  "input": "Please check"
+                }
+              },
+              "streamId": "test",
+              "state": "accepted",
+              "response": {
+                "sessionId": "r",
+                "agentPath": [],
+                "seq": 7,
+                "receivedAt": 35,
+                "kind": "response",
+                "requestId": "s",
+                "body": {
+                  "kind": "accepted"
+                }
+              }
+            }
+          ],
+          "state": "accepted",
+          "observations": [
+            {
+              "kind": "user_message",
+              "input": "Please check",
+              "inputId": "j",
+              "evidence": "acknowledged",
+              "sessionId": "r",
+              "agentPath": [],
+              "seq": 10,
+              "receivedAt": 50
+            }
+          ]
+        }
+      },
+      {
+        "kind": "turn",
+        "id": "turn:test:r:10",
+        "sections": [
+          {
+            "sessionId": "r",
+            "agentPath": [],
+            "parts": [
+              {
+                "kind": "text",
+                "text": "c",
+                "messageId": "msg"
+              },
+              {
+                "kind": "notice",
+                "notice": {
+                  "cause": "retry",
+                  "attempt": 1,
+                  "maxAttempts": 4,
+                  "delayMs": 300
+                }
+              }
+            ]
+          }
+        ],
+        "outcome": {
+          "kind": "completed"
+        }
+      },
+      {
+        "kind": "input",
+        "id": "in:[\"r\",[],\"k\"]",
+        "input": {
+          "id": "[\"r\",[],\"k\"]",
+          "input": "another",
+          "inputId": "k",
+          "attempts": [
+            {
+              "request": {
+                "sessionId": "r",
+                "agentPath": [],
+                "seq": 17,
+                "receivedAt": 85,
+                "kind": "request",
+                "direction": "toRuntime",
+                "id": "p2",
+                "body": {
+                  "kind": "prompt",
+                  "input": "another",
+                  "inputId": "k"
+                }
+              },
+              "streamId": "test",
+              "state": "accepted",
+              "response": {
+                "sessionId": "r",
+                "agentPath": [],
+                "seq": 18,
+                "receivedAt": 90,
+                "kind": "response",
+                "requestId": "p2",
+                "body": {
+                  "kind": "accepted"
+                }
+              }
+            }
+          ],
+          "state": "accepted",
+          "observations": []
+        }
+      },
+      {
+        "kind": "turn",
+        "id": "turn:test:p2",
+        "openedBy": "p2",
+        "sections": [],
+        "outcome": {
+          "kind": "failed",
+          "reason": "runtime exited",
+          "failure": "runtime_exited"
+        }
+      },
+      {
+        "kind": "notice",
+        "id": "nt:test:r:19",
+        "notice": {
+          "cause": "exited",
+          "code": 1
+        }
+      }
+    ],
+    "pendingInputs": [],
+    "openTurn": -1,
+    "status": {
+      "kind": "idle",
+      "lastTurnOutcome": {
+        "kind": "failed",
+        "reason": "runtime exited",
+        "failure": "runtime_exited"
+      }
+    },
+    "model": "a",
+    "effort": null,
+    "serviceTier": null,
+    "context": null,
+    "usage": {
+      "total": {
+        "input": 12,
+        "output": 6
+      },
+      "withChildren": {
+        "input": 15,
+        "output": 8
+      }
+    },
+    "pendingRequests": [],
+    "exited": {
+      "code": 1
+    },
+    "sessionGraph": {
+      "nodes": [
+        {
+          "id": "r"
+        },
+        {
+          "id": "sub"
+        }
+      ],
+      "edges": [
+        {
+          "parent": "r",
+          "child": "sub",
+          "via": "tool_call"
+        }
+      ]
+    },
+    "usageTotal": null,
+    "rootSessionId": "r"
+  },
+  "tasks": {
+    "value": [
+      {
+        "taskType": "agent",
+        "taskId": "a",
+        "model": "a",
+        "sessionId": "r",
+        "agentPath": [],
+        "status": "completed",
+        "startedAt": 55,
+        "endedAt": 100,
+        "output": "ok"
+      },
+      {
+        "taskId": "b",
+        "sessionId": "r",
+        "agentPath": [],
+        "taskType": "other",
+        "status": "failed",
+        "description": "orphan",
+        "endedAt": 95,
+        "error": "runtime exited"
+      }
+    ],
+    "seq": 20
+  },
+  "groups": [
+    [
+      {
+        "kind": "part",
+        "index": 0,
+        "part": {
+          "kind": "text",
+          "text": "prefix",
+          "messageId": "msg"
+        }
+      }
+    ],
+    [
+      {
+        "kind": "part",
+        "index": 0,
+        "part": {
+          "kind": "text",
+          "text": "ab",
+          "messageId": "msg"
+        }
+      },
+      {
+        "kind": "tools",
+        "index": 1,
+        "parts": [
+          {
+            "kind": "tool",
+            "callId": "call",
+            "tool": "commandExecution",
+            "input": "echo ok",
+            "result": "ok",
+            "startedAt": 25,
+            "content": [
+              {
+                "type": "text",
+                "text": "ok"
+              }
+            ],
+            "exitCode": null,
+            "endedAt": 60
+          }
+        ],
+        "counts": [
+          {
+            "kind": "run_command",
+            "count": 1
+          }
+        ],
+        "failed": 0
+      }
+    ],
+    [
+      {
+        "kind": "part",
+        "index": 0,
+        "part": {
+          "kind": "text",
+          "text": "child",
+          "messageId": "msg"
+        }
+      },
+      {
+        "kind": "part",
+        "index": 1,
+        "part": {
+          "kind": "notice",
+          "notice": {
+            "cause": "child_turn_ended",
+            "outcome": {
+              "kind": "completed"
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "kind": "part",
+        "index": 0,
+        "part": {
+          "kind": "app_request",
+          "requestId": "ask",
+          "type": "can_use_tool",
+          "answered": true,
+          "body": {
+            "request": {
+              "tool_name": "Read"
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "kind": "part",
+        "index": 0,
+        "part": {
+          "kind": "text",
+          "text": "c",
+          "messageId": "msg"
+        }
+      },
+      {
+        "kind": "part",
+        "index": 1,
+        "part": {
+          "kind": "notice",
+          "notice": {
+            "cause": "retry",
+            "attempt": 1,
+            "maxAttempts": 4,
+            "delayMs": 300
+          }
+        }
+      }
+    ]
+  ]
+}

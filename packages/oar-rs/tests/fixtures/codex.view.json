@@ -1,0 +1,373 @@
+{
+  "view": {
+    "messages": [
+      {
+        "kind": "input",
+        "id": "in:[\"01a10015-9e78-7680-aec6-dd0ebe186623\",[],\"dd49debd-03d1-4cd7-8b47-eacc6e62c9c1\"]",
+        "input": {
+          "id": "[\"01a10015-9e78-7680-aec6-dd0ebe186623\",[],\"dd49debd-03d1-4cd7-8b47-eacc6e62c9c1\"]",
+          "input": "sleep 100",
+          "inputId": "dd49debd-03d1-4cd7-8b47-eacc6e62c9c1",
+          "attempts": [
+            {
+              "request": {
+                "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+                "agentPath": [],
+                "seq": 4,
+                "receivedAt": 1791015502428,
+                "kind": "request",
+                "id": "05130a02-e701-4b26-8eb7-4ae585188954",
+                "direction": "toRuntime",
+                "body": {
+                  "kind": "prompt",
+                  "input": "sleep 100",
+                  "inputId": "dd49debd-03d1-4cd7-8b47-eacc6e62c9c1"
+                }
+              },
+              "streamId": "test",
+              "state": "accepted",
+              "response": {
+                "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+                "agentPath": [],
+                "seq": 7,
+                "receivedAt": 1791015502436,
+                "kind": "response",
+                "requestId": "05130a02-e701-4b26-8eb7-4ae585188954",
+                "body": {
+                  "kind": "accepted",
+                  "native": {
+                    "turn": {
+                      "id": "01a100d7-c25f-7d50-9463-6415f00180d3",
+                      "items": [],
+                      "itemsView": "notLoaded",
+                      "status": "inProgress",
+                      "error": null,
+                      "startedAt": null,
+                      "completedAt": null,
+                      "durationMs": null
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "state": "accepted",
+          "observations": [
+            {
+              "kind": "user_message",
+              "input": "sleep 100",
+              "evidence": "turn_item",
+              "inputId": "dd49debd-03d1-4cd7-8b47-eacc6e62c9c1",
+              "nativeMessageId": "01a100d7-cf97-7e23-9a52-8dd597d02e12",
+              "turnId": "01a100d7-c25f-7d50-9463-6415f00180d3",
+              "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+              "agentPath": [],
+              "seq": 12,
+              "receivedAt": 1791015505816,
+              "spanId": "01a100d7-c25f-7d50-9463-6415f00180d3"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "turn",
+        "id": "turn:test:05130a02-e701-4b26-8eb7-4ae585188954",
+        "openedBy": "05130a02-e701-4b26-8eb7-4ae585188954",
+        "sections": [
+          {
+            "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+            "agentPath": [],
+            "parts": [
+              {
+                "kind": "text",
+                "text": "好，我等 100 秒。"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "input",
+        "id": "in:[\"01a10015-9e78-7680-aec6-dd0ebe186623\",[],\"3a47071e-3674-4bdf-bf63-03e6483941b8\"]",
+        "input": {
+          "id": "[\"01a10015-9e78-7680-aec6-dd0ebe186623\",[],\"3a47071e-3674-4bdf-bf63-03e6483941b8\"]",
+          "input": "test 1",
+          "inputId": "3a47071e-3674-4bdf-bf63-03e6483941b8",
+          "attempts": [
+            {
+              "request": {
+                "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+                "agentPath": [],
+                "seq": 26,
+                "receivedAt": 1791015516204,
+                "kind": "request",
+                "id": "56efe128-648f-4560-b930-9c1dce4b28cc",
+                "direction": "toRuntime",
+                "body": {
+                  "kind": "steer",
+                  "input": "test 1",
+                  "inputId": "3a47071e-3674-4bdf-bf63-03e6483941b8"
+                }
+              },
+              "streamId": "test",
+              "state": "accepted",
+              "response": {
+                "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+                "agentPath": [],
+                "seq": 27,
+                "receivedAt": 1791015516210,
+                "kind": "response",
+                "requestId": "56efe128-648f-4560-b930-9c1dce4b28cc",
+                "body": {
+                  "kind": "accepted",
+                  "native": {
+                    "turnId": "01a100d7-c25f-7d50-9463-6415f00180d3"
+                  }
+                }
+              }
+            }
+          ],
+          "state": "accepted",
+          "observations": [
+            {
+              "kind": "user_message",
+              "input": "test 1",
+              "evidence": "turn_item",
+              "inputId": "3a47071e-3674-4bdf-bf63-03e6483941b8",
+              "nativeMessageId": "01a100d7-f84a-7ab3-94fd-5161da6018b8",
+              "turnId": "01a100d7-c25f-7d50-9463-6415f00180d3",
+              "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+              "agentPath": [],
+              "seq": 31,
+              "receivedAt": 1791015516236,
+              "spanId": "01a100d7-c25f-7d50-9463-6415f00180d3"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "turn",
+        "id": "turn:test:01a10015-9e78-7680-aec6-dd0ebe186623:40",
+        "sections": [
+          {
+            "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+            "agentPath": [],
+            "parts": [
+              {
+                "kind": "text",
+                "text": "收到“test 1”。刚才的等待被新消息打断了，我会继续等满剩余时间。"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "input",
+        "id": "in:[\"01a10015-9e78-7680-aec6-dd0ebe186623\",[],\"d5e45849-15ad-466a-8b00-4ad4588025ef\"]",
+        "input": {
+          "id": "[\"01a10015-9e78-7680-aec6-dd0ebe186623\",[],\"d5e45849-15ad-466a-8b00-4ad4588025ef\"]",
+          "input": "test 2",
+          "inputId": "d5e45849-15ad-466a-8b00-4ad4588025ef",
+          "attempts": [
+            {
+              "request": {
+                "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+                "agentPath": [],
+                "seq": 33,
+                "receivedAt": 1791015517227,
+                "kind": "request",
+                "id": "12a025f1-73ee-4411-b267-2cc9d8b4649d",
+                "direction": "toRuntime",
+                "body": {
+                  "kind": "steer",
+                  "input": "test 2",
+                  "inputId": "d5e45849-15ad-466a-8b00-4ad4588025ef"
+                }
+              },
+              "streamId": "test",
+              "state": "accepted",
+              "response": {
+                "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+                "agentPath": [],
+                "seq": 34,
+                "receivedAt": 1791015517230,
+                "kind": "response",
+                "requestId": "12a025f1-73ee-4411-b267-2cc9d8b4649d",
+                "body": {
+                  "kind": "accepted",
+                  "native": {
+                    "turnId": "01a100d7-c25f-7d50-9463-6415f00180d3"
+                  }
+                }
+              }
+            }
+          ],
+          "state": "accepted",
+          "observations": [
+            {
+              "kind": "user_message",
+              "input": "test 2",
+              "evidence": "turn_item",
+              "inputId": "d5e45849-15ad-466a-8b00-4ad4588025ef",
+              "nativeMessageId": "01a100d8-0f61-7031-bacc-c2289ea38b61",
+              "turnId": "01a100d7-c25f-7d50-9463-6415f00180d3",
+              "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+              "agentPath": [],
+              "seq": 70,
+              "receivedAt": 1791015522146,
+              "spanId": "01a100d7-c25f-7d50-9463-6415f00180d3"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "input",
+        "id": "in:[\"01a10015-9e78-7680-aec6-dd0ebe186623\",[],\"90fad5be-8516-4048-86dd-9af659a3c715\"]",
+        "input": {
+          "id": "[\"01a10015-9e78-7680-aec6-dd0ebe186623\",[],\"90fad5be-8516-4048-86dd-9af659a3c715\"]",
+          "input": "test 3",
+          "inputId": "90fad5be-8516-4048-86dd-9af659a3c715",
+          "attempts": [
+            {
+              "request": {
+                "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+                "agentPath": [],
+                "seq": 36,
+                "receivedAt": 1791015518231,
+                "kind": "request",
+                "id": "f0b85b42-bc77-42ef-b4ba-3ba25ac66180",
+                "direction": "toRuntime",
+                "body": {
+                  "kind": "steer",
+                  "input": "test 3",
+                  "inputId": "90fad5be-8516-4048-86dd-9af659a3c715"
+                }
+              },
+              "streamId": "test",
+              "state": "accepted",
+              "response": {
+                "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+                "agentPath": [],
+                "seq": 37,
+                "receivedAt": 1791015518235,
+                "kind": "response",
+                "requestId": "f0b85b42-bc77-42ef-b4ba-3ba25ac66180",
+                "body": {
+                  "kind": "accepted",
+                  "native": {
+                    "turnId": "01a100d7-c25f-7d50-9463-6415f00180d3"
+                  }
+                }
+              }
+            }
+          ],
+          "state": "accepted",
+          "observations": [
+            {
+              "kind": "user_message",
+              "input": "test 3",
+              "evidence": "turn_item",
+              "inputId": "90fad5be-8516-4048-86dd-9af659a3c715",
+              "nativeMessageId": "01a100d8-0f66-77e2-a9ec-e17a822ac24d",
+              "turnId": "01a100d7-c25f-7d50-9463-6415f00180d3",
+              "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+              "agentPath": [],
+              "seq": 72,
+              "receivedAt": 1791015522152,
+              "spanId": "01a100d7-c25f-7d50-9463-6415f00180d3"
+            }
+          ]
+        }
+      },
+      {
+        "kind": "turn",
+        "id": "turn:test:01a10015-9e78-7680-aec6-dd0ebe186623:77",
+        "sections": [
+          {
+            "sessionId": "01a10015-9e78-7680-aec6-dd0ebe186623",
+            "agentPath": [],
+            "parts": [
+              {
+                "kind": "text",
+                "text": "收到“test 2”和“test 3”。我继续按最初的要求等待。已等待约 100 秒，也收到了你的三条测试消息。"
+              }
+            ]
+          }
+        ],
+        "outcome": {
+          "kind": "completed"
+        }
+      }
+    ],
+    "pendingInputs": [],
+    "openTurn": -1,
+    "status": {
+      "kind": "idle",
+      "lastTurnOutcome": {
+        "kind": "completed"
+      }
+    },
+    "model": "codex-model",
+    "effort": null,
+    "serviceTier": null,
+    "context": {
+      "tokens": 38114,
+      "contextWindow": 258400,
+      "percent": 15
+    },
+    "usage": {
+      "total": {
+        "input": 688667,
+        "output": 2902
+      }
+    },
+    "pendingRequests": [],
+    "exited": null,
+    "sessionGraph": {
+      "nodes": [
+        {
+          "id": "01a10015-9e78-7680-aec6-dd0ebe186623"
+        }
+      ],
+      "edges": []
+    },
+    "usageTotal": null,
+    "rootSessionId": "01a10015-9e78-7680-aec6-dd0ebe186623"
+  },
+  "tasks": {
+    "value": [],
+    "seq": 130
+  },
+  "groups": [
+    [
+      {
+        "kind": "part",
+        "index": 0,
+        "part": {
+          "kind": "text",
+          "text": "好，我等 100 秒。"
+        }
+      }
+    ],
+    [
+      {
+        "kind": "part",
+        "index": 0,
+        "part": {
+          "kind": "text",
+          "text": "收到“test 1”。刚才的等待被新消息打断了，我会继续等满剩余时间。"
+        }
+      }
+    ],
+    [
+      {
+        "kind": "part",
+        "index": 0,
+        "part": {
+          "kind": "text",
+          "text": "收到“test 2”和“test 3”。我继续按最初的要求等待。已等待约 100 秒，也收到了你的三条测试消息。"
+        }
+      }
+    ]
+  ]
+}

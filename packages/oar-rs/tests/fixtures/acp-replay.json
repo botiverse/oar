@@ -1,0 +1,3933 @@
+{
+  "opencode-acp-v2-child.json": [
+    [
+      "root",
+      "available_commands_update",
+      []
+    ],
+    [
+      "root",
+      "tool_call",
+      [
+        {
+          "kind": "tool_call_started",
+          "callId": "call-1",
+          "tool": "subagent",
+          "input": "{}"
+        }
+      ]
+    ],
+    [
+      "root",
+      "tool_call_update",
+      [
+        {
+          "kind": "tool_call_input",
+          "callId": "call-1",
+          "input": "{\"agent\":\"general\",\"description\":\"Echo child check\",\"prompt\":\"Run `echo CHILD-OK-7731` in its shell and report the output.\"}"
+        }
+      ]
+    ],
+    [
+      "root",
+      "tool_call_update",
+      []
+    ],
+    [
+      "child-1",
+      "tool_call",
+      [
+        {
+          "kind": "tool_call_started",
+          "callId": "child-1:call-2",
+          "tool": "shell",
+          "input": "{\"cwd\":\"/project\"}"
+        },
+        {
+          "kind": "session_linked",
+          "parent": "root",
+          "child": "child-1",
+          "via": "tool_call"
+        }
+      ]
+    ],
+    [
+      "child-1",
+      "tool_call_update",
+      [
+        {
+          "kind": "tool_call_input",
+          "callId": "child-1:call-2",
+          "input": "{\"command\":\"echo CHILD-OK-7731\",\"cwd\":\"/project\"}"
+        }
+      ]
+    ],
+    [
+      "child-1",
+      "tool_call_update",
+      []
+    ],
+    [
+      "child-1",
+      "tool_call_update",
+      [
+        {
+          "kind": "tool_call_ended",
+          "callId": "child-1:call-2",
+          "content": [
+            {
+              "type": "text",
+              "text": "CHILD-OK-7731\n"
+            }
+          ],
+          "result": "ok"
+        }
+      ]
+    ],
+    [
+      "child-1",
+      "agent_message_chunk",
+      [
+        {
+          "kind": "text_delta",
+          "text": "CHILD-OK-7731"
+        }
+      ]
+    ],
+    [
+      "root",
+      "tool_call_update",
+      [
+        {
+          "kind": "tool_call_ended",
+          "callId": "call-1",
+          "content": [
+            {
+              "type": "text",
+              "text": "<subagent sessionID=\"child-1\" state=\"completed\">\nCHILD-OK-7731\n</subagent>"
+            }
+          ],
+          "result": "ok"
+        }
+      ]
+    ],
+    [
+      "root",
+      "agent_message_chunk",
+      [
+        {
+          "kind": "text_delta",
+          "text": "CHILD-OK-7731"
+        }
+      ]
+    ],
+    [
+      "root",
+      "usage_update",
+      [
+        {
+          "kind": "usage",
+          "usage": {
+            "context": {
+              "tokens": 4161,
+              "contextWindow": 200000,
+              "percent": 2
+            }
+          }
+        }
+      ]
+    ]
+  ],
+  "opencode-acp-v2-mcp.json": [
+    [
+      "root",
+      "tool_call",
+      [
+        {
+          "kind": "tool_call_started",
+          "callId": "execute-echo",
+          "tool": "execute",
+          "input": "{}"
+        }
+      ]
+    ],
+    [
+      "root",
+      "tool_call_update",
+      [
+        {
+          "kind": "tool_call_input",
+          "callId": "execute-echo",
+          "input": "{\"code\":\" await tools.echo.echo({ text: \\\"MCP_NEW_271\\\" })\"}"
+        }
+      ]
+    ],
+    [
+      "root",
+      "tool_call_update",
+      []
+    ],
+    [
+      "root",
+      "tool_call_update",
+      []
+    ],
+    [
+      "root",
+      "tool_call_update",
+      [
+        {
+          "kind": "tool_call_ended",
+          "callId": "execute-echo",
+          "content": [
+            {
+              "type": "text",
+              "text": "echo:MCP_NEW_271 via=stdio token=none"
+            }
+          ],
+          "result": "ok"
+        }
+      ]
+    ]
+  ],
+  "grok-structured-output-valid.raw.jsonl": {
+    "kind": "completed",
+    "structuredOutput": {
+      "answer": 4
+    }
+  },
+  "grok-structured-output-invalid.raw.jsonl": {
+    "kind": "failed",
+    "failure": "output_schema",
+    "reason": "output does not match the required schema: \"wrong\" is not of type \"integer\""
+  },
+  "grok-structured-output-bad-schema.raw.jsonl": {
+    "kind": "failed",
+    "failure": "output_schema",
+    "reason": "invalid output schema: \"not-a-type\" is not valid under any of the schemas listed in the 'anyOf' keyword"
+  },
+  "failures": {
+    "at": 1789912345678,
+    "cases": [
+      {
+        "runtime": "opencode",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "errorName": "provider.free-limit"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error",
+          "failure": "quota"
+        }
+      },
+      {
+        "runtime": "opencode",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "errorName": "provider.go-limit"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error",
+          "failure": "quota"
+        }
+      },
+      {
+        "runtime": "opencode",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "errorName": "provider.budget-limit"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error",
+          "failure": "quota"
+        }
+      },
+      {
+        "runtime": "opencode",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "errorName": "provider.model-budget-limit"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error",
+          "failure": "quota"
+        }
+      },
+      {
+        "runtime": "opencode",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "errorName": "provider.quota"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error",
+          "failure": "quota"
+        }
+      },
+      {
+        "runtime": "opencode",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "errorName": "provider.rate-limit"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error",
+          "failure": "rate_limited"
+        }
+      },
+      {
+        "runtime": "opencode",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "errorName": "provider.other"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error",
+          "failure": "provider"
+        }
+      },
+      {
+        "runtime": "opencode",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32602,
+          "data": {
+            "errorName": "provider.quota"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error",
+          "failure": "provider"
+        }
+      },
+      {
+        "runtime": "opencode",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Please renew",
+          "code": -32000,
+          "data": "expired"
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Please renew: expired",
+          "failure": "auth"
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "subscription:free-usage-exhausted",
+          "code": -32003
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "subscription:free-usage-exhausted",
+          "failure": "quota",
+          "status": 429
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "API error (status 429): credit_balance_exhausted: denied",
+          "code": -32003
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "API error (status 429): credit_balance_exhausted: denied",
+          "failure": "billing",
+          "status": 429
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "API error (status 429): insufficient_quota: denied",
+          "code": -32003
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "API error (status 429): insufficient_quota: denied",
+          "failure": "quota",
+          "status": 429
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "usage limit",
+          "code": -32003
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "usage limit",
+          "failure": "rate_limited",
+          "status": 429
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32003
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error",
+          "failure": "rate_limited",
+          "status": 429
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "failed",
+                "error_type": "auth"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "exhausted",
+                "error_type": "auth"
+              }
+            },
+            "events": []
+          }
+        ],
+        "error": true,
+        "native": {
+          "message": "oops",
+          "code": -32603,
+          "data": {
+            "http_status": 429
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "oops",
+          "failure": "auth",
+          "status": 429
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "failed",
+                "error_type": "auth"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "exhausted",
+                "error_type": "api"
+              }
+            },
+            "events": []
+          }
+        ],
+        "error": true,
+        "native": {
+          "message": "oops",
+          "code": -32603,
+          "data": {
+            "http_status": 503
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "oops",
+          "failure": "overloaded",
+          "status": 503
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "failed",
+                "error_type": "auth"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "exhausted",
+                "error_type": "context_length"
+              }
+            },
+            "events": []
+          }
+        ],
+        "error": true,
+        "native": {
+          "message": "oops",
+          "code": -32603,
+          "data": {
+            "http_status": 400
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "oops",
+          "failure": "input_too_large",
+          "status": 400
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "failed",
+                "error_type": "auth"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "exhausted",
+                "error_type": "rate_limited"
+              }
+            },
+            "events": []
+          }
+        ],
+        "error": true,
+        "native": {
+          "message": "oops",
+          "code": -32603,
+          "data": {
+            "http_status": 500
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "oops",
+          "failure": "rate_limited",
+          "status": 500
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "failed",
+                "error_type": "auth"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "exhausted",
+                "error_type": "other"
+              }
+            },
+            "events": []
+          }
+        ],
+        "error": true,
+        "native": {
+          "message": "oops",
+          "code": -32603,
+          "data": {
+            "http_status": 402
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "oops",
+          "failure": "billing",
+          "status": 402
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "failed",
+                "error_type": "auth"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "exhausted",
+                "error_type": "other"
+              }
+            },
+            "events": []
+          }
+        ],
+        "error": true,
+        "native": {
+          "message": "oops",
+          "code": -32603,
+          "data": {
+            "http_status": 418
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "oops",
+          "failure": "unknown"
+        }
+      },
+      {
+        "runtime": "grok",
+        "frames": [
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "failed",
+                "error_type": "auth"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "_x.ai/session_notification",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "retry_state",
+                "type": "exhausted",
+                "error_type": "api"
+              }
+            },
+            "events": []
+          }
+        ],
+        "error": true,
+        "native": {
+          "message": "oops",
+          "code": -32603,
+          "data": {}
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "oops",
+          "failure": "provider"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "category": "custom_model_auth"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "auth",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "_meta": {
+            "codebuddy.ai/outcome": "FAILED_REQUEST",
+            "codebuddy.ai/errorMessage": "{\"error\":{\"message\":\"Internal error\",\"data\":{\"category\":\"custom_model_auth\"}}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "auth",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "category": "network",
+            "details": "offline"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "unknown",
+          "reason": "offline"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "_meta": {
+            "codebuddy.ai/outcome": "FAILED_REQUEST",
+            "codebuddy.ai/errorMessage": "{\"error\":{\"message\":\"Internal error\",\"data\":{\"category\":\"network\",\"details\":\"offline\"}}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "unknown",
+          "reason": "offline"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "category": "context_overflow"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "input_too_large",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "_meta": {
+            "codebuddy.ai/outcome": "FAILED_REQUEST",
+            "codebuddy.ai/errorMessage": "{\"error\":{\"message\":\"Internal error\",\"data\":{\"category\":\"context_overflow\"}}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "input_too_large",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "category": "cancelled"
+          }
+        },
+        "expected": {
+          "kind": "aborted"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "_meta": {
+            "codebuddy.ai/outcome": "FAILED_REQUEST",
+            "codebuddy.ai/errorMessage": "{\"error\":{\"message\":\"Internal error\",\"data\":{\"category\":\"cancelled\"}}}"
+          }
+        },
+        "expected": {
+          "kind": "aborted"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "category": "quota",
+            "code": "billing_error"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "billing",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "_meta": {
+            "codebuddy.ai/outcome": "FAILED_REQUEST",
+            "codebuddy.ai/errorMessage": "{\"error\":{\"message\":\"Internal error\",\"data\":{\"category\":\"quota\",\"code\":\"billing_error\"}}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "billing",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "category": "quota",
+            "type": "rate_limit_error"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "rate_limited",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "_meta": {
+            "codebuddy.ai/outcome": "FAILED_REQUEST",
+            "codebuddy.ai/errorMessage": "{\"error\":{\"message\":\"Internal error\",\"data\":{\"category\":\"quota\",\"type\":\"rate_limit_error\"}}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "rate_limited",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "category": "quota",
+            "type": "authentication_error"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "quota",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "_meta": {
+            "codebuddy.ai/outcome": "FAILED_REQUEST",
+            "codebuddy.ai/errorMessage": "{\"error\":{\"message\":\"Internal error\",\"data\":{\"category\":\"quota\",\"type\":\"authentication_error\"}}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "quota",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "category": "empty_model_response"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "provider",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "_meta": {
+            "codebuddy.ai/outcome": "FAILED_REQUEST",
+            "codebuddy.ai/errorMessage": "{\"error\":{\"message\":\"Internal error\",\"data\":{\"category\":\"empty_model_response\"}}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "provider",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "statusCode": 503
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "overloaded",
+          "reason": "Internal error",
+          "status": 503
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "_meta": {
+            "codebuddy.ai/outcome": "FAILED_REQUEST",
+            "codebuddy.ai/errorMessage": "{\"error\":{\"message\":\"Internal error\",\"data\":{\"statusCode\":503}}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "overloaded",
+          "reason": "Internal error",
+          "status": 503
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "other": 42
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error",
+          "failure": "provider"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "_meta": {
+            "codebuddy.ai/outcome": "FAILED_REQUEST",
+            "codebuddy.ai/errorMessage": "{\"error\":{\"message\":\"Internal error\",\"data\":{\"other\":42}}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "unknown",
+          "reason": "Internal error"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "refusal",
+          "_meta": {
+            "codebuddy.ai/errorMessage": "raw details"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "unknown",
+          "reason": "raw details"
+        }
+      },
+      {
+        "runtime": "codebuddy",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "refusal"
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "model_refused",
+          "reason": "refusal"
+        }
+      },
+      {
+        "runtime": "devin",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Authentication required",
+          "code": -32001
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Authentication required",
+          "failure": "auth"
+        }
+      },
+      {
+        "runtime": "dim",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Missing credential environment variable: FAKE_KEY",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Missing credential environment variable: FAKE_KEY",
+          "failure": "auth",
+          "credential": "missing"
+        }
+      },
+      {
+        "runtime": "dim",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "The provider rejected the credentials: denied",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "The provider rejected the credentials: denied",
+          "failure": "auth",
+          "credential": "rejected"
+        }
+      },
+      {
+        "runtime": "vibe",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Try again",
+          "code": -31001
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Try again",
+          "failure": "rate_limited"
+        }
+      },
+      {
+        "runtime": "bub",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "details": "Provider returned HTTP 401: {\"error\":{\"code\":\"insufficient_quota\"}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Provider returned HTTP 401: {\"error\":{\"code\":\"insufficient_quota\"}}",
+          "failure": "auth",
+          "status": 401
+        }
+      },
+      {
+        "runtime": "bub",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "details": "Provider returned HTTP 429: {\"error\":{\"code\":\"insufficient_quota\"}}"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Provider returned HTTP 429: {\"error\":{\"code\":\"insufficient_quota\"}}",
+          "failure": "quota",
+          "status": 429
+        }
+      },
+      {
+        "runtime": "bub",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "details": "Provider returned HTTP 502: nope"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Provider returned HTTP 502: nope",
+          "failure": "provider",
+          "status": 502
+        }
+      },
+      {
+        "runtime": "bub",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error",
+          "code": -32603,
+          "data": {
+            "details": "billing disabled"
+          }
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "billing disabled",
+          "failure": "billing"
+        }
+      },
+      {
+        "runtime": "oi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "HTTP 400: Prompt is too long.",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "HTTP 400: Prompt is too long.",
+          "failure": "input_too_large",
+          "status": 400
+        }
+      },
+      {
+        "runtime": "oi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "HTTP 401: quota",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "HTTP 401: quota",
+          "failure": "auth",
+          "status": 401
+        }
+      },
+      {
+        "runtime": "oi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "HTTP 404: model disabled",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "HTTP 404: model disabled",
+          "failure": "model_unavailable",
+          "status": 404
+        }
+      },
+      {
+        "runtime": "oi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "HTTP 429: usage limit",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "HTTP 429: usage limit",
+          "failure": "quota",
+          "status": 429
+        }
+      },
+      {
+        "runtime": "oi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "HTTP 402: nope",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "HTTP 402: nope",
+          "failure": "billing",
+          "status": 402
+        }
+      },
+      {
+        "runtime": "fx",
+        "frames": [],
+        "error": false,
+        "native": {
+          "stopReason": "refusal"
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "unknown",
+          "reason": "fx ended the turn as failed and left it out of the session history"
+        }
+      },
+      {
+        "runtime": "fx",
+        "frames": [
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "hello"
+                },
+                "messageId": "a"
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "hello"
+              }
+            ]
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "HTTP 503"
+                },
+                "messageId": "b"
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "HTTP 503"
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "refusal"
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "overloaded",
+          "reason": "HTTP 503",
+          "status": 503
+        }
+      },
+      {
+        "runtime": "fx",
+        "frames": [
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Blocked by the content filter. Change your request and send it again."
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Blocked by the content filter. Change your request and send it again."
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "refusal"
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "model_refused",
+          "reason": "Blocked by the content filter. Change your request and send it again."
+        }
+      },
+      {
+        "runtime": "fx",
+        "frames": [
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "error"
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "error"
+              }
+            ]
+          },
+          {
+            "type": "agent_thought_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_thought_chunk"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "HTTP 429: "
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "HTTP 429: "
+              }
+            ]
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "{\"error\":{\"code\":\"insufficient_quota\"}}"
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "{\"error\":{\"code\":\"insufficient_quota\"}}"
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "refusal"
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "quota",
+          "reason": "HTTP 429: {\"error\":{\"code\":\"insufficient_quota\"}}",
+          "status": 429
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Request failed: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "quota",
+          "reason": "Request failed: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.",
+          "resetsAt": "2026-09-20T15:53:33.678Z"
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "\n⚠ "
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "\n⚠ "
+              }
+            ]
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn"
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "quota",
+          "reason": "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n",
+          "resetsAt": "2026-09-20T15:53:33.678Z"
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "\n⚠ "
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "\n⚠ "
+              }
+            ]
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "usage": {}
+        },
+        "expected": {
+          "kind": "completed"
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "\n⚠ "
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "\n⚠ "
+              }
+            ]
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+              }
+            ]
+          },
+          {
+            "type": "usage_update",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "usage_update"
+              }
+            },
+            "events": []
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn"
+        },
+        "expected": {
+          "kind": "completed"
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "\n⚠ "
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "\n⚠ "
+              }
+            ]
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+              }
+            ]
+          },
+          {
+            "type": "usage_update",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "usage_update"
+              }
+            },
+            "events": []
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "usage": {}
+        },
+        "expected": {
+          "kind": "completed"
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s."
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s."
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn"
+        },
+        "expected": {
+          "kind": "completed"
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s."
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s."
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "usage": {}
+        },
+        "expected": {
+          "kind": "completed"
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [
+          {
+            "type": "agent_thought_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_thought_chunk"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "\n⚠ "
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "\n⚠ "
+              }
+            ]
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn"
+        },
+        "expected": {
+          "kind": "completed"
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [
+          {
+            "type": "agent_thought_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_thought_chunk"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "\n⚠ "
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "\n⚠ "
+              }
+            ]
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "usage": {}
+        },
+        "expected": {
+          "kind": "completed"
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [
+          {
+            "type": "tool_call",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "tool_call"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "\n⚠ "
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "\n⚠ "
+              }
+            ]
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn"
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "quota",
+          "reason": "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n",
+          "resetsAt": "2026-09-20T15:53:33.678Z"
+        }
+      },
+      {
+        "runtime": "antigravity",
+        "frames": [
+          {
+            "type": "tool_call",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "tool_call"
+              }
+            },
+            "events": []
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "\n⚠ "
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "\n⚠ "
+              }
+            ]
+          },
+          {
+            "type": "agent_message_chunk",
+            "native": {
+              "sessionId": "root",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+                }
+              }
+            },
+            "events": [
+              {
+                "kind": "text_delta",
+                "text": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n"
+              }
+            ]
+          }
+        ],
+        "error": false,
+        "native": {
+          "stopReason": "end_turn",
+          "usage": {}
+        },
+        "expected": {
+          "kind": "failed",
+          "failure": "quota",
+          "reason": "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h1m8s.\n",
+          "resetsAt": "2026-09-20T15:53:33.678Z"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "429 quota",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "429 quota",
+          "failure": "rate_limited"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "API error 401: credit balance is too low",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "API error 401: credit balance is too low",
+          "failure": "auth"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Your credit balance is too low",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Your credit balance is too low",
+          "failure": "billing"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "You reached your specified API usage limits",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "You reached your specified API usage limits",
+          "failure": "quota"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Prompt too long: 4321",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Prompt too long: 4321",
+          "failure": "input_too_large"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "unknown model",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "unknown model",
+          "failure": "invalid_request"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "unavailable",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "unavailable",
+          "failure": "unknown"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "error",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "error",
+          "failure": "provider"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "oauth",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "oauth",
+          "failure": "auth"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "4290",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "4290",
+          "failure": "unknown"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Too many requests",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Too many requests",
+          "failure": "unknown"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "400",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "400",
+          "failure": "invalid_request"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "503",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "503",
+          "failure": "overloaded"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "HTTP 404",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "HTTP 404",
+          "failure": "provider"
+        }
+      },
+      {
+        "runtime": "kimi",
+        "frames": [],
+        "error": true,
+        "native": {
+          "message": "Internal error: Your input exceeds the context window of this model.",
+          "code": -32603
+        },
+        "expected": {
+          "kind": "failed",
+          "reason": "Internal error: Your input exceeds the context window of this model.",
+          "failure": "input_too_large"
+        }
+      }
+    ]
+  },
+  "content": [
+    [
+      null,
+      null
+    ],
+    [
+      0,
+      [
+        {
+          "type": "other",
+          "value": 0
+        }
+      ]
+    ],
+    [
+      false,
+      [
+        {
+          "type": "other",
+          "value": false
+        }
+      ]
+    ],
+    [
+      "",
+      [
+        {
+          "type": "text",
+          "text": ""
+        }
+      ]
+    ],
+    [
+      [],
+      null
+    ],
+    [
+      {},
+      [
+        {
+          "type": "other",
+          "value": {}
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "type": "image",
+          "source": {
+            "type": "base64"
+          },
+          "data": "abc",
+          "mimeType": "image/png"
+        },
+        {
+          "type": "content",
+          "content": {
+            "type": "text",
+            "text": "inside"
+          }
+        }
+      ],
+      [
+        {
+          "type": "image",
+          "mediaType": "image/png",
+          "data": "abc"
+        },
+        {
+          "type": "other",
+          "value": {
+            "type": "content",
+            "content": {
+              "type": "text",
+              "text": "inside"
+            }
+          }
+        }
+      ]
+    ],
+    [
+      [
+        {
+          "type": "text",
+          "text": ""
+        },
+        null,
+        {
+          "type": "unrecognized",
+          "x": 1
+        }
+      ],
+      [
+        {
+          "type": "text",
+          "text": ""
+        },
+        {
+          "type": "other",
+          "value": null
+        },
+        {
+          "type": "other",
+          "value": {
+            "type": "unrecognized",
+            "x": 1
+          }
+        }
+      ]
+    ]
+  ],
+  "updates": [
+    {
+      "runtime": "grok",
+      "version": "1.0.100",
+      "at": 1789912345678,
+      "frames": [
+        [
+          {
+            "sessionUpdate": "config_option_update",
+            "configOptions": []
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "config_option_update",
+            "configOptions": [
+              null,
+              0
+            ]
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "config_option_update",
+            "configOptions": [
+              {
+                "id": "model",
+                "currentValue": "first"
+              }
+            ]
+          },
+          [
+            {
+              "kind": "model",
+              "model": "first"
+            },
+            {
+              "kind": "effort",
+              "effort": null
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "config_option_update",
+            "configOptions": [
+              {
+                "category": "thought_level",
+                "currentValue": "high"
+              }
+            ]
+          },
+          [
+            {
+              "kind": "effort",
+              "effort": "high"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "config_option_update",
+            "configOptions": [
+              {
+                "category": "thought_level",
+                "currentValue": ""
+              }
+            ]
+          },
+          [
+            {
+              "kind": "effort",
+              "effort": null
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "model_update",
+            "_meta": {
+              "model": "m"
+            }
+          },
+          [
+            {
+              "kind": "model",
+              "model": "m"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "usage_update",
+            "size": 0,
+            "used": 14
+          },
+          [
+            {
+              "kind": "usage",
+              "usage": {
+                "context": {
+                  "tokens": 14,
+                  "contextWindow": 0,
+                  "percent": null
+                }
+              }
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "inside"
+              },
+              "text": "outer"
+            }
+          },
+          [
+            {
+              "kind": "text_delta",
+              "text": "outer"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "agent_thought_chunk",
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "inside"
+                }
+              },
+              {
+                "text": "next"
+              }
+            ]
+          },
+          [
+            {
+              "kind": "reasoning",
+              "content": {
+                "kind": "text",
+                "text": "inside\nnext"
+              }
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "a",
+            "title": "not a name",
+            "name": "",
+            "kind": "read",
+            "rawInput": {
+              "a": 42
+            }
+          },
+          [
+            {
+              "kind": "tool_call_started",
+              "callId": "a",
+              "tool": "",
+              "input": "{\"a\":42}"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "a",
+            "rawInput": {
+              "a": 42
+            },
+            "rawOutput": null
+          },
+          [
+            {
+              "kind": "tool_call_progress",
+              "callId": "a"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "a",
+            "rawInput": {
+              "a": 43
+            },
+            "rawOutput": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "inside"
+                }
+              }
+            ]
+          },
+          [
+            {
+              "kind": "tool_call_input",
+              "callId": "a",
+              "input": "{\"a\":43}"
+            },
+            {
+              "kind": "tool_call_progress",
+              "callId": "a",
+              "output": "inside"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "a",
+            "status": "completed",
+            "content": [
+              {
+                "type": "image",
+                "source": {
+                  "type": "base64"
+                },
+                "data": "abc",
+                "mimeType": "image/png"
+              },
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "inside"
+                }
+              }
+            ],
+            "rawOutput": {
+              "exit_code": null,
+              "exitCode": 4
+            }
+          },
+          [
+            {
+              "kind": "tool_call_ended",
+              "callId": "a",
+              "content": [
+                {
+                  "type": "image",
+                  "mediaType": "image/png",
+                  "data": "abc"
+                },
+                {
+                  "type": "text",
+                  "text": "inside"
+                }
+              ],
+              "result": "ok",
+              "exitCode": null
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "a",
+            "status": "failed",
+            "rawInput": "late"
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "b",
+            "status": "completed",
+            "content": [],
+            "rawOutput": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "inside"
+                }
+              }
+            ]
+          },
+          [
+            {
+              "kind": "tool_call_started",
+              "callId": "b",
+              "tool": "tool"
+            },
+            {
+              "kind": "tool_call_ended",
+              "callId": "b",
+              "content": [
+                {
+                  "type": "other",
+                  "value": {
+                    "type": "content",
+                    "content": {
+                      "type": "text",
+                      "text": "inside"
+                    }
+                  }
+                }
+              ],
+              "result": "ok"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "c",
+            "status": "cancelled",
+            "rawOutput": false
+          },
+          [
+            {
+              "kind": "tool_call_started",
+              "callId": "c",
+              "tool": "tool"
+            },
+            {
+              "kind": "tool_call_ended",
+              "callId": "c",
+              "content": [
+                {
+                  "type": "other",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "d",
+            "status": "completed",
+            "rawOutput": {
+              "type": "MCP",
+              "output": {
+                "OkayOutput": "ok"
+              }
+            }
+          },
+          [
+            {
+              "kind": "tool_call_started",
+              "callId": "d",
+              "tool": "tool"
+            },
+            {
+              "kind": "tool_call_ended",
+              "callId": "d",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "ok"
+                }
+              ],
+              "result": "ok"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "e",
+            "status": "failed",
+            "rawOutput": {
+              "type": "MCP",
+              "output": {
+                "Error": "bad"
+              }
+            }
+          },
+          [
+            {
+              "kind": "tool_call_started",
+              "callId": "e",
+              "tool": "tool"
+            },
+            {
+              "kind": "tool_call_ended",
+              "callId": "e",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "bad"
+                }
+              ],
+              "result": "failed"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "f",
+            "status": "completed",
+            "rawOutput": {
+              "type": "MCP",
+              "output": {
+                "OkayOutput": "ok",
+                "Error": "bad"
+              }
+            }
+          },
+          [
+            {
+              "kind": "tool_call_started",
+              "callId": "f",
+              "tool": "tool"
+            },
+            {
+              "kind": "tool_call_ended",
+              "callId": "f",
+              "content": [
+                {
+                  "type": "other",
+                  "value": {
+                    "type": "MCP",
+                    "output": {
+                      "OkayOutput": "ok",
+                      "Error": "bad"
+                    }
+                  }
+                }
+              ],
+              "result": "ok"
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "runtime": "opencode",
+      "version": "1.19.5",
+      "at": 1789912345678,
+      "frames": [
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 2,
+                "nextRetryAt": "2026-09-20T13:52:27.959Z",
+                "error": {
+                  "type": "provider.internal",
+                  "message": "private"
+                },
+                "reason": "private",
+                "delayMs": 3,
+                "maxAttempts": 100
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "agent_message_chunk",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 2,
+                "nextRetryAt": "2026-09-20T13:52:27.959Z",
+                "error": {
+                  "type": "provider.internal",
+                  "message": "private"
+                },
+                "reason": "private",
+                "delayMs": 3,
+                "maxAttempts": 100
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": null
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 2,
+                "nextRetryAt": "2026-09-20T13:52:25.578Z",
+                "error": {
+                  "type": "provider.internal",
+                  "message": "private"
+                },
+                "reason": "private",
+                "delayMs": 3,
+                "maxAttempts": 100
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 0
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": -1
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 3.1
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 4294967296
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 9007199254740991
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 9007199254740992
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": ""
+                }
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "Provider"
+                }
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "error-429.a-1"
+                }
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "a.b.c"
+                }
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "private reason"
+                }
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "not_a_category"
+                }
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "bad."
+                }
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "1"
+                }
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "started",
+                "messageId": "mid",
+                "reason": "manual"
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "completed",
+                "messageId": "mid",
+                "reason": "manual"
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "failed",
+                "messageId": "mid",
+                "reason": "manual"
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "failed",
+                "error": {
+                  "type": "compaction.interrupted"
+                }
+              }
+            }
+          },
+          []
+        ]
+      ]
+    },
+    {
+      "runtime": "opencode",
+      "version": "2.0.0-beta.1",
+      "at": 1789912345678,
+      "frames": [
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 2,
+                "nextRetryAt": "2026-09-20T13:52:27.959Z",
+                "error": {
+                  "type": "provider.internal",
+                  "message": "private"
+                },
+                "reason": "private",
+                "delayMs": 3,
+                "maxAttempts": 100
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 2,
+              "delayMs": 2281,
+              "reason": "provider.internal"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "agent_message_chunk",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 2,
+                "nextRetryAt": "2026-09-20T13:52:27.959Z",
+                "error": {
+                  "type": "provider.internal",
+                  "message": "private"
+                },
+                "reason": "private",
+                "delayMs": 3,
+                "maxAttempts": 100
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": null
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 2,
+                "nextRetryAt": "2026-09-20T13:52:25.578Z",
+                "error": {
+                  "type": "provider.internal",
+                  "message": "private"
+                },
+                "reason": "private",
+                "delayMs": 3,
+                "maxAttempts": 100
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 2,
+              "delayMs": 0,
+              "reason": "provider.internal"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 0
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": -1
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 3.1
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 4294967296
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 4294967296
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 9007199254740991
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 9007199254740991
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 9007199254740992
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": ""
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "Provider"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "error-429.a-1"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1,
+              "reason": "error-429.a-1"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "a.b.c"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1,
+              "reason": "a.b.c"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "private reason"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "not_a_category"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "bad."
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "1"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "started",
+                "messageId": "mid",
+                "reason": "manual"
+              }
+            }
+          },
+          [
+            {
+              "kind": "compaction_started",
+              "compactionId": "mid",
+              "trigger": "manual"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "completed",
+                "messageId": "mid",
+                "reason": "manual"
+              }
+            }
+          },
+          [
+            {
+              "kind": "compaction_ended",
+              "outcome": "completed",
+              "compactionId": "mid",
+              "trigger": "manual"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "failed",
+                "messageId": "mid",
+                "reason": "manual"
+              }
+            }
+          },
+          [
+            {
+              "kind": "compaction_ended",
+              "outcome": "failed",
+              "compactionId": "mid",
+              "trigger": "manual"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "failed",
+                "error": {
+                  "type": "compaction.interrupted"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "compaction_ended",
+              "outcome": "aborted"
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "runtime": "opencode",
+      "version": "2.3.0",
+      "at": 1789912345678,
+      "frames": [
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 2,
+                "nextRetryAt": "2026-09-20T13:52:27.959Z",
+                "error": {
+                  "type": "provider.internal",
+                  "message": "private"
+                },
+                "reason": "private",
+                "delayMs": 3,
+                "maxAttempts": 100
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 2,
+              "delayMs": 2281,
+              "reason": "provider.internal"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "agent_message_chunk",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 2,
+                "nextRetryAt": "2026-09-20T13:52:27.959Z",
+                "error": {
+                  "type": "provider.internal",
+                  "message": "private"
+                },
+                "reason": "private",
+                "delayMs": 3,
+                "maxAttempts": 100
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": null
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 2,
+                "nextRetryAt": "2026-09-20T13:52:25.578Z",
+                "error": {
+                  "type": "provider.internal",
+                  "message": "private"
+                },
+                "reason": "private",
+                "delayMs": 3,
+                "maxAttempts": 100
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 2,
+              "delayMs": 0,
+              "reason": "provider.internal"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 0
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": -1
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 3.1
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 4294967296
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 4294967296
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 9007199254740991
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 9007199254740991
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 9007199254740992
+              }
+            }
+          },
+          []
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": ""
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "Provider"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "error-429.a-1"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1,
+              "reason": "error-429.a-1"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "a.b.c"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1,
+              "reason": "a.b.c"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "private reason"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "not_a_category"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "bad."
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/retry": {
+                "attempt": 1,
+                "nextRetryAt": "invalid",
+                "error": {
+                  "type": "1"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "retry",
+              "attempt": 1
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "started",
+                "messageId": "mid",
+                "reason": "manual"
+              }
+            }
+          },
+          [
+            {
+              "kind": "compaction_started",
+              "compactionId": "mid",
+              "trigger": "manual"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "completed",
+                "messageId": "mid",
+                "reason": "manual"
+              }
+            }
+          },
+          [
+            {
+              "kind": "compaction_ended",
+              "outcome": "completed",
+              "compactionId": "mid",
+              "trigger": "manual"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "failed",
+                "messageId": "mid",
+                "reason": "manual"
+              }
+            }
+          },
+          [
+            {
+              "kind": "compaction_ended",
+              "outcome": "failed",
+              "compactionId": "mid",
+              "trigger": "manual"
+            }
+          ]
+        ],
+        [
+          {
+            "sessionUpdate": "session_info_update",
+            "_meta": {
+              "opencode/compaction": {
+                "status": "failed",
+                "error": {
+                  "type": "compaction.interrupted"
+                }
+              }
+            }
+          },
+          [
+            {
+              "kind": "compaction_ended",
+              "outcome": "aborted"
+            }
+          ]
+        ]
+      ]
+    }
+  ]
+}

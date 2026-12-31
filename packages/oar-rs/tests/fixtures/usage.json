@@ -1,0 +1,1079 @@
+[
+  {
+    "id": "codex",
+    "method": "projectCodexUsage",
+    "input": {
+      "rateLimits": {
+        "limitId": "codex",
+        "primary": {
+          "usedPercent": 55.755628,
+          "windowDurationMins": 300,
+          "resetsAt": 1750000000000
+        },
+        "secondary": {
+          "usedPercent": 100,
+          "windowDurationMins": 10080,
+          "resetsAt": 1750000000
+        },
+        "planType": "plus",
+        "rateLimitReachedType": "weekly"
+      }
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "available",
+      "plan": "plus",
+      "email": "unit@example.invalid",
+      "rateLimited": true,
+      "windows": [
+        {
+          "label": "Codex · 5 hours",
+          "usedRatio": 0.557556,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "id": "codex:primary",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "Codex · 1 week",
+          "usedRatio": 1,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "id": "codex:secondary",
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "codex",
+    "method": "projectCodexUsage",
+    "input": {
+      "rateLimits": {
+        "primary": {
+          "usedPercent": 55.755628,
+          "windowDurationMins": 300,
+          "resetsAt": 1750000000000
+        }
+      },
+      "rateLimitsByLimitId": {
+        "codex": {
+          "limitId": "codex",
+          "primary": {
+            "usedPercent": 55.755628,
+            "windowDurationMins": 300,
+            "resetsAt": 1750000000000
+          },
+          "secondary": {
+            "usedPercent": 100,
+            "windowDurationMins": 10080,
+            "resetsAt": 1750000000
+          },
+          "planType": "plus",
+          "rateLimitReachedType": "weekly"
+        },
+        "other": {
+          "limitId": "other",
+          "limitName": "Extra",
+          "primary": {
+            "usedPercent": 55.755628,
+            "windowDurationMins": 300,
+            "resetsAt": 1750000000000
+          }
+        }
+      }
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "available",
+      "plan": "plus",
+      "email": "unit@example.invalid",
+      "rateLimited": true,
+      "windows": [
+        {
+          "label": "5 hours",
+          "usedRatio": 0.557556,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "durationMs": 18000000
+        },
+        {
+          "label": "Codex · 5 hours",
+          "usedRatio": 0.557556,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "id": "codex:primary",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "Codex · 1 week",
+          "usedRatio": 1,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "id": "codex:secondary",
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "Extra · 5 hours",
+          "usedRatio": 0.557556,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "id": "other:primary",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "model",
+            "name": "Extra"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "codex",
+    "method": "projectCodexUsage",
+    "input": {
+      "rateLimits": {
+        "limitId": "codex",
+        "primary": {
+          "usedPercent": 55.755628,
+          "windowDurationMins": 300,
+          "resetsAt": 1750000000000
+        },
+        "secondary": {
+          "usedPercent": 100,
+          "windowDurationMins": 10080,
+          "resetsAt": 1750000000
+        },
+        "planType": "plus",
+        "rateLimitReachedType": "weekly",
+        "credits": {
+          "hasCredits": true,
+          "unlimited": false,
+          "balance": "1.00"
+        }
+      },
+      "rateLimitsByLimitId": {
+        "codex": {
+          "limitId": "codex",
+          "primary": {
+            "usedPercent": 55.755628,
+            "windowDurationMins": 300,
+            "resetsAt": 1750000000000
+          },
+          "secondary": {
+            "usedPercent": 100,
+            "windowDurationMins": 10080,
+            "resetsAt": 1750000000
+          },
+          "planType": "plus",
+          "rateLimitReachedType": "weekly"
+        },
+        "custom": {
+          "limitId": "alpha",
+          "primary": {
+            "usedPercent": 55.755628,
+            "windowDurationMins": 300,
+            "resetsAt": 1750000000000
+          }
+        }
+      },
+      "rateLimitResetCredits": {
+        "availableCount": 2,
+        "credits": [
+          {
+            "id": "a",
+            "resetType": "codexRateLimits",
+            "status": "available",
+            "grantedAt": 1750000000000,
+            "expiresAt": 1750000005000
+          },
+          {
+            "id": "b",
+            "resetType": "codexRateLimits",
+            "status": "future"
+          },
+          {
+            "id": "ignored"
+          }
+        ]
+      }
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "available",
+      "plan": "plus",
+      "email": "unit@example.invalid",
+      "credits": {
+        "available": true,
+        "unlimited": false,
+        "balance": "1.00"
+      },
+      "rateLimited": false,
+      "windows": [
+        {
+          "label": "Codex · 5 hours",
+          "usedRatio": 0.557556,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "id": "codex:primary",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "Codex · 1 week",
+          "usedRatio": 1,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "id": "codex:secondary",
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "alpha · 5 hours",
+          "usedRatio": 0.557556,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "id": "alpha:primary",
+          "durationMs": 18000000
+        }
+      ],
+      "limitResets": {
+        "available": 2,
+        "resets": [
+          {
+            "id": "a",
+            "status": "available",
+            "grantedAt": "2025-06-15T15:06:40.000Z",
+            "expiresAt": "2025-06-15T15:06:45.000Z"
+          },
+          {
+            "id": "b",
+            "status": "unknown"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "claude",
+    "method": "projectClaudeUsage",
+    "input": {
+      "rate_limits_available": false
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "unsupported",
+      "reason": "quota_unavailable"
+    }
+  },
+  {
+    "id": "claude",
+    "method": "projectClaudeUsage",
+    "input": {
+      "rate_limits_available": true,
+      "rate_limits": {
+        "five_hour": {
+          "utilization": 110,
+          "resets_at": "2030-06-12T16:30:35+08:00"
+        },
+        "seven_day": {
+          "utilization": 40
+        },
+        "seven_day_opus": {
+          "utilization": 1
+        }
+      },
+      "subscription_type": "  Max "
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "available",
+      "plan": "Max",
+      "email": "unit@example.invalid",
+      "rateLimited": true,
+      "windows": [
+        {
+          "label": "Current session",
+          "usedRatio": 1,
+          "resetsAt": "2030-06-12T08:30:35.000Z",
+          "id": "five_hour",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "Current week (all models)",
+          "usedRatio": 0.4,
+          "id": "seven_day",
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "Current week (Opus)",
+          "usedRatio": 0.01,
+          "id": "seven_day_opus",
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "model",
+            "name": "Opus"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "claude",
+    "method": "projectClaudeUsage",
+    "input": {
+      "rate_limits_available": true,
+      "rate_limits": {
+        "five_hour": {
+          "utilization": 110,
+          "resets_at": "2030-06-12T16:30:35+08:00"
+        },
+        "model_scoped": [
+          {
+            "display_name": "Fable",
+            "utilization": 100
+          }
+        ],
+        "extra_usage": {
+          "is_enabled": true,
+          "utilization": 34
+        }
+      },
+      "subscription_type": "  Max "
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "available",
+      "plan": "Max",
+      "email": "unit@example.invalid",
+      "rateLimited": false,
+      "windows": [
+        {
+          "label": "Current session",
+          "usedRatio": 1,
+          "resetsAt": "2030-06-12T08:30:35.000Z",
+          "id": "five_hour",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "Current week (Fable)",
+          "usedRatio": 1,
+          "id": "model_scoped:Fable",
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "model",
+            "name": "Fable"
+          }
+        },
+        {
+          "label": "Extra usage",
+          "usedRatio": 0.34,
+          "id": "extra_usage",
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "claude",
+    "method": "projectClaudeUsage",
+    "input": {
+      "rate_limits_available": true,
+      "rate_limits": {
+        "five_hour": {
+          "utilization": 110,
+          "resets_at": "2030-06-12T16:30:35+08:00"
+        },
+        "extra_usage": {
+          "is_enabled": true,
+          "monthly_limit": null
+        }
+      },
+      "subscription_type": "  Max "
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "available",
+      "plan": "Max",
+      "email": "unit@example.invalid",
+      "rateLimited": false,
+      "windows": [
+        {
+          "label": "Current session",
+          "usedRatio": 1,
+          "resetsAt": "2030-06-12T08:30:35.000Z",
+          "id": "five_hour",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "claude",
+    "method": "projectClaudeUsage",
+    "input": {
+      "rate_limits_available": true,
+      "rate_limits": {
+        "five_hour": {
+          "utilization": 99.99999
+        },
+        "seven_day_oauth_apps": {
+          "utilization": 101
+        }
+      },
+      "subscription_type": "  Max "
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "available",
+      "plan": "Max",
+      "email": "unit@example.invalid",
+      "rateLimited": false,
+      "windows": [
+        {
+          "label": "Current session",
+          "usedRatio": 0.999999,
+          "id": "five_hour",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "Current week (OAuth apps)",
+          "usedRatio": 1,
+          "id": "seven_day_oauth_apps",
+          "durationMs": 604800000
+        }
+      ]
+    }
+  },
+  {
+    "id": "muse",
+    "method": "projectMuseUsage",
+    "input": {
+      "subscriptionActive": false
+    },
+    "args": [],
+    "output": {
+      "kind": "unsupported",
+      "reason": "unsupported_auth_mode"
+    }
+  },
+  {
+    "id": "muse",
+    "method": "projectMuseUsage",
+    "input": {},
+    "args": [],
+    "output": {
+      "kind": "unsupported",
+      "reason": "quota_unavailable"
+    }
+  },
+  {
+    "id": "muse",
+    "method": "projectMuseUsage",
+    "input": {
+      "tierName": " Pro ",
+      "usage": {
+        "window": {
+          "usedPercent": 55.755628,
+          "windowDurationMins": 300,
+          "resetsAt": 1750000000000,
+          "resetsAtMs": 1750000000000
+        },
+        "weekly": {
+          "usedPercent": 100,
+          "windowDurationMins": 10080,
+          "resetsAt": 1750000000
+        }
+      }
+    },
+    "args": [],
+    "output": {
+      "kind": "available",
+      "plan": "Pro",
+      "rateLimited": true,
+      "windows": [
+        {
+          "id": "window",
+          "label": "5 hours",
+          "usedRatio": 0.557556,
+          "durationMs": 18000000,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "id": "weekly",
+          "label": "Weekly",
+          "usedRatio": 1,
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "grok",
+    "method": "projectGrokUsage",
+    "input": {},
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "unsupported",
+      "reason": "quota_unavailable"
+    }
+  },
+  {
+    "id": "grok",
+    "method": "projectGrokUsage",
+    "input": {
+      "config": {}
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "available",
+      "email": "unit@example.invalid",
+      "rateLimited": false,
+      "windows": [
+        {
+          "label": "Included usage",
+          "usedRatio": 0,
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "grok",
+    "method": "projectGrokUsage",
+    "input": {
+      "subscriptionTier": "Premium",
+      "config": {
+        "used": {
+          "val": 105
+        },
+        "monthlyLimit": {
+          "val": 100
+        },
+        "onDemandCap": {
+          "val": 48
+        },
+        "currentPeriod": {
+          "type": "USAGE_PERIOD_TYPE_MONTHLY",
+          "end": "2030-06-12T16:30:35+08:00"
+        }
+      }
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "available",
+      "plan": "Premium",
+      "email": "unit@example.invalid",
+      "rateLimited": false,
+      "windows": [
+        {
+          "label": "Monthly included usage",
+          "usedRatio": 1,
+          "resetsAt": "2030-06-12T08:30:35.000Z",
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "Pay-as-you-go",
+          "usedRatio": 0.104167,
+          "resetsAt": "2030-06-12T08:30:35.000Z",
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "grok",
+    "method": "projectGrokUsage",
+    "input": {
+      "config": {
+        "creditUsagePercent": 100,
+        "prepaidBalance": {
+          "val": -9
+        }
+      }
+    },
+    "args": [
+      "unit@example.invalid"
+    ],
+    "output": {
+      "kind": "available",
+      "email": "unit@example.invalid",
+      "rateLimited": false,
+      "windows": [
+        {
+          "label": "Included usage",
+          "usedRatio": 1,
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "antigravity",
+    "method": "projectAntigravityUsage",
+    "input": {
+      "status": "SUCCESS",
+      "command": {
+        "name": "usage",
+        "data": {
+          "groups": [
+            {
+              "name": "Alpha",
+              "buckets": [
+                {
+                  "id": "1",
+                  "name": "5 hours remaining",
+                  "remaining_fraction": 0,
+                  "window": "5h",
+                  "reset_time": "2030-06-12T16:30:35+08:00"
+                },
+                {
+                  "name": "Weekly remaining",
+                  "window": "weekly",
+                  "remaining_fraction": 0.125
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "args": [
+      0,
+      {
+        "email": "unit@example.invalid",
+        "plan": "One"
+      }
+    ],
+    "output": {
+      "kind": "available",
+      "rateLimited": true,
+      "windows": [
+        {
+          "label": "Alpha · 5 hours",
+          "usedRatio": 1,
+          "resetsAt": "2030-06-12T08:30:35.000Z",
+          "id": "1",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "models",
+            "name": "Alpha"
+          }
+        },
+        {
+          "label": "Alpha · Weekly",
+          "usedRatio": 0.875,
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "models",
+            "name": "Alpha"
+          }
+        }
+      ],
+      "plan": "One",
+      "email": "unit@example.invalid",
+      "credits": {
+        "available": false,
+        "balance": "0"
+      }
+    }
+  },
+  {
+    "id": "factory",
+    "method": "projectFactoryUsage",
+    "input": {
+      "hasActiveSubscription": false
+    },
+    "args": [
+      1750000000000
+    ],
+    "output": {
+      "kind": "unsupported",
+      "reason": "quota_unavailable"
+    }
+  },
+  {
+    "id": "factory",
+    "method": "projectFactoryUsage",
+    "input": {
+      "limits": {
+        "standard": {
+          "fiveHour": {
+            "usedPercent": 52,
+            "windowEnd": "2030-06-12T16:30:35+08:00"
+          },
+          "weekly": {
+            "usedPercent": 70,
+            "windowEnd": "2019-01-01T00:00:00Z"
+          }
+        },
+        "core": {
+          "weekly": {
+            "usedPercent": 100,
+            "windowEnd": "2030-06-12T16:30:35+08:00"
+          }
+        }
+      }
+    },
+    "args": [
+      1750000000000
+    ],
+    "output": {
+      "kind": "available",
+      "rateLimited": false,
+      "windows": [
+        {
+          "id": "standard.fiveHour",
+          "label": "5-hour",
+          "usedRatio": 0.52,
+          "resetsAt": "2030-06-12T08:30:35.000Z",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "id": "standard.weekly",
+          "label": "Weekly",
+          "usedRatio": 0,
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "id": "core.weekly",
+          "label": "Droid Core Weekly",
+          "usedRatio": 1,
+          "resetsAt": "2030-06-12T08:30:35.000Z",
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "models",
+            "name": "Droid Core"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "factory",
+    "method": "projectFactoryUsage",
+    "input": {
+      "limits": {
+        "standard": {
+          "fiveHour": {
+            "unlimited": true
+          }
+        }
+      }
+    },
+    "args": [
+      1750000000000
+    ],
+    "output": {
+      "kind": "available",
+      "rateLimited": false,
+      "windows": []
+    }
+  },
+  {
+    "id": "kimi",
+    "method": "projectKimiUsage",
+    "input": {},
+    "args": [
+      "unit@example.invalid",
+      "Max",
+      "Tester"
+    ],
+    "output": {
+      "kind": "unsupported",
+      "reason": "quota_unavailable"
+    }
+  },
+  {
+    "id": "kimi",
+    "method": "projectKimiUsage",
+    "input": {
+      "usage": {
+        "used": "9",
+        "limit": "10",
+        "resetTime": "2030-06-12T16:30:35+08:00"
+      },
+      "limits": [
+        {
+          "window": {
+            "duration": "300",
+            "timeUnit": "TIME_UNIT_MINUTE"
+          },
+          "detail": {
+            "limit": 5,
+            "used": 5
+          }
+        }
+      ]
+    },
+    "args": [
+      "unit@example.invalid",
+      "Max",
+      "Tester"
+    ],
+    "output": {
+      "kind": "available",
+      "plan": "Max",
+      "email": "unit@example.invalid",
+      "displayName": "Tester",
+      "rateLimited": true,
+      "windows": [
+        {
+          "label": "Weekly limit",
+          "usedRatio": 0.9,
+          "resetsAt": "2030-06-12T08:30:35.000Z",
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "5h limit",
+          "usedRatio": 1,
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "kimi",
+    "method": "projectKimiUsage",
+    "input": {
+      "usage": {
+        "used": 10,
+        "limit": 10
+      },
+      "boosterWallet": {
+        "balance": {
+          "type": "BOOSTER",
+          "amount": 100,
+          "amountLeft": 5
+        },
+        "monthlyChargeLimitEnabled": true,
+        "monthlyChargeLimit": {
+          "priceInCents": 10
+        },
+        "monthlyUsed": {
+          "priceInCents": 3
+        }
+      }
+    },
+    "args": [
+      "unit@example.invalid",
+      "Max",
+      "Tester"
+    ],
+    "output": {
+      "kind": "available",
+      "plan": "Max",
+      "email": "unit@example.invalid",
+      "displayName": "Tester",
+      "rateLimited": false,
+      "windows": [
+        {
+          "label": "Weekly limit",
+          "usedRatio": 1,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "label": "Extra Usage monthly limit",
+          "usedRatio": 0.3,
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "kimi",
+    "method": "projectKimiNativeUsage",
+    "input": {
+      "usages": {}
+    },
+    "args": [],
+    "output": {
+      "kind": "unsupported",
+      "reason": "quota_unavailable"
+    }
+  },
+  {
+    "id": "kimi",
+    "method": "projectKimiNativeUsage",
+    "input": {
+      "usages": {
+        "limit5h": {
+          "usedRatio": 1,
+          "resetAt": "2030-06-12T16:30:35+08:00"
+        },
+        "monthCode": {
+          "usedRatio": 0.74
+        }
+      },
+      "extraUsage": {
+        "balanceCents": 3,
+        "monthlyChargeLimitEnabled": false
+      }
+    },
+    "args": [],
+    "output": {
+      "kind": "available",
+      "windows": [
+        {
+          "label": "5h limit",
+          "usedRatio": 1,
+          "scope": {
+            "kind": "account"
+          },
+          "resetsAt": "2030-06-12T08:30:35.000Z"
+        },
+        {
+          "label": "Monthly code limit",
+          "usedRatio": 0.74,
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ],
+      "rateLimited": false
+    }
+  },
+  {
+    "id": "minimax-code",
+    "method": "projectMiniMaxCodeUsage",
+    "input": {},
+    "args": [],
+    "output": {
+      "kind": "unsupported",
+      "reason": "quota_unavailable"
+    }
+  },
+  {
+    "id": "minimax-code",
+    "method": "projectMiniMaxCodeUsage",
+    "input": {
+      "model_remains": [
+        {
+          "model_name": "general",
+          "current_interval_used_percent": "20.5 %",
+          "end_time": 1750000000000,
+          "current_weekly_status": 2,
+          "current_weekly_used_percent": 5
+        }
+      ]
+    },
+    "args": [],
+    "output": {
+      "kind": "available",
+      "rateLimited": false,
+      "windows": [
+        {
+          "id": "interval",
+          "label": "5-hour limit",
+          "usedRatio": 0.205,
+          "resetsAt": "2025-06-15T15:06:40.000Z",
+          "durationMs": 18000000,
+          "scope": {
+            "kind": "account"
+          }
+        },
+        {
+          "id": "weekly",
+          "label": "Weekly limit",
+          "usedRatio": 1,
+          "durationMs": 604800000,
+          "scope": {
+            "kind": "account"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "minimax-code",
+    "method": "projectMiniMaxCodeUsage",
+    "input": {
+      "model_remains": [
+        {
+          "model_name": "general",
+          "current_weekly_status": 3
+        }
+      ]
+    },
+    "args": [],
+    "output": {
+      "kind": "available",
+      "rateLimited": false,
+      "windows": []
+    }
+  }
+]

@@ -1,0 +1,21 @@
+{"sessionId":"r","agentPath":[],"seq":0,"receivedAt":0,"kind":"frame","body":{"type":"test","events":[{"kind":"text_delta","messageId":"msg","text":"prefix"},{"kind":"model","model":"a"}],"native":{}}}
+{"sessionId":"r","agentPath":[],"seq":1,"receivedAt":5,"kind":"request","direction":"toRuntime","id":"p","body":{"kind":"prompt","input":"hello","inputId":"i"}}
+{"sessionId":"r","agentPath":[],"seq":2,"receivedAt":10,"kind":"response","requestId":"p","body":{"kind":"accepted"}}
+{"sessionId":"r","agentPath":[],"seq":3,"receivedAt":15,"kind":"frame","body":{"type":"test","events":[{"kind":"user_message","input":"hello","inputId":"i","evidence":"conversation"},{"kind":"text_delta","messageId":"msg","text":"a"},{"kind":"tool_call_input_delta","callId":"call","delta":"raw"}],"native":{}}}
+{"sessionId":"sub","agentPath":[],"seq":4,"receivedAt":20,"kind":"frame","body":{"type":"test","events":[{"kind":"text_delta","messageId":"msg","text":"child"},{"kind":"usage","usage":{"tokens":{"input":3,"output":2}}},{"kind":"turn_ended","outcome":{"kind":"completed"}}],"native":{}}}
+{"sessionId":"r","agentPath":[],"seq":5,"receivedAt":25,"kind":"frame","body":{"type":"test","events":[{"kind":"tool_call_started","callId":"call","tool":"commandExecution"},{"kind":"tool_call_input","callId":"call","input":"echo ok"},{"kind":"tool_call_progress","callId":"call","output":"part"},{"kind":"text_delta","messageId":"msg","text":"b"},{"kind":"usage","usage":{"tokens":{"input":12,"output":6}}},{"kind":"session_linked","parent":"r","child":"sub","via":"tool_call"}],"native":{}}}
+{"sessionId":"r","agentPath":[],"seq":6,"receivedAt":30,"kind":"request","direction":"toRuntime","id":"s","body":{"kind":"steer","inputId":"j","input":"Please check"}}
+{"sessionId":"r","agentPath":[],"seq":7,"receivedAt":35,"kind":"response","requestId":"s","body":{"kind":"accepted"}}
+{"sessionId":"r","agentPath":[],"seq":8,"receivedAt":40,"kind":"request","direction":"toApp","id":"ask","body":{"kind":"native","type":"can_use_tool","native":{"request":{"tool_name":"Read"}}}}
+{"sessionId":"r","agentPath":[],"seq":9,"receivedAt":45,"kind":"response","requestId":"ask","body":{"kind":"answered","native":{}}}
+{"sessionId":"r","agentPath":[],"seq":10,"receivedAt":50,"kind":"frame","body":{"type":"test","events":[{"kind":"user_message","input":"Please check","inputId":"j","evidence":"acknowledged"},{"kind":"text_delta","messageId":"msg","text":"c"},{"kind":"retry","attempt":1,"maxAttempts":4,"delayMs":300}],"native":{}}}
+{"sessionId":"r","agentPath":[],"seq":11,"receivedAt":55,"kind":"frame","body":{"type":"test","events":[{"kind":"task_started","taskType":"agent","taskId":"a","model":"a"},{"kind":"task_updated","taskId":"b","description":"orphan"},{"kind":"turn_ended","outcome":{"kind":"completed"}}],"native":{}}}
+{"sessionId":"r","agentPath":[],"seq":12,"receivedAt":60,"kind":"frame","body":{"type":"test","events":[{"kind":"tool_call_ended","callId":"call","result":"ok","exitCode":null,"content":[{"type":"text","text":"ok"}]}],"native":{}}}
+{"sessionId":"r","agentPath":[],"seq":13,"receivedAt":65,"kind":"request","direction":"toRuntime","id":"q","body":{"kind":"queue","input":"waiting","inputId":"later"}}
+{"sessionId":"r","agentPath":[],"seq":14,"receivedAt":70,"kind":"response","requestId":"q","body":{"kind":"accepted","queued":"adapter"}}
+{"sessionId":"r","agentPath":[],"seq":15,"receivedAt":75,"kind":"request","direction":"toRuntime","id":"w","body":{"kind":"withdraw","inputId":"later"}}
+{"sessionId":"r","agentPath":[],"seq":16,"receivedAt":80,"kind":"response","requestId":"w","body":{"kind":"accepted"}}
+{"sessionId":"r","agentPath":[],"seq":17,"receivedAt":85,"kind":"request","direction":"toRuntime","id":"p2","body":{"kind":"prompt","input":"another","inputId":"k"}}
+{"sessionId":"r","agentPath":[],"seq":18,"receivedAt":90,"kind":"response","requestId":"p2","body":{"kind":"accepted"}}
+{"sessionId":"r","agentPath":[],"seq":19,"receivedAt":95,"kind":"response","requestId":"","body":{"kind":"exited","code":1}}
+{"sessionId":"r","agentPath":[],"seq":20,"receivedAt":100,"kind":"frame","body":{"type":"test","events":[{"kind":"task_ended","taskId":"a","status":"completed","output":"ok"}],"native":{}}}

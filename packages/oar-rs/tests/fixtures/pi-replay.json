@@ -1,0 +1,2052 @@
+{
+  "pi-mcp-echo": [
+    [
+      {
+        "kind": "turn_active"
+      }
+    ],
+    [],
+    [],
+    [],
+    [
+      {
+        "kind": "user_message",
+        "evidence": "conversation",
+        "input": "please call both echo tools"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "kind": "usage",
+        "usage": {
+          "tokens": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "cacheWriteByTtl": {
+            "1h": 0
+          }
+        }
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_started",
+        "callId": "call_stdio-call",
+        "tool": "mcp__echo__echo",
+        "input": "{\"text\":\"stdio-call\"}"
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_ended",
+        "callId": "call_stdio-call",
+        "content": [
+          {
+            "type": "text",
+            "text": "echo:stdio-call via=stdio token=bc87a593e698"
+          }
+        ],
+        "result": "ok"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "kind": "usage",
+        "usage": {
+          "tokens": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "cacheWriteByTtl": {
+            "1h": 0
+          }
+        }
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_started",
+        "callId": "call_http-call",
+        "tool": "mcp__remote__echo",
+        "input": "{\"text\":\"http-call\"}"
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_ended",
+        "callId": "call_http-call",
+        "content": [
+          {
+            "type": "text",
+            "text": "echo:http-call via=http token=44dd13e52efb"
+          }
+        ],
+        "result": "ok"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "kind": "text_delta",
+        "text": "echoed"
+      }
+    ],
+    [],
+    [
+      {
+        "kind": "usage",
+        "usage": {
+          "tokens": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "cacheWriteByTtl": {
+            "1h": 0
+          }
+        }
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "kind": "turn_ended",
+        "outcome": {
+          "kind": "completed"
+        }
+      }
+    ]
+  ],
+  "pi-tool-round": [
+    [
+      {
+        "kind": "turn_active"
+      }
+    ],
+    [],
+    [
+      {
+        "kind": "user_message",
+        "evidence": "conversation",
+        "input": "please run the tool as instructed"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "kind": "usage",
+        "usage": {
+          "tokens": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "cacheWriteByTtl": {
+            "1h": 0
+          }
+        }
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_started",
+        "callId": "toolu_PNF7Mx8LEJdrFy1i",
+        "tool": "bash",
+        "input": "{\"command\":\"echo oar-round-one\"}"
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_progress",
+        "callId": "toolu_PNF7Mx8LEJdrFy1i",
+        "output": "{\"content\":[]}"
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_progress",
+        "callId": "toolu_PNF7Mx8LEJdrFy1i",
+        "output": "{\"content\":[{\"type\":\"text\",\"text\":\"oar-round-one\\n\"}],\"details\":{}}"
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_ended",
+        "callId": "toolu_PNF7Mx8LEJdrFy1i",
+        "content": [
+          {
+            "type": "text",
+            "text": "oar-round-one\n"
+          }
+        ],
+        "result": "ok"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "kind": "usage",
+        "usage": {
+          "tokens": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "cacheWriteByTtl": {
+            "1h": 0
+          }
+        }
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_started",
+        "callId": "toolu_Pgqm0_wJAEhDsYIJ",
+        "tool": "bash",
+        "input": "{\"command\":\"echo oar-round-two\"}"
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_progress",
+        "callId": "toolu_Pgqm0_wJAEhDsYIJ",
+        "output": "{\"content\":[]}"
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_progress",
+        "callId": "toolu_Pgqm0_wJAEhDsYIJ",
+        "output": "{\"content\":[{\"type\":\"text\",\"text\":\"oar-round-two\\n\"}],\"details\":{}}"
+      }
+    ],
+    [
+      {
+        "kind": "tool_call_ended",
+        "callId": "toolu_Pgqm0_wJAEhDsYIJ",
+        "content": [
+          {
+            "type": "text",
+            "text": "oar-round-two\n"
+          }
+        ],
+        "result": "ok"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "kind": "text_delta",
+        "text": "both rounds done"
+      }
+    ],
+    [],
+    [
+      {
+        "kind": "usage",
+        "usage": {
+          "tokens": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "cacheWriteByTtl": {
+            "1h": 0
+          }
+        }
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "kind": "turn_ended",
+        "outcome": {
+          "kind": "completed"
+        }
+      }
+    ]
+  ],
+  "failures": [
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "429 {\"error\":{\"code\":\"insufficient_quota\"}}"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "429 {\"error\":{\"code\":\"insufficient_quota\"}}",
+            "failure": "quota",
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "429 {\"error\":{\"code\":\"insufficient_quota\"}}"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "429 {\"error\":{\"code\":\"insufficient_quota\"}}",
+            "failure": "quota",
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "400 {\"error\":{\"type\":\"invalid_request_error\",\"message\":\"credit balance is too low\"}}"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "400 {\"error\":{\"type\":\"invalid_request_error\",\"message\":\"credit balance is too low\"}}",
+            "failure": "billing",
+            "status": 400
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "400 {\"error\":{\"type\":\"invalid_request_error\",\"message\":\"credit balance is too low\"}}"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "400 {\"error\":{\"type\":\"invalid_request_error\",\"message\":\"credit balance is too low\"}}",
+            "failure": "billing",
+            "status": 400
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "400 {\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Prompt too long\"}}"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "400 {\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Prompt too long\"}}",
+            "failure": "input_too_large",
+            "status": 400
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "400 {\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Prompt too long\"}}"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "400 {\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Prompt too long\"}}",
+            "failure": "input_too_large",
+            "status": 400
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "401 {\"error\":{\"code\":\"invalid_api_key\"}}"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "401 {\"error\":{\"code\":\"invalid_api_key\"}}",
+            "failure": "auth",
+            "status": 401
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "401 {\"error\":{\"code\":\"invalid_api_key\"}}"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "401 {\"error\":{\"code\":\"invalid_api_key\"}}",
+            "failure": "auth",
+            "status": 401
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "404 unavailable"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "404 unavailable",
+            "failure": "model_unavailable",
+            "status": 404
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "404 unavailable"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "404 unavailable",
+            "failure": "model_unavailable",
+            "status": 404
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "403 forbidden"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "403 forbidden",
+            "failure": "unknown",
+            "status": 403
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "403 forbidden"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "403 forbidden",
+            "failure": "unknown",
+            "status": 403
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "503 unexpected"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "503 unexpected",
+            "failure": "overloaded",
+            "status": 503
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "503 unexpected"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "503 unexpected",
+            "failure": "overloaded",
+            "status": 503
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "529 overloaded"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "529 overloaded",
+            "failure": "overloaded",
+            "status": 529
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "529 overloaded"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "529 overloaded",
+            "failure": "overloaded",
+            "status": 529
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "429 rate limit: too many tokens"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "429 rate limit: too many tokens",
+            "failure": "rate_limited",
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "429 rate limit: too many tokens"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "429 rate limit: too many tokens",
+            "failure": "rate_limited",
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "429 too many requests: too many tokens"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "429 too many requests: too many tokens",
+            "failure": "rate_limited",
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "429 too many requests: too many tokens"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "429 too many requests: too many tokens",
+            "failure": "rate_limited",
+            "status": 429
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "Throttling error: input too long"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "Throttling error: input too long",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "Throttling error: input too long"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "Throttling error: input too long",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "413 payload too large"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "413 payload too large",
+            "failure": "input_too_large",
+            "status": 413
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "413 payload too large"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "413 payload too large",
+            "failure": "input_too_large",
+            "status": 413
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "413: invalid"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "413: invalid",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "413: invalid"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "413: invalid",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "request_too_large"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "request_too_large",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "request_too_large"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "request_too_large",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "not_request_too_large"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "not_request_too_large",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "not_request_too_large"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "not_request_too_large",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "API error: no route"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "API error: no route",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "API error: no route"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "API error: no route",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "cerebras",
+            "errorMessage": "400 status code (no body)"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "400 status code (no body)",
+            "failure": "input_too_large",
+            "status": 400
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "cerebras",
+          "errorMessage": "400 status code (no body)"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "400 status code (no body)",
+            "failure": "input_too_large",
+            "status": 400
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "input token count exceeds the maximum"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "input token count exceeds the maximum",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "input token count exceeds the maximum"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "input token count exceeds the maximum",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "400 Prompt exceeds max length"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "400 Prompt exceeds max length",
+            "failure": "input_too_large",
+            "status": 400
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "400 Prompt exceeds max length"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "400 Prompt exceeds max length",
+            "failure": "input_too_large",
+            "status": 400
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "input (999 tokens) is longer than the model’s context length (900 tokens)"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "input (999 tokens) is longer than the model’s context length (900 tokens)",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "input (999 tokens) is longer than the model’s context length (900 tokens)"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "input (999 tokens) is longer than the model’s context length (900 tokens)",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "input (999 tokens) is longer than the model's context length (900 tokens)"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "input (999 tokens) is longer than the model's context length (900 tokens)",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "input (999 tokens) is longer than the model's context length (900 tokens)"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "input (999 tokens) is longer than the model's context length (900 tokens)",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "exceeds the model's maximum context length of 2,000 tokens"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "exceeds the model's maximum context length of 2,000 tokens",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "exceeds the model's maximum context length of 2,000 tokens"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "exceeds the model's maximum context length of 2,000 tokens",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "model_context_window_exceeded"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "model_context_window_exceeded",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "model_context_window_exceeded"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "model_context_window_exceeded",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "context_length_exceeded"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "context_length_exceeded",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "context_length_exceeded"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "context_length_exceeded",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "too many tokens"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "too many tokens",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "too many tokens"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "too many tokens",
+            "failure": "input_too_large"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "Service unavailable: context window exceeded"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "Service unavailable: context window exceeded",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "Service unavailable: context window exceeded"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "Service unavailable: context window exceeded",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "OAuth refresh failed for google-ai-ultra: Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again."
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "OAuth refresh failed for google-ai-ultra: Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again.",
+            "failure": "auth",
+            "credential": "rejected"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "OAuth refresh failed for google-ai-ultra: Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again."
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "OAuth refresh failed for google-ai-ultra: Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again.",
+            "failure": "auth",
+            "credential": "rejected"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "{\"error\":{\"type\":\"authentication_error\"}}"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "{\"error\":{\"type\":\"authentication_error\"}}",
+            "failure": "auth"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "{\"error\":{\"type\":\"authentication_error\"}}"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "{\"error\":{\"type\":\"authentication_error\"}}",
+            "failure": "auth"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "unknown model"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "unknown model",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "unknown model"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "unknown model",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "invalid api key"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "invalid api key",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "invalid api key"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "invalid api key",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "error",
+          "reason": "error",
+          "error": {
+            "role": "assistant",
+            "stopReason": "error",
+            "provider": "test",
+            "errorMessage": "network timeout"
+          }
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "network timeout",
+            "failure": "unknown"
+          }
+        }
+      ]
+    },
+    {
+      "event": {
+        "type": "turn_end",
+        "message": {
+          "role": "assistant",
+          "stopReason": "error",
+          "provider": "test",
+          "errorMessage": "network timeout"
+        }
+      },
+      "expected": [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "failed",
+            "reason": "network timeout",
+            "failure": "unknown"
+          }
+        }
+      ]
+    }
+  ],
+  "lifecycle": {
+    "events": [
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "message_start",
+        "message": {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            },
+            {
+              "type": "image",
+              "data": "abc"
+            },
+            {
+              "type": "text",
+              "text": "b"
+            }
+          ]
+        }
+      },
+      {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "thinking_start"
+        }
+      },
+      {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "thinking_delta",
+          "delta": ""
+        }
+      },
+      {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "thinking_end"
+        }
+      },
+      {
+        "type": "message_end",
+        "message": {
+          "role": "assistant",
+          "usage": {
+            "input": 1,
+            "output": 2,
+            "cacheRead": 5,
+            "cacheWrite": 4,
+            "cacheWrite1h": 2,
+            "reasoning": 1
+          }
+        }
+      },
+      {
+        "type": "tool_execution_start",
+        "toolCallId": "tc",
+        "toolName": "test",
+        "args": {
+          "a": "yes"
+        }
+      },
+      {
+        "type": "tool_execution_update",
+        "toolCallId": "tc",
+        "partialResult": {
+          "progress": 1
+        }
+      },
+      {
+        "type": "tool_execution_end",
+        "toolCallId": "tc",
+        "result": {
+          "content": [
+            {
+              "type": "image",
+              "mimeType": "image/png",
+              "data": "AA=="
+            },
+            {
+              "type": "text",
+              "text": "ok"
+            }
+          ],
+          "structuredContent": {
+            "exit_code": 0
+          }
+        },
+        "isError": false
+      },
+      {
+        "type": "auto_retry_start",
+        "attempt": 1,
+        "maxAttempts": 3,
+        "delayMs": 150,
+        "errorMessage": "slow"
+      },
+      {
+        "type": "compaction_start",
+        "reason": "overflow"
+      },
+      {
+        "type": "compaction_end",
+        "reason": "overflow",
+        "errorMessage": "error"
+      },
+      {
+        "type": "agent_settled",
+        "aborted": true
+      },
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "message_end",
+        "message": {
+          "role": "assistant",
+          "usage": {
+            "input": 2,
+            "output": 1
+          }
+        }
+      },
+      {
+        "type": "thinking_level_changed",
+        "level": "high"
+      },
+      {
+        "type": "agent_settled"
+      },
+      {
+        "type": "agent_settled"
+      }
+    ],
+    "expected": [
+      [
+        {
+          "kind": "turn_active"
+        }
+      ],
+      [
+        {
+          "kind": "user_message",
+          "evidence": "conversation",
+          "input": "ab"
+        }
+      ],
+      [],
+      [],
+      [
+        {
+          "kind": "reasoning",
+          "content": {
+            "kind": "empty"
+          }
+        }
+      ],
+      [
+        {
+          "kind": "usage",
+          "usage": {
+            "tokens": {
+              "input": 10,
+              "output": 2,
+              "reasoning": 1,
+              "cacheRead": 5,
+              "cacheWrite": 4
+            },
+            "cacheWriteByTtl": {
+              "1h": 2
+            }
+          }
+        }
+      ],
+      [
+        {
+          "kind": "tool_call_started",
+          "callId": "tc",
+          "tool": "test",
+          "input": "{\"a\":\"yes\"}"
+        }
+      ],
+      [
+        {
+          "kind": "tool_call_progress",
+          "callId": "tc",
+          "output": "{\"progress\":1}"
+        }
+      ],
+      [
+        {
+          "kind": "tool_call_ended",
+          "callId": "tc",
+          "content": [
+            {
+              "type": "image",
+              "mediaType": "image/png",
+              "data": "AA=="
+            },
+            {
+              "type": "text",
+              "text": "ok"
+            }
+          ],
+          "result": "ok",
+          "exitCode": 0
+        }
+      ],
+      [
+        {
+          "kind": "retry",
+          "attempt": 1,
+          "maxAttempts": 3,
+          "delayMs": 150,
+          "reason": "slow"
+        }
+      ],
+      [
+        {
+          "kind": "compaction_started",
+          "trigger": "overflow"
+        }
+      ],
+      [
+        {
+          "kind": "compaction_ended",
+          "outcome": "failed",
+          "trigger": "overflow",
+          "reason": "error"
+        }
+      ],
+      [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "aborted"
+          }
+        }
+      ],
+      [
+        {
+          "kind": "turn_active"
+        }
+      ],
+      [
+        {
+          "kind": "usage",
+          "usage": {
+            "tokens": {
+              "input": 12,
+              "output": 3,
+              "reasoning": 1,
+              "cacheRead": 5,
+              "cacheWrite": 4
+            }
+          }
+        }
+      ],
+      [
+        {
+          "kind": "effort",
+          "effort": "high"
+        }
+      ],
+      [
+        {
+          "kind": "turn_ended",
+          "outcome": {
+            "kind": "completed"
+          }
+        }
+      ],
+      []
+    ]
+  }
+}
