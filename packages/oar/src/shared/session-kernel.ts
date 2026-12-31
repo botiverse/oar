@@ -284,7 +284,7 @@ export function createSessionKernel(
       };
     },
     records: () => log.records(),
-    graph: () => graph,
+    graph: () => ({ nodes: graph.nodes.map((node) => ({ id: node.id })), edges: graph.edges.map((edge) => ({ parent: edge.parent, child: edge.child, via: edge.via })) }),
     link: (edge) => ({ kind: "session_linked", parent: edge.parent, child: edge.child, via: edge.via }),
   };
   registerKernelProjections(kernel, projections);

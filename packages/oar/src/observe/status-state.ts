@@ -1,4 +1,5 @@
 import type { AgentStatus, TurnOutcome } from "../contracts/session.js";
+import { cloneObservedNative } from "../shared/observed-native.js";
 import type { AdapterQueueState } from "./adapter-queue.js";
 import type { InputAdmission } from "./input-admission.js";
 
@@ -24,4 +25,10 @@ export const initialStatus: StatusState = { kind: "idle" };
 export function statusValue(state: StatusState): AgentStatus {
   const { compactionState: _compactionState, adapterQueue: _adapterQueue, inputAdmission: _inputAdmission, ...value } = state;
   return value;
+}
+
+/** Copy a displayed status so a caller cannot mutate retained fold state through its nested stop or prompt objects. */
+export function cloneStatusValue(value: AgentStatus): AgentStatus {
+  // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- Cloning a plain status value preserves its AgentStatus shape.
+  return cloneObservedNative(value) as AgentStatus;
 }

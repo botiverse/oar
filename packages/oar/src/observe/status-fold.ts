@@ -1,6 +1,6 @@
 import type { AgentStatus, QueryResult, RawEvent } from "../contracts/session.js";
 import { reduceStatus } from "./agent-status.js";
-import { initialStatus, statusValue } from "./status-state.js";
+import { cloneStatusValue, initialStatus, statusValue } from "./status-state.js";
 
 function hasPinnedTerminalPrefix(records: readonly RawEvent[]): boolean {
   const first = records[0];
@@ -59,6 +59,10 @@ function frontTrimmedResume(records: readonly RawEvent[], lastSeq: number): { re
  * `initialStatus` when given a reset stream starting at `seq 0`, a truncated
  * tail whose final `seq` moved backward, or a non-dense rewrite.
  */
+function snapshot(value: QueryResult<AgentStatus>): QueryResult<AgentStatus> {
+  return { value: cloneStatusValue(value.value), seq: value.seq };
+}
+
 export function createStatusFold(sessionId?: string): (records: readonly RawEvent[]) => QueryResult<AgentStatus> {
   let log: readonly RawEvent[] | undefined = undefined;
   let state = initialStatus;
@@ -67,14 +71,14 @@ export function createStatusFold(sessionId?: string): (records: readonly RawEven
   let result: QueryResult<AgentStatus> = { value: statusValue(initialStatus), seq: -1 };
   return (records) => {
     if (records === log && consumed <= records.length && (consumed === 0 || records[consumed - 1]?.seq === seq)) {
-      if (consumed === records.length) { return result; }
+      if (consumed === records.length) { return snapshot(result); }
       for (let record = records[consumed]; record !== undefined; record = records[consumed]) {
         state = reduceStatus(state, record, sessionId);
         seq = record.seq;
         consumed += 1;
       }
       result = { value: statusValue(state), seq };
-      return result;
+      return snapshot(result);
     }
 
     const resumed = frontTrimmedResume(records, seq);
@@ -87,7 +91,7 @@ export function createStatusFold(sessionId?: string): (records: readonly RawEven
       consumed = resumed.startIndex;
       if (consumed === records.length) {
         result = { value: statusValue(state), seq };
-        return result;
+        return snapshot(result);
       }
       for (let record = records[consumed]; record !== undefined; record = records[consumed]) {
         state = reduceStatus(state, record, sessionId);
@@ -95,7 +99,7 @@ export function createStatusFold(sessionId?: string): (records: readonly RawEven
         consumed += 1;
       }
       result = { value: statusValue(state), seq };
-      return result;
+      return snapshot(result);
     }
 
     log = records;
@@ -103,13 +107,13 @@ export function createStatusFold(sessionId?: string): (records: readonly RawEven
     consumed = 0;
     seq = -1;
     result = { value: statusValue(initialStatus), seq: -1 };
-    if (records.length === 0) { return result; }
+    if (records.length === 0) { return snapshot(result); }
     for (let record = records[consumed]; record !== undefined; record = records[consumed]) {
       state = reduceStatus(state, record, sessionId);
       seq = record.seq;
       consumed += 1;
     }
     result = { value: statusValue(state), seq };
-    return result;
+    return snapshot(result);
   };
 }
