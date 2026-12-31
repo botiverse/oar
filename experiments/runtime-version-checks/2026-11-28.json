@@ -132,9 +132,9 @@
       "run": 46167761441,
       "attempt": 1,
       "job": 141049046155,
-      "url": "https://github.com/botiverse/oar/actions/runs/46167761441/job/141049046155",
+      "url": "https://github.com/oarstack/oar/actions/runs/46167761441/job/141049046155",
       "name": "acp-behavior (windows-latest, opencode-v2-aimock, opencode-aimock, opencode-cleanup)",
-      "artifact": "https://github.com/botiverse/oar/actions/runs/46167761441/artifacts/15272338455",
+      "artifact": "https://github.com/oarstack/oar/actions/runs/46167761441/artifacts/15272338455",
       "elapsedMs": 669,
       "databaseFiles": [
         "opencode.db",
@@ -159,9 +159,9 @@
       "run": 46167761441,
       "attempt": 2,
       "job": 141051074947,
-      "url": "https://github.com/botiverse/oar/actions/runs/46167761441/job/141051074947",
+      "url": "https://github.com/oarstack/oar/actions/runs/46167761441/job/141051074947",
       "name": "acp-behavior (windows-latest, opencode-v2-aimock, opencode-aimock, opencode-cleanup)",
-      "artifact": "https://github.com/botiverse/oar/actions/runs/46167761441/artifacts/15272966400",
+      "artifact": "https://github.com/oarstack/oar/actions/runs/46167761441/artifacts/15272966400",
       "elapsedMs": 766,
       "databaseFiles": [
         "opencode.db",
@@ -186,15 +186,15 @@
       "run": 46070292624,
       "attempt": 1,
       "job": 140745341471,
-      "url": "https://github.com/botiverse/oar/actions/runs/46070292624/job/140745341471",
+      "url": "https://github.com/oarstack/oar/actions/runs/46070292624/job/140745341471",
       "name": "check-windows (2)",
-      "artifact": "https://github.com/botiverse/oar/actions/runs/46070292624/artifacts/15233110932",
+      "artifact": "https://github.com/oarstack/oar/actions/runs/46070292624/artifacts/15233110932",
       "issue": "The queued DSH query returned the general listing timeout before the expected profile-lock diagnostic.",
-      "fix": "https://github.com/botiverse/oar/pull/1234"
+      "fix": "https://github.com/oarstack/oar/pull/1234"
     }
   ],
   "frozen": {
-    "run": "https://github.com/botiverse/oar/actions/runs/46116885115",
+    "run": "https://github.com/oarstack/oar/actions/runs/46116885115",
     "generatedAt": "2026-11-28T06:30:13.877Z",
     "jobs": 46,
     "native": {

@@ -1,7 +1,7 @@
 # The next request after an interrupted turn
 
 Linux x64, 2026-11-20. The DSH run used the published OAR 0.125.0 package.
-The other runs used [OAR 96dd70f0](https://github.com/botiverse/oar/tree/96dd70f0180e91a1b599430ee33a7cbfd675b07d).
+The other runs used [OAR 96dd70f0](https://github.com/oarstack/oar/tree/96dd70f0180e91a1b599430ee33a7cbfd675b07d).
 Each comparison used the public session interface, a fresh session and a
 scripted native model route. The [runtime matrix](../../docs/spec/runtime-matrix.md#what-the-next-model-request-contains-after-an-abort)
 summarizes the differences. [Selected fields from each captured request](requests.json)

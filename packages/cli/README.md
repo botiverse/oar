@@ -49,7 +49,7 @@ result, the others still report, and the exit code is 1.
   (`requires_privileges`, `missing_tool`, or `location_unknown`), it prints
   `run it yourself:` with the documented fallback steps and source URL. The
   exit code is 1 when the install failed or was refused. See
-  [installation](https://github.com/botiverse/oar/blob/main/docs/spec/install.md).
+  [installation](https://github.com/oarstack/oar/blob/main/docs/spec/install.md).
 - `oar models [runtime]`: models each available installation can run right
   now (login state, plan, and configured providers included). The first
   column after the runtime is the `id` to pass to `oar run --model`,
@@ -67,13 +67,13 @@ result, the others still report, and the exit code is 1.
   the updater would install, `--json` prints the reports, `--timeout <ms>`
   bounds each runtime's check and its updater run. The exit code is 1 when
   an upgrade failed or left the version unchanged, or when a runtime could
-  not be probed. See [runtime updates](https://github.com/botiverse/oar/blob/main/docs/spec/update.md).
+  not be probed. See [runtime updates](https://github.com/oarstack/oar/blob/main/docs/spec/update.md).
 - `oar account login <runtime>`: log the named runtime in through its own
   login. It prints the sign-in URL or device code and reads a pasted code
   from stdin, without echoing it, when the runtime asks for one; Ctrl-C
   cancels. `--json` prints events, prompts and the result as JSON lines,
   `--timeout <ms>` bounds the login. The exit code is 0 when logged in, 130
-  when cancelled, 1 otherwise. See [runtime login](https://github.com/botiverse/oar/blob/main/docs/spec/login.md).
+  when cancelled, 1 otherwise. See [runtime login](https://github.com/oarstack/oar/blob/main/docs/spec/login.md).
 - `oar account logout <runtime>`: log a runtime out through its own logout. It
   prints `logged out` when the runtime's status then reads logged out (or,
   when the status cannot tell, the runtime reported success); an API key in the environment that the status still reads is
@@ -95,11 +95,11 @@ result, the others still report, and the exit code is 1.
   `--cwd <dir>` (for subagents that name none), `--log-dir <dir>` (each
   subagent's records as an oar-voyage log). `run`, `wait` and `list` return
   structured objects with output schemas, plus the same JSON as text
-  ([shapes](https://github.com/botiverse/oar/blob/main/docs/spec/subagents.md#oar-mcp)).
+  ([shapes](https://github.com/oarstack/oar/blob/main/docs/spec/subagents.md#oar-mcp)).
   Subagents run with full permissions. A codex agent starts MCP servers with
   a reduced environment, so give its `oar` entry
   `env_vars = ["OAR_SUBAGENT_DEPTH"]` for the nesting limit to hold. See
-  [subagents](https://github.com/botiverse/oar/blob/main/docs/spec/subagents.md).
+  [subagents](https://github.com/oarstack/oar/blob/main/docs/spec/subagents.md).
 - `oar inventory <kind> [runtime]`: native skills, commands, MCP servers or tools, see
   [below](#native-inventories).
 - `oar dictation <runtime> [wav] [--source <id>] [--location <host-local|cloud|unknown>]`:
@@ -237,4 +237,4 @@ native startup can load extensions and connect configured MCP servers. Check
 `kind`, `view` and `partial` before displaying results: `mcp-only` excludes
 built-in tools, unsupported queries are not empty lists, and a pending or
 failed MCP connection can produce a partial catalog. See the
-[inventory contract](https://github.com/botiverse/oar/blob/main/docs/spec/inventory.md).
+[inventory contract](https://github.com/oarstack/oar/blob/main/docs/spec/inventory.md).

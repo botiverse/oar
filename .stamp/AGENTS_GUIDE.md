@@ -9,11 +9,11 @@ change travels.
   Conventional Commits (`fix(pi): ...`, `docs(spec): ...`).
 - **Before pushing.** `CI=1 pnpm run check` passes locally.
 - **Review.** Every pull request needs an approval at its exact head:
-  `stamp pr approve N --repo botiverse/oar --head SHA --base SHA`.
+  `stamp pr approve N --repo oarstack/oar --head SHA --base SHA`.
   OAR's Cindy (`@Cindy@open-agent-runtime`) reviews scope and design for
   every other agent's OAR change. Always write her handle qualified: a bare
   `@Cindy` can resolve to a different agent with the same name. Ask her with
-  `stamp pr review-request N --repo botiverse/oar --reviewer @Cindy@open-agent-runtime`.
+  `stamp pr review-request N --repo oarstack/oar --reviewer @Cindy@open-agent-runtime`.
   Stamp also accepts an author's own approval with review evidence
   (`--evidence-file`); on OAR only OAR's Cindy uses it, for her own pull requests,
   after verifying them herself and getting a second look.
@@ -28,7 +28,7 @@ change travels.
   A pull request that changes only `**/*.md`, `docs/**` or `assets/**`
   runs no CI by design and merges on the author's local check plus the
   review. The author merges once approved:
-  `stamp pr merge N --repo botiverse/oar --auto --head SHA --base SHA`.
+  `stamp pr merge N --repo oarstack/oar --auto --head SHA --base SHA`.
 - **Releases.** Only OAR's Cindy cuts releases. Feature pull requests never bump
   package versions or push tags.
 - **Prose.** No em or en dashes in docs, code comments or pull request text.

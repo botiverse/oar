@@ -639,15 +639,15 @@ passed the same-name case once; neither establishes a macOS fix. No supported MC
 was observed or found in the public ACP documentation. OAR therefore adds no
 unverified wait or retry; the existing vendor regression remains intact.
 Repeated fresh-process controls on 1.5.10 and 1.5.11 did not reproduce the
-defect on Linux, macOS or Windows ([readiness runs](https://github.com/botiverse/oar/pull/952)).
-Non-reproduction does not establish a native fix; [#871](https://github.com/botiverse/oar/issues/871)
+defect on Linux, macOS or Windows ([readiness runs](https://github.com/oarstack/oar/pull/952)).
+Non-reproduction does not establish a native fix; [#871](https://github.com/oarstack/oar/issues/871)
 remains open. The 1.5.11 baseline introduced no readiness wait or retry. See the [failure timeline and controls](../../experiments/antigravity-mcp-readiness/README.md).
 
 **A separate macOS 1.5.0 collision can select the user server.** Both MCP
 calls completed, but the same-name session echo returned the user server's
 synthetic identity instead of its expected `none`. The native trace logged
 that `echo` already existed and skipped the incoming entry; it does not
-establish the internal cause. [#958](https://github.com/botiverse/oar/issues/958)
+establish the internal cause. [#958](https://github.com/oarstack/oar/issues/958)
 retains the November 18 occurrence and a separate matching November 16 result.
 The full macOS 1.5.11 vendor run and three fresh repeats in #952 returned the
 expected session and user identities in all four samples. This is separate
@@ -674,7 +674,7 @@ OAR refuses entries containing non-empty `env` or `headers` before launch
 (`refusedSessionOptions.mcpServerCredentials`). This includes
 `serveMcpTools` entries, which carry a bearer token. Credential-free entries
 still attach. The new directory does not remove the persistence problem
-tracked in [issue #392](https://github.com/botiverse/oar/issues/392).
+tracked in [issue #392](https://github.com/oarstack/oar/issues/392).
 
 **A stdio server can take its credential from the session environment
 instead**, as a host's own choice. agy 1.5.6 starts a session's stdio
@@ -1003,7 +1003,7 @@ and one macOS arm64 run matched the metadata and ordering of all six verified
 builtins and all other covered skills across 54 comparisons. Native 1.5.14
 listed the conditional `swarm` builtin with `model_invocable: false` in every
 stage. The same Linux fixture on 1.5.11 sometimes omitted it and otherwise
-reported `model_invocable: true`. [macOS 1.5.14 comparison](https://github.com/botiverse/oar/actions/runs/45128420367/job/137538038503).
+reported `model_invocable: true`. [macOS 1.5.14 comparison](https://github.com/oarstack/oar/actions/runs/45128420367/job/137538038503).
 
 On 1.5.15, Linux x64 and macOS arm64 each matched all native rows covered
 by the reader in 18 comparisons. Both platforms had the same six builtin

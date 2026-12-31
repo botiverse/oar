@@ -154,7 +154,7 @@ with values present in the corresponding raw result.
 | Entry at survey time | Current decision |
 |---|---|
 | Kimi 2.4.1 | Explicitly unsupported: ACP's text completion is insufficient structural evidence |
-| Qwen 0.26.5 | Explicitly unsupported: stream-json omits compression metadata, and a user command can replace `/compress`; [separate evidence PR](https://github.com/botiverse/oar/pull/609) |
+| Qwen 0.26.5 | Explicitly unsupported: stream-json omits compression metadata, and a user command can replace `/compress`; [separate evidence PR](https://github.com/oarstack/oar/pull/609) |
 | Antigravity 1.4.5 | Explicitly unsupported: no manual compaction entry in the current interface |
 | CodeBuddy 2.179.2 | Explicitly unsupported: the dedicated method in published types returned method-not-found in the CLI; slash-command completion/provenance is not established |
 | OpenCode v1 1.19.5 | No session control: custom-command precedence and missing verified structural completion; the shared v1/v2 Runtime remains undeclared |

@@ -16,7 +16,7 @@ is reported as a typed `unsupported` instead of being faked.
 
 Packages: `@botiverse/oar` (library) and `@botiverse/oar-cli` (the `oar`
 executable). Current release: v0.0.9. ESM-only, Node.js 24 or newer,
-Apache-2.0. Source: <https://github.com/botiverse/oar>.
+Apache-2.0. Source: <https://github.com/oarstack/oar>.
 
 ## The problem
 
@@ -248,6 +248,6 @@ npx @botiverse/oar-cli list
 ```
 
 Library: `pnpm add @botiverse/oar`. Issues and design discussion:
-<https://github.com/botiverse/oar>. Start with
+<https://github.com/oarstack/oar>. Start with
 [`docs/design/motivation.md`](../design/motivation.md) if you want the
 reasoning before the code.

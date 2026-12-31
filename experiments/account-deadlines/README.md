@@ -1,6 +1,6 @@
 # Account query deadlines
 
-Issue [#702](https://github.com/botiverse/oar/issues/702), investigated on
+Issue [#702](https://github.com/oarstack/oar/issues/702), investigated on
 2026-11-08, Linux x64, Node 24.19.0. The caller can now receive a deadline
 result while OAR finishes the subprocess's existing shutdown. This lets a
 host bound account polling without changing process ownership or shortening

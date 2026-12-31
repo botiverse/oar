@@ -1,6 +1,6 @@
 # Two sessions in one Windows application
 
-[Issue #1523](https://github.com/botiverse/oar/issues/1523), 2026-12-30.
+[Issue #1523](https://github.com/oarstack/oar/issues/1523), 2026-12-30.
 The [two-worker experiment](isolation.md) gave each worker its own
 Windows job. What happens when two sessions share a process, or when
 an enclosing job already limits the application?

@@ -12,7 +12,7 @@ turns, permissions, hosted terminals, usage and credential handling.
 
 | Runtime | Shared placement | Reason | Evidence |
 |---|---|---|---|
-| OpenCode | Closed on every platform and version, including 2.2.3 and 2.2.5 (withdrawn in 0.83.0, [#587](https://github.com/botiverse/oar/pull/587)) | Configured plugins can start child processes in HOME when shared and in the session directory when isolated, and SessionOptions cannot determine these plugins | [native evidence](../../experiments/sharing/opencode-plugin-environment-2026-10-31.md) |
+| OpenCode | Closed on every platform and version, including 2.2.3 and 2.2.5 (withdrawn in 0.83.0, [#587](https://github.com/oarstack/oar/pull/587)) | Configured plugins can start child processes in HOME when shared and in the session directory when isolated, and SessionOptions cannot determine these plugins | [native evidence](../../experiments/sharing/opencode-plugin-environment-2026-10-31.md) |
 | Grok | **Not admitted** on any platform | Native stdio MCP uses the shared process HOME instead of session cwd, including servers from configuration that session options cannot exclude | [execution-environment counterexample](../../experiments/sharing/execution-environment-2026-10-31.md) |
 | Kimi 2.4.1 | Isolated | Fails the configuration-freshness requirement | [native comparison](../../experiments/sharing/same-directory-2026-10-30.md) |
 

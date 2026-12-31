@@ -71,7 +71,7 @@ now does so; the RPC ordering is inside Pi.
 
 ## Executable reproduction and evidence
 
-From [OAR's reproduction](https://github.com/botiverse/oar/tree/98beb26ff76a4107c5b5f70b7e37834da5107410/experiments/pi-bootstrap-admission):
+From [OAR's reproduction](https://github.com/oarstack/oar/tree/98beb26ff76a4107c5b5f70b7e37834da5107410/experiments/pi-bootstrap-admission):
 
 ```sh
 pnpm install --frozen-lockfile

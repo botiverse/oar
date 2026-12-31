@@ -9,7 +9,7 @@ binary extraction, installation into `GROK_HOME`, native spawn and the ACP
 initialize response. The 15-second initialize limit is unchanged. This is
 diagnostic code, not a product startup change or a retry policy.
 
-The preceding [Windows ACP report](https://github.com/botiverse/oar/blob/cf0aaf3e2671a548084ef47b9eab5f7a6ed78986/experiments/acp-ci-failures/README.md) found one
+The preceding [Windows ACP report](https://github.com/oarstack/oar/blob/cf0aaf3e2671a548084ef47b9eab5f7a6ed78986/experiments/acp-ci-failures/README.md) found one
 timeout among 27 wrapper/Node startup observations. Successful observations
 took 5.2 to 14.1 seconds. All 18 direct native controls completed in 1.4 to
 2.2 seconds. Those observations did not include bootstrap phases or a second
@@ -99,7 +99,7 @@ because a completed first launch is faster on its second attempt.
 ## Windows control, 2026-11-06
 
 The first extended observation,
-[job 128124140045](https://github.com/botiverse/oar/actions/runs/42285210473/job/128124140045),
+[job 128124140045](https://github.com/oarstack/oar/actions/runs/42285210473/job/128124140045),
 used Grok 1.0.70 and Node 24.22.2. [Selected records](windows-selected.json)
 include verified artifact/source hashes, all attempts and the two phase files,
 without temporary paths. The official bootstrap hash matches the Linux control.
@@ -261,7 +261,7 @@ these counts. No Windows result is claimed by this Linux control.
 
 ### First Windows suite run and missing-capture regression
 
-[Run 43708553907](https://github.com/botiverse/oar/actions/runs/43708553907/job/132794882227)
+[Run 43708553907](https://github.com/oarstack/oar/actions/runs/43708553907/job/132794882227)
 on `b8f864e5` passed 17 behavior cases, 24 vendor cases and 11 observer
 self-tests with Grok 1.0.70 and Node 24.22.2. The downloaded artifact
 `sea-trial-grok-aimock-windows-latest` (ID 14159294299, SHA-256
@@ -315,7 +315,7 @@ manual-only job. Normal push observations, OAR's default 15-second request
 limit and all original test assertions stay unchanged. Run it once with:
 
 ```sh
-stamp workflow run acp-windows.yml --repo botiverse/oar \
+stamp workflow run acp-windows.yml --repo oarstack/oar \
   --ref agent/lookout/grok-long-initialize -f grok_long_initialize=true
 ```
 
@@ -356,7 +356,7 @@ failure remains visible. Product code is never patched by this experiment.
 
 ### Windows result, November 16
 
-The [single manual run](https://github.com/botiverse/oar/actions/runs/43852135813/job/133247102599)
+The [single manual run](https://github.com/oarstack/oar/actions/runs/43852135813/job/133247102599)
 on `33fe91f6` passed with Grok 1.0.70 (f50904eaee6c), Node 24.22.2 and
 Windows image `windows-2025-vs2026 20261103.298.1`. The ordinary observation
 job was skipped. [Numeric lifecycle records](windows-long-wait.jsonl) and
@@ -404,7 +404,7 @@ request limit, retries, original suite assertion or cleanup deadline.
 
 ## Optional launch comparison cleanup evidence, November 17
 
-[Windows run 43917435777](https://github.com/botiverse/oar/actions/runs/43917435777/job/133475268125)
+[Windows run 43917435777](https://github.com/oarstack/oar/actions/runs/43917435777/job/133475268125)
 passed the Grok behavior, vendor and observer tests. Its 45 suite processes
 all received initialize replies, slowest 14.104 seconds after spawn. The
 separate launch comparison failed `The startup probe child must exit after
@@ -465,7 +465,7 @@ first uses an existing canonical executable in `GROK_HOME/bin`; materialization
 is a fallback when that executable is absent. It also reuses an existing
 versioned binary. A fresh installation home pays that cost again.
 
-The retained Windows controls in [run 43713696861](https://github.com/botiverse/oar/actions/runs/43713696861)
+The retained Windows controls in [run 43713696861](https://github.com/oarstack/oar/actions/runs/43713696861)
 use the same launcher hash. The first `node-launcher` start in its isolated
 home reads 50,686,299 compressed bytes, decompresses to 176,000,000 bytes,
 writes a temporary binary, renames it and copies it to the canonical path.
@@ -474,7 +474,7 @@ decompression, write or copy phase. This establishes first-home behavior for
 the tested version, not a guarantee that a deleted or unusable cache can never
 trigger the fallback again.
 
-[Run 44284023327, job 134731879687](https://github.com/botiverse/oar/actions/runs/44284023327/job/134731879687)
+[Run 44284023327, job 134731879687](https://github.com/oarstack/oar/actions/runs/44284023327/job/134731879687)
 preserves a new-home failure at that write stage: decompression finished in
 724 ms, then `write_started` had no matching finish before the diagnostic's
 15-second deadline. No stdout or stderr appeared. At 20.733 seconds, after

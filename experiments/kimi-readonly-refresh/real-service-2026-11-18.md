@@ -60,7 +60,7 @@ exposed no usable quota data. This was separate from authentication:
 refreshes succeeded, replacements persisted and login remained present.
 A separate native `/usage` comparison displayed "No usage data available."
 without an error; quota projection is tracked separately in
-[PR #923](https://github.com/botiverse/oar/pull/923).
+[PR #923](https://github.com/oarstack/oar/pull/923).
 
 An earlier old-path sample is excluded from the three clean rounds. Its
 usage call was refused locally by the probe's HTTP-environment setup before

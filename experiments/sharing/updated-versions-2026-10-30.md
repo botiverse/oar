@@ -13,9 +13,9 @@ versions do not inherit one another's evidence.
 
 ## Sources and complete matrix
 
-[Run 41090160323](https://github.com/botiverse/oar/actions/runs/41090160323)
+[Run 41090160323](https://github.com/oarstack/oar/actions/runs/41090160323)
 tested the four updated runtimes. The separate
-[run 41090168754](https://github.com/botiverse/oar/actions/runs/41090168754)
+[run 41090168754](https://github.com/oarstack/oar/actions/runs/41090168754)
 measured only Qoder Windows resources. Both used main commit
 `5e756fa4cb4d1dee2aea7e0a9c9423f25dfbb2f1`, Node 24, disposable configuration
 and scripted local providers, with native tools, protocol and persistence.

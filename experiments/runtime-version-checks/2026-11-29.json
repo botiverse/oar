@@ -58,8 +58,8 @@
       "run": 46220296606,
       "attempt": 1,
       "job": 141213231065,
-      "jobUrl": "https://github.com/botiverse/oar/actions/runs/46220296606/job/141213231065",
-      "artifact": "https://github.com/botiverse/oar/actions/runs/46220296606/artifacts/15294156425",
+      "jobUrl": "https://github.com/oarstack/oar/actions/runs/46220296606/job/141213231065",
+      "artifact": "https://github.com/oarstack/oar/actions/runs/46220296606/artifacts/15294156425",
       "case": "session.capabilities-match-declaration",
       "version": "2.2.7",
       "errorMsFromOpen": 962,
@@ -89,33 +89,33 @@
       "run": 46236562722,
       "attempt": 1,
       "job": 141263838030,
-      "jobUrl": "https://github.com/botiverse/oar/actions/runs/46236562722/job/141263838030",
-      "artifact": "https://github.com/botiverse/oar/actions/runs/46236562722/artifacts/15300156805",
+      "jobUrl": "https://github.com/oarstack/oar/actions/runs/46236562722/job/141263838030",
+      "artifact": "https://github.com/oarstack/oar/actions/runs/46236562722/artifacts/15300156805",
       "case": "Droid 1.12.1 skill catalog parity",
       "firstRows": 26,
       "secondRows": 25,
       "extra": "builtin:shared-context",
-      "fix": "https://github.com/botiverse/oar/pull/1264"
+      "fix": "https://github.com/oarstack/oar/pull/1264"
     },
     {
       "workflow": "ci.yml",
       "run": 46255607637,
       "attempt": 1,
       "job": 141323504280,
-      "jobUrl": "https://github.com/botiverse/oar/actions/runs/46255607637/job/141323504280",
-      "artifact": "https://github.com/botiverse/oar/actions/runs/46255607637/artifacts/15308405657",
+      "jobUrl": "https://github.com/oarstack/oar/actions/runs/46255607637/job/141323504280",
+      "artifact": "https://github.com/oarstack/oar/actions/runs/46255607637/artifacts/15308405657",
       "case": "OpenCode provider auth shared startup and readiness deadline",
       "elapsedMs": 2845.133,
       "assertionUpperBoundMs": 2800,
-      "releaseMainPass": "https://github.com/botiverse/oar/actions/runs/46257642810/job/141329826663"
+      "releaseMainPass": "https://github.com/oarstack/oar/actions/runs/46257642810/job/141329826663"
     },
     {
       "workflow": "ci.yml",
       "run": 46256483718,
       "attempt": 1,
       "job": 141326195828,
-      "jobUrl": "https://github.com/botiverse/oar/actions/runs/46256483718/job/141326195828",
-      "artifact": "https://github.com/botiverse/oar/actions/runs/46256483718/artifacts/15308272928",
+      "jobUrl": "https://github.com/oarstack/oar/actions/runs/46256483718/job/141326195828",
+      "artifact": "https://github.com/oarstack/oar/actions/runs/46256483718/artifacts/15308272928",
       "case": "session.multi-turn-conversation",
       "version": "2.2.7",
       "errorMsFromOpen": 1374,
@@ -140,7 +140,7 @@
       "retry": {
         "attempt": 2,
         "job": 141328331527,
-        "url": "https://github.com/botiverse/oar/actions/runs/46256483718/job/141328331527",
+        "url": "https://github.com/oarstack/oar/actions/runs/46256483718/job/141328331527",
         "result": "success"
       }
     },
@@ -149,8 +149,8 @@
       "run": 46275660014,
       "attempt": 1,
       "job": 141386272068,
-      "jobUrl": "https://github.com/botiverse/oar/actions/runs/46275660014/job/141386272068",
-      "artifact": "https://github.com/botiverse/oar/actions/runs/46275660014/artifacts/15315354268",
+      "jobUrl": "https://github.com/oarstack/oar/actions/runs/46275660014/job/141386272068",
+      "artifact": "https://github.com/oarstack/oar/actions/runs/46275660014/artifacts/15315354268",
       "case": "session.effort-never-substituted",
       "version": "2.2.7",
       "errorMsFromOpen": 851,
@@ -175,7 +175,7 @@
       "retry": {
         "attempt": 2,
         "job": 141387907414,
-        "url": "https://github.com/botiverse/oar/actions/runs/46275660014/job/141387907414",
+        "url": "https://github.com/oarstack/oar/actions/runs/46275660014/job/141387907414",
         "result": "success"
       }
     }
@@ -184,7 +184,7 @@
     {
       "run": 46233769522,
       "event": "schedule",
-      "url": "https://github.com/botiverse/oar/actions/runs/46233769522",
+      "url": "https://github.com/oarstack/oar/actions/runs/46233769522",
       "head": "4cce330f310c09cb9c9c661658eba9157418e395",
       "generatedAt": "2026-11-29T06:30:29.307Z",
       "passedJobs": 42,
@@ -254,7 +254,7 @@
     {
       "run": 46238978426,
       "event": "workflow_dispatch",
-      "url": "https://github.com/botiverse/oar/actions/runs/46238978426",
+      "url": "https://github.com/oarstack/oar/actions/runs/46238978426",
       "head": "d1c4fb30a9d618d6b13004c6c883c5b75e7f9508",
       "generatedAt": "2026-11-29T07:39:21.729Z",
       "passedJobs": 36,
@@ -426,11 +426,11 @@
   "acceptedUpdates": {
     "antigravity": {
       "version": "1.5.20",
-      "pr": "https://github.com/botiverse/oar/pull/1263"
+      "pr": "https://github.com/oarstack/oar/pull/1263"
     },
     "qwen": {
       "version": "0.29.0",
-      "pr": "https://github.com/botiverse/oar/pull/1262"
+      "pr": "https://github.com/oarstack/oar/pull/1262"
     },
     "firstAttemptScheduledJobs": [
       {
@@ -771,8 +771,8 @@
     }
   },
   "factory": {
-    "failedJob": "https://github.com/botiverse/oar/actions/runs/46236562722/job/141263838030",
-    "passedJob": "https://github.com/botiverse/oar/actions/runs/46236767429/job/141264454612",
+    "failedJob": "https://github.com/oarstack/oar/actions/runs/46236562722/job/141263838030",
+    "passedJob": "https://github.com/oarstack/oar/actions/runs/46236767429/job/141264454612",
     "original": {
       "version": "1.12.1",
       "firstRows": 26,
@@ -899,7 +899,7 @@
     ],
     "providerModelSubmissions": 0,
     "offlineFixture": {
-      "pr": "https://github.com/botiverse/oar/pull/1264",
+      "pr": "https://github.com/oarstack/oar/pull/1264",
       "head": "d1c4fb30a9d618d6b13004c6c883c5b75e7f9508",
       "linuxX64": [
         {
@@ -976,7 +976,7 @@
       "macNetworkSyscallsCaptured": false,
       "hosted": {
         "acceptedLinux": {
-          "job": "https://github.com/botiverse/oar/actions/runs/46239020354/job/141271441462",
+          "job": "https://github.com/oarstack/oar/actions/runs/46239020354/job/141271441462",
           "version": "1.12.1",
           "nativeRows": 25,
           "oarRows": 25,
@@ -986,7 +986,7 @@
           "queryCreatedNoSession": true
         },
         "candidateLinux": {
-          "job": "https://github.com/botiverse/oar/actions/runs/46238978426/job/141271297214",
+          "job": "https://github.com/oarstack/oar/actions/runs/46238978426/job/141271297214",
           "version": "1.23.0",
           "nativeRows": 26,
           "oarRows": 26,
@@ -996,7 +996,7 @@
           "queryCreatedNoSession": true
         },
         "candidateMacOS": {
-          "job": "https://github.com/botiverse/oar/actions/runs/46238978426/job/141271297200",
+          "job": "https://github.com/oarstack/oar/actions/runs/46238978426/job/141271297200",
           "version": "1.23.0",
           "nativeRows": 26,
           "oarRows": 26,

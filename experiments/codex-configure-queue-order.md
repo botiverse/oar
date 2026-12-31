@@ -1,7 +1,7 @@
 # Codex configure and queue order
 
 This experiment supplies the Codex side of the `Session.configure` gate in
-[#1242](https://github.com/botiverse/oar/issues/1242). It uses the native Codex
+[#1242](https://github.com/oarstack/oar/issues/1242). It uses the native Codex
 app-server and a local aimock provider. No provider account or model tokens are
 needed.
 

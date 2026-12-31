@@ -15,7 +15,7 @@ startup/wait delays. Successful paired Windows Codex vendor steps took about
 twice as long as Linux (27 pairs, median paired ratio 2.04). That observation
 does not identify runner pressure or file concurrency as the cause.
 
-The [latest failing Windows job](https://github.com/botiverse/oar/actions/runs/42219272509/job/127896958827)
+The [latest failing Windows job](https://github.com/oarstack/oar/actions/runs/42219272509/job/127896958827)
 timed out in four cases. In its retained rate-limit trace, preparation before
 opening took 83.276 seconds; the correct native failure arrived at 118.762
 seconds and native exit at 119.484, against the unchanged 120-second case
@@ -65,7 +65,7 @@ inside a case. `ci.yml` and required checks are unchanged.
 
 ## Reproduce and collect
 
-The recorded run is [42237872904, attempt 1](https://github.com/botiverse/oar/actions/runs/42237872904),
+The recorded run is [42237872904, attempt 1](https://github.com/oarstack/oar/actions/runs/42237872904),
 commit `9728c56988d524a061e0731dce7a8642c0a88ee6`. It was dispatched once;
 no sample was replaced or rerun. The workflow is now an archive outside
 `.github/workflows`, so ordinary CI cannot invoke it. No further round is
@@ -164,7 +164,7 @@ reviewable without leaving observation hooks in the regular test harness.
 ## DSH installation, separate finding
 
 The audited Windows DSH install median was 625 seconds versus 26 on Linux.
-In [successful job 127868894869](https://github.com/botiverse/oar/actions/runs/42210871353/job/127868894869),
+In [successful job 127868894869](https://github.com/oarstack/oar/actions/runs/42210871353/job/127868894869),
 `npm install` added 614 packages in about ten minutes. Restore found no npm
 cache, and post-job save reported that neither configured path existed.
 The configured paths at that audit point were `~/.npm` and

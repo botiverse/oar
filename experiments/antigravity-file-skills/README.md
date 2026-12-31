@@ -67,9 +67,9 @@ start marker. In the selected Linux samples, native `/skills` started the global
 configured child on both versions; the workspace-only marker remained absent. The file reader never
 started either marker. No Raft configuration, token or real account was used.
 
-A later [macOS 1.5.11 run](https://github.com/botiverse/oar/actions/runs/44341885946/job/134948035070)
+A later [macOS 1.5.11 run](https://github.com/oarstack/oar/actions/runs/44341885946/job/134948035070)
 finished native `/skills` successfully with the global marker absent. Its
-[retained artifact](https://github.com/botiverse/oar/actions/runs/44341885946/artifacts/14445909351)
+[retained artifact](https://github.com/oarstack/oar/actions/runs/44341885946/artifacts/14445909351)
 does not establish whether native skipped the child or exited before the child
 wrote the marker. The [selected assertion and corrected Linux control](mcp-marker-control.json)
 retain that boundary and the new detector result. Native startup is therefore recorded in both scopes, not

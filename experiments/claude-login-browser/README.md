@@ -67,7 +67,7 @@ browser call, with no additional call to the platform default opener.
 Windows `hostname.exe` exited 1 promptly with a URL argument while stdin
 remained open. Both Claude versions ignored that status, opened no browser
 with `false`, and completed the native login and status query. Evidence:
-[Linux and Windows run, 376b2ff](https://github.com/botiverse/oar/actions/runs/39494924607).
+[Linux and Windows run, 376b2ff](https://github.com/oarstack/oar/actions/runs/39494924607).
 
 macOS used a job-owned temporary keychain, deleted after each job. The
 macOS 26 runner could not unlock the newly created keychain. The macOS 15
@@ -78,7 +78,7 @@ exchange while its separate status read was `logged_in`. The cause of that
 2.1.126 timeout was not established. The explicit environment skip preserves
 these outcomes and does not count them as successful logins. Browser calls
 and code exchange were verified in all three modes on both macOS images.
-Evidence: [macOS run, c7473ee](https://github.com/botiverse/oar/actions/runs/39495577083).
+Evidence: [macOS run, c7473ee](https://github.com/oarstack/oar/actions/runs/39495577083).
 
 Both tested versions honor `BROWSER` on all three platforms, so the existing
 2.1.126 login floor remains sufficient. The temporary Actions workflow used

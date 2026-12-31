@@ -98,10 +98,10 @@ worktree's `oar-trial-run/cursor-skills/`.
 The first Windows run at `8ab53f8f` passed the unit suite and build, but both
 native comparisons stopped while importing the copied SDK, before skill
 loading: `ERR_MODULE_NOT_FOUND` for `@bufbuild/protobuf`
-([job 133758056224](https://github.com/botiverse/oar/actions/runs/43998995413/job/133758056224)).
+([job 133758056224](https://github.com/oarstack/oar/actions/runs/43998995413/job/133758056224)).
 Canonicalizing the entry fixed a preserved-link Linux control, but the same
 Windows import failure remained at `b8014a81`
-([job 133766669278](https://github.com/botiverse/oar/actions/runs/44001569277/job/133766669278)).
+([job 133766669278](https://github.com/oarstack/oar/actions/runs/44001569277/job/133766669278)).
 That run passed the Windows unit suite and build; Linux and macOS checks
 passed. The original failing dependency layout was not retained, so its
 precise Windows cause is unconfirmed.

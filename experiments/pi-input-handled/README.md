@@ -167,17 +167,17 @@ configured temporary directory makes both native snapshots fail with the
 synthetic project context. The working directory is also canonicalized before
 opening either execution path: the preceding macOS CI run failed solely on
 its symlink spelling in this snapshot, with 109 other vendor cases passing.
-The [original failing job](https://github.com/botiverse/oar/actions/runs/42033856458/job/127266796761)
+The [original failing job](https://github.com/oarstack/oar/actions/runs/42033856458/job/127266796761)
 is retained; this is separate from the ancestor-context failure. The next
-[Windows job](https://github.com/botiverse/oar/actions/runs/42049301862/job/127320754447)
+[Windows job](https://github.com/oarstack/oar/actions/runs/42049301862/job/127320754447)
 passed all 114 other vendor cases, including the six new settlement controls,
 but its snapshot still contained the synthetic ancestor. Removing all case
-spellings before spawn did not fix the [following Windows run](https://github.com/botiverse/oar/actions/runs/42050450407/job/127324844307).
+spellings before spawn did not fix the [following Windows run](https://github.com/oarstack/oar/actions/runs/42050450407/job/127324844307).
 Node 24.22.2's bundled [libuv Windows process implementation](https://github.com/nodejs/node/blob/v24.22.2/deps/uv/src/win/process.c#L47)
 restores a missing TEMP from the parent. The fixture therefore clears overrides
 inside the path-query child before calling Node's tmpdir. Linux hostile-temp
 controls pass; the final Windows correction awaits CI.
-That run also retained a separate [Windows CodeBuddy installation timeout](https://github.com/botiverse/oar/actions/runs/42050450407/job/127324844350)
+That run also retained a separate [Windows CodeBuddy installation timeout](https://github.com/oarstack/oar/actions/runs/42050450407/job/127324844350)
 after its unit, mock and build steps passed. Its installer test and 180-second
 deadline are unchanged; the log does not establish a cause.
 

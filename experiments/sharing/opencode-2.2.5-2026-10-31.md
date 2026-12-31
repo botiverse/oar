@@ -21,7 +21,7 @@ remains valid; the new version does not replace or widen its evidence.
 
 ## Source and complete matrix
 
-[Run 41221951609](https://github.com/botiverse/oar/actions/runs/41221951609)
+[Run 41221951609](https://github.com/oarstack/oar/actions/runs/41221951609)
 used main `7c888bdd353cb996b4db96d3a593886677cfae08`, Node 24 and
 `@opencode/cli@2.2.5`. Both `resources_only` and `same_directory_only` were
 false. The probes used disposable homes and local scripted model providers,
@@ -34,9 +34,9 @@ configuration and resource cohort also reports `opencode v2.2.5`.
 
 | Platform | Different-directory native groups | Same-directory MCP | Project discovery / user refresh | Resource cohorts | Artifact |
 | --- | --- | --- | --- | --- | --- |
-| Linux x64 | 7/7 observed | crossover and post-close retention | 2/2 comparisons pass | 2/2 complete | [13050487013](https://github.com/botiverse/oar/actions/runs/41221951609/artifacts/13050487013) |
-| macOS arm64 | 7/7 observed | crossover and post-close retention | 2/2 comparisons pass | 2/2 complete | [13050785762](https://github.com/botiverse/oar/actions/runs/41221951609/artifacts/13050785762) |
-| Windows x64 | 7/7 observed | crossover and post-close retention | 2/2 comparisons pass | 2/2 complete | [13050676627](https://github.com/botiverse/oar/actions/runs/41221951609/artifacts/13050676627) |
+| Linux x64 | 7/7 observed | crossover and post-close retention | 2/2 comparisons pass | 2/2 complete | [13050487013](https://github.com/oarstack/oar/actions/runs/41221951609/artifacts/13050487013) |
+| macOS arm64 | 7/7 observed | crossover and post-close retention | 2/2 comparisons pass | 2/2 complete | [13050785762](https://github.com/oarstack/oar/actions/runs/41221951609/artifacts/13050785762) |
+| Windows x64 | 7/7 observed | crossover and post-close retention | 2/2 comparisons pass | 2/2 complete | [13050676627](https://github.com/oarstack/oar/actions/runs/41221951609/artifacts/13050676627) |
 
 All three jobs conclude `failure` because their same-directory step rejects
 the crossover and retained registration. Their native, freshness and resource
@@ -149,11 +149,11 @@ Download each named artifact into the indicated platform subdirectory of an
 empty `downloaded` directory, then rebuild the selection:
 
 ```sh
-stamp run download 41221951609 --repo botiverse/oar \
+stamp run download 41221951609 --repo oarstack/oar \
   --name shared-evidence-opencode-Linux-X64 --dir downloaded/Linux-X64
-stamp run download 41221951609 --repo botiverse/oar \
+stamp run download 41221951609 --repo oarstack/oar \
   --name shared-evidence-opencode-macOS-ARM64 --dir downloaded/macOS-ARM64
-stamp run download 41221951609 --repo botiverse/oar \
+stamp run download 41221951609 --repo oarstack/oar \
   --name shared-evidence-opencode-Windows-X64 --dir downloaded/Windows-X64
 python3 experiments/sharing/select-acp-admission-evidence.py \
   experiments/sharing/opencode-2.2.5-2026-10-31.manifest.json selected.json \

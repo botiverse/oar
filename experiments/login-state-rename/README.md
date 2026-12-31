@@ -1,6 +1,6 @@
 # Windows login fixture: bounded state replacement
 
-November 6, 2026. PR #679's [Windows check](https://github.com/botiverse/oar/actions/runs/42290095183/job/128140953549)
+November 6, 2026. PR #679's [Windows check](https://github.com/oarstack/oar/actions/runs/42290095183/job/128140953549)
 failed before its CodeBuddy install step. The retained fake-login stderr
 identifies a state-publication failure, not a native Kimi authentication
 failure. [Selected evidence](windows-failure.json) preserves the source log

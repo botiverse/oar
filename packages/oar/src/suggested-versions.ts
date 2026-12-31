@@ -4,7 +4,7 @@ import bundledSuggestedVersionsRaw from "./suggested-versions.generated.js";
 
 /** Public raw manifest URL in the OAR repository for out-of-band host refreshes. */
 export const SUGGESTED_VERSIONS_URL =
-  "https://raw.githubusercontent.com/botiverse/oar/main/packages/oar/assets/suggested-versions.json";
+  "https://raw.githubusercontent.com/oarstack/oar/main/packages/oar/assets/suggested-versions.json";
 
 export interface SuggestedVersionEntry {
   readonly version: string;

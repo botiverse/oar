@@ -6,7 +6,7 @@ Runtime version check: 2026-11-06
 
 This is narrower than saying that DSH records nothing useful. Quiet delivery and exhausted wake budgets do record pending notices. Normal subagent delivery also happens before its `subagent/end` event, unlike job delivery. These differences matter to the host's interpretation.
 
-The request being checked is [issue #667's follow-up](https://github.com/botiverse/oar/issues/667#issuecomment-6693576349). The findings below come from source inspection and controlled native execution, not from accepting that comment as evidence.
+The request being checked is [issue #667's follow-up](https://github.com/oarstack/oar/issues/667#issuecomment-6693576349). The findings below come from source inspection and controlled native execution, not from accepting that comment as evidence.
 
 ## What ran
 

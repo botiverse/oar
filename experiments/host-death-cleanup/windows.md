@@ -1,6 +1,6 @@
 # Windows tool lifetime after host death
 
-[Issue #1523](https://github.com/botiverse/oar/issues/1523), 2026-12-28.
+[Issue #1523](https://github.com/oarstack/oar/issues/1523), 2026-12-28.
 The [original measurement](README.md) put a Node tool directly under a
 Node agent. A shell between those processes changes the result. A tool
 can outlive a killed Windows host even when it never requested detachment.

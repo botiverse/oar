@@ -193,7 +193,7 @@
         "event": "pull_request",
         "id": 135008560887,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44362834335/job/135008560887",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44362834335/job/135008560887",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -212,7 +212,7 @@
         "event": "pull_request",
         "id": 135008561108,
         "name": "check (ubuntu-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44362834335/job/135008561108",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44362834335/job/135008561108",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -231,7 +231,7 @@
         "event": "pull_request",
         "id": 135008561120,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44362834335/job/135008561120",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44362834335/job/135008561120",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -250,7 +250,7 @@
         "event": "pull_request",
         "id": 134968243625,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44351548559/job/134968243625",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44351548559/job/134968243625",
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
@@ -269,7 +269,7 @@
         "event": "push",
         "id": 134963730804,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44350286189/job/134963730804",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44350286189/job/134963730804",
         "failedSteps": [
           "Native agy skill reader verification"
         ],
@@ -288,7 +288,7 @@
         "event": "pull_request",
         "id": 134959696741,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44349158813/job/134959696741",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44349158813/job/134959696741",
         "failedSteps": [
           "Native agy skill reader verification"
         ],
@@ -307,7 +307,7 @@
         "event": "push",
         "id": 134948215658,
         "name": "acp-behavior (ubuntu-latest, codebuddy-aimock)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44345910404/job/134948215658",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44345910404/job/134948215658",
         "failedSteps": [
           "Install and verify accepted native runtime"
         ],
@@ -326,7 +326,7 @@
         "event": "push",
         "id": 134948005585,
         "name": "acp-behavior (ubuntu-latest, codebuddy-aimock)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44345848313/job/134948005585",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44345848313/job/134948005585",
         "failedSteps": [
           "Install and verify accepted native runtime"
         ],
@@ -345,7 +345,7 @@
         "event": "pull_request",
         "id": 134933800267,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44341885946/job/134933800267",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44341885946/job/134933800267",
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
@@ -364,7 +364,7 @@
         "event": "pull_request",
         "id": 134948035070,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44341885946/job/134948035070",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44341885946/job/134948035070",
         "failedSteps": [
           "Native agy skill reader verification"
         ],
@@ -383,7 +383,7 @@
         "event": "pull_request",
         "id": 134931195528,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44341162528/job/134931195528",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44341162528/job/134931195528",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -402,7 +402,7 @@
         "event": "pull_request",
         "id": 134929338516,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44340643876/job/134929338516",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44340643876/job/134929338516",
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
@@ -421,7 +421,7 @@
         "event": "pull_request",
         "id": 134926679085,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44339897305/job/134926679085",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44339897305/job/134926679085",
         "failedSteps": [
           "Native agy skill reader verification"
         ],
@@ -440,7 +440,7 @@
         "event": "pull_request",
         "id": 134923919017,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44339130514/job/134923919017",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44339130514/job/134923919017",
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
@@ -459,7 +459,7 @@
         "event": "pull_request",
         "id": 134899904213,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44332372949/job/134899904213",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44332372949/job/134899904213",
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
@@ -478,7 +478,7 @@
         "event": "pull_request",
         "id": 134884154524,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44327933247/job/134884154524",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44327933247/job/134884154524",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -497,7 +497,7 @@
         "event": "push",
         "id": 134865505630,
         "name": "check (ubuntu-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44322678397/job/134865505630",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44322678397/job/134865505630",
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
@@ -516,7 +516,7 @@
         "event": "push",
         "id": 134865609359,
         "name": "acp-behavior (macos-latest, codebuddy-aimock)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44322678397/job/134865609359",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44322678397/job/134865609359",
         "failedSteps": [
           "Install and verify accepted native runtime"
         ],
@@ -535,7 +535,7 @@
         "event": "pull_request",
         "id": 134826187724,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44311402732/job/134826187724",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44311402732/job/134826187724",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -554,7 +554,7 @@
         "event": "push",
         "id": 134824727518,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44310976742/job/134824727518",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44310976742/job/134824727518",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -573,7 +573,7 @@
         "event": "push",
         "id": 134806872764,
         "name": "acp-behavior (ubuntu-latest, kimi-aimock)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44305731774/job/134806872764",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44305731774/job/134806872764",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor --maxWorkers 2"
         ],
@@ -592,7 +592,7 @@
         "event": "pull_request",
         "id": 134786444608,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44299851679/job/134786444608",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44299851679/job/134786444608",
         "failedSteps": [
           "Native agy file skill comparison"
         ],
@@ -611,7 +611,7 @@
         "event": "pull_request",
         "id": 134774773483,
         "name": "check (ubuntu-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44296496513/job/134774773483",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44296496513/job/134774773483",
         "failedSteps": [
           "Native agy file skill comparison"
         ],
@@ -630,7 +630,7 @@
         "event": "pull_request",
         "id": 134774773724,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44296496513/job/134774773724",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44296496513/job/134774773724",
         "failedSteps": [
           "Native agy file skill comparison"
         ],
@@ -649,7 +649,7 @@
         "event": "pull_request",
         "id": 134762224989,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44292862926/job/134762224989",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44292862926/job/134762224989",
         "failedSteps": [
           "Native agy file skill comparison"
         ],
@@ -668,7 +668,7 @@
         "event": "pull_request",
         "id": 134760970483,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44292497454/job/134760970483",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44292497454/job/134760970483",
         "failedSteps": [
           "Native agy file skill comparison"
         ],
@@ -687,7 +687,7 @@
         "event": "pull_request",
         "id": 134759225800,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44291985574/job/134759225800",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44291985574/job/134759225800",
         "failedSteps": [
           "Native agy file skill comparison"
         ],
@@ -706,7 +706,7 @@
         "event": "pull_request",
         "id": 134756584033,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44291208563/job/134756584033",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44291208563/job/134756584033",
         "failedSteps": [
           "Native agy file skill comparison"
         ],
@@ -725,7 +725,7 @@
         "event": "pull_request",
         "id": 134732266689,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44284131357/job/134732266689",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44284131357/job/134732266689",
         "failedSteps": [
           "Run actions/upload-artifact@v4",
           "Run actions/upload-artifact@v4"
@@ -745,7 +745,7 @@
         "event": "pull_request",
         "id": 134722862818,
         "name": "behavior (ubuntu-latest, qwen-aimock)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44281392401/job/134722862818",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44281392401/job/134722862818",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor"
         ],
@@ -764,7 +764,7 @@
         "event": "pull_request",
         "id": 134714215510,
         "name": "behavior (ubuntu-latest, qwen-aimock)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44278926953/job/134714215510",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44278926953/job/134714215510",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor"
         ],
@@ -783,7 +783,7 @@
         "event": "push",
         "id": 134713505955,
         "name": "behavior (macos-latest, qwen-aimock)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44278714178/job/134713505955",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44278714178/job/134713505955",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor"
         ],
@@ -802,7 +802,7 @@
         "event": "push",
         "id": 134499007194,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44213963146/job/134499007194",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44213963146/job/134499007194",
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
@@ -821,7 +821,7 @@
         "event": "pull_request",
         "id": 134457853573,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44201899849/job/134457853573",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44201899849/job/134457853573",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -840,7 +840,7 @@
         "event": "pull_request",
         "id": 134405854297,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44186938889/job/134405854297",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44186938889/job/134405854297",
         "failedSteps": [
           "Run pnpm vitest run sea-trial/vendor/kimi-login.vendor.test.ts sea-trial/vendor/kimi-skills.vendor.test.ts sea-trial/vendor/kimi-expired-usage.vendor.test.ts"
         ],
@@ -859,7 +859,7 @@
         "event": "push",
         "id": 134403570064,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44186284939/job/134403570064",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44186284939/job/134403570064",
         "failedSteps": [
           "Native agy ACP vendor regressions"
         ],
@@ -878,7 +878,7 @@
         "event": "push",
         "id": 134403570169,
         "name": "check (macos-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44186284939/job/134403570169",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44186284939/job/134403570169",
         "failedSteps": [
           "Native agy ACP behavior"
         ],
@@ -897,7 +897,7 @@
         "event": "pull_request",
         "id": 134384241542,
         "name": "check (windows-latest)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44180789641/job/134384241542",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44180789641/job/134384241542",
         "failedSteps": [
           "Run pnpm run check"
         ],
@@ -916,7 +916,7 @@
         "event": "push",
         "id": 134865503513,
         "name": "acp-windows (windows-latest, opencode-aimock)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44322678429/job/134865503513",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44322678429/job/134865503513",
         "failedSteps": [
           "Run pnpm run sea-trial"
         ],
@@ -935,7 +935,7 @@
         "event": "push",
         "id": 134731879687,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44284023327/job/134731879687",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44284023327/job/134731879687",
         "failedSteps": [
           "Measure Grok ACP launch paths"
         ],
@@ -954,7 +954,7 @@
         "event": "push",
         "id": 134673895297,
         "name": "acp-windows (windows-latest, grok-aimock)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44266998916/job/134673895297",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44266998916/job/134673895297",
         "failedSteps": [
           "Observe Grok vendor processes"
         ],
@@ -973,7 +973,7 @@
         "event": "workflow_dispatch",
         "id": 134761488957,
         "name": "native (kimi-aimock, windows-latest, acp)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44292583669/job/134761488957",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44292583669/job/134761488957",
         "failedSteps": [
           "Native ACP vendor contracts"
         ],
@@ -992,7 +992,7 @@
         "event": "workflow_dispatch",
         "id": 134761489116,
         "name": "native (kimi-aimock, macos-latest, acp)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44292583669/job/134761489116",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44292583669/job/134761489116",
         "failedSteps": [
           "Native ACP vendor contracts"
         ],
@@ -1011,7 +1011,7 @@
         "event": "workflow_dispatch",
         "id": 134761489218,
         "name": "native (kimi-aimock, ubuntu-latest, acp)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/44292583669/job/134761489218",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/44292583669/job/134761489218",
         "failedSteps": [
           "Native ACP vendor contracts"
         ],
@@ -1541,7 +1541,7 @@
         "claude-aimock": {
           "package": "@anthropic-ai/claude-code",
           "version": "2.1.327",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44071060592/job/133997095524",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44071060592/job/133997095524",
           "command": "claude",
           "env": "OAR_CLAUDE_BIN",
           "platforms": [
@@ -1561,7 +1561,7 @@
         "codex-aimock": {
           "package": "@openai/codex",
           "version": "0.170.0",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44071060592/job/133997095568",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44071060592/job/133997095568",
           "command": "codex",
           "env": "OAR_CODEX_BIN",
           "platforms": [
@@ -1581,7 +1581,7 @@
         "qwen-aimock": {
           "package": "@qwen-code/qwen-code",
           "version": "0.28.0",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44071060592/job/133997095536",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44071060592/job/133997095536",
           "command": "qwen",
           "env": "OAR_QWEN_BIN",
           "platforms": [
@@ -1610,7 +1610,7 @@
           "suite": "behavior",
           "policy": "accepted",
           "purpose": "Native behavior and vendor contracts",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/droid/-/droid-1.14.0.tgz",
             "integrity": "sha512-fUTg44RQ8HrQOk3pv+nOv6R5FcnjbBLfqFXeU+cXUgTcpLYDhjxAvyrkPxffP764Jc6Tq8S+ucleM0/xBSaWuw=="
@@ -1630,7 +1630,7 @@
           "suite": "acp",
           "policy": "helper",
           "purpose": "ACP and workspace baseline",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/@moonshot-ai/kimi-code/-/kimi-code-2.6.3.tgz",
             "integrity": "sha512-QDrY5FA2LQXQm3hcBF7eue/ALMet7KGq25uwyrgAIUlp5uvn4h5141xY2USe+m92f/qr5k7T43wHxfGSdLB2kw=="
@@ -1650,7 +1650,7 @@
           "suite": "acp",
           "policy": "accepted",
           "purpose": "Native ACP contracts",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "channel": "https://x.ai/cli/stable",
           "dist": {
             "url": "https://registry.npmjs.org/@xai-official/grok/-/grok-1.0.89.tgz",
@@ -1670,7 +1670,7 @@
           "suite": "acp",
           "policy": "accepted",
           "purpose": "Native ACP contracts",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/@tencent-ai/codebuddy-code/-/codebuddy-code-2.185.0.tgz",
             "integrity": "sha512-tBzQ7taNPmOCbKJpf8d4R/I5BjWGJKkzBFEbYxMCkN6dnWf2INSHz7anN9AC9hsoQZWK79++4JpnmhpNTsGQvA=="
@@ -1690,7 +1690,7 @@
           "suite": "acp",
           "policy": "helper",
           "purpose": "OpenCode v1 ACP contracts",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/opencode-ai/-/opencode-ai-1.19.6.tgz",
             "integrity": "sha512-x0yTvlq3Cyhp3z1IhsNlktLa9M/FSbpMWiDlcGljKMTlBKdHM/um/03JedJa71N2yNlHkOvOPI0H4tbyXuuGwA=="
@@ -1710,7 +1710,7 @@
           "suite": "opencode-cleanup",
           "policy": "helper",
           "purpose": "OpenCode v2 isolated cleanup and skills",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/@opencode/cli/-/cli-2.3.2.tgz",
             "integrity": "sha512-U/DD6X8kgnEFM3VYT7+QN/UJotW++qOxTJtPEUiNzKwu9tNHtAC1jOtup1gpk773j0AFNmMBbLNou4YkdvlRKA=="
@@ -1730,7 +1730,7 @@
           "suite": "kimi-login",
           "policy": "helper",
           "purpose": "Login and reused workspace skills",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/@moonshot-ai/kimi-code/-/kimi-code-2.6.3.tgz",
             "integrity": "sha512-QDrY5FA2LQXQm3hcBF7eue/ALMet7KGq25uwyrgAIUlp5uvn4h5141xY2USe+m92f/qr5k7T43wHxfGSdLB2kw=="
@@ -1750,7 +1750,7 @@
           "suite": "kimi-skills",
           "policy": "helper",
           "purpose": "Fresh workspace skills",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/@moonshot-ai/kimi-code/-/kimi-code-2.6.3.tgz",
             "integrity": "sha512-QDrY5FA2LQXQm3hcBF7eue/ALMet7KGq25uwyrgAIUlp5uvn4h5141xY2USe+m92f/qr5k7T43wHxfGSdLB2kw=="
@@ -1769,7 +1769,7 @@
           "suite": "acp",
           "policy": "accepted",
           "purpose": "Official native ACP CLI",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "archives": {
             "Linux-X64": {
               "version": "1.5.11",
@@ -2069,7 +2069,7 @@
         "claude-aimock": {
           "package": "@anthropic-ai/claude-code",
           "version": "2.1.327",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44071060592/job/133997095524",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44071060592/job/133997095524",
           "command": "claude",
           "env": "OAR_CLAUDE_BIN",
           "platforms": [
@@ -2089,7 +2089,7 @@
         "codex-aimock": {
           "package": "@openai/codex",
           "version": "0.170.0",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44071060592/job/133997095568",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44071060592/job/133997095568",
           "command": "codex",
           "env": "OAR_CODEX_BIN",
           "platforms": [
@@ -2109,7 +2109,7 @@
         "qwen-aimock": {
           "package": "@qwen-code/qwen-code",
           "version": "0.28.0",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44071060592/job/133997095536",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44071060592/job/133997095536",
           "command": "qwen",
           "env": "OAR_QWEN_BIN",
           "platforms": [
@@ -2138,7 +2138,7 @@
           "suite": "behavior",
           "policy": "accepted",
           "purpose": "Native behavior and vendor contracts",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/droid/-/droid-1.14.0.tgz",
             "integrity": "sha512-fUTg44RQ8HrQOk3pv+nOv6R5FcnjbBLfqFXeU+cXUgTcpLYDhjxAvyrkPxffP764Jc6Tq8S+ucleM0/xBSaWuw=="
@@ -2178,7 +2178,7 @@
           "suite": "acp",
           "policy": "accepted",
           "purpose": "Native ACP contracts",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "channel": "https://x.ai/cli/stable",
           "dist": {
             "url": "https://registry.npmjs.org/@xai-official/grok/-/grok-1.0.89.tgz",
@@ -2198,7 +2198,7 @@
           "suite": "acp",
           "policy": "accepted",
           "purpose": "Native ACP contracts",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/@tencent-ai/codebuddy-code/-/codebuddy-code-2.185.0.tgz",
             "integrity": "sha512-tBzQ7taNPmOCbKJpf8d4R/I5BjWGJKkzBFEbYxMCkN6dnWf2INSHz7anN9AC9hsoQZWK79++4JpnmhpNTsGQvA=="
@@ -2218,7 +2218,7 @@
           "suite": "acp",
           "policy": "helper",
           "purpose": "OpenCode v1 ACP contracts",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/opencode-ai/-/opencode-ai-1.19.6.tgz",
             "integrity": "sha512-x0yTvlq3Cyhp3z1IhsNlktLa9M/FSbpMWiDlcGljKMTlBKdHM/um/03JedJa71N2yNlHkOvOPI0H4tbyXuuGwA=="
@@ -2238,7 +2238,7 @@
           "suite": "opencode-cleanup",
           "policy": "helper",
           "purpose": "OpenCode v2 isolated cleanup and skills",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/@opencode/cli/-/cli-2.3.2.tgz",
             "integrity": "sha512-U/DD6X8kgnEFM3VYT7+QN/UJotW++qOxTJtPEUiNzKwu9tNHtAC1jOtup1gpk773j0AFNmMBbLNou4YkdvlRKA=="
@@ -2278,7 +2278,7 @@
           "suite": "kimi-skills",
           "policy": "helper",
           "purpose": "Fresh workspace skills",
-          "evidence": "https://github.com/botiverse/oar/actions/runs/44091499481",
+          "evidence": "https://github.com/oarstack/oar/actions/runs/44091499481",
           "dist": {
             "url": "https://registry.npmjs.org/@moonshot-ai/kimi-code/-/kimi-code-2.6.3.tgz",
             "integrity": "sha512-QDrY5FA2LQXQm3hcBF7eue/ALMet7KGq25uwyrgAIUlp5uvn4h5141xY2USe+m92f/qr5k7T43wHxfGSdLB2kw=="
@@ -2297,7 +2297,7 @@
           "suite": "acp",
           "policy": "accepted",
           "purpose": "Official native ACP CLI",
-          "evidence": "https://github.com/botiverse/oar/pull/952",
+          "evidence": "https://github.com/oarstack/oar/pull/952",
           "archives": {
             "Linux-X64": {
               "version": "1.5.11",
@@ -3400,7 +3400,7 @@
       "testsFailed": 0,
       "assertionsUnchanged": true,
       "observation": "Redirect a subshell that execs sleep, avoiding the shell builtin retaining saved stdout/stderr descriptors.",
-      "pullRequest": "https://github.com/botiverse/oar/pull/966",
+      "pullRequest": "https://github.com/oarstack/oar/pull/966",
       "mergeCommit": "694b640fa5dba95861e83f4e21ac411a01d14c73"
     }
   },

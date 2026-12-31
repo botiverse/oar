@@ -6,9 +6,9 @@ project plugin. On 2.4.1, the first plugin and skill lists could be empty;
 other cold reads saw just the bundled `OpenCode` and `Report`. The same
 server subsequently returned both fixture skills and the failed plugin.
 The November 24 candidate jobs reproduced both OAR assertions on
-[Linux](https://github.com/botiverse/oar/actions/runs/45341232470/job/138265219861),
-[macOS](https://github.com/botiverse/oar/actions/runs/45341232470/job/138265219924)
-and [Windows](https://github.com/botiverse/oar/actions/runs/45341232470/job/138265219854).
+[Linux](https://github.com/oarstack/oar/actions/runs/45341232470/job/138265219861),
+[macOS](https://github.com/oarstack/oar/actions/runs/45341232470/job/138265219924)
+and [Windows](https://github.com/oarstack/oar/actions/runs/45341232470/job/138265219854).
 
 The upstream merge commit `ce7b4252` is an ancestor of the 2.4.0 and 2.4.1
 release tags. The 2.3.2 tag predates that change. The 2.4.0 npm release

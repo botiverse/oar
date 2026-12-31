@@ -1,6 +1,6 @@
 # Long session replay
 
-The frame-only prefix in [#1748](https://github.com/botiverse/oar/pull/1748) skips most input bookkeeping. A prompt history also inserts and settles each request, associates a native echo with the input and checks whether a competing turn has to defer a queued input.
+The frame-only prefix in [#1748](https://github.com/oarstack/oar/pull/1748) skips most input bookkeeping. A prompt history also inserts and settles each request, associates a native echo with the input and checks whether a competing turn has to defer a queued input.
 
 ## Reproduce
 

@@ -8,7 +8,7 @@ failure to verify it, while continuing to check actual process lifetimes.
 ## New evidence
 
 On November 17, 2026, the positive background-query control failed in
-[run 44070175170, job 133994085024](https://github.com/botiverse/oar/actions/runs/44070175170/job/133994085024),
+[run 44070175170, job 133994085024](https://github.com/oarstack/oar/actions/runs/44070175170/job/133994085024),
 at `fbd4faf10d5828f4dc110e44eeec0a0358e6acb5`:
 
 - First foreground query: 565.076 ms, successful capture.

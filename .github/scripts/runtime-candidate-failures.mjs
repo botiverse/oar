@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 // An issue is linked only for an observed version, test and assertion signature.
 // This labels evidence; it never changes a test result or permits a version bump.
-export const kimiIssue = "https://github.com/botiverse/oar/issues/899";
+export const kimiIssue = "https://github.com/oarstack/oar/issues/899";
 export const mcpCase = "kimi-aimock mcpServers > a stdio and an http server attach, the agent calls both, and a resume attaches them again";
 export const workspaceCase = "Kimi native Web skill inventory > discovery preserves an existing user workspace with the same root";
 const tools = ["mcp__echo__echo", "mcp__remote__echo"];

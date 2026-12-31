@@ -1,6 +1,6 @@
 # Antigravity worker exits during open and resume (2026-12-14)
 
-[#1325](https://github.com/botiverse/oar/issues/1325) asked for a bounded, redacted exit reason when
+[#1325](https://github.com/oarstack/oar/issues/1325) asked for a bounded, redacted exit reason when
 a worker exits while a session opens or resumes, so a caller can tell it apart from a missing session.
 
 ## Setup

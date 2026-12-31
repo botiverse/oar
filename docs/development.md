@@ -471,7 +471,7 @@ Outside ci.yml and its pull-request and release gates:
   read-only permissions, leaves no checkout token on disk, and never updates
   accepted pins or opens bump PRs. Native job summaries link exact known candidate
   failures to their tracking issue while keeping every failed step red. The
-  Kimi 2.6.2/2.6.3 signatures are tracked in [issue 899](https://github.com/botiverse/oar/issues/899);
+  Kimi 2.6.2/2.6.3 signatures are tracked in [issue 899](https://github.com/oarstack/oar/issues/899);
   a different version, test or assertion and unrelated failed steps remain
   new or unclassified. The additional test report omits assertion values and
   exception messages. Native and SDK candidate jobs use no shared pnpm cache,
@@ -593,7 +593,7 @@ per-case concurrency, assertions and deadlines.
    `listModels` returns, with what the runtime itself reports after that
    model is selected. Testing only the default model is not evidence for
    the others: Antigravity's adapter before
-   [#834](https://github.com/botiverse/oar/pull/834) read only the current
+   [#834](https://github.com/oarstack/oar/pull/834) read only the current
    model's effort menu, so every other model showed none.
 4. **Register it in `src/index.ts`**, the only composition root: import, add
    to the built-in `defaultRuntimes` registry, re-export. Give it a `runtimeBrands`
@@ -677,7 +677,7 @@ release notes. Squash merge it, then start
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) on main:
 
 ```bash
-stamp workflow run release.yml --repo botiverse/oar -f version=X.Y.Z
+stamp workflow run release.yml --repo oarstack/oar -f version=X.Y.Z
 ```
 
 From the release commit's merge until its tag exists, do not merge a pull
@@ -702,7 +702,7 @@ transient failure after publishing, "Re-run failed jobs" retries only the
 failed release job. A workflow-permission refusal needs the recovery below;
 retrying does not grant the missing permission. If `ci.yml`
 flaked on the release commit, start a fresh run with
-`stamp workflow run ci.yml --repo botiverse/oar` and dispatch again once it
+`stamp workflow run ci.yml --repo oarstack/oar` and dispatch again once it
 passes. npm trusted
 publishing (OIDC) authenticates the publish job; the repo holds no npm
 token. Pushing a `vX.Y.Z` tag by hand still publishes that commit when it is
@@ -764,7 +764,7 @@ GitHub release is missing, dispatch the recovery path explicitly from main
 (also when recovering an older version; do not use the tag as `--ref`):
 
 ```bash
-stamp workflow run release.yml --repo botiverse/oar --ref main -f version=X.Y.Z -f release_only=true
+stamp workflow run release.yml --repo oarstack/oar --ref main -f version=X.Y.Z -f release_only=true
 ```
 
 Recovery does not publish packages, create or move tags, run package code,

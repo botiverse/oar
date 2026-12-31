@@ -21,8 +21,8 @@ disabled. They do not demonstrate an abort-cleanup defect.
 
 | CI job | Earlier-command counts | Preserved evidence |
 | --- | --- | --- |
-| [PR #756, Ubuntu](https://github.com/botiverse/oar/actions/runs/43288137052/job/131426894393) | Expected 1; observed 6 and 4 | Full job log and 22 artifact files; no command lines for these failed cases |
-| [PR #759, Ubuntu](https://github.com/botiverse/oar/actions/runs/43299620290/job/131466973244) | Expected 1; observed 4 and 4 | Full job log and 22 artifact files; no command lines for these failed cases |
+| [PR #756, Ubuntu](https://github.com/oarstack/oar/actions/runs/43288137052/job/131426894393) | Expected 1; observed 6 and 4 | Full job log and 22 artifact files; no command lines for these failed cases |
+| [PR #759, Ubuntu](https://github.com/oarstack/oar/actions/runs/43299620290/job/131466973244) | Expected 1; observed 4 and 4 | Full job log and 22 artifact files; no command lines for these failed cases |
 
 Both jobs' archived native records identify Codex 0.167.2. PR #759 used
 Ubuntu 26.04.1 and Node 24.22.2. A PID's numerical value does not establish

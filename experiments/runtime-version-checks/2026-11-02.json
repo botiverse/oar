@@ -953,7 +953,7 @@
     "created_at": "2026-11-02T13:52:10Z",
     "event": "push",
     "head_sha": "11723ed45192763fb8d6ae91b6a9ce03d077c8f9",
-    "html_url": "https://github.com/botiverse/oar/actions/runs/41456702500",
+    "html_url": "https://github.com/oarstack/oar/actions/runs/41456702500",
     "id": 41456702500,
     "path": ".github/workflows/ci.yml",
     "run_started_at": "2026-11-02T13:52:10Z",

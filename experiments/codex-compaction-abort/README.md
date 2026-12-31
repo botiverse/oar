@@ -17,13 +17,13 @@ Two Windows CI failures retained this exact early refusal:
 
 | Observation | Recorded order after compact was accepted | Follow-up |
 |---|---|---|
-| [PR #625, first attempt](https://github.com/botiverse/oar/actions/runs/41975009220/job/127071696793) | abort refused at seq 776; turn/started at 779; contextCompaction item/started at 780 | [Only the failed Windows Codex job reran](https://github.com/botiverse/oar/actions/runs/41975009220/job/127086468175), attempt 2 passed. |
-| [PR #630, first attempt](https://github.com/botiverse/oar/actions/runs/41996285253/job/127140145055) | turn/started at 776; abort refused at 778; contextCompaction item/started at 780 | Original failure retained; no retry result claimed here. |
+| [PR #625, first attempt](https://github.com/oarstack/oar/actions/runs/41975009220/job/127071696793) | abort refused at seq 776; turn/started at 779; contextCompaction item/started at 780 | [Only the failed Windows Codex job reran](https://github.com/oarstack/oar/actions/runs/41975009220/job/127086468175), attempt 2 passed. |
+| [PR #630, first attempt](https://github.com/oarstack/oar/actions/runs/41996285253/job/127140145055) | turn/started at 776; abort refused at 778; contextCompaction item/started at 780 | Original failure retained; no retry result claimed here. |
 
 [Selected records](selected.json) preserve sequence numbers, receipt times,
 control outcomes, and native turn/item identities. The source artifacts are
-[PR #625](https://github.com/botiverse/oar/actions/runs/41975009220/artifacts/13391856732)
-and [PR #630](https://github.com/botiverse/oar/actions/runs/41996285253/artifacts/13401310425).
+[PR #625](https://github.com/oarstack/oar/actions/runs/41975009220/artifacts/13391856732)
+and [PR #630](https://github.com/oarstack/oar/actions/runs/41996285253/artifacts/13401310425).
 Neither PR changed this fixture or the Codex abort path. After each assertion
 failed, fixture cleanup released the provider and disposed the session; its
 later completed compaction is not evidence of a successful abort.

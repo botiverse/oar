@@ -1287,7 +1287,7 @@ because a host can know it in advance: `mcpServerCredentials`, an
 `mcpServers` entry carrying a credential (a non-empty `env` on a stdio
 entry, non-empty `headers` on an http one). Its error names `mcpServers`
 and ends with the entries' names
-([#392](https://github.com/botiverse/oar/issues/392)).
+([#392](https://github.com/oarstack/oar/issues/392)).
 
 A runtime may accept a credentialed entry only when OAR has verified that
 the values reach only the designated MCP server. The values must stay out
@@ -1370,7 +1370,7 @@ in [user configuration](#user-configuration).
 
 `mcpServers` is refused until a runtime's channel is shown to make its agent
 call an attached server's tool, with the evidence on its runtime page
-([#170](https://github.com/botiverse/oar/issues/170)). Where it is taken:
+([#170](https://github.com/oarstack/oar/issues/170)). Where it is taken:
 
 | runtime | channel | stdio | http | resume | a name the user's config also has |
 |---|---|---|---|---|---|
@@ -1422,7 +1422,7 @@ two names pi folds into one tool namespace) would not take. The names
 runtime, codex and pi (which take them) included, so one rule holds: claude
 2.1.299 drops all five without a word, kimi, opencode and claude 2.1.296 drop
 `__proto__`, and grok announces none of them, while the session opens as
-usual ([#395](https://github.com/botiverse/oar/issues/395)). A transport a
+usual ([#395](https://github.com/oarstack/oar/issues/395)). A transport a
 runtime cannot attach is an `UnsupportedOptionError` on `mcpServers` too: an
 http entry on an ACP agent whose `initialize` declares no
 `mcpCapabilities.http`; every runtime above attaches both.
@@ -1611,7 +1611,7 @@ server name is none of the five reserved ones above.
 
 `instructions`, guidance across the tools (what the group is for, how the
 tools work together), is returned as the `initialize` result's
-`instructions` ([#378](https://github.com/botiverse/oar/issues/378)). Whether
+`instructions` ([#378](https://github.com/oarstack/oar/issues/378)). Whether
 the model sees it is the runtime's own choice: claude, codex, opencode and
 grok hand it to the model; pi and kimi do not, so on those, guidance the
 model must have belongs in the tool descriptions. Pinned per runtime by the
@@ -1621,9 +1621,9 @@ vendor test below ([env] 2026-10-13: claude 2.1.292, codex 0.162.0, pi
 Native host-tool channels (codex `dynamicTools`, claude's in-process SDK
 MCP, pi's custom tools) are not used: one MCP server reaches every runtime
 above, and none of those channels adds a capability MCP lacks
-([#341](https://github.com/botiverse/oar/issues/341)).
+([#341](https://github.com/oarstack/oar/issues/341)).
 
-**Changing the tools mid-session** ([#399](https://github.com/botiverse/oar/issues/399)).
+**Changing the tools mid-session** ([#399](https://github.com/oarstack/oar/issues/399)).
 `served.setTools(tools)` replaces the served set (same name rules) and sends
 `notifications/tools/list_changed` on every open stream: a client's GET with
 `Accept: text/event-stream` opens one, which carries only that notification
@@ -1759,7 +1759,7 @@ Runtimes not listed above never throw `SessionNotFoundError`.
 Evidence: opens without prompts on 2026-10-09, Claude 2.1.292, Codex 0.162.0,
 Pi SDK 1.1.0, Grok 1.0.50, Kimi 2.1.1, OpenCode 1.18.30/2.0.26,
 Antigravity 1.3.0 and Cursor SDK 1.0.37
-([decision](https://github.com/botiverse/oar/issues/294#issuecomment-6090251442)).
+([decision](https://github.com/oarstack/oar/issues/294#issuecomment-6090251442)).
 Native answers, with ids/temporary paths normalized, are pinned in
 [`missing-resume-errors.json`](../../tests/fixtures/missing-resume-errors.json)
 and [`claude-missing-resume.json`](../../tests/fixtures/claude-missing-resume.json).
@@ -1802,7 +1802,7 @@ native runtime is admitted to shared placement in the current release
 ## Failure evidence
 
 What OAR classifies a failed turn or failed open into (`FailureClass`,
-[#227](https://github.com/botiverse/oar/issues/227)), how failure evidence is
+[#227](https://github.com/oarstack/oar/issues/227)), how failure evidence is
 collected, which causes each runtime can report, and where each runtime's
 classifier and per-cause observations live.
 

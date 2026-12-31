@@ -38,7 +38,7 @@ branch is manual-only, read-only, account-free, and must not be merged.
 
 ## Observation, 2026-10-31
 
-The baseline run [41193731535](https://github.com/botiverse/oar/actions/runs/41193731535)
+The baseline run [41193731535](https://github.com/oarstack/oar/actions/runs/41193731535)
 used probe commit `62bfde73ff0ee441353293b6bdd50e01c6e3c191` and unchanged
 product commit `3e47590f5063fc763774eb42a4e898503c7d3003`. Each runner executed
 three full Claude 2.1.316 behavior rounds; all passed, including the unchanged
@@ -77,7 +77,7 @@ behavior cases' timing windows.
 
 ### The original failure has an evidence boundary
 
-[PR 576's Windows Claude job](https://github.com/botiverse/oar/actions/runs/41192512304/job/124511983930)
+[PR 576's Windows Claude job](https://github.com/oarstack/oar/actions/runs/41192512304/job/124511983930)
 recorded 16.439 seconds from dispose to exited for session
 `d3eee200-7972-4a0d-bad7-503428e758ed`. Both before-EOF queries timed out
 (5.012 and 5.009 seconds). Their 10.021-second sum leaves 6.418 seconds
@@ -136,7 +136,7 @@ that runner's wall clock. Caller waiting is elapsed read time minus the
 product's reported query duration, including wrapper overhead.
 
 ```sh
-stamp run download 41193731535 --repo botiverse/oar --dir /tmp/windows-dispose
+stamp run download 41193731535 --repo oarstack/oar --dir /tmp/windows-dispose
 python3 experiments/windows-dispose-timing/select.py /tmp/windows-dispose > /tmp/selected.json
 cmp /tmp/selected.json experiments/windows-dispose-timing/selected.json
 ```

@@ -36,7 +36,7 @@ def seconds(start, end):
 
 
 def inspect(job_id):
-    job = fetch(f"repos/botiverse/oar/actions/jobs/{job_id}")
+    job = fetch(f"repos/oarstack/oar/actions/jobs/{job_id}")
     (output / f"job-{job_id}.json").write_text(json.dumps(job, indent=2) + "\n")
     stages = [{
         "name": step["name"], "status": step["status"],

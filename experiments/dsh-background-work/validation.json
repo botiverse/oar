@@ -80,7 +80,7 @@
       {
         "platform": "Linux",
         "job": 127955817203,
-        "url": "https://github.com/botiverse/oar/actions/runs/42236627645/job/127955817203",
+        "url": "https://github.com/oarstack/oar/actions/runs/42236627645/job/127955817203",
         "conclusion": "success",
         "vendorPassed": 23,
         "behaviorPassed": 18,
@@ -93,7 +93,7 @@
       {
         "platform": "macOS",
         "job": 127955817259,
-        "url": "https://github.com/botiverse/oar/actions/runs/42236627645/job/127955817259",
+        "url": "https://github.com/oarstack/oar/actions/runs/42236627645/job/127955817259",
         "conclusion": "success",
         "vendorPassed": 23,
         "behaviorPassed": 18,
@@ -106,7 +106,7 @@
       {
         "platform": "Windows",
         "job": 127955817391,
-        "url": "https://github.com/botiverse/oar/actions/runs/42236627645/job/127955817391",
+        "url": "https://github.com/oarstack/oar/actions/runs/42236627645/job/127955817391",
         "conclusion": "success",
         "vendorPassed": 22,
         "behaviorPassed": 18,

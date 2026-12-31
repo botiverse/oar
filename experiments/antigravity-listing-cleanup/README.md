@@ -1,6 +1,6 @@
 # Deleting the conversation a model listing opens (2026-12-12)
 
-[#1325](https://github.com/botiverse/oar/issues/1325): `listModels()` needs `session/new` to read
+[#1325](https://github.com/oarstack/oar/issues/1325): `listModels()` needs `session/new` to read
 the model and effort menus, and `session/close` leaves that conversation saved. Every listing added
 one untitled, idle 416 KB conversation to `agy conversations list`.
 

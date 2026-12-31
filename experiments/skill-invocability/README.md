@@ -32,7 +32,7 @@ timings](opencode-commands.json) show that v1 offers all four fixture skills as
 commands, but a same-named custom command changes its native source from
 `skill` to `command` while the skill remains loaded. V2 lists only `init`,
 `review` and `goal`; that alone does not prove its skills are non-invocable.
-[Follow-up #938](https://github.com/botiverse/oar/issues/938) tracks the join and
+[Follow-up #938](https://github.com/oarstack/oar/issues/938) tracks the join and
 its cost: a v1 server through command response took 1.30 s median across three
 fresh-home runs, in addition to the existing debug query. No extra server is
 added to the product reader.

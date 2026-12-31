@@ -93,7 +93,7 @@ snapshots remain unchanged; the Qoder task fixture adds a new snapshot.
 ### Concurrent provider routing correction
 
 The 0.91.0 release PR's Ubuntu Codex job
-([run 42188288052](https://github.com/botiverse/oar/actions/runs/42188288052/job/127793773215))
+([run 42188288052](https://github.com/oarstack/oar/actions/runs/42188288052/job/127793773215))
 observed three target-provider calls where the test requires two. That run did
 not retain this case's provider bodies, so its exact cause remains unconfirmed.
 
@@ -112,7 +112,7 @@ assertion failure, so another failure can distinguish routing from a native
 extra request. No OAR product behavior or test deadline changes.
 
 The next Windows run
-([run 42191203262](https://github.com/botiverse/oar/actions/runs/42191203262/job/127803374639))
+([run 42191203262](https://github.com/oarstack/oar/actions/runs/42191203262/job/127803374639))
 retained the new diagnostics and exposed a separate ordering assumption:
 `turn/started` arrived before the target's first model request. The test
 interrupted that turn before it reached the provider, then the resumed turn
@@ -125,7 +125,7 @@ remain unchanged. This does not explain the earlier Ubuntu three-call failure.
 ### Replies interrupted by native task messages
 
 PR #664's macOS Codex job
-([run 42205301180](https://github.com/botiverse/oar/actions/runs/42205301180/job/127850305048))
+([run 42205301180](https://github.com/oarstack/oar/actions/runs/42205301180/job/127850305048))
 retained five parent requests, one target request and no resumed target turn.
 The fourth parent request contained `PARENT_FOLLOWUP`; the fifth also contained
 the sibling's native final message, but no executed `followup_task` result.
@@ -165,7 +165,7 @@ run, not this local validation.
 ### Peer completion does not guarantee another proposal (2026-11-12)
 
 PR #748's version-only
-[macOS run](https://github.com/botiverse/oar/actions/runs/43166685177/job/131010096340)
+[macOS run](https://github.com/oarstack/oar/actions/runs/43166685177/job/131010096340)
 failed only the `followupReplies >= 2` assertion. Its retained `thread/start`
 identifies Codex **0.167.2**. The peer completed during the parent follow-up,
 the proposal executed once, the target had an interrupted first turn and a

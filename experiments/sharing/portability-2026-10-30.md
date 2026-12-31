@@ -1,6 +1,6 @@
 # Shared-process probe portability: 2026-10-30
 
-The first [three-platform run](https://github.com/botiverse/oar/actions/runs/40977768820)
+The first [three-platform run](https://github.com/oarstack/oar/actions/runs/40977768820)
 used Codex 0.165.0, Kimi 2.4.0, Grok 1.0.70, OpenCode 2.2.1,
 Antigravity 1.4.4 and Qoder 1.1.81 with isolated synthetic configuration
 and local model responses. Linux completed all six observations and resource
@@ -27,7 +27,7 @@ evidence about turn settlement after a crash. The revised probe records
 before injecting the crash.
 
 Codex's 15-second readiness timeout, and the earlier Qoder 15-second version
-timeouts in [main CI](https://github.com/botiverse/oar/actions/runs/40929438269),
+timeouts in [main CI](https://github.com/oarstack/oar/actions/runs/40929438269),
 also represent a real Windows host startup risk. Larger manual probe limits
 do not resolve that product risk or identify its cause. Track it with the
 existing Windows startup observations, separately from sharing admission.

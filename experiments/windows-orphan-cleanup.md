@@ -5,8 +5,8 @@ Runtime version check: 2026-10-31
 OpenCode 2.2.3 on Windows x64 left a running tool and its child behind when
 an isolated session was disposed during that tool call. This was reproduced
 on main product code, without the proposed shared adapter:
-[run 41168214310](https://github.com/botiverse/oar/actions/runs/41168214310),
-[test-only commit 53a6a5e](https://github.com/botiverse/oar/commit/53a6a5e).
+[run 41168214310](https://github.com/oarstack/oar/actions/runs/41168214310),
+[test-only commit 53a6a5e](https://github.com/oarstack/oar/commit/53a6a5e).
 Its product base was `e565d5f`; `packages/` was unchanged. The artifact
 `opencode-cleanup-baseline-windows` (ID `13029568180`) retains process start
 identities, native exit facts, session records and the original failed
@@ -91,7 +91,7 @@ processes for fixture reclamation. Linux does not validate Windows CIM or
 Windows native termination; those results belong to the fix commit's CI.
 
 The fix at `a83abd0` passed that native scenario on all three CI platforms in
-[run 41169414228](https://github.com/botiverse/oar/actions/runs/41169414228).
+[run 41169414228](https://github.com/oarstack/oar/actions/runs/41169414228).
 The `opencode-cleanup-{ubuntu,macos,windows}-latest` artifacts retain each
 process tree and shutdown diagnosis. On Windows, all three runtime roots
 reported exit code 0 and observed cleanup; capture took 388 to 441 ms and

@@ -15,7 +15,7 @@ limitation and preserves the original test, deadlines and product behavior.
 ## Failed run and passing controls
 
 The failure is in [main run 43346560094, macOS check job
-131627220977](https://github.com/botiverse/oar/actions/runs/43346560094/job/131627220977),
+131627220977](https://github.com/oarstack/oar/actions/runs/43346560094/job/131627220977),
 attempt 1, at `63897d09685772a43d8225b92097af1b11a47b53`.
 The installer printed `Verified agy CLI 1.5.0`; the retained native worker
 also reported 1.5.0. The host was macOS arm64 with Node 24.22.2.
@@ -35,13 +35,13 @@ and `read_resource`. Request 1 is a separate title request without tools;
 the comparison above is request 2, the first main agent request. Tools
 mentioned in a prompt or result are not counted as declarations.
 
-The [passing PR 761 macOS job](https://github.com/botiverse/oar/actions/runs/43344246157/job/131619609986)
+The [passing PR 761 macOS job](https://github.com/oarstack/oar/actions/runs/43344246157/job/131619609986)
 also verified agy 1.5.0. Its head
 `d9d6f5729432d532d46ebe58efff1d2f605269d2` and the failed main head have the
 same Git tree, `889a7262ebd17c3e0ade179faff62a0c5403c50b`.
 Thus the observed difference is not a code or pinned-version change.
 Earlier November 11 investigation found the same missing-catalog symptom
-in the name-clash case; [PR 737](https://github.com/botiverse/oar/pull/737)
+in the name-clash case; [PR 737](https://github.com/oarstack/oar/pull/737)
 added the failure capture that makes this timeline possible. The detailed
 timeline here belongs only to the November 13 sample.
 

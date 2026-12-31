@@ -4,7 +4,7 @@ Runtime version check: 2026-11-07.
 
 The Windows Codex job for PR #691 failed while removing the `input-identity`
 fixture directory:
-[run 42345216739, attempt 1, job 128321374727](https://github.com/botiverse/oar/actions/runs/42345216739/job/128321374727).
+[run 42345216739, attempt 1, job 128321374727](https://github.com/oarstack/oar/actions/runs/42345216739/job/128321374727).
 Its newly added collaboration-input case passed. The failing identity case
 left no process-liveness evidence, and an error from `finally` can replace an
 earlier assertion failure. The original logs and artifacts are retained;

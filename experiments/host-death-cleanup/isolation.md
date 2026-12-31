@@ -1,6 +1,6 @@
 # Owning independent Windows workers from launch
 
-[Issue #1523](https://github.com/botiverse/oar/issues/1523), 2026-12-29.
+[Issue #1523](https://github.com/oarstack/oar/issues/1523), 2026-12-29.
 An application that already runs OAR in dedicated workers can tie the
 tools of each worker to that worker's lifetime while keeping other
 workers usable. The application needs to own a separate Windows job for

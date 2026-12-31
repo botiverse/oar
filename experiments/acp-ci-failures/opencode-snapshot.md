@@ -23,8 +23,8 @@ first snapshot. The model-unavailable test rejects before this phase.
 
 | Windows job | First `initialized` to `tracking`, eight fixtures | First `tracking` to agent `stream` |
 | --- | ---: | ---: |
-| [128158677273](https://github.com/botiverse/oar/actions/runs/42295250108/job/128158677273) | 86.467 to 158.806 s | 0.881 to 1.398 s |
-| [128158903001](https://github.com/botiverse/oar/actions/runs/42295313820/job/128158903001) | 9.236 to 40.903 s | 1.283 to 1.750 s, seven records |
+| [128158677273](https://github.com/oarstack/oar/actions/runs/42295250108/job/128158677273) | 86.467 to 158.806 s | 0.881 to 1.398 s |
+| [128158903001](https://github.com/oarstack/oar/actions/runs/42295313820/job/128158903001) | 9.236 to 40.903 s | 1.283 to 1.750 s, seven records |
 
 The second job's eighth fixture has a first snapshot but no subsequent
 agent stream record; it is not included in the second range. No missing
@@ -108,7 +108,7 @@ digests and timings. Missing markers in the other two logs are not treated
 as proof that snapshotting did not occur.
 
 PR #681 passed its Linux and macOS OpenCode jobs. Its first ordinary
-[Windows main-push observation](https://github.com/botiverse/oar/actions/runs/42302454917/job/128183393957)
+[Windows main-push observation](https://github.com/oarstack/oar/actions/runs/42302454917/job/128183393957)
 passed nine vendor cases and failed attach/resume at the saved-directory
 check. The native session listed the long spelling of the temporary parent,
 while the host reused the original 8.3 spelling returned by `tmpdir()`.
@@ -140,7 +140,7 @@ main-push observations after merge. Retain original and new failures rather
 than treating passing samples as proof that all snapshot delays are resolved.
 
 Grok and CodeBuddy continue to use natural samples. A new Windows Grok
-[initialize timeout](https://github.com/botiverse/oar/actions/runs/42295313820/job/128158902546)
+[initialize timeout](https://github.com/oarstack/oar/actions/runs/42295313820/job/128158902546)
 was followed by seven successful startup controls. Those controls did not
 observe the failing process, so its cause remains unknown. CodeBuddy now
 has five successful install samples, approximately 169, 140, 118, 83 and

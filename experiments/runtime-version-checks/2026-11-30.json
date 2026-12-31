@@ -204,7 +204,7 @@
     }
   },
   "scheduledFreeze": {
-    "url": "https://github.com/botiverse/oar/actions/runs/46368348787",
+    "url": "https://github.com/oarstack/oar/actions/runs/46368348787",
     "generatedAt": "2026-11-30T06:43:21.456Z",
     "native": {
       "claude-aimock": {
@@ -289,85 +289,85 @@
     "selectedFirstAttemptJobs": [
       {
         "id": 141679249276,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249276",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249276",
         "name": "sdk (cursor, windows-latest, cursor-skills, all)",
         "outcome": "success"
       },
       {
         "id": 141679249311,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249311",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249311",
         "name": "sdk (cursor, macos-latest, cursor-skills, all)",
         "outcome": "success"
       },
       {
         "id": 141679249345,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249345",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249345",
         "name": "sdk (cursor, ubuntu-latest, cursor-skills, all)",
         "outcome": "success"
       },
       {
         "id": 141679249604,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249604",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249604",
         "name": "native (qwen-aimock, macos-latest, behavior)",
         "outcome": "success"
       },
       {
         "id": 141679249653,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249653",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249653",
         "name": "native (qwen-aimock, windows-latest, behavior)",
         "outcome": "success"
       },
       {
         "id": 141679249677,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249677",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249677",
         "name": "native (codebuddy-aimock, ubuntu-latest, acp)",
         "outcome": "failure"
       },
       {
         "id": 141679249680,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249680",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249680",
         "name": "native (qwen-aimock, ubuntu-latest, behavior)",
         "outcome": "success"
       },
       {
         "id": 141679249797,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249797",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249797",
         "name": "native (opencode-cleanup, macos-latest, opencode-cleanup)",
         "outcome": "success"
       },
       {
         "id": 141679249811,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249811",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249811",
         "name": "native (codebuddy-aimock, macos-latest, acp)",
         "outcome": "failure"
       },
       {
         "id": 141679249837,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249837",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249837",
         "name": "native (grok-aimock, windows-latest, acp)",
         "outcome": "success"
       },
       {
         "id": 141679249869,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249869",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249869",
         "name": "native (opencode-cleanup, windows-latest, opencode-cleanup)",
         "outcome": "success"
       },
       {
         "id": 141679249874,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249874",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249874",
         "name": "native (opencode-cleanup, ubuntu-latest, opencode-cleanup)",
         "outcome": "success"
       },
       {
         "id": 141679249886,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249886",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249886",
         "name": "native (grok-aimock, ubuntu-latest, acp)",
         "outcome": "success"
       },
       {
         "id": 141679249917,
-        "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249917",
+        "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249917",
         "name": "native (grok-aimock, macos-latest, acp)",
         "outcome": "success"
       }
@@ -375,8 +375,8 @@
   },
   "acceptedUpdate": {
     "qwen": "0.29.1",
-    "pr": "https://github.com/botiverse/oar/pull/1278",
-    "release": "https://github.com/botiverse/oar/releases/tag/v0.141.3"
+    "pr": "https://github.com/oarstack/oar/pull/1278",
+    "release": "https://github.com/oarstack/oar/releases/tag/v0.141.3"
   },
   "antigravity": {
     "release": {
@@ -411,7 +411,7 @@
         "sha512": "6211afaf34960ef8b25650297d160362e1cc3fdab13747f84da1c33f32869a44165666f3fdbf813dc11796fcb9bbe7f7c0eac43d1ccee535bce86b95d0ad3fc5"
       }
     },
-    "silentAccountProbe": "https://github.com/botiverse/oar/pull/1277"
+    "silentAccountProbe": "https://github.com/oarstack/oar/pull/1277"
   },
   "bottega": {
     "previousGitHead": "b7add8c71730ccc6a3c93872a4b4c541109dab63",
@@ -494,20 +494,20 @@
       "run": 46359072434,
       "attempt": 1,
       "job": 141649850736,
-      "url": "https://github.com/botiverse/oar/actions/runs/46359072434/job/141649850736",
+      "url": "https://github.com/oarstack/oar/actions/runs/46359072434/job/141649850736",
       "name": "acp-windows (windows-latest, kimi-aimock)",
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/46359072434/artifacts/15349038115"
+        "https://github.com/oarstack/oar/actions/runs/46359072434/artifacts/15349038115"
       ],
       "version": "2.6.3",
       "case": "session.query-readbacks-carry-stream-seq",
       "stage": "session_open_failed",
       "reason": "Internal error",
       "subsequentPassingKimiJobs": [
-        "https://github.com/botiverse/oar/actions/runs/46371520370/job/141689206484",
-        "https://github.com/botiverse/oar/actions/runs/46380896157/job/141719465913",
-        "https://github.com/botiverse/oar/actions/runs/46385048448/job/141733162626",
-        "https://github.com/botiverse/oar/actions/runs/46405790480/job/141803658341"
+        "https://github.com/oarstack/oar/actions/runs/46371520370/job/141689206484",
+        "https://github.com/oarstack/oar/actions/runs/46380896157/job/141719465913",
+        "https://github.com/oarstack/oar/actions/runs/46385048448/job/141733162626",
+        "https://github.com/oarstack/oar/actions/runs/46405790480/job/141803658341"
       ]
     },
     {
@@ -515,10 +515,10 @@
       "run": 46368348787,
       "attempt": 1,
       "job": 141679249677,
-      "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249677",
+      "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249677",
       "name": "native (codebuddy-aimock, ubuntu-latest, acp)",
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/46368348787/artifacts/15353093327"
+        "https://github.com/oarstack/oar/actions/runs/46368348787/artifacts/15353093327"
       ],
       "version": "2.188.0",
       "case": "CodeBuddy ACP reports a provider failure rather than a successful answer",
@@ -531,17 +531,17 @@
         "failure": "auth",
         "status": 401
       },
-      "fix": "https://github.com/botiverse/oar/pull/1282"
+      "fix": "https://github.com/oarstack/oar/pull/1282"
     },
     {
       "workflow": "runtime-latest.yml",
       "run": 46368348787,
       "attempt": 1,
       "job": 141679249811,
-      "url": "https://github.com/botiverse/oar/actions/runs/46368348787/job/141679249811",
+      "url": "https://github.com/oarstack/oar/actions/runs/46368348787/job/141679249811",
       "name": "native (codebuddy-aimock, macos-latest, acp)",
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/46368348787/artifacts/15354076868"
+        "https://github.com/oarstack/oar/actions/runs/46368348787/artifacts/15354076868"
       ],
       "version": "2.188.0",
       "case": "CodeBuddy ACP reports a provider failure rather than a successful answer",
@@ -554,21 +554,21 @@
         "failure": "auth",
         "status": 401
       },
-      "fix": "https://github.com/botiverse/oar/pull/1282"
+      "fix": "https://github.com/oarstack/oar/pull/1282"
     },
     {
       "workflow": "ci.yml",
       "run": 46383215505,
       "attempt": 1,
       "job": 141727047922,
-      "url": "https://github.com/botiverse/oar/actions/runs/46383215505/job/141727047922",
+      "url": "https://github.com/oarstack/oar/actions/runs/46383215505/job/141727047922",
       "name": "check-native",
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/46383215505/artifacts/15360270173",
-        "https://github.com/botiverse/oar/actions/runs/46383215505/artifacts/15359382485",
-        "https://github.com/botiverse/oar/actions/runs/46383215505/artifacts/15360410041",
-        "https://github.com/botiverse/oar/actions/runs/46383215505/artifacts/15360390538",
-        "https://github.com/botiverse/oar/actions/runs/46383215505/artifacts/15360390545"
+        "https://github.com/oarstack/oar/actions/runs/46383215505/artifacts/15360270173",
+        "https://github.com/oarstack/oar/actions/runs/46383215505/artifacts/15359382485",
+        "https://github.com/oarstack/oar/actions/runs/46383215505/artifacts/15360410041",
+        "https://github.com/oarstack/oar/actions/runs/46383215505/artifacts/15360390538",
+        "https://github.com/oarstack/oar/actions/runs/46383215505/artifacts/15360390545"
       ],
       "version": "2.6.3",
       "case": "CLI usage and account orientation follow the process account home",
@@ -577,7 +577,7 @@
       "stderr": "",
       "retry": {
         "attempt": 2,
-        "url": "https://github.com/botiverse/oar/actions/runs/46383215505/job/141731150740",
+        "url": "https://github.com/oarstack/oar/actions/runs/46383215505/job/141731150740",
         "outcome": "success"
       }
     }

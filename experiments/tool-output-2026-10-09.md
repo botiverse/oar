@@ -1,6 +1,6 @@
 # Tool output and native activity: 2026-10-09
 
-Issue [#261](https://github.com/botiverse/oar/issues/261) exposed two distinct
+Issue [#261](https://github.com/oarstack/oar/issues/261) exposed two distinct
 native output shapes. Codex sends chunks; Pi and ACP send a current preview.
 A SessionView that replaced its output on every Codex chunk retained only
 the last one.

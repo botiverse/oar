@@ -106,7 +106,7 @@ OAR_CLAUDE_BIN=/path/to/claude pnpm tsx experiments/orientation/shared-refresh.t
 
 Claude 2.1.309 produced the following results on Linux with its native credential
 file and on macOS 26.6.2 with an isolated writable Keychain. Both macOS controls
-[passed in CI on October 24, 2026](https://github.com/botiverse/oar/actions/runs/40048891234/job/120736835442).
+[passed in CI on October 24, 2026](https://github.com/oarstack/oar/actions/runs/40048891234/job/120736835442).
 
 | Control | Refresh exchanges | Result |
 | --- | --- | --- |

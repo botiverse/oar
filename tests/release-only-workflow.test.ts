@@ -64,7 +64,7 @@ async function prepare(
   const scenarioFile = path.join(directory, "scenario.json");
   await writeFile(scenarioFile, JSON.stringify(scenario));
   return { ...process.env, GH_TOKEN: "", PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
-    GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "botiverse/oar", GITHUB_SHA: "a".repeat(40),
+    GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "oarstack/oar", GITHUB_SHA: "a".repeat(40),
     TAG: "v0.80.2", RELEASE_PR_FILTER: filters.filter, RELEASE_NOTES_FILTER: filters.notesFilter,
     RECOVERY_SCENARIO: scenarioFile, RECOVERY_CALLS: path.join(directory, "calls.jsonl") };
 }
@@ -144,7 +144,7 @@ test.skipIf(process.platform !== "linux")("tag gate accepts a matching merged re
   const result = await tagGate({ existingTag: true, ciConclusion: "failure" });
   expect(result.ok, result.output).toBe(true);
   expect(result.calls.map(call => call?.args)).toEqual([
-    ["api", "--paginate", "--slurp", `repos/botiverse/oar/commits/${"a".repeat(40)}/pulls?per_page=100`],
+    ["api", "--paginate", "--slurp", `repos/oarstack/oar/commits/${"a".repeat(40)}/pulls?per_page=100`],
   ]);
 });
 
@@ -155,7 +155,7 @@ test.skipIf(process.platform !== "linux").each([
   const result = await tagGate(scenario);
   expect(result.ok, result.output).toBe(false);
   expect(result.calls.map(call => call?.args)).toEqual([
-    ["api", "--paginate", "--slurp", `repos/botiverse/oar/commits/${"a".repeat(40)}/pulls?per_page=100`],
+    ["api", "--paginate", "--slurp", `repos/oarstack/oar/commits/${"a".repeat(40)}/pulls?per_page=100`],
   ]);
 });
 
@@ -169,9 +169,9 @@ test.skipIf(process.platform !== "linux")("dispatch gate accepts a matching merg
   const result = await dispatchGate();
   expect(result.ok, result.output).toBe(true);
   expect(result.calls.map(call => call?.args)).toEqual([
-    ["api", "repos/botiverse/oar/git/matching-refs/tags/v0.80.2", "--jq", '.[] | select(.ref == "refs/tags/v0.80.2") | .ref'],
-    ["api", "--paginate", "--slurp", `repos/botiverse/oar/commits/${"a".repeat(40)}/pulls?per_page=100`],
-    ["api", `repos/botiverse/oar/actions/workflows/ci.yml/runs?head_sha=${"a".repeat(40)}`, "--jq", '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | {status, conclusion}] | first // empty'],
+    ["api", "repos/oarstack/oar/git/matching-refs/tags/v0.80.2", "--jq", '.[] | select(.ref == "refs/tags/v0.80.2") | .ref'],
+    ["api", "--paginate", "--slurp", `repos/oarstack/oar/commits/${"a".repeat(40)}/pulls?per_page=100`],
+    ["api", `repos/oarstack/oar/actions/workflows/ci.yml/runs?head_sha=${"a".repeat(40)}`, "--jq", '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | {status, conclusion}] | first // empty'],
   ]);
 });
 
@@ -252,7 +252,7 @@ test.skipIf(process.platform !== "linux").each([false, true])("recovery uses the
   const result = await recovery({ lightweight });
   expect(result.ok, result.output).toBe(true);
   expect(result.calls.filter(call => call?.create !== undefined)).toEqual([{
-    create: ["release", "create", "v0.80.2", "--repo", "botiverse/oar", "--title", "v0.80.2", "--notes-file", "notes.md", "--verify-tag"],
+    create: ["release", "create", "v0.80.2", "--repo", "oarstack/oar", "--title", "v0.80.2", "--notes-file", "notes.md", "--verify-tag"],
     notes: EXPECTED_SANITIZED_NOTES,
   }]);
   expect(result.calls.filter(call => call?.tool === "npm").map(call => call?.args)).toEqual([

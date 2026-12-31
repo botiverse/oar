@@ -209,12 +209,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "sdk (cursor, ubuntu-latest, cursor-skills, all)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943176",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943176",
       "failedSteps": [
         "Cursor offline native skill parity"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15815837947"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15815837947"
       ],
       "retainedArtifactFiles": 49
     },
@@ -224,12 +224,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "sdk (cursor, windows-latest, cursor-skills, all)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943259",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943259",
       "failedSteps": [
         "SDK types and unit contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15816506339"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15816506339"
       ],
       "retainedArtifactFiles": 55
     },
@@ -239,12 +239,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "sdk (cursor, macos-latest, cursor-skills, all)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943276",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943276",
       "failedSteps": [
         "Cursor offline native skill parity"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15816810556"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15816810556"
       ],
       "retainedArtifactFiles": 49
     },
@@ -254,12 +254,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (kimi-aimock, ubuntu-latest, acp)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943442",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943442",
       "failedSteps": [
         "Native ACP vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15816014451"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15816014451"
       ],
       "retainedArtifactFiles": 23
     },
@@ -269,12 +269,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (kimi-login, windows-latest, kimi-login)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943463",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943463",
       "failedSteps": [
         "Kimi login and reused workspace"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15815358438"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15815358438"
       ],
       "retainedArtifactFiles": 10
     },
@@ -284,12 +284,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (kimi-login, macos-latest, kimi-login)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943472",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943472",
       "failedSteps": [
         "Kimi login and reused workspace"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15816014295"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15816014295"
       ],
       "retainedArtifactFiles": 9
     },
@@ -299,12 +299,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (kimi-aimock, windows-latest, acp)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943476",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943476",
       "failedSteps": [
         "Native ACP vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15816099500"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15816099500"
       ],
       "retainedArtifactFiles": 23
     },
@@ -314,12 +314,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (factory-aimock, macos-latest, behavior)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943481",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943481",
       "failedSteps": [
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15816063723"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15816063723"
       ],
       "retainedArtifactFiles": 5
     },
@@ -329,12 +329,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (factory-aimock, ubuntu-latest, behavior)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943490",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943490",
       "failedSteps": [
         "Native vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15816387989"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15816387989"
       ],
       "retainedArtifactFiles": 5
     },
@@ -344,12 +344,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (kimi-skills, windows-latest, kimi-skills)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943504",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943504",
       "failedSteps": [
         "Kimi fresh workspace skills"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15816094030"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15816094030"
       ],
       "retainedArtifactFiles": 3
     },
@@ -359,12 +359,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (antigravity-aimock, ubuntu-latest, acp)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943509",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943509",
       "failedSteps": [
         "Native ACP vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15815872564"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15815872564"
       ],
       "retainedArtifactFiles": 26
     },
@@ -374,12 +374,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (kimi-aimock, macos-latest, acp)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943526",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943526",
       "failedSteps": [
         "Native ACP vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15816284540"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15816284540"
       ],
       "retainedArtifactFiles": 22
     },
@@ -389,12 +389,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (kimi-login, ubuntu-latest, kimi-login)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943542",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943542",
       "failedSteps": [
         "Kimi login and reused workspace"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15815218703"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15815218703"
       ],
       "retainedArtifactFiles": 9
     },
@@ -404,12 +404,12 @@
       "attempt": 1,
       "head": "976a806f4debcebe458cb312af7f2b34715346a7",
       "name": "native (antigravity-aimock, macos-latest, acp)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943675",
+      "job": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943675",
       "failedSteps": [
         "Native ACP vendor contracts"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47282076679/artifacts/15815833935"
+        "https://github.com/oarstack/oar/actions/runs/47282076679/artifacts/15815833935"
       ],
       "retainedArtifactFiles": 26
     },
@@ -419,12 +419,12 @@
       "attempt": 1,
       "head": "b22bf151b591dd9e4d3b374dba23184cf0fb5326",
       "name": "acp-windows (windows-latest, grok-aimock)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47290416061/job/144897185821",
+      "job": "https://github.com/oarstack/oar/actions/runs/47290416061/job/144897185821",
       "failedSteps": [
         "Measure Grok ACP launch paths"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47290416061/artifacts/15818674190"
+        "https://github.com/oarstack/oar/actions/runs/47290416061/artifacts/15818674190"
       ],
       "retainedArtifactFiles": 139
     },
@@ -434,12 +434,12 @@
       "attempt": 1,
       "head": "5cc7cbfe36ae0a9ca6389e53cdd528e948ca7d77",
       "name": "check-windows (1)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47364703660/job/145151235022",
+      "job": "https://github.com/oarstack/oar/actions/runs/47364703660/job/145151235022",
       "failedSteps": [
         "Windows unit tests (shard 1/2)"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47364703660/artifacts/15857440258"
+        "https://github.com/oarstack/oar/actions/runs/47364703660/artifacts/15857440258"
       ],
       "retainedArtifactFiles": 16
     },
@@ -449,7 +449,7 @@
       "attempt": 1,
       "head": "a879a0789ee715ed5af4c0354508044af4b04731",
       "name": "check",
-      "job": "https://github.com/botiverse/oar/actions/runs/47414013940/job/145324829560",
+      "job": "https://github.com/oarstack/oar/actions/runs/47414013940/job/145324829560",
       "failedSteps": [
         "Run pnpm run check"
       ],
@@ -462,18 +462,18 @@
       "attempt": 1,
       "head": "a879a0789ee715ed5af4c0354508044af4b04731",
       "name": "check-windows (1)",
-      "job": "https://github.com/botiverse/oar/actions/runs/47414013940/job/145324830074",
+      "job": "https://github.com/oarstack/oar/actions/runs/47414013940/job/145324830074",
       "failedSteps": [
         "Windows unit tests (shard 1/2)"
       ],
       "artifacts": [
-        "https://github.com/botiverse/oar/actions/runs/47414013940/artifacts/15882644793"
+        "https://github.com/oarstack/oar/actions/runs/47414013940/artifacts/15882644793"
       ],
       "retainedArtifactFiles": 16
     }
   ],
   "scheduledFreeze": {
-    "url": "https://github.com/botiverse/oar/actions/runs/47282076679",
+    "url": "https://github.com/oarstack/oar/actions/runs/47282076679",
     "generatedAt": "2026-12-04T06:32:18.308Z",
     "native": {
       "claude-aimock": {
@@ -589,237 +589,237 @@
       {
         "name": "codebuddy-installer (ubuntu-latest)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869836686"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869836686"
       },
       {
         "name": "codebuddy-installer (macos-latest)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869837142"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869837142"
       },
       {
         "name": "codebuddy-installer (windows-latest)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869837166"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869837166"
       },
       {
         "name": "published-host",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869837168"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869837168"
       },
       {
         "name": "discover",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869837241"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869837241"
       },
       {
         "name": "sdk (pi, windows-latest, pi-durable-aimock, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943172"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943172"
       },
       {
         "name": "sdk (cursor, ubuntu-latest, cursor-skills, all)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943176"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943176"
       },
       {
         "name": "sdk (pi, macos-latest, pi-durable-aimock, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943190"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943190"
       },
       {
         "name": "sdk (pi, ubuntu-latest, pi-durable-aimock, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943205"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943205"
       },
       {
         "name": "sdk (pi, ubuntu-latest, pi-rpc-aimock, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943208"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943208"
       },
       {
         "name": "sdk (pi, windows-latest, pi-rpc-aimock, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943217"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943217"
       },
       {
         "name": "sdk (pi, macos-latest, pi-rpc-aimock, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943223"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943223"
       },
       {
         "name": "sdk (pi, windows-latest, pi-rpc-aimock, vendor)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943250"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943250"
       },
       {
         "name": "sdk (cursor, windows-latest, cursor-skills, all)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943259"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943259"
       },
       {
         "name": "sdk (pi, macos-latest, pi-aimock, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943273"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943273"
       },
       {
         "name": "sdk (cursor, macos-latest, cursor-skills, all)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943276"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943276"
       },
       {
         "name": "sdk (pi, windows-latest, pi-aimock, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943304"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943304"
       },
       {
         "name": "sdk (pi, ubuntu-latest, pi-aimock, all)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943342"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943342"
       },
       {
         "name": "native (claude-aimock, windows-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943419"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943419"
       },
       {
         "name": "native (qwen-aimock, ubuntu-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943420"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943420"
       },
       {
         "name": "native (kimi-aimock, ubuntu-latest, acp)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943442"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943442"
       },
       {
         "name": "native (claude-aimock, macos-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943450"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943450"
       },
       {
         "name": "native (antigravity-aimock, windows-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943460"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943460"
       },
       {
         "name": "native (kimi-login, windows-latest, kimi-login)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943463"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943463"
       },
       {
         "name": "native (kimi-login, macos-latest, kimi-login)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943472"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943472"
       },
       {
         "name": "native (codex-aimock, macos-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943473"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943473"
       },
       {
         "name": "native (kimi-aimock, windows-latest, acp)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943476"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943476"
       },
       {
         "name": "native (qwen-aimock, windows-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943477"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943477"
       },
       {
         "name": "native (factory-aimock, macos-latest, behavior)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943481"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943481"
       },
       {
         "name": "native (opencode-aimock, macos-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943483"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943483"
       },
       {
         "name": "native (factory-aimock, ubuntu-latest, behavior)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943490"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943490"
       },
       {
         "name": "native (codex-aimock, windows-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943503"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943503"
       },
       {
         "name": "native (kimi-skills, windows-latest, kimi-skills)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943504"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943504"
       },
       {
         "name": "native (opencode-aimock, windows-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943507"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943507"
       },
       {
         "name": "native (antigravity-aimock, ubuntu-latest, acp)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943509"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943509"
       },
       {
         "name": "native (qwen-aimock, macos-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943511"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943511"
       },
       {
         "name": "native (opencode-cleanup, windows-latest, opencode-cleanup)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943514"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943514"
       },
       {
         "name": "native (opencode-cleanup, ubuntu-latest, opencode-cleanup)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943523"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943523"
       },
       {
         "name": "native (kimi-aimock, macos-latest, acp)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943526"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943526"
       },
       {
         "name": "native (kimi-skills, ubuntu-latest, kimi-skills)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943533"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943533"
       },
       {
         "name": "native (opencode-aimock, ubuntu-latest, acp)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943536"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943536"
       },
       {
         "name": "native (opencode-cleanup, macos-latest, opencode-cleanup)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943537"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943537"
       },
       {
         "name": "native (kimi-login, ubuntu-latest, kimi-login)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943542"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943542"
       },
       {
         "name": "native (claude-aimock, ubuntu-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943551"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943551"
       },
       {
         "name": "native (kimi-skills, macos-latest, kimi-skills)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943585"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943585"
       },
       {
         "name": "native (codex-aimock, ubuntu-latest, behavior)",
         "conclusion": "success",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943601"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943601"
       },
       {
         "name": "native (antigravity-aimock, macos-latest, acp)",
         "conclusion": "failure",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/47282076679/job/144869943675"
+        "html_url": "https://github.com/oarstack/oar/actions/runs/47282076679/job/144869943675"
       }
     ]
   },

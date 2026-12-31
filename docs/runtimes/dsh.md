@@ -34,9 +34,9 @@ tool call, resume, mid-turn cancel and usage passed on 0.2.2-rc.1 and 0.2.1-rc.5
 0.2.2-alpha.2 was not run on a real key.
 
 CI run 42078076588 on the 0.2.1-rc.5 pin (not 0.2.2-rc.1):
-[macOS](https://github.com/botiverse/oar/actions/runs/42078076588/job/127423516264)
+[macOS](https://github.com/oarstack/oar/actions/runs/42078076588/job/127423516264)
 passed 18 vendor and 18 behavior cases;
-[Windows](https://github.com/botiverse/oar/actions/runs/42078076588/job/127423516172)
+[Windows](https://github.com/oarstack/oar/actions/runs/42078076588/job/127423516172)
 passed 17 vendor and 18 behavior cases. Each behavior suite skipped
 `accountUsage`; Windows also skipped the POSIX-only mid-turn process-kill case.
 
@@ -547,7 +547,7 @@ all 112 concurrent opens succeeded across fresh and warm profiles in one or
 two OAR processes. A reader sampling the same warm inode during 16 more
 opens saw 1,955 empty reads. A native 0.2.1-rc.5 session failed to parse this
 file while another session was starting on the same warm profile.
-[CI failure](https://github.com/botiverse/oar/actions/runs/44888513603/job/136799023287)
+[CI failure](https://github.com/oarstack/oar/actions/runs/44888513603/job/136799023287)
 
 OAR takes an OS-backed write lock on `profiles/acp/.oar-startup.sqlite`
 before launching DSH. New sessions, resumes and inventory queries release the

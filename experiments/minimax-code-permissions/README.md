@@ -5,7 +5,7 @@ after the original process exits. It exercises the native protocol directly.
 The [MiniMax Code adapter](../../packages/oar/src/community/minimax-code/options.ts)
 continues to refuse `SessionOptions.approvals`.
 
-The [review of #1776](https://github.com/botiverse/oar/pull/1776#issuecomment-8061728555)
+The [review of #1776](https://github.com/oarstack/oar/pull/1776#issuecomment-8061728555)
 identified a gap in tests that check only the selected mode, the first
 file's contents and the saved profile's `config.yaml`. MiniMax Code stores
 permission rules in two other files. An unchanged profile mode says

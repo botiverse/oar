@@ -36,7 +36,7 @@ tests, 17 shared behavior cases (two skipped), the prompt-options probe and
 a nine-model catalog on the first run against local scripted providers,
 without an account
 ([October 28 report](../../experiments/runtime-version-checks/2026-10-28.md#opencode-1195)).
-On December 10, **1.19.6** passed the [v1 behavior and vendor suites on Linux, macOS and Windows](https://github.com/botiverse/oar/actions/runs/48489123895). On Linux, the cold catalog returned 12 models and the loopback prompt probe verified both an empty host overlay and a conflicting host prompt. CI now pins 1.19.6.
+On December 10, **1.19.6** passed the [v1 behavior and vendor suites on Linux, macOS and Windows](https://github.com/oarstack/oar/actions/runs/48489123895). On Linux, the cold catalog returned 12 models and the loopback prompt probe verified both an empty host overlay and a conflicting host prompt. CI now pins 1.19.6.
 Native startup failures on v1 are under
 [startup and compatibility](#startup-and-compatibility).
 
@@ -186,7 +186,7 @@ turn reported 330 tokens spent and 220 tokens of context. [Native controls and s
 refuses explicit `shared` with `UnsupportedOptionError`, option `placement`,
 on all versions and platforms. Use its `session` member to open a session.
 Sharing for 2.2.3 and 2.2.5 was withdrawn in 0.83.0
-([#587](https://github.com/botiverse/oar/pull/587)): configured user or
+([#587](https://github.com/oarstack/oar/pull/587)): configured user or
 project plugins can start children that inherit the shared process HOME
 instead of the session directory, and OAR cannot discover all such
 configuration from session options
@@ -344,7 +344,7 @@ per fresh database, first with two direct ACP processes and then through OAR.
 | --- | --- | --- | --- |
 | 2.3.0, November 18 | 9 of 24 concurrent native ACP first starts (`table account_state already exists`) | 24/24 with OAR's startup gate; 24/24 through the full adapter | [Fresh-database comparison](../../experiments/opencode-database-lock/v2-2026-11-18.md#fresh-database-controls) |
 | 2.3.0 | 3 of 4 concurrent native first starts (table-creation conflict) | 2 serial and 4 prepared native starts; both cold and both prepared ACP opens | [November 13](../../experiments/runtime-version-checks/2026-11-13.md#opencode-230) |
-| 2.2.7, Windows | In all 20 direct ACP pairs, one process exited during initialize before standalone readiness (20/40 opens failed) | 40/40 public OAR session opens across 20 fresh shared databases | [Direct native ACP](https://github.com/botiverse/oar/actions/runs/44718334020/job/136227332763), [OAR](https://github.com/botiverse/oar/actions/runs/44721342939/job/136237573443) |
+| 2.2.7, Windows | In all 20 direct ACP pairs, one process exited during initialize before standalone readiness (20/40 opens failed) | 40/40 public OAR session opens across 20 fresh shared databases | [Direct native ACP](https://github.com/oarstack/oar/actions/runs/44718334020/job/136227332763), [OAR](https://github.com/oarstack/oar/actions/runs/44721342939/job/136237573443) |
 | 2.2.7 | 1 of 4 concurrent native starts (`table account_state already exists`); 1 of 2 cold ACP opens, with only a readiness error | 2 serial and 4 concurrent native starts after initialization; both prepared ACP opens | [November 10](../../experiments/runtime-version-checks/2026-11-10.md#opencode-227) |
 | 2.2.6 | 1 of 2 concurrent fresh-database ACP opens exited before readiness; stderr says `Standalone server exited before reporting readiness`, with no native SQLite error, so this sample does not establish the same cause | both ACP opens after serial initialization | [November 7](../../experiments/runtime-version-checks/2026-11-07.md#opencode-226) |
 | 2.2.5 | 2 of 4 native starts exited 1 (`table account_state already exists`) | 2 sequential and 4 concurrent starts over an initialized database | [October 31](../../experiments/runtime-version-checks/2026-10-31.md#native-startup) |
@@ -358,7 +358,7 @@ The inspected 2.2.1 bootstrap semaphore is process-local. These observations
 do not establish that every startup failure has this cause, or that warmup
 is a general fix.
 
-On Windows, the full suite twice recorded `configure database / disk I/O error` on an initialized OpenCode 2.2.7 database. The cause is unknown. All 20 opens that overlapped disposal of a busy peer reached the expected effort refusal without a database error. [Paired Windows run](https://github.com/botiverse/oar/actions/runs/44724750356/job/136249201784)
+On Windows, the full suite twice recorded `configure database / disk I/O error` on an initialized OpenCode 2.2.7 database. The cause is unknown. All 20 opens that overlapped disposal of a busy peer reached the expected effort refusal without a database error. [Paired Windows run](https://github.com/oarstack/oar/actions/runs/44724750356/job/136249201784)
 
 OAR serializes isolated ACP process startup in-process, per resolved
 OpenCode data directory (XDG_DATA_HOME/opencode, or the native HOME fallback).
@@ -415,7 +415,7 @@ locked` as that run's precise SQLite cause. On 1.19.4 one native startup
 failed a workspace-table creation statement, cause not identified
 ([October 23 report](../../experiments/runtime-version-checks/2026-10-23.md#opencode-startup-and-compatibility)).
 OAR's own
-[Linux 1.19.5 CI job](https://github.com/botiverse/oar/actions/runs/40983609942/job/123829294049)
+[Linux 1.19.5 CI job](https://github.com/oarstack/oar/actions/runs/40983609942/job/123829294049)
 ran two cases concurrently and lost `session.dispose-is-recorded` before a
 session opened (exit 1; 16 passed, two skipped, one failed); that run did
 not retain native stderr, so its database cause is unconfirmed. These
@@ -619,7 +619,7 @@ covers 2.0.27.
   [independently upstream](https://github.com/anomalyco/opencode/issues/54794#issuecomment-6123225428);
   [upstream #54794](https://github.com/anomalyco/opencode/issues/54794) is
   closed. The verified boundary is 2.2.5 failed, 2.2.6 passed (2.2.4 not
-  tested); [OAR #371](https://github.com/botiverse/oar/issues/371) keeps the
+  tested); [OAR #371](https://github.com/oarstack/oar/issues/371) keeps the
   earlier failure history. OAR adds no retry, sleep or catalog filtering for
   this behavior.
 - **Prompt options:** both are supported, through the same session-local
@@ -1295,7 +1295,7 @@ See [host-served tools](../spec/runtime-matrix.md#host-served-tools).
   The [earlier 120-second timeouts](../../experiments/acp-ci-2026-10-29.md)
   have no native timings to attribute them individually.
   Of the 60 completed Windows observations through 16:53 UTC on November 19,
-  v1 passed 59. In the [remaining run](https://github.com/botiverse/oar/actions/runs/44322678429/job/134865503513),
+  v1 passed 59. In the [remaining run](https://github.com/oarstack/oar/actions/runs/44322678429/job/134865503513),
   the effort case failed after 2.45 seconds. Native stderr reported a disk I/O
   error 27 ms before that failure. The broken-command clash was probed, not tested.
 - The November 10 Linux check of the v1 vendor fixtures on v2 **2.2.7**
@@ -1307,15 +1307,15 @@ See [host-served tools](../spec/runtime-matrix.md#host-served-tools).
   checking the installed major version. The remaining vendor cases and shared
   behavior suite run on both lines, with nonzero scripted provider token
   counts so v2 can report its native context usage.
-  On Windows, the [initial v2 run](https://github.com/botiverse/oar/actions/runs/44577062329/job/135747288857)
+  On Windows, the [initial v2 run](https://github.com/oarstack/oar/actions/runs/44577062329/job/135747288857)
   failed the context assertion and those five direct-tool cases. After the
   fixtures were corrected, four consecutive v2 jobs passed both suites on
   the first attempt through November 19 at 19:59 UTC. Two ran on branches
-  ([fixture correction](https://github.com/botiverse/oar/actions/runs/44579053929/job/135754375348),
-  [Code Mode cases](https://github.com/botiverse/oar/actions/runs/44581502965/job/135763066495))
+  ([fixture correction](https://github.com/oarstack/oar/actions/runs/44579053929/job/135754375348),
+  [Code Mode cases](https://github.com/oarstack/oar/actions/runs/44581502965/job/135763066495))
   and two on main
-  ([`06862970`](https://github.com/botiverse/oar/actions/runs/44591119450/job/135797074143),
-  [`cad422e6`](https://github.com/botiverse/oar/actions/runs/44602937925/job/135838907709)).
+  ([`06862970`](https://github.com/oarstack/oar/actions/runs/44591119450/job/135797074143),
+  [`cad422e6`](https://github.com/oarstack/oar/actions/runs/44602937925/job/135838907709)).
   The first branch run passed 18 shared and 15 vendor cases. The next
   passed 18 shared and 18 vendor cases, including three new Code Mode cases.
   The [v2 Code Mode tests](../../sea-trial/vendor/opencode-code-mode-mcp.vendor.test.ts)
@@ -1670,7 +1670,7 @@ Measured on OpenCode **1.18.30** against a scripted Anthropic provider
 | oversized context | no turn end within 150 s | none |
 
 OpenCode's `data.errorName` table is shared by v1 and v2: `provider.free-limit`
-was recorded live ([PR #710](https://github.com/botiverse/oar/pull/710)),
+was recorded live ([PR #710](https://github.com/oarstack/oar/pull/710)),
 `provider.rate-limit` was observed on 2.2.6
 ([check](../../experiments/opencode-error-names/README.md)), and the remaining
 four quota names come from 2.2.6 source (`packages/cli/src/acp/error.ts`,

@@ -12,9 +12,9 @@ not return. A later successful retry is not a causal fix.
 
 | Pull request | First failing job | Retained installer result |
 | --- | --- | --- |
-| #668 | [127939166556](https://github.com/botiverse/oar/actions/runs/42231767928/job/127939166556) | `failed`, null exit code, only the 180000 ms deadline marker |
-| #672 | [127993410160](https://github.com/botiverse/oar/actions/runs/42247486997/job/127993410160) | Same |
-| #674 | [128044700159](https://github.com/botiverse/oar/actions/runs/42262179295/job/128044700159) | Same |
+| #668 | [127939166556](https://github.com/oarstack/oar/actions/runs/42231767928/job/127939166556) | `failed`, null exit code, only the 180000 ms deadline marker |
+| #672 | [127993410160](https://github.com/oarstack/oar/actions/runs/42247486997/job/127993410160) | Same |
+| #674 | [128044700159](https://github.com/oarstack/oar/actions/runs/42262179295/job/128044700159) | Same |
 
 ## What changes
 

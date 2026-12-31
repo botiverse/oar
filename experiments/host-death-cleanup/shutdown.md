@@ -1,6 +1,6 @@
 # When can a host replace a Windows worker?
 
-[Issue #1523](https://github.com/botiverse/oar/issues/1523).
+[Issue #1523](https://github.com/oarstack/oar/issues/1523).
 A desktop host wants to retire a worker, keep unrelated work alive
 and start another worker in the same directory. The decision needs
 three independent facts.

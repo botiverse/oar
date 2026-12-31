@@ -14,8 +14,8 @@ observation exceeded its 1,000 ms budget:
 
 | Run / Windows job | Case | First observation | Second observation | Whole case |
 | --- | --- | ---: | ---: | ---: |
-| [42283686326 / 128118912542](https://github.com/botiverse/oar/actions/runs/42283686326/job/128118912542) | stream-json, two resumed turns | 841.97 ms | timeout at 1,043.98 ms | 4,626 ms |
-| [43791812617 / 133051720106](https://github.com/botiverse/oar/actions/runs/43791812617/job/133051720106) | ACP, two resumed turns | 675.46 ms | timeout at 1,003.15 ms | 4,776 ms |
+| [42283686326 / 128118912542](https://github.com/oarstack/oar/actions/runs/42283686326/job/128118912542) | stream-json, two resumed turns | 841.97 ms | timeout at 1,043.98 ms | 4,626 ms |
+| [43791812617 / 133051720106](https://github.com/oarstack/oar/actions/runs/43791812617/job/133051720106) | ACP, two resumed turns | 675.46 ms | timeout at 1,003.15 ms | 4,776 ms |
 | same job | stream-json, two resumed turns | 930.69 ms | timeout at 1,018.16 ms | 4,372 ms |
 
 Both jobs used Windows Server 2025 image `20261103.298.1`, runner `2.338.2`.
@@ -27,10 +27,10 @@ identity assertion failed before the descendant-gone assertions, so these
 samples do not establish slower process termination.
 
 Four older failures lack sufficient phase data: the first-tool assertion in
-[PR 580 attempt 1](https://github.com/botiverse/oar/actions/runs/41223079686/job/124601496941)
-and [attempt 2](https://github.com/botiverse/oar/actions/runs/41223079686/job/124605383846),
-the [immediate root-exit case](https://github.com/botiverse/oar/actions/runs/43265455583/job/131347687956),
-and the [kill-fallback case](https://github.com/botiverse/oar/actions/runs/43491150693/job/132112370388).
+[PR 580 attempt 1](https://github.com/oarstack/oar/actions/runs/41223079686/job/124601496941)
+and [attempt 2](https://github.com/oarstack/oar/actions/runs/41223079686/job/124605383846),
+the [immediate root-exit case](https://github.com/oarstack/oar/actions/runs/43265455583/job/131347687956),
+and the [kill-fallback case](https://github.com/oarstack/oar/actions/runs/43491150693/job/132112370388).
 These remain cleanup failures of unknown cause. They are not reclassified as
 capture timeouts. The new collector covers those cases too.
 
@@ -149,7 +149,7 @@ Windows failures with per-child diagnostics and unchanged assertions/deadlines.
 ## Startup refusals with cleanup evidence (2026-11-18)
 
 The Windows main run after PR #944 failed two native-refusal controls:
-[DSH missing `open()` and OpenCode v2 `session/list` RPC failure](https://github.com/botiverse/oar/actions/runs/44310976742/job/134824727518).
+[DSH missing `open()` and OpenCode v2 `session/list` RPC failure](https://github.com/oarstack/oar/actions/runs/44310976742/job/134824727518).
 The OpenCode assertion printed the original `listing unavailable` prefix plus
 `Descendant cleanup could not be verified`, but the renderer truncated the
 remaining message. The DSH diff likewise omitted its actual full message.

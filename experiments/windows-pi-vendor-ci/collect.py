@@ -74,7 +74,7 @@ def main():
     parser.add_argument("--out", type=pathlib.Path, required=True, help="New local output directory")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
-    prefix = "repos/botiverse/oar"
+    prefix = "repos/oarstack/oar"
     period = urllib.parse.quote(f"{args.since}..{args.until}", safe="")
     runs = pages(f"{prefix}/actions/workflows/ci.yml/runs?created={period}", "workflow_runs")
 

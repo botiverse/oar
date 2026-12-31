@@ -76,11 +76,11 @@ OAR_TEST=qoder-native OAR_TEST_CONCURRENCY=2 pnpm run sea-trial
 ```
 
 Windows and Linux CI use that concurrency setting. Other backends keep their existing
-concurrency. Diagnostic runs: [unbounded](https://github.com/botiverse/oar/actions/runs/40008559577)
-and [two concurrent cases](https://github.com/botiverse/oar/actions/runs/40011070963).
+concurrency. Diagnostic runs: [unbounded](https://github.com/oarstack/oar/actions/runs/40008559577)
+and [two concurrent cases](https://github.com/oarstack/oar/actions/runs/40011070963).
 
 Linux also exceeded the help deadline without a concurrency cap. A subsequent
-[cold, serial and two-case comparison](https://github.com/botiverse/oar/actions/runs/40014865655)
+[cold, serial and two-case comparison](https://github.com/oarstack/oar/actions/runs/40014865655)
 passed; initialize took 6.979 seconds from the request, 9.957 seconds including
 discovery and startup. The runtime page retains both failures and comparisons.
 
@@ -141,12 +141,12 @@ points, asserting echoed input identity, successful completion and exactly one
 or two native turn ends respectively. OAR enables `--replay-user-messages` to
 retain identity when the input becomes a following turn. The two OAR steering
 regressions passed on
-[Windows](https://github.com/botiverse/oar/actions/runs/40053017848/job/120749644261)
-and [macOS](https://github.com/botiverse/oar/actions/runs/40053017848/job/120749644019)
+[Windows](https://github.com/oarstack/oar/actions/runs/40053017848/job/120749644261)
+and [macOS](https://github.com/oarstack/oar/actions/runs/40053017848/job/120749644019)
 at `b239c35`, with all eight native cases and the shared suite passing on both
 platforms. The raw eight-control `now`/`next` matrix was run only on Linux;
 arbitrary external-tool cancellation and process crashes remain untested.
-The [initial Windows run](https://github.com/botiverse/oar/actions/runs/40050232565/job/120741056271)
+The [initial Windows run](https://github.com/oarstack/oar/actions/runs/40050232565/job/120741056271)
 passed the two steering regressions but failed an older effort test at its
 whole-test deadline after its recorded turn completed and its process exited
 normally. That revision did not measure the remaining cleanup cost. Fixture

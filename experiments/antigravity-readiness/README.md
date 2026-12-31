@@ -22,7 +22,7 @@ artifact; repeats are separate observations, never replacements for failures.
   body must both run. A separate literal UTF-8 batch and active code page are
   recorded diagnostically. Session records and MCP process metadata are retained.
 - `repeat-mcp.ts`: three fresh repetitions of the existing MCP name-clash test,
-  relevant to [#871](https://github.com/botiverse/oar/issues/871). The full vendor
+  relevant to [#871](https://github.com/oarstack/oar/issues/871). The full vendor
   suite also runs this test. Passing samples cannot prove an intermittent
   startup defect is absent. Keep the control unless independent evidence
   establishes its removal condition.
@@ -54,7 +54,7 @@ Google account usage, and neither is counted as a quota pass.
 
 ## First six-lane run
 
-[Run 44339897539](https://github.com/botiverse/oar/actions/runs/44339897539)
+[Run 44339897539](https://github.com/oarstack/oar/actions/runs/44339897539)
 on `d6e9cf2b` ([selected results](first-run-summary.json)) passes all 18 applicable behavior cases and all extra MCP controls
 on each lane. Both Windows vendor suites pass (15 cases each), plus the explicit
 1.5.11 native skill fallback. Direct and junction/symlink turns and observed

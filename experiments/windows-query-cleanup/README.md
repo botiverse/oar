@@ -1,6 +1,6 @@
 # A listing's answer before its process tree stops (2026-12-14)
 
-[#1396](https://github.com/botiverse/oar/issues/1396): after [#1456](https://github.com/botiverse/oar/pull/1456)
+[#1396](https://github.com/oarstack/oar/issues/1396): after [#1456](https://github.com/oarstack/oar/pull/1456)
 made one Windows process-table read cheaper, most of a Windows model listing was still spent stopping
 a process tree that had already answered.
 

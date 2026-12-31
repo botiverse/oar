@@ -1,7 +1,7 @@
 # Executable probe cleanup after pipe closure
 
 A timed-out one-shot command could leave a descendant alive after the root
-closed its output pipes. Issue [#789](https://github.com/botiverse/oar/issues/789)
+closed its output pipes. Issue [#789](https://github.com/oarstack/oar/issues/789)
 was reproduced on Linux x64, Node 24.19.0, main
 `22c4f69feca053ecf4912ee33a43a280e11e57da` and published OAR 0.106.0.
 The fix was based on `176923eb`, after the Windows console change #787.

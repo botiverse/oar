@@ -39,7 +39,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/botiverse/oar.git",
+    "url": "git+https://github.com/oarstack/oar.git",
     "directory": "packages/cli"
   },
   "license": "Apache-2.0"

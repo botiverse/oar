@@ -123,47 +123,47 @@
       "run": 45898184231,
       "attempt": 1,
       "name": "behavior (windows-latest, dsh-aimock)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45898184231/job/140177254036",
+      "job": "https://github.com/oarstack/oar/actions/runs/45898184231/job/140177254036",
       "failedSteps": [
         "Run pnpm vitest run sea-trial/vendor"
       ],
       "observation": "The DSH abort test observed running before the native compaction abort reply arrived.",
-      "originalArtifact": "https://github.com/botiverse/oar/actions/runs/45898184231/artifacts/15154777770",
+      "originalArtifact": "https://github.com/oarstack/oar/actions/runs/45898184231/artifacts/15154777770",
       "artifactDigest": "sha256:0a46a48d1321597f54f2e21f62fc3f543a010e9c215470a9b54966a2ccf0604d",
-      "sameHeadRetry": "https://github.com/botiverse/oar/actions/runs/45898184231/job/140180520921"
+      "sameHeadRetry": "https://github.com/oarstack/oar/actions/runs/45898184231/job/140180520921"
     },
     {
       "workflow": "acp-windows.yml",
       "run": 45965072412,
       "attempt": 1,
       "name": "acp-windows (windows-latest, grok-aimock)",
-      "job": "https://github.com/botiverse/oar/actions/runs/45965072412/job/140391701554",
+      "job": "https://github.com/oarstack/oar/actions/runs/45965072412/job/140391701554",
       "failedSteps": [
         "Measure Grok ACP launch paths"
       ],
       "observation": "Grok 1.0.70 passed 18 behavior tests. The node-launcher measurement timed out after 15017 ms, with zero stdout bytes and a leaked process. Bootstrap tracing last recorded write_started.",
-      "originalArtifact": "https://github.com/botiverse/oar/actions/runs/45965072412/artifacts/15182319570",
+      "originalArtifact": "https://github.com/oarstack/oar/actions/runs/45965072412/artifacts/15182319570",
       "artifactDigest": "sha256:9757ce85ac4feb084c1f29bcc6efe16a0e6a3f08412cb7bcc193261dfa909804",
-      "laterMainPass": "https://github.com/botiverse/oar/actions/runs/45986331287/job/140462792983"
+      "laterMainPass": "https://github.com/oarstack/oar/actions/runs/45986331287/job/140462792983"
     },
     {
       "workflow": "ci.yml",
       "run": 46023613944,
       "attempt": 1,
       "name": "behavior (windows-latest, codex-aimock)",
-      "job": "https://github.com/botiverse/oar/actions/runs/46023613944/job/140589327180",
+      "job": "https://github.com/oarstack/oar/actions/runs/46023613944/job/140589327180",
       "failedSteps": [
         "Run pnpm vitest run sea-trial/vendor"
       ],
       "observation": "The Codex MCP startup and streamed message projection tests each reached the 60000 ms deadline.",
-      "originalArtifact": "https://github.com/botiverse/oar/actions/runs/46023613944/artifacts/15211447066",
+      "originalArtifact": "https://github.com/oarstack/oar/actions/runs/46023613944/artifacts/15211447066",
       "artifactDigest": "sha256:d979aece09897c97e0f1da2cfcb9424f036b92237fe606b55565acbdad5d4cb0",
-      "laterMainPass": "https://github.com/botiverse/oar/actions/runs/46028045433/job/140604480613"
+      "laterMainPass": "https://github.com/oarstack/oar/actions/runs/46028045433/job/140604480613"
     }
   ],
   "frozen": {
     "generatedAt": "2026-11-27T06:33:08.432Z",
-    "artifact": "https://github.com/botiverse/oar/actions/runs/45952571971/artifacts/15177002515",
+    "artifact": "https://github.com/oarstack/oar/actions/runs/45952571971/artifacts/15177002515",
     "outcomes": {
       "success": 49
     },
@@ -244,67 +244,67 @@
     "piAndQwenJobs": [
       {
         "name": "sdk (pi, windows-latest, pi-aimock, all)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351635727",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351635727",
         "conclusion": "success"
       },
       {
         "name": "sdk (pi, macos-latest, pi-aimock, all)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351635735",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351635735",
         "conclusion": "success"
       },
       {
         "name": "sdk (pi, ubuntu-latest, pi-rpc-aimock, all)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351635743",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351635743",
         "conclusion": "success"
       },
       {
         "name": "sdk (pi, ubuntu-latest, pi-durable-aimock, all)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351635772",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351635772",
         "conclusion": "success"
       },
       {
         "name": "sdk (pi, ubuntu-latest, pi-aimock, all)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351635777",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351635777",
         "conclusion": "success"
       },
       {
         "name": "sdk (pi, macos-latest, pi-rpc-aimock, all)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351635781",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351635781",
         "conclusion": "success"
       },
       {
         "name": "sdk (pi, windows-latest, pi-durable-aimock, all)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351635784",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351635784",
         "conclusion": "success"
       },
       {
         "name": "sdk (pi, windows-latest, pi-rpc-aimock, vendor)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351635806",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351635806",
         "conclusion": "success"
       },
       {
         "name": "sdk (pi, windows-latest, pi-rpc-aimock, behavior)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351635831",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351635831",
         "conclusion": "success"
       },
       {
         "name": "sdk (pi, macos-latest, pi-durable-aimock, all)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351635873",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351635873",
         "conclusion": "success"
       },
       {
         "name": "native (qwen-aimock, ubuntu-latest, behavior)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351636072",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351636072",
         "conclusion": "success"
       },
       {
         "name": "native (qwen-aimock, macos-latest, behavior)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351636101",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351636101",
         "conclusion": "success"
       },
       {
         "name": "native (qwen-aimock, windows-latest, behavior)",
-        "html_url": "https://github.com/botiverse/oar/actions/runs/45952571971/job/140351636105",
+        "html_url": "https://github.com/oarstack/oar/actions/runs/45952571971/job/140351636105",
         "conclusion": "success"
       }
     ]
@@ -342,7 +342,7 @@
         "sha512": "53605db7013dfed51e8c416d51e0c17a3b5ad0750c13da5669954ba4a281318746be0cf8cde2b256cfdb4bfbdade4badad1a0503931f8458416184549afa06b6"
       }
     },
-    "lastChangedCandidateRun": "https://github.com/botiverse/oar/actions/runs/45768939956",
+    "lastChangedCandidateRun": "https://github.com/oarstack/oar/actions/runs/45768939956",
     "linuxSkillComparison": {
       "nativeVersion": "1.5.18",
       "fixture": "flags-plugins",

@@ -229,7 +229,7 @@
     }
   ],
   "scheduled": {
-    "run": "https://github.com/botiverse/oar/actions/runs/44875740852",
+    "run": "https://github.com/oarstack/oar/actions/runs/44875740852",
     "head": "ca920edb051ae386038dcc0d4d3a01f2452405e0",
     "generatedAt": "2026-11-21T06:29:07.832Z",
     "cli": {
@@ -521,7 +521,7 @@
           "session.effort-never-substituted"
         ],
         "observation": "The Windows OpenCode v2 process exited with code 1 in the effort case.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44822122566/job/136585514709",
+        "url": "https://github.com/oarstack/oar/actions/runs/44822122566/job/136585514709",
         "logSha256": "cf9e6245f92b96b8544a22d22279081ba82fd1d7d27b6856a08b36193264e19c"
       },
       {
@@ -538,7 +538,7 @@
           "tests/close-line-process-grace.test.ts"
         ],
         "observation": "The two Windows closeLineProcess cases exceeded their elapsed-time bounds.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44823854784/job/136591312904",
+        "url": "https://github.com/oarstack/oar/actions/runs/44823854784/job/136591312904",
         "logSha256": "1205e1a1de566d6c60bc6d1b04476264cf927a92dbd96a5ad8e347e99eabc92a"
       },
       {
@@ -555,7 +555,7 @@
           "sea-trial/vendor/pi-rpc-bundled.vendor.test.ts"
         ],
         "observation": "The bundled Pi RPC host produced a different error from the expected single-file-host diagnostic.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44853895740/job/136691458812",
+        "url": "https://github.com/oarstack/oar/actions/runs/44853895740/job/136691458812",
         "logSha256": "7b716fbc4c1d84236e9d642370d85b30d786539362568e48fc02b14a6f44a375"
       },
       {
@@ -572,7 +572,7 @@
           "sea-trial/vendor/pi-rpc-bundled.vendor.test.ts"
         ],
         "observation": "The bundled Pi RPC host produced a different error from the expected single-file-host diagnostic.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44853895740/job/136691458884",
+        "url": "https://github.com/oarstack/oar/actions/runs/44853895740/job/136691458884",
         "logSha256": "7dbcf7d535cc1c14f959c4f3126c78965f2775d414478be3e7029b713618e1cb"
       },
       {
@@ -589,7 +589,7 @@
           "session.effort-never-substituted"
         ],
         "observation": "The Windows OpenCode v2 process exited with code 1 in the effort case.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44857428454/job/136702832718",
+        "url": "https://github.com/oarstack/oar/actions/runs/44857428454/job/136702832718",
         "logSha256": "5e43057a7f515270164cfd5f1d7ca87f173302dcb12fc5750ec3bc5b083ac543"
       },
       {
@@ -606,7 +606,7 @@
           "tests/cli-progress.test.ts"
         ],
         "observation": "The Windows cli-progress suite could not resolve the @botiverse/oar entry point.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44863478731/job/136721858000",
+        "url": "https://github.com/oarstack/oar/actions/runs/44863478731/job/136721858000",
         "logSha256": "5d3bea9ca4e5e2d8d05a9ba7cd6ded4bb13eb224da6dd3d1dab45c84ba92c2aa"
       },
       {
@@ -621,7 +621,7 @@
         ],
         "tests": [],
         "observation": "The packed host and its Pi dependency resolved undici to different package paths.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44875740852/job/136759937450",
+        "url": "https://github.com/oarstack/oar/actions/runs/44875740852/job/136759937450",
         "logSha256": "fddc023cffa8de09edffeea1963c26e4facae076c23342a3bff401ec147342b1"
       },
       {
@@ -640,7 +640,7 @@
           "tests/credentials-shape.test.ts"
         ],
         "observation": "The Pi credential declaration missed four names. Resumed Pi sessions restored inactive or deferred tools.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44875740852/job/136759979158",
+        "url": "https://github.com/oarstack/oar/actions/runs/44875740852/job/136759979158",
         "logSha256": "a2cb02fa1ecd8697495fda2dbd846cd04ebc85a23389a73d14aadc59b00eb10e"
       },
       {
@@ -659,7 +659,7 @@
           "tests/credentials-shape.test.ts"
         ],
         "observation": "The Pi credential declaration missed four names. Resumed Pi sessions restored inactive or deferred tools.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44875740852/job/136759979205",
+        "url": "https://github.com/oarstack/oar/actions/runs/44875740852/job/136759979205",
         "logSha256": "3a1a0e02500eb60f03b4d5b4a68214fe97f5f2ee8d92070b9d019ef4ad0450d8"
       },
       {
@@ -678,7 +678,7 @@
           "tests/credentials-shape.test.ts"
         ],
         "observation": "The Pi credential declaration missed four names. Resumed Pi sessions restored inactive or deferred tools.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44875740852/job/136759979209",
+        "url": "https://github.com/oarstack/oar/actions/runs/44875740852/job/136759979209",
         "logSha256": "ecd5293b1c9db7ba27edc26d313990353662a003a444ea80232fb7467a0d173c"
       },
       {
@@ -693,7 +693,7 @@
         ],
         "tests": [],
         "observation": "The keyless Pi models command returned unauthenticated where the clean-install fixture expected ok.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44887482258/job/136795842919",
+        "url": "https://github.com/oarstack/oar/actions/runs/44887482258/job/136795842919",
         "logSha256": "4356ccc032ca55e0a0490dde8c6c4e4001733b567f7c2f923ffb226527b28eb9"
       },
       {
@@ -710,7 +710,7 @@
           "session.dispose-is-recorded"
         ],
         "observation": "DSH failed to parse the shared profile cordis.yml as a top-level array.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44888513603/job/136799023287",
+        "url": "https://github.com/oarstack/oar/actions/runs/44888513603/job/136799023287",
         "logSha256": "79784a0129b6eb3e24330d3be7b7fd44e7254d330ec9293437747f6ff1244ad7"
       },
       {
@@ -727,7 +727,7 @@
           "session.capabilities-match-declaration"
         ],
         "observation": "The DSH nativeSessionFile case expected an absolute path after a completed turn.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44891592836/job/136808436943",
+        "url": "https://github.com/oarstack/oar/actions/runs/44891592836/job/136808436943",
         "logSha256": "8d8cfb23ff1312b2707d3d94c5d336cc22c33101257760a743e0731cfa8b758f"
       },
       {
@@ -744,7 +744,7 @@
           "session.capabilities-match-declaration"
         ],
         "observation": "The DSH nativeSessionFile case expected an absolute path after a completed turn.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44892701486/job/136811780107",
+        "url": "https://github.com/oarstack/oar/actions/runs/44892701486/job/136811780107",
         "logSha256": "31ad66567125461d29ff2ba4ed074438fd416e0ecda77e3e77d01aa5c91b9d66"
       },
       {
@@ -761,7 +761,7 @@
           "session.effort-never-substituted"
         ],
         "observation": "The Windows OpenCode v2 process exited with code 1 in the effort case.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44896823589/job/136824203546",
+        "url": "https://github.com/oarstack/oar/actions/runs/44896823589/job/136824203546",
         "logSha256": "9bf3c8750a66c3f565f9d6a167659e57e3b1d97406522157ef14e2c9566c27ba"
       },
       {
@@ -778,7 +778,7 @@
           "sea-trial/vendor/serve-mcp-tools.vendor.test.ts"
         ],
         "observation": "The Codex served-MCP case received zero calls to the tool served by the host.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44910411500/job/136864856029",
+        "url": "https://github.com/oarstack/oar/actions/runs/44910411500/job/136864856029",
         "logSha256": "6e4c5c5599dace961d9cfecd0b4fd97c3b8662b52bbf2b71490bfabc2ff8b9b3"
       },
       {
@@ -795,7 +795,7 @@
           "tests/antigravity/antigravity-plan.test.ts"
         ],
         "observation": "The Windows Antigravity fixture produced unknown account status where the synthetic account checks expected signed-in or signed-out results.",
-        "url": "https://github.com/botiverse/oar/actions/runs/44915670294/job/136880620258",
+        "url": "https://github.com/oarstack/oar/actions/runs/44915670294/job/136880620258",
         "logSha256": "076692211d95c604f2fdc8fb4b4c17716f76ffe9f2fd17ad614ed3a559b6e377"
       }
     ]

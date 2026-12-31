@@ -15,8 +15,8 @@ pending checks below describe the earlier observation, before those logs.
 ## OpenCode: the long wait precedes the agent request
 
 OpenCode 1.19.5 passed both new Windows observation jobs:
-[128118912525](https://github.com/botiverse/oar/actions/runs/42283686331/job/128118912525)
-and [128124139882](https://github.com/botiverse/oar/actions/runs/42285210473/job/128124139882).
+[128118912525](https://github.com/oarstack/oar/actions/runs/42283686331/job/128118912525)
+and [128124139882](https://github.com/oarstack/oar/actions/runs/42285210473/job/128124139882).
 The provider files are complete, with no evidence truncation. These are slow
 successful samples, not a newly captured timeout.
 

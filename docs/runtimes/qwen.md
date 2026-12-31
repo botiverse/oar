@@ -356,7 +356,7 @@ state. Native managed-memory extraction can independently overlap a readback;
 the cost regression disables that background feature only in its isolated
 fixture and requires exactly one provider request per root turn. The same
 adapter control passed on 0.27.4. CI now pins 0.30.1 after the
-[three-platform candidate run](https://github.com/botiverse/oar/actions/runs/49481007152).
+[three-platform candidate run](https://github.com/oarstack/oar/actions/runs/49481007152).
 On 0.30.2 and 0.30.3, the same three turns across two processes produced
 eight additional startup GETs. All three `get_context_usage` windows still
 had zero provider requests in the [local control](../../experiments/runtime-version-checks/2026-12-15.md#qwen-local-provider-requests).
@@ -402,8 +402,8 @@ compressing, so `manualCompaction` is declared `unsupported`. See the [manual, a
 
 **Finishing one warmup turn does not make shared-HOME concurrency safe.**
 Qwen 0.26.0 can return `Extension store is busy` after a successful warmup:
-[Windows evidence](https://github.com/botiverse/oar/actions/runs/40012665488/job/120616724695)
-and [Linux evidence](https://github.com/botiverse/oar/actions/runs/40017461632/job/120633110675)
+[Windows evidence](https://github.com/oarstack/oar/actions/runs/40012665488/job/120616724695)
+and [Linux evidence](https://github.com/oarstack/oar/actions/runs/40017461632/job/120633110675)
 include failed first turns from later sessions. Each job ran 19 behavior cases
 concurrently, including session and model-list processes, against a shared
 HOME. The Linux runner used Ubuntu 24.04.5 with Node 24.21.0; the Windows
@@ -449,7 +449,7 @@ immediate hard termination during initialization can leave a stale lock.
 
 On macOS, concurrent cold starts also exceeded the 30-second initialization
 bound after each session received a separate HOME. The
-[retained macOS job](https://github.com/botiverse/oar/actions/runs/40027351971/job/120666756618)
+[retained macOS job](https://github.com/oarstack/oar/actions/runs/40027351971/job/120666756618)
 scheduled 19 behavior cases together; 16 cases reported an `initialize`
 timeout. No session opened, so these are timeout observations, not measured
 successful startup durations. Separate HOMEs prevent those sessions sharing
@@ -477,7 +477,7 @@ model-list process failed to answer `initialize` within its former 15-second
 default. All other cases passed. These are case-to-open times under
 concurrent CI load, not isolated startup benchmarks; the trace does not
 identify a lock, CPU or I/O cause.
-[First failing job and retained artifact](https://github.com/botiverse/oar/actions/runs/39978507452/job/120499331029).
+[First failing job and retained artifact](https://github.com/oarstack/oar/actions/runs/39978507452/job/120499331029).
 The Qwen bound accommodates observed native startup instead of making the
 test fixture more permissive than the product. For comparison, OAR's CLI
 model readers use 15 seconds for Claude and Codex, 10 for Grok, and 30 for

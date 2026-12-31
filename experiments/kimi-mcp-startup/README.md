@@ -10,7 +10,7 @@ added there. This is distinct from MCP resume #5036 and notification #1138.
 
 ## Trigger and controls
 
-The main CI run [44305731774](https://github.com/botiverse/oar/actions/runs/44305731774)
+The main CI run [44305731774](https://github.com/oarstack/oar/actions/runs/44305731774)
 on `ba8c211e` failed the Kimi `tools/list_changed` assertion. Its installed
 version was 2.6.3. The MCP log reached `tools/list`, but both actual conversation
 requests contained 25 builtin tools and neither probe tool. There were no
