@@ -121,8 +121,6 @@ export function spawnLineProcess(
   trackOwnedProcess(child);
   // Ends the child's tree if the host dies without any cleanup running (host-exit-guard.ts).
   const releaseGuard = guardHostExit(child);
-  // Only the exit releases it: an error on a child that runs (a stream error) leaves it guarded.
-  if (releaseGuard !== undefined) { child.once("exit", releaseGuard); }
   const { stdin, stdout } = child;
   const stderr = new StderrTail();
   const inheritStderr = options.inheritStderr ?? process.env.OAR_CHILD_STDERR === "inherit";
@@ -150,6 +148,11 @@ export function spawnLineProcess(
   let preparationAfterCleanup: ProcessTablePreparation | undefined = undefined;
   let heldPipes: HeldPipes | undefined = undefined;
   const shutdown = processShutdown(child, options);
+  // Only the exit releases it, once what the runtime left is cleaned up: an error on a child that runs (a stream
+  // error) leaves it guarded.
+  if (releaseGuard !== undefined) {
+    child.once("exit", () => { void (async (): Promise<void> => { await shutdown.finished; releaseGuard(); })(); });
+  }
   const cleanupDiagnostics = (): ProcessCleanupDiagnostics | undefined => withHeldPipes(shutdown.diagnostics(), heldPipes);
   const reason = (): string | undefined => cleanupFailureReason(cleanupDiagnostics());
   const { promise: spawned, resolve: spawnOk, reject: spawnFailed } = Promise.withResolvers<void>();
