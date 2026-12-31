@@ -36,12 +36,12 @@ export function processSessionLifecycle(kernel: SessionKernel, lease: ProcessLea
   let released: ResponseRecord | undefined = undefined;
   const hasExited = (): boolean => kernel.unreachable()?.code === "runtime_exited";
   const pendingAborts = new Set<string>();
-  const settledAborts = new Map<string, ResponseRecord>();
+  const settledAborts = new Map<string, { readonly response: ResponseRecord; readonly kind: "accepted" | "rejected" }>();
   const unobserveAborts = kernel.rawEvents((record) => {
     if (record.kind === "request" && record.direction === "toRuntime" && record.body.kind === "abort") {
       pendingAborts.add(record.id);
     } else if (record.kind === "response" && pendingAborts.delete(record.requestId) && (record.body.kind === "accepted" || record.body.kind === "rejected")) {
-      settledAborts.set(record.requestId, record);
+      settledAborts.set(record.requestId, { response: record, kind: record.body.kind });
       if (settledAborts.size > 16) {
         const oldest = settledAborts.keys().next().value;
         if (oldest !== undefined) { settledAborts.delete(oldest); }
@@ -71,9 +71,11 @@ export function processSessionLifecycle(kernel: SessionKernel, lease: ProcessLea
   };
   return {
     async abortFallback(request) {
-      const answered = settledAborts.get(request.id)
+      const settled = settledAborts.get(request.id);
+      const answered = settled?.response
         ?? kernel.records().find((record): record is ResponseRecord => record.kind === "response" && record.requestId === request.id && (record.body.kind === "accepted" || record.body.kind === "rejected"));
-      if (answered?.body.kind === "rejected") { return { request, response: answered }; }
+      const answeredKind = settled?.kind ?? (answered?.body.kind === "accepted" || answered?.body.kind === "rejected" ? answered.body.kind : undefined);
+      if (answeredKind === "rejected" && answered !== undefined) { return { request, response: answered }; }
       const blocked = kernel.unreachable();
       if (blocked !== null) { return { request, response: answered ?? kernel.respond(request.id, blocked) }; }
       // Reuse native acceptance; only a still-pending abort needs a response.
