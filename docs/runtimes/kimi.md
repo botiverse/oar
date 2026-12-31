@@ -1001,7 +1001,8 @@ and passes the same before/after controls, restrict or remove this gate.
 
 From 2.10.0 every `kimi web` and `kimi acp` process also refreshes a login due
 for renewal (under five minutes, or under half of its lifetime, left) as soon
-as it starts, to ask `/client_configs` for a system prompt addition. No setting
+as it starts, to ask `/client_configs` (and `/client_configs/batch` from
+2.12.0) for client config values such as a system prompt addition. No setting
 turns this off. 2.6.3, 2.7.3 and 2.9.1 sent no request in the same skills,
 sign-in status and model queries. `kimi acp` waits at most about two seconds
 for that refresh on EOF or SIGTERM: in 2.10.2 controls a refresh answered after

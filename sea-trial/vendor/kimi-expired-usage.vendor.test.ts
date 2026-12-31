@@ -104,7 +104,7 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-login")("Kimi native expired-toke
       expect(await f.observe()).toMatchObject({ credential: { revoked: false, refreshCurrent: true } });
     } finally { await stopped(f.trace); await f.dispose(); }
   });
-  // From 2.10.0 every kimi process also asks /client_configs, renewing a due login for it (refresh-settle.ts).
+  // From 2.10.0 every kimi process also asks /client_configs (or /client_configs/batch from 2.12.0), renewing a due login for it (refresh-settle.ts).
   test("skill discovery loads no model catalog and leaves the login usable for a later usage read", { timeout: 60_000 }, async () => {
     const f = await kimiExpiredUsageFixture("success");
     try {
@@ -112,7 +112,7 @@ describe.skipIf(process.env.OAR_TEST !== "kimi-login")("Kimi native expired-toke
       const env = { ...f.env, KIMI_CODE_MODEL_CATALOG_REFRESH_ON_START: "1", KIMI_CODE_MODEL_CATALOG_REFRESH_INTERVAL_MS: "1" };
       const skills = await kimiRuntime.skills(installation, { env, cwd: f.dir, timeoutMs: 30_000 });
       expect(skills.kind).toBe("ok");
-      expect(f.calls.filter(call => call.path !== "/api/oauth/token" && call.path !== "/client_configs")).toEqual([]);
+      expect(f.calls.filter(call => call.path !== "/api/oauth/token" && call.path !== "/client_configs" && call.path !== "/client_configs/batch")).toEqual([]);
       const refreshed = renewed(f.calls);
       if (!refreshed) { expect(f.calls).toHaveLength(0); expect(await readFile(f.file, "utf8")).toBe(f.before); }
       const result = await kimiRuntime.accountUsage(installation, { env, timeoutMs: 30_000 });
