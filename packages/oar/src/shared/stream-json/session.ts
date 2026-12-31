@@ -66,12 +66,17 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
     try { await observingCancellation?.result; } catch { /* The abort reports observation failure; later input still proceeds. */ }
   };
   const sentInterrupts = new Set<string>();
+  let abortRequestedBefore = false;
   const completeCancellation = (): void => {
     cancellation?.complete(); cancellation = null; sentInterrupts.clear();
   };
   const refuseCancellation = (requestId: string): void => {
     sentInterrupts.delete(requestId);
-    if (sentInterrupts.size === 0) { completeCancellation(); }
+    if (sentInterrupts.size === 0) {
+      completeCancellation();
+      // A refused interrupt did not stop the turn: the next result keeps its own outcome.
+      state.projection = { ...state.projection, abortRequested: abortRequestedBefore };
+    }
   };
   function drainHeld(): void {
     if (messages.hasExited() || kernel.unreachable() !== null || busy() || observingCancellation !== null || heldQueue[0]?.accepted !== true) { return; }
@@ -331,6 +336,7 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
         return { request, response: kernel.respond(request.id, afterObservation ?? { kind: "rejected", code: "no_active_turn", reason: "turn ended before cancellation was sent" }) };
       }
       const beforeAbort = state.projection.abortRequested;
+      if (sentInterrupts.size === 0) { abortRequestedBefore = beforeAbort; }
       cancellation = observation; state.projection = streamJsonAbortRequested(state.projection);
       const { promise, resolve } = Promise.withResolvers<ControlResult>();
       const unsubscribe = kernel.rawEvents((record) => {
@@ -345,7 +351,6 @@ export async function streamJsonSession<S extends StreamJsonProjectionState>(
       try { child.write(`${JSON.stringify({ type: "control_request", request_id: requestId, request: interrupt })}\n`); }
       catch (error) {
         unsubscribe(); pendingInterrupts.delete(requestId); refuse(); refuseCancellation(requestId);
-        if (sentInterrupts.size === 0) { state.projection = { ...state.projection, abortRequested: beforeAbort }; }
         return { request, response: kernel.respond(request.id, { kind: "rejected", code: "error", reason: error instanceof Error ? error.message : String(error) }) };
       }
       const result = await promise;
