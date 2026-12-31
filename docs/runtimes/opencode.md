@@ -1534,7 +1534,7 @@ Evidence and verification limits: [tool-denial audit](../../experiments/disallow
 
 ## Launch arguments
 
-`SessionOptions.launchArgs` go after `acp`, on the process the session runs; OAR's helper queries (`--version`, `models`, and the prompt path's `debug config` and `export`) do not get them. Explicit approvals reject `--auto`. OAR never records launch arguments, so give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
+`SessionOptions.launchArgs` go after `acp`, on the process the session runs; OAR's helper queries (`--version`, `models`, and the prompt path's `debug config` and `export`) do not get them. Explicit approvals reject `--auto`, `--yolo` and `--dangerously-skip-permissions`. OAR never records launch arguments, so give them again on resume. See [launch arguments](../spec/runtime-matrix.md#launch-arguments).
 
 ## Additional directories
 

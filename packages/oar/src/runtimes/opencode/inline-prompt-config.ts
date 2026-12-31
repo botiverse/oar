@@ -2,7 +2,7 @@ import { parseTree, type Node, type ParseError } from "jsonc-parser";
 import { UnsupportedOptionError } from "../../contracts/errors.js";
 import type { SessionOptions } from "../../contracts/session.js";
 import { checkResume } from "../../shared/session-options.js";
-import { sessionEnvironment } from "../../shared/environment.js";
+import { environmentValue, sessionEnvironment } from "../../shared/environment.js";
 
 type PromptOption = "systemPrompt" | "appendSystemPrompt";
 
@@ -15,8 +15,28 @@ function root(content: string, option: PromptOption | "approvals"): Node {
   return node;
 }
 
-export function inlineContent(options: SessionOptions): string | undefined {
-  return sessionEnvironment(options.env).OPENCODE_CONFIG_CONTENT;
+export function inlineContent(options: SessionOptions, platform: NodeJS.Platform = process.platform): string | undefined {
+  return environmentValue(sessionEnvironment(options.env, process.env, platform), "OPENCODE_CONFIG_CONTENT", platform);
+}
+
+export function validateInlineContent(
+  options: SessionOptions,
+  option: PromptOption | "approvals",
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const content = inlineContent(options, platform);
+  if (content !== undefined) { root(content, option); }
+  return content;
+}
+
+/** Replace every case-variant of OPENCODE_CONFIG_CONTENT so Windows cannot revive an alias. */
+export function withInlineContent(options: SessionOptions, content: string): SessionOptions {
+  const env: Record<string, string | null> = {};
+  for (const [key, value] of Object.entries(options.env ?? {})) {
+    if (key.toUpperCase() !== "OPENCODE_CONFIG_CONTENT") { env[key] = value; }
+  }
+  env.OPENCODE_CONFIG_CONTENT = content;
+  return { ...options, env };
 }
 
 export function validateOpenCodePrompts(options: SessionOptions): void {
@@ -25,8 +45,7 @@ export function validateOpenCodePrompts(options: SessionOptions): void {
   if (options.systemPrompt === undefined && options.appendSystemPrompt === undefined) {
     return;
   }
-  const content = inlineContent(options);
-  if (content !== undefined) { root(content, option); }
+  validateInlineContent(options, option);
   // An empty agent.prompt selects the built-in prompt in native request.ts.
   if (options.systemPrompt === "") {
     throw new UnsupportedOptionError("systemPrompt", "opencode treats an empty agent prompt as its built-in prompt, so it cannot replace the system prompt with an empty string");

@@ -111,10 +111,12 @@ function withPromptCleanup(session: Session, cleanup: () => Promise<void>): Sess
   return { ...session, dispose: async () => { disposal ??= release(); await disposal; } };
 }
 
+const AUTO_APPROVE_ARGS = new Set(["--auto", "--yolo", "--dangerously-skip-permissions"]);
+
 export const opencodeSession: StartSession = withSessionCredentials(async (installation, options, _credentials, context) => {
   refuseSessionOptions({ ...opencodeRefusedSessionOptions, ...opencodeApprovalRefusals(installation) }, options);
   if (options.approvals !== undefined) {
-    checkManagedLaunchArgs(options.launchArgs, new Set(["--auto"]), () => "OpenCode --auto can bypass host approvals");
+    checkManagedLaunchArgs(options.launchArgs, AUTO_APPROVE_ARGS, (flag) => `OpenCode ${flag} can bypass host approvals`);
   }
   // Invalid MCP entries fail before even the release-line helper can start.
   checkMcpServerNames(options.mcpServers ?? []);
@@ -122,10 +124,13 @@ export const opencodeSession: StartSession = withSessionCredentials(async (insta
   const release = await opencodeRelease(installation, options);
   if (release.major === 2) {
     const background = hasBackgroundChildUpdates(release);
-    if (options.approvals === undefined && options.systemPrompt === undefined && options.appendSystemPrompt === undefined) {
+    const hasPrompts = options.systemPrompt !== undefined || options.appendSystemPrompt !== undefined;
+    if (options.approvals === undefined && !hasPrompts) {
       return (background ? backgroundChildSession : directV2Session)(installation, options, context);
     }
-    const prepared = await prepareOpenCodeV2Prompts(installation.command, release, options);
+    const prepared = hasPrompts
+      ? await prepareOpenCodeV2Prompts(installation.command, release, options)
+      : { options, cleanup: async (): Promise<void> => {} };
     try {
       const guarded = await prepareOpenCodeApprovals(installation.command, prepared.options);
       const session = await acpSession({

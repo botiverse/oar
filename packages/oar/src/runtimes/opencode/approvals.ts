@@ -2,7 +2,7 @@ import { UnsupportedOptionError } from "../../contracts/errors.js";
 import type { SessionOptions } from "../../contracts/session.js";
 import { runExecutable, type ExecutableRunner } from "../../shared/executable/run.js";
 import { asRecord, type JsonRecord } from "../../shared/json.js";
-import { addAgentPermissions, inlineContent } from "./inline-prompt-config.js";
+import { addAgentPermissions, validateInlineContent, withInlineContent } from "./inline-prompt-config.js";
 import { openedAgent } from "./prompt-config.js";
 import { listOpenCodeAgents, openCodeQuery } from "./prompt-config-v2.js";
 
@@ -50,10 +50,11 @@ export async function prepareOpenCodeApprovals(command: string, options: Session
   options: SessionOptions; verify: (response: JsonRecord) => void;
 }> {
   if (options.approvals === undefined) { return { options, verify: () => {} }; }
+  const existing = validateInlineContent(options, "approvals");
   const original = policies(await listOpenCodeAgents(command, options, run));
-  let content = inlineContent(options) ?? "{}";
+  let content = existing ?? "{}";
   for (const [id, rules] of original) { content = addAgentPermissions(content, id, gated(rules)); }
-  const merged = { ...options, env: { ...options.env, OPENCODE_CONFIG_CONTENT: content } };
+  const merged = withInlineContent(options, content);
   const actual = policies(await listOpenCodeAgents(command, merged, run));
   if (actual.size !== original.size || [...original].some(([id, rules]) => !confirmed(actual.get(id) ?? [], gated(rules)))) {
     throw new UnsupportedOptionError("approvals", "OpenCode did not confirm the approval rules for every agent");

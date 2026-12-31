@@ -99,8 +99,11 @@ const COVERED_APPROVAL_RUNTIMES: Readonly<Record<string, {
     testPath: "tests/opencode/approvals.test.ts",
     verifyGuard: async policy => {
       const runtime = defaultRuntimes.require("opencode");
-      await expect(runtime.session({ kind: "available", via: "executable", command: "not-spawned", version: "opencode v2.2.7" },
-        { cwd: "/work", approvals: policy, launchArgs: ["--auto=true"] })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "launchArgs" });
+      for (const flag of ["--auto=true", "--yolo", "--dangerously-skip-permissions"] as const) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Each auto-approval alias must be rejected before spawning.
+        await expect(runtime.session({ kind: "available", via: "executable", command: "not-spawned", version: "opencode v2.2.7" },
+          { cwd: "/work", approvals: policy, launchArgs: [flag] })).rejects.toMatchObject({ name: "UnsupportedOptionError", option: "launchArgs" });
+      }
     },
   },
   qoder: {
