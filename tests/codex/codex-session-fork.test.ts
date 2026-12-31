@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { RuntimeFailureError, SessionNotFoundError } from "../../packages/oar/src/index.js";
 import type { SessionOptions } from "../../packages/oar/src/contracts/session.js";
 import { foldCodexNotification, initialCodexProjection } from "../../packages/oar/src/runtimes/codex/projection.js";
+import { codexForkThroughRefusal } from "../../packages/oar/src/runtimes/codex/refusal.js";
 import { codexSession } from "../../packages/oar/src/runtimes/codex/session.js";
 import { asRecord, type JsonRecord } from "../../packages/oar/src/shared/json.js";
 import { fakeLineProcess, type FakeLineProcess } from "../fixtures/fake-line-process.js";
@@ -133,4 +134,22 @@ test("a root turn's end carries its turn id as the fork anchor; a child thread's
 test("a fork awaits a token baseline like a resume, so its totals stay unknown without one", () => {
   expect(initialCodexProjection("root", "thread/fork").tokenBaseline).toEqual(initialCodexProjection("root", "thread/resume").tokenBaseline);
   expect(initialCodexProjection("root", "thread/fork").tokenBaseline).not.toEqual(initialCodexProjection("root", "thread/start").tokenBaseline);
+});
+
+test("through on a prerelease codex below the floor is runtime_outdated before any fork is sent", async () => {
+  const version = "0.143.0-alpha.1";
+  const { fake, requests, opening } = await open({ fork: { through: "turn-1" } }, version);
+  const failure: unknown = await opening.catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(RuntimeFailureError);
+  expect(failure).toMatchObject({ code: "runtime_outdated", message: `Codex ${version} has no thread/fork lastTurnId, which OAR needs to fork through a turn (SessionOptions.fork.through); update Codex to 0.143.0 or newer` });
+  expect(requests.map((request) => request.method)).toEqual(["initialize"]);
+  expect(fake.killed()).toBe(true);
+});
+
+test("through accepts the floor and a labeled installation version with semver precedence", () => {
+  expect(codexForkThroughRefusal("0.143.0", "turn-1")).toBeNull();
+  expect(codexForkThroughRefusal("0.143.0-alpha.1", "turn-1")).toMatchObject({ code: "runtime_outdated" });
+  expect(codexForkThroughRefusal("codex-cli 0.143.0", "turn-1")).toBeNull();
+  expect(codexForkThroughRefusal("codex-cli 0.142.5", "turn-1")).toMatchObject({ code: "runtime_outdated" });
+  expect(codexForkThroughRefusal(null, "turn-1")).toMatchObject({ code: "runtime_outdated" });
 });
