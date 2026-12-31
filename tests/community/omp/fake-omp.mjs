@@ -6,6 +6,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
 const scenario = process.env.FAKE_OMP_SCENARIO ?? "ok";
@@ -21,6 +22,33 @@ const flag = (name) => { const at = args.indexOf(name); return at === -1 ? undef
 const resume = flag("--resume");
 const promptFile = flag("--system-prompt");
 if (promptFile !== undefined) { log(JSON.stringify({ systemPrompt: readFileSync(promptFile, "utf8"), mode: (statSync(promptFile).mode & 0o777).toString(8) })); }
+// `--extension`: run OAR's own extension against a scripted MCP manager before the first command is read, as omp does.
+const extension = flag("--extension");
+if (extension !== undefined && scenario !== "mcp-unreported") {
+  const manager = path.join(process.env.HOME, "fake-mcp-manager.mjs");
+  const known = { taken: { name: "taken" } };
+  const tools = [{ name: "mcp__taken_echo", mcpServerName: "taken" }];
+  globalThis.fakeMcpManager = {
+    describeServer: (name) => known[name],
+    getTools: () => tools,
+    ...(scenario === "mcp-old" ? {} : { mountServer: async (name, config) => {
+      log(JSON.stringify({ mounted: name, config }));
+      if (config.command === "missing") { throw new Error(`cannot start with ${config.env.API_TOKEN}`); }
+      known[name] = { name };
+      // omp keeps only [a-z0-9_] of a name, so two names can share one tool name.
+      tools.push({ name: `mcp__${name.replaceAll(/[^a-z0-9_]+/gu, "")}_echo`, mcpServerName: name });
+    } }),
+  };
+  writeFileSync(manager, "export const MCPManager = { instance: () => globalThis.fakeMcpManager };\n");
+  const source = `${extension}.mjs`;
+  writeFileSync(source, readFileSync(extension, "utf8").replace("@oh-my-pi/pi-coding-agent/mcp/manager", pathToFileURL(manager).href));
+  const { default: load } = await import(pathToFileURL(source).href);
+  const handlers = [];
+  load({ on: (_event, handler) => { handlers.push(handler); } });
+  // Twice: a subagent's session loads the extension too.
+  for (const handler of [...handlers, ...handlers]) { await handler(); }
+  log(JSON.stringify({ omp: readFileSync(flag("--config"), "utf8") }));
+}
 let model = flag("--model") ?? "aimock/aimock-model";
 const requestedLevel = flag("--thinking") ?? "high";
 // The scripted model offers low and high: like omp, other levels are fitted to the nearest one.

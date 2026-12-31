@@ -13,10 +13,12 @@ import { spawnLineProcess, type LineProcess } from "../../shared/executable/inde
 import { reportedStderr } from "../../shared/executable/reported-stderr.js";
 import type { CredentialRedactor } from "../../shared/credential-redactor.js";
 import { asRecord, parseJson, type JsonRecord } from "../../shared/json.js";
+import { checkMcpServerNames } from "../../shared/mcp-servers.js";
 import { nativePromptFiles } from "../../shared/prompt-files.js";
 import { sameDirectory } from "../../shared/same-directory.js";
 import { checkSessionName, refuseSessionOptions } from "../../shared/session-options.js";
 import { ompRpcControl, type OmpRpcControl } from "./control.js";
+import { ompMcpServers } from "./mcp.js";
 import { ompRefusedSessionOptions } from "./options.js";
 
 /*
@@ -33,6 +35,7 @@ const OMP_THINKING_LEVELS: ReadonlySet<string> = new Set(["off", "minimal", "low
 export function validateOmpOptions(options: SessionOptions): void {
   refuseSessionOptions(ompRefusedSessionOptions, options);
   checkSessionName(options);
+  checkMcpServerNames(options.mcpServers ?? []);
   resolvedAdditionalDirectories(options);
   if (options.effort !== undefined && !OMP_THINKING_LEVELS.has(options.effort)) {
     throw new UnsupportedOptionError("effort", `omp has no thinking level "${options.effort}"; it takes ${[...OMP_THINKING_LEVELS].join(", ")}`);
@@ -201,7 +204,9 @@ export async function openOmpRpc(command: string, options: SessionOptions, crede
 async function startOmpRpc(command: string, options: SessionOptions, credentials: CredentialRedactor, receive: (frame: JsonRecord) => void): Promise<OpenOmpRpc> {
   // `--system-prompt` reads a file it is given as it stands, and again whenever omp rebuilds its prompt.
   const prompts = await nativePromptFiles("oar-omp-prompts-", options, { system: "--system-prompt", append: "--append-system-prompt" });
-  const child = spawnOmp(command, [...ompArgs(options), ...prompts?.args ?? []], options, () => { prompts?.remove(); });
+  const servers = await ompMcpServers(options).catch((error: unknown) => { prompts?.remove(); throw error; });
+  const child = spawnOmp(command, [...ompArgs(options), ...prompts?.args ?? [], ...servers?.args ?? []], options, () => { prompts?.remove(); servers?.remove(); });
+  servers?.start();
   const control = ompRpcControl(child, receive, credentials.redact);
   // Listen for `ready` before the first stdout line can arrive.
   const handshake = control.handshake();
@@ -212,6 +217,7 @@ async function startOmpRpc(command: string, options: SessionOptions, credentials
     if (!response.success) { throw new Error(`omp refused get_state: ${response.error ?? "no reason given"}`); }
     const state = asRecord(response.data) ?? {};
     await confirmOpen(options, state);
+    await servers?.confirm();
     await nameSession(control, options.name, state);
     return { child, control, state };
   } catch (error) {

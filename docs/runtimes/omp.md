@@ -74,13 +74,13 @@ native `steer`.
 | Manual compaction | omp's `compact`, between turns; its response ends the operation. |
 | Model list | `get_model_picker` in a process of its own, launched as a session's would be with `--no-session`. |
 | Model and effort | `--model` and `--thinking`, read back from `get_state`. |
+| MCP servers | A small extension given with `--extension`, which hands the session's servers to omp's own MCP manager ([below](#session-mcp-servers)). |
 | Live configuration | `set_model` and `set_thinking_level` between turns, read back from `get_state`. |
 | Usage | Token usage from each assistant `message_end`; context usage from `get_session_stats` at the turn's end. |
 | Subagents | `capabilities.attribution: "opaque"`: omp's subagent events are off by default, so a subagent shows only as the parent's tool call. |
 
 `capabilities` are `{ queue: { durable: false }, attribution: "opaque",
-images: true }`. The session has `steer`; no task stop; no MCP
-(`mcpTransports: []`).
+images: true }`. The session has `steer`; no task stop.
 
 ## Reuse and design
 
@@ -264,6 +264,42 @@ omp saves the flag's directories as it starts, before OAR can refuse a resume
 (probed). A resume is therefore confirmed without them, and omp is started a
 second time only when the session lacks one of them.
 
+### Session MCP servers
+
+`mcpServers` takes stdio and HTTP servers, with credentials. RPC has no
+command for them, and a config file given for one launch does not hold up
+(probed): a server the user has under the same name wins without a word, the
+first turn can start before the servers have connected, and values that start
+with `!` are run or name a variable are looked up. OAR therefore launches omp
+with one small extension, which calls `mountServer` on omp's MCP manager. That
+is the call behind omp's own `o2ctl mcp mount`. Nothing is written to the
+user's configuration or to the session file.
+
+- **Ready at open.** `session()` resolves once every server is attached, so
+  the first turn has their tools. One that cannot start, or is not attached
+  within 25 s, fails the open with omp's reason. omp can start a stdio server
+  a few times while it works out the protocol version: one that needed 4 s to
+  start took 13 s to attach.
+- **Names.** omp does not let a session replace a server of the user's: a name
+  already in the user's or the project's configuration is refused as
+  `UnsupportedOptionError`. So is a server whose tool gets the same name as
+  another server's, since omp would keep one of the two. The user's other
+  servers stay.
+- **Values.** `args`, `env`, `url` and `headers` reach the server as given. A
+  stdio server also inherits the session's environment.
+- **Credentials.** They reach the extension once, over a 0600 FIFO in a private
+  directory (where there are no FIFOs, such as on Windows, a 0600 file it
+  deletes after reading). By default omp hosts MCP servers in a daemon that
+  outlives the session and saves their credentials in `~/.omp/run`. OAR sets
+  `mcp.shared: false` for its process, so they run and end with the session.
+  This covers the user's own servers in that session too.
+- **Resume.** omp remembers no mounted server: give them again.
+
+**How the model calls them.** By default omp offers MCP tools as commands of
+its `bash` tool, named `mcp__<server>_<tool>` in lower case. The record then
+shows a `bash` call; `details.toolCommands` in its native frames names the
+server and the tool.
+
 ### Tools and permissions
 
 Sessions run with `--approval-mode yolo`, for that process only.
@@ -276,8 +312,8 @@ tool is denied rather than the turn hanging.
 ### Refused options
 
 Every option not verified here is refused before launch, with its reason in
-`options.ts`: `appendSystemPrompt`, `mcpServers` and MCP
-credentials, `disallowedTools`, `launchArgs`, `outputSchema`, `serviceTier`, `effortFallback`, `userConfiguration`,
+`options.ts`: `appendSystemPrompt`, `disallowedTools`, `launchArgs`,
+`outputSchema`, `serviceTier`, `effortFallback`, `userConfiguration`,
 `goals`, `fork`, `maxTokens`, `nativePermissions`, `userQuestions`,
 `approvals` and the rest of the list. omp has flags or commands for several
 of them (`fork`, `goal`); wiring each needs its own probe.
@@ -314,6 +350,12 @@ of them (`fork`, `goal`); wiring each needs its own probe.
   [`omp-configure.vendor.test.ts`](../../sea-trial/vendor/omp-configure.vendor.test.ts)
   (19.8.15): the model and level of the next provider request after each
   change, a resume, a model without levels, and a refused change under `auto`.
+- `OAR_TEST=omp-aimock` with
+  [`omp-mcp-servers.vendor.test.ts`](../../sea-trial/vendor/omp-mcp-servers.vendor.test.ts)
+  (19.8.15): a stdio and an HTTP server called in the first turn, on a new
+  session and a resume, and gone from a resume without them; literal values;
+  a clash with the user's server, two servers with one tool name, and a server
+  that cannot start; no credential in the records or in `HOME`.
 - Pass 2: `oar run omp` with an isolated `HOME` and OpenCode Go key across
   two distinct models:
   - `opencode-go/deepseek-v4.1-flash`: shell tool turn (`--effort low`),
@@ -324,7 +366,9 @@ of them (`fork`, `goal`); wiring each needs its own probe.
 
 ## Gaps
 
-- Account usage, MCP, appended system prompts, `fork` and goals are not wired.
+- Account usage, appended system prompts, `fork` and goals are not wired.
+- A user's server that connects only after the session opened is not checked
+  for tool names it shares with the session's servers.
 - OAR sends no compaction instructions, though omp's `compact` takes some.
 - No CI job installs omp; the behavior suite runs locally.
 - Not run on Windows; its installer path is not probed, so Windows finds omp
