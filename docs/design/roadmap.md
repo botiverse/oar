@@ -204,6 +204,15 @@ and adapter-held queue preserve ordering across the native process
 [unit](../../tests/acp/acp-antigravity-configure.test.ts),
 [vendor trial](../../sea-trial/vendor/antigravity-configure.vendor.test.ts)).
 
+**Shipped for community Oh My Pi (omp):** `Session.configure({ model?, effort? })`
+sends `set_model` and `set_thinking_level`, confirms the result through native
+`get_state` read-back, restores the previous model and configured level after
+a refused combined change, and reports a model without levels as cleared effort
+([contract](../spec/configure.md#oh-my-pi-mapping),
+[runtime](../runtimes/omp.md#live-configuration),
+[unit](../../tests/community/omp/omp-configure.test.ts),
+[vendor regression](../../sea-trial/vendor/omp-configure.vendor.test.ts)).
+
 **Cursor deliberately omits `Session.configure`.** `@cursor/sdk` 1.5.3 takes a
 model per run. Revisit this decision when the SDK can apply and confirm a
 selection before the next input is sent
