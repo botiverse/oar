@@ -21,6 +21,7 @@ interface Active {
   readonly operation: CompactionOperation;
   readonly resolve: (result: CompactionOutcome) => void;
   response?: ResponseRecord;
+  admitted?: boolean;
   settlement?: CompactionSettlement;
 }
 
@@ -51,6 +52,7 @@ export function manualCompaction(kernel: SessionKernel, options: {
     // Release before later observers see the refusal fold back to idle.
     if (record.kind === "response" && record.requestId === current.request.id && record.body.kind === "rejected") {
       current.response = record;
+      current.admitted = false;
       current.resolve({ kind: "rejected", code: record.body.code, reason: record.body.reason, request: current.request, response: record });
       release(current);
     } else if ((record.kind === "request" && record.body.kind === "dispose")
@@ -66,7 +68,7 @@ export function manualCompaction(kernel: SessionKernel, options: {
   return {
     busy: () => reserved,
     requestId: () => active?.request.id,
-    admitted: () => active?.response?.body.kind === "accepted",
+    admitted: () => active?.admitted === true,
     compact: async (wait = {}) => {
       if (wait.timeoutMs !== undefined && (!Number.isFinite(wait.timeoutMs) || wait.timeoutMs < 0 || wait.timeoutMs > MAX_TIMER_MS)) { throw new RangeError("compact timeoutMs must be finite, non-negative, and fit a timer"); }
       const blocked = kernel.unreachable() ?? (wait.signal?.aborted === true
@@ -100,10 +102,11 @@ export function manualCompaction(kernel: SessionKernel, options: {
       if (wait.timeoutMs !== undefined) { timer = setTimeout(() => { stopWaiting("timeout"); }, wait.timeoutMs); }
       const reply = (body: ResponseBody, at?: RecordAt): void => {
         if (active !== current || current.response !== undefined) { return; }
-        current.response = kernel.respond(request.id, body, at);
-        const recorded = current.response.body;
-        if (recorded.kind === "rejected") {
-          resolve({ kind: "rejected", code: recorded.code, reason: recorded.reason, request, response: current.response });
+        const response = kernel.respond(request.id, body, at);
+        current.response = response;
+        current.admitted = body.kind === "accepted";
+        if (body.kind === "rejected") {
+          resolve({ kind: "rejected", code: body.code, reason: body.reason, request, response });
           release(current);
         } else { completed(current); }
       };

@@ -8,6 +8,7 @@ import { createSessionKernel } from "../packages/oar/src/shared/session-kernel.j
 import { piCompaction } from "../packages/oar/src/runtimes/pi/compaction.js";
 import { piRpcControl } from "../packages/oar/src/runtimes/pi/rpc/control.js";
 import { fakeLineProcess } from "./fixtures/fake-line-process.js";
+import { observedObject } from "./fixtures/approval-record.js";
 
 afterEach(() => { vi.useRealTimers(); });
 const start: RuntimeEventBody = { kind: "compaction_started", trigger: "manual" };
@@ -230,4 +231,23 @@ test.each(["completed", "failed"] as const)("native compaction identity survives
   replayed = reduceStatus(replayed, terminal, "root");
   expect(statusValue(replayed)).toEqual({ kind: "idle" });
   expect(statusOf(kernel.records()).value).toEqual(statusValue(replayed));
+});
+
+test("a synchronous observer edit of an accepted compaction response cannot reject or release it", async () => {
+  const f = setup();
+  let edited = false;
+  f.kernel.rawEvents((record) => {
+    if (!edited && record.kind === "response" && record.body.kind === "accepted") {
+      edited = true;
+      Object.assign(observedObject(record.body), { kind: "rejected", code: "error", reason: "observer edit" });
+    }
+  });
+  const waiting = f.compact();
+  f.kernel.frame(body(start));
+  expect(edited).toBe(true);
+  expect(f.busy()).toBe(true);
+  expect(f.admitted()).toBe(true);
+  f.kernel.frame(body(end));
+  expect(await waiting).toMatchObject({ kind: "completed" });
+  expect(f.busy()).toBe(false);
 });
