@@ -917,6 +917,7 @@ tool event), each pinned by its vendor tests. Antigravity CLI 1.5.0 ignores
 | dsh | agent-scoped native `tools.restrict({ deny })`, on new and resumed opens | unknown, scope-only and reserved transport names; creation-hook shadowing; children have separate scopes ([boundaries](../runtimes/dsh.md#session-name-and-tool-denial)) |
 | factory | Refused at open: droid's `disabledToolIds` is not yet verified against these names | `UnsupportedOptionError`, declared in `refusedSessionOptions` |
 | qwen, qoder, codebuddy | native `--exclude-tools` (qwen), `--disallowed-tools` (qoder) and `--disallowedTools` (codebuddy, on new and resumed opens) | nothing: OAR passes the names unvalidated and matching is native ([qwen](../runtimes/qwen.md), [codebuddy](../runtimes/codebuddy.md)) |
+| omp (community) | native `tools.approval.<tool>: deny` in a settings file for the launch, on new and resumed opens; built-ins and `mcp__server_tool`, in subagents too | nothing: names are passed unvalidated and an unknown one disables nothing ([omp](../runtimes/omp.md#denied-tools)) |
 | bottega, grok, kimi, muse, opencode, antigravity, devin, pi-durable | none through the selected OAR transport | every non-empty list, declared in `Runtime.refusedSessionOptions` |
 
 Value-specific refusals identify the offending names. They are not listed

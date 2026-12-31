@@ -22,6 +22,8 @@ const flag = (name) => { const at = args.indexOf(name); return at === -1 ? undef
 const resume = flag("--resume");
 const promptFile = flag("--system-prompt");
 if (promptFile !== undefined) { log(JSON.stringify({ systemPrompt: readFileSync(promptFile, "utf8"), mode: (statSync(promptFile).mode & 0o777).toString(8) })); }
+const settings = args.flatMap((arg, at) => (args[at - 1] === "--config" ? [readFileSync(arg, "utf8")] : []));
+if (settings.length > 0) { log(JSON.stringify({ settings })); }
 // `--extension`: run OAR's own extension against a scripted MCP manager before the first command is read, as omp does.
 const extension = flag("--extension");
 if (extension !== undefined && scenario !== "mcp-unreported") {
@@ -47,7 +49,6 @@ if (extension !== undefined && scenario !== "mcp-unreported") {
   load({ on: (_event, handler) => { handlers.push(handler); } });
   // Twice: a subagent's session loads the extension too.
   for (const handler of [...handlers, ...handlers]) { await handler(); }
-  log(JSON.stringify({ omp: readFileSync(flag("--config"), "utf8") }));
 }
 let model = flag("--model") ?? "aimock/aimock-model";
 const requestedLevel = flag("--thinking") ?? "high";
