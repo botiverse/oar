@@ -10,6 +10,7 @@ export type {
   SendMode,
   SendResult,
   SpawnOptions,
+  SpawnSessionOptions,
   SpawnRefusalCode,
   SpawnResult,
   Subagent,

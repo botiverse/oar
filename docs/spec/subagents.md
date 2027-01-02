@@ -10,6 +10,17 @@ this option, and the runtime must be present in the selected registry.
 Check the runtime's refusals and the MCP `runtimes` result's `spawnable` flag.
 [Spawn admission](../../packages/oar/src/agents/crew.ts).
 
+## Child session options
+
+`SpawnOptions.sessionOptions` carries the rest of `SessionOptions` for the
+child: `appendSystemPrompt`, `mcpServers`, `disallowedTools`,
+`userConfiguration`, `outputSchema`, `approvals`, and any other option the
+runtime accepts. `SpawnOptions` keeps the fields it already names: its `cwd`,
+`model`, `effort`, `serviceTier` and `resume` win over a value given in
+`sessionOptions`; `env` is merged from the crew's `env`, the spawn's `env`,
+and the subagent depth. A refused forwarded option is a spawn refusal
+(`open_failed`) with the runtime's reason, before any turn starts.
+
 ## Model
 
 Both vendors with native subagents converge on the same shape, and this

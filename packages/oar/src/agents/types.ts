@@ -1,5 +1,5 @@
 import type { Runtime } from "../contracts/runtime.js";
-import type { ControlOutcome, Session, TaskEventBody, TurnOutcome, Unsubscribe } from "../contracts/session.js";
+import type { ControlOutcome, Session, SessionOptions, TaskEventBody, TurnOutcome, Unsubscribe } from "../contracts/session.js";
 import type { TaskView } from "../observe/tasks.js";
 
 export interface SubagentsOptions {
@@ -22,6 +22,14 @@ export interface SubagentsOptions {
   readonly env?: Readonly<Record<string, string | null>>;
 }
 
+/**
+ * Session options a spawn gives its child beyond the fields `SpawnOptions`
+ * names itself. The fields `SpawnOptions` owns (`cwd`, `model`, `effort`,
+ * `serviceTier`, `resume`, `env`) are set from the spawn options and omitted
+ * here; env is merged with the crew and subagent depth.
+ */
+export type SpawnSessionOptions = Omit<SessionOptions, "cwd" | "model" | "effort" | "serviceTier" | "resume" | "env">;
+
 export interface SpawnOptions {
   readonly runtime: string;
   /** The first input: the task. */
@@ -36,6 +44,12 @@ export interface SpawnOptions {
   /** Resume this runtime-native session (a previous report's `sessionId`) instead of starting one. */
   readonly resume?: string;
   readonly env?: Readonly<Record<string, string | null>>;
+  /**
+   * Additional `SessionOptions` for the child, such as `appendSystemPrompt`,
+   * `mcpServers`, `disallowedTools` or `userConfiguration`. Fields named by
+   * `SpawnOptions` win when both carry a value.
+   */
+  readonly sessionOptions?: SpawnSessionOptions;
 }
 
 export type SpawnRefusalCode =
