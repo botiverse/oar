@@ -35,10 +35,15 @@ interface JsonRpcRequest {
   readonly params?: Readonly<Record<string, unknown>>;
 }
 
+function asRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : undefined;
+}
+
 function parse(line: string): JsonRpcRequest | null {
   try {
-    const value: unknown = JSON.parse(line);
-    return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
+    return asRecord(JSON.parse(line)) ?? null;
   } catch {
     return null;
   }
@@ -58,9 +63,7 @@ async function callTool(options: McpServerOptions, params: Readonly<Record<strin
   if (tool === undefined) {
     return { content: [{ type: "text", text: `unknown tool ${String(params.name)}` }], isError: true };
   }
-  const args = typeof params.arguments === "object" && params.arguments !== null && !Array.isArray(params.arguments)
-    ? Object.fromEntries(Object.entries(params.arguments))
-    : {};
+  const args = asRecord(params.arguments) ?? {};
   try {
     const result = await tool.call(args, signal);
     const refused = typeof result === "object" && result !== null && "kind" in result && (result.kind === "refused" || result.kind === "rejected");
@@ -79,7 +82,7 @@ async function callTool(options: McpServerOptions, params: Readonly<Record<strin
 }
 
 async function answer(options: McpServerOptions, request: JsonRpcRequest, signal: AbortSignal): Promise<unknown> {
-  const params = request.params ?? {};
+  const params = asRecord(request.params) ?? {};
   switch (request.method ?? "") {
     case "initialize": {
       const asked = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
@@ -112,6 +115,7 @@ export async function serveMcp(options: McpServerOptions): Promise<void> {
   };
   const calls = new Map<JsonRpcId, AbortController>();
   const handle = async (request: JsonRpcRequest, id: JsonRpcId): Promise<void> => {
+    calls.get(id)?.abort();
     const controller = new AbortController();
     calls.set(id, controller);
     try {
@@ -120,20 +124,24 @@ export async function serveMcp(options: McpServerOptions): Promise<void> {
         write({ jsonrpc: "2.0", id, result });
       }
     } catch (error) {
-      const notFound = error instanceof RangeError;
-      write({ jsonrpc: "2.0", id, error: { code: notFound ? -32_601 : -32_603, message: error instanceof Error ? error.message : String(error) } });
+      if (!controller.signal.aborted) {
+        const notFound = error instanceof RangeError;
+        write({ jsonrpc: "2.0", id, error: { code: notFound ? -32_601 : -32_603, message: error instanceof Error ? error.message : String(error) } });
+      }
     } finally {
-      calls.delete(id);
+      if (calls.get(id) === controller) {
+        calls.delete(id);
+      }
     }
   };
   for await (const line of createInterface({ input: options.input, crlfDelay: Infinity })) {
     const request = parse(line);
     if (request?.method === "notifications/cancelled") {
-      const cancelled = request.params?.requestId;
+      const cancelled = asRecord(request.params)?.requestId;
       if (typeof cancelled === "string" || typeof cancelled === "number") {
         calls.get(cancelled)?.abort();
       }
-    } else if (request?.id !== undefined) {
+    } else if (typeof request?.id === "string" || typeof request?.id === "number") {
       // Calls run concurrently: a long `run` must not hold a `list` behind it.
       void handle(request, request.id);
     }
