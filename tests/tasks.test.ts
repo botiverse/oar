@@ -5,6 +5,7 @@ import type { RawEvent, RuntimeEventBody } from "../packages/oar/src/contracts/s
 import { tasksOf } from "../packages/oar/src/observe/tasks.js";
 import { claudePrompted, foldClaudeStdout, initialClaudeProjection, resumedClaudeProjection, type ClaudeProjectionState } from "../packages/oar/src/runtimes/claude/projection.js";
 import { asRecord, parseJson, type JsonRecord } from "../packages/oar/src/shared/json.js";
+import { observedArray } from "./fixtures/approval-record.js";
 
 /** The recorded claude stream (a background command and a background subagent) as records. */
 function fixtureLines(): string[] {
@@ -226,4 +227,31 @@ test("mid-session child task_updated placeholder adopts parent agentPath when ta
   expect(tasksOf(records).value).toEqual([{
     taskId: "a1", sessionId: "root", agentPath: [], taskType: "other", childAgentPath: ["toolu_orig"], status: "completed", summary: "done", endedAt: 20,
   }]);
+});
+
+test("reopening a natively failed task clears its stale error while running and after completing", () => {
+  const running = [
+    frame(0, [{ kind: "task_started", taskId: "child", taskType: "agent" }]),
+    frame(1, [{ kind: "task_updated", taskId: "child", error: "rate limited" }]),
+    frame(2, [{ kind: "task_ended", taskId: "child", status: "failed" }]),
+    frame(3, [{ kind: "task_updated", taskId: "child", status: "running" }]),
+  ];
+  expect(tasksOf(running).value).toEqual([{
+    taskId: "child", sessionId: "root", agentPath: [], taskType: "agent", status: "running", startedAt: 0,
+  }]);
+  const completed = [...running, frame(4, [{ kind: "task_ended", taskId: "child", status: "completed", summary: "ok" }])];
+  expect(tasksOf(completed).value).toEqual([{
+    taskId: "child", sessionId: "root", agentPath: [], taskType: "agent", status: "completed", summary: "ok", startedAt: 0, endedAt: 40,
+  }]);
+});
+
+test("tasksOf returns cloned agentPath and childAgentPath arrays", () => {
+  const records: RawEvent[] = [
+    { kind: "frame", sessionId: "root", agentPath: ["parent"], seq: 0, receivedAt: 10, body: { type: "native", native: {}, events: [{ kind: "task_started", taskId: "a1", taskType: "agent", childAgentPath: ["parent", "child"] }] } },
+  ];
+  const [first] = tasksOf(records).value;
+  observedArray(first?.agentPath).push("forged");
+  observedArray(first?.childAgentPath).push("forged");
+  expect(records[0]?.agentPath).toEqual(["parent"]);
+  expect(tasksOf(records).value).toMatchObject([{ agentPath: ["parent"], childAgentPath: ["parent", "child"] }]);
 });
