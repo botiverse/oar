@@ -48,8 +48,16 @@ function placeholder(event: TaskEvent): TaskView {
 
 /** The row without what its last end said: a task running again has no end yet. */
 function reopened(view: TaskView): TaskView {
-  const { endedAt: _endedAt, summary: _summary, output: _output, outputFile: _outputFile, ...open } = view;
+  const { endedAt: _endedAt, summary: _summary, output: _output, outputFile: _outputFile, error: _error, ...open } = view;
   return open;
+}
+
+function cloneTaskView(task: TaskView): TaskView {
+  return {
+    ...task,
+    agentPath: [...task.agentPath],
+    ...(task.childAgentPath === undefined ? {} : { childAgentPath: [...task.childAgentPath] }),
+  };
 }
 
 function sameAgentPath(left: readonly string[], right: readonly string[]): boolean {
@@ -216,5 +224,5 @@ export function tasksOf(records: readonly RawEvent[], rootSessionId?: string): Q
     state = reduceTaskState(state, record);
     seq = record.seq;
   }
-  return { value: [...state.tasks.values()], seq };
+  return { value: [...state.tasks.values()].map((task) => cloneTaskView(task)), seq };
 }
