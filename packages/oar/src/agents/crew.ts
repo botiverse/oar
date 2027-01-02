@@ -121,6 +121,7 @@ export function createSubagents(options: SubagentsOptions = {}): Subagents {
   const open = async (spawn: SpawnOptions, runtime: Runtime, installation: AvailableInstallation, registered: () => void): Promise<SpawnResult> => {
     const cwd = spawn.cwd ?? options.cwd ?? process.cwd();
     const session = await sessionOf(runtime, installation, {
+      ...spawn.sessionOptions,
       cwd,
       ...(spawn.model === undefined ? {} : { model: spawn.model }),
       ...(spawn.effort === undefined ? {} : { effort: spawn.effort }),
